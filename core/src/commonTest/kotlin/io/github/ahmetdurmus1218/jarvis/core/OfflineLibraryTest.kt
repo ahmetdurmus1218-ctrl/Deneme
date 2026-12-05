@@ -133,7 +133,7 @@ class OfflineLibraryTest {
             "$id.zim", 1, "0".repeat(64), "2026-11", "kiwix:$id",
         )
         val items = listOf(
-            zim("kitap-saglik-mdwiki", "kitap-saglik", "Sağlık: MDWiki tıp ansiklopedisi (İngilizce, resimsiz)"),
+            zim("kitap-saglik-mdwiki", "kitap-saglik", "Sağlık: MDWiki tıp ansiklopedisi (İngilizce)"),
             zim("wiki-tr-nopic", "wiki-tr", "Türkçe Wikipedia (resimsiz)"),
         )
         val seen = mutableListOf<String>()
