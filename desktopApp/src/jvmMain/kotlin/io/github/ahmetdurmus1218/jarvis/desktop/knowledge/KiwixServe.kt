@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.desktop.knowledge
 
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimBackend
+import io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimLibrary
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import io.github.ahmetdurmus1218.jarvis.core.text.HtmlText
@@ -65,7 +66,8 @@ class KiwixServe(
         stopLocked()
         val exe = executable(zip)
         val port = ServerSocket(0).use { it.localPort }
-        val log = File(binDir, "kiwix-serve.log")
+        // One log per book: every installed book runs its own kiwix-serve.
+        val log = File(binDir, "kiwix-serve-${zimName(zim)}.log")
         val p = ProcessBuilder(exe.absolutePath, "--address=127.0.0.1", "--port=$port", zim)
             .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start()
         process = p
@@ -199,6 +201,18 @@ class KiwixServe(
                 toolsZip = { items.firstOrNull { it.group == "bin-kiwix" && storage.isInstalled(it) }?.let { File(storage.pathOf(it)) } },
                 binDir = binDir,
             )
+        }
+
+        /**
+         * The whole offline library on the PC: the Turkish Wikipedia and every other installed book, each
+         * served by its own local kiwix-serve, started the first time that book is searched.
+         */
+        fun library(storage: ModelStorage, registry: ModelRegistry, binDir: File): ZimLibrary {
+            val items = registry.forPlatform(Platform.DESKTOP)
+            val tools = { items.firstOrNull { it.group == "bin-kiwix" && storage.isInstalled(it) }?.let { File(storage.pathOf(it)) } }
+            return ZimLibrary.of(items) { item ->
+                KiwixServe(zimPath = { item.takeIf { storage.isInstalled(it) }?.let(storage::pathOf) }, toolsZip = tools, binDir = binDir)
+            }
         }
     }
 }

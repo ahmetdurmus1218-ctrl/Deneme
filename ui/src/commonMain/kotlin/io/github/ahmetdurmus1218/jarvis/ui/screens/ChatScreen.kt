@@ -121,6 +121,8 @@ fun ChatScreen(
     brainModel: SpeechModelOffer? = null,
     /** The ☰ menu: Ev, Kitaplık, Yapılacaklar, Brifing… */
     menu: List<Pair<String, () -> Unit>> = emptyList(),
+    /** The always-visible 🆘 button (emergency numbers and first steps). */
+    onEmergency: (() -> Unit)? = null,
 ) {
     val turns by controller.turns.collectAsState()
     val mode by controller.mode.collectAsState()
@@ -215,6 +217,7 @@ fun ChatScreen(
             micAvailable = micAvailable,
             vision = vision,
             menu = menu,
+            onEmergency = onEmergency,
             controller = controller,
             onSend = {
                 controller.send(input)
@@ -241,6 +244,7 @@ private fun InputBar(
     micAvailable: Boolean,
     vision: VisionActions?,
     menu: List<Pair<String, () -> Unit>>,
+    onEmergency: (() -> Unit)? = null,
     controller: JarvisController,
     onSend: () -> Unit,
 ) {
@@ -272,6 +276,11 @@ private fun InputBar(
             )
         }
         val buttons: @Composable RowScope.() -> Unit = {
+            if (onEmergency != null) {
+                TextButton(onClick = onEmergency, modifier = Modifier.semantics { contentDescription = "Acil durum" }) {
+                    Text("🆘", fontSize = 18.sp, maxLines = 1)
+                }
+            }
             if (vision != null) VisionButton(vision, input, controller) { onInput("") }
             if (menu.isNotEmpty()) {
                 Box {

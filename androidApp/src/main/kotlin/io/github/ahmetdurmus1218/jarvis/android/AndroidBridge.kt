@@ -93,7 +93,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         ensurePermission = { activity?.ensurePermission(android.Manifest.permission.CAMERA) ?: false },
         lifecycleOwner = { activity },
     )
-    override val zim = AndroidZim { AndroidZim.installedZim(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled) }
+    /** The offline library: the Turkish Wikipedia and every other installed book (health, repair, disaster). */
+    override val zim = AndroidZim.library(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     // Already granted (the floating Rick has no activity): no need to ask.
     private val micPermission: suspend () -> Boolean = {
         ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ||
@@ -194,6 +195,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             runCatching { if (take) am.requestAudioFocus(request) else am.abandonAudioFocusRequest(request) }
         }
     }
+
+    override fun freeStorageBytes(): Long = runCatching { StatFs(app.filesDir.absolutePath).availableBytes }.getOrDefault(0L)
 
     override fun deviceInfo(): DeviceInfo {
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

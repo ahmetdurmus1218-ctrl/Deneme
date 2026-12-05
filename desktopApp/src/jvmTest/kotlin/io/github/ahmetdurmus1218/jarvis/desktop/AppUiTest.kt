@@ -184,6 +184,15 @@ class AppUiTest {
         click("Hayır")
         waitForText("Peki, yapmıyorum.")
 
+        // 2b. 🆘 opens the built-in emergency screen (no model, no book, no network); KAPAT closes it.
+        click(rule.onNodeWithContentDescription("Acil durum"))
+        waitForText("🆘 ACİL DURUM")
+        waitForText("Acil çağrı: ambulans, itfaiye, polis, jandarma")
+        waitForText("ÇÖK – KAPAN – TUTUN", substring = true)
+        shot("05a-acil-durum")
+        click("KAPAT")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("🆘 ACİL DURUM").fetchSemanticsNodes().isEmpty() }
+
         // 3. Models → approval screen → reject
         rule.onNodeWithText("Modeller").performClick()
         waitForText("İndirme yolu: rick-kapi (test)")

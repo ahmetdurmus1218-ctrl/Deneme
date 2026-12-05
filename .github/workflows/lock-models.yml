@@ -5,6 +5,11 @@ on:
     branches-ignore: [main]
     paths: [tools/lock-models.py, tools/models.select.json, .github/workflows/lock-models.yml]
   workflow_dispatch:
+    inputs:
+      refresh_all:
+        description: 'Re-resolve every item to its newest version (users must download changed files again)'
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -18,9 +23,14 @@ jobs:
       - name: Resolve and hash all model sources
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REFRESH_ALL: ${{ github.event.inputs.refresh_all }}
         run: |
           cp models.lock.json /tmp/old.lock.json 2>/dev/null || echo '{"items":[]}' > /tmp/old.lock.json
-          python3 tools/lock-models.py --select tools/models.select.json --out models.lock.json
+          # Items already locked stay as they are (a new book must not turn the Wikipedia a user already
+          # downloaded into an "old" file); only a manual run with refresh_all moves everything forward.
+          KEEP="--keep /tmp/old.lock.json"
+          [ "$REFRESH_ALL" = "true" ] && KEEP=""
+          python3 tools/lock-models.py --select tools/models.select.json --out models.lock.json $KEEP
           # Only the items matter; a new timestamp alone is not a change.
           if python3 -c "import json,sys; a=json.load(open('/tmp/old.lock.json'))['items']; b=json.load(open('models.lock.json'))['items']; sys.exit(0 if a==b else 1)"; then
             cp /tmp/old.lock.json models.lock.json

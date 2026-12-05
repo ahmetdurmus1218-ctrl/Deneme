@@ -606,3 +606,37 @@ Kullanıcı kamera onu gösterirken elleriyle havada tıklamak, kaydırmak, dön
 - Bilinen sınır: göz bakış yönü değiştirmez (tek fotoğraf); iki farklı kişinin fotoğrafı birleştiği için kapalıyken
   çok yakından bakınca ten farkı sezilebilir.
 
+
+## D51 — Çevrimdışı kitaplık, yer kontrolü ve acil durum ekranı (HAS_Disk fikirleri)
+
+Kullanıcı, Raspberry Pi üzerinde çevrimdışı bilgi kutusu kuran HAS_Disk projesine benzer bir şeyi telefonda istedi
+ve önerilen üç maddenin hepsini onayladı. Pi ve ayrı Wi-Fi ağı eklenmedi: Kale'nin internet izni yok, yerel ağdaki bir
+kutuya bağlanmak da bu kuralı bozardı. Her şey Rick'in içinde.
+
+- **Kitaplar:** Wikipedia'nın yanına isteğe bağlı ZIM kitapları (`kitap-*` grupları): MDWiki (sağlık), iFixit
+  Türkçe (tamir), Appropedia (afet ve yaşam), Vikikitap Türkçe. HAS_Disk'teki `zimgit-*` koleksiyonları seçilmedi:
+  içleri PDF kitaplar ve tarayıcıda çalışan bir liste; metin araması onlarda işe yaramıyor. Resimsiz sürüm
+  varsa o seçilir (`prefixes`, sırayla denenir).
+- **Tek kütüphane:** `ZimLibrary` (core) kurulu bütün kitapları tek bir `ZimBackend` olarak sunar; wiki_ara,
+  wiki_oku, boşta öğrenme ve kaynak çipleri hepsinde çalışır. Türkçe Wikipedia'nın yolları eskisi gibi düz kalır
+  (kayıtlı notlar ve kaynaklar açılmaya devam eder), diğer kitapların yolları `@<grup>/` ile başlar. Aramada
+  herhangi bir kitaptaki tam başlık eşleşmesi önce gelir, sonra kitaplar sırayla birer sonuç verir (büyük bir kitap
+  diğerlerini dışarı itmesin). Her sonuç ve araç çıktısı kitabın adını (`kitap`) taşır. Telefonda her kitap kendi
+  libzim arşivini, PC'de kendi `kiwix-serve` sürecini ilk aramada açar.
+- **Kilit:** `tools/lock-models.py --keep` zaten kilitli öğeleri olduğu gibi bırakır, yalnızca yeni kimlikleri
+  çözer. Yeni bir kitap eklemek kullanıcının indirdiği Wikipedia'yı "eski sürüm" yapıp 3,7 GB'ı yeniden
+  indirtmemeli. `lock-models` iş akışı artık varsayılan olarak böyle çalışır; her şeyi yenilemek için elle
+  `refresh_all` seçilir. Bulunamayan isteğe bağlı bir kitap kilidi bozmaz, atlanır.
+- **Yer kontrolü:** `StorageCheck` (core): indirilecek bayt (yarım kalmış indirmenin inmiş kısmı düşülerek)
+  sığmalı ve telefona 1 GB boş kalmalı. Kontrol hem İndir düğmesinde (onay ekranından önce) hem de
+  `ModelInstaller` içinde yapılır. Boş alan 2 GB'ın altındaysa Modeller ekranında kırmızı uyarı ve açılışta,
+  her indirmeden sonra sohbette bildirim çıkar.
+- **🆘 Acil durum:** `core/emergency/Emergency.kt` sabit içerik (numaralar, deprem anı ve sonrası, enkaz, ilk yardım,
+  su, afet çantası); AFAD ve Türk Kızılay'ın halka açık önerilerinden kısa özet ve "112'yi arayın" uyarısı.
+  Dil modeli, kitap ya da internet gerektirmez. Sohbetteki 🆘 düğmesi, ☰ menüsü ve "acil durum / ilk yardım /
+  deprem oldu" sesli komutuyla açılır. Telefonda "📞 Ara" yalnızca çeviriciyi açar; 114 (UZEM) ve 187 (doğal gaz)
+  `CallSafety` acil numaralarına eklendi, yoksa kısa numara diye reddediliyorlardı.
+- Testler: `OfflineLibraryTest` (yönlendirme, birleştirme, kurulu olmayan kitap, araç çıktıları, yer kuralları,
+  sesli komut, numaralar); masaüstü `AppUiTest` 🆘 ekranını açıp kapatır (ekran görüntüsü `05a-acil-durum`).
+- Bilinen sınır: İngilizce kitaplarda Türkçe sorgu çoğu zaman sonuç vermez; araç açıklaması modele İngilizce
+  terimle de aramasını söyler. Dil modeli yokken (hazır cevaplar) yalnızca Türkçe kitaplar işe yarar.

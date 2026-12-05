@@ -54,6 +54,8 @@ class AndroidModelStorage(
 
     override fun pathOf(item: LockedItem): String = file(item).absolutePath
 
+    override fun partialBytes(item: LockedItem): Long = partialFile(item).let { if (it.isFile) it.length() else 0L }
+
     override fun commit(item: LockedItem, tempPath: String) {
         val src = File(tempPath)
         val dst = file(item)

@@ -76,6 +76,9 @@ class DesktopModelStorage(
 
     override fun pathOf(item: LockedItem): String = file(item).absolutePath
 
+    /** rick-kapi resumes into "<sha256>.part" (see DesktopKapi.partialFile). */
+    override fun partialBytes(item: LockedItem): Long = File(partialDir, item.sha256 + ".part").let { if (it.isFile) it.length() else 0L }
+
     override fun commit(item: LockedItem, tempPath: String) {
         val src = File(tempPath)
         val dst = file(item)

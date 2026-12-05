@@ -32,6 +32,8 @@ sealed interface QuickCommand {
     data object Back : QuickCommand
     /** In-app: close everything, back to the chat: "ana ekran". */
     data object MainScreen : QuickCommand
+    /** In-app: the built-in emergency screen ("acil durum", "ilk yardım", "deprem oldu"). */
+    data object Emergency : QuickCommand
     /** In-app: turn the page on screen ("aşağı kaydır" +1, "yukarı kaydır" -1). */
     data class Page(val dir: Int) : QuickCommand
     /** The device itself: torch, volume, music, setting panels, battery, call / message, directions. */
@@ -48,6 +50,10 @@ object QuickCommandRouter {
     private val TIME = Regex("^(?:simdi )?saat(?:in)? kac(?: oldu)?$POLITE$|^saati (?:soyle|soyler misin)$|^saat ne$")
     private val DATE = Regex("^(?:bugun )?(?:ayin kaci|tarih ne|bugunun tarihi(?: ne)?|ne gun|gunlerden ne|hangi gundeyiz|hangi gun|tarih kac)$POLITE$")
     private val BACK = Regex("^(?:geri|geri don|geri git|geri gel|bir onceki ekran|onceki ekran|kapat|bunu kapat|ekrani kapat|cik|cikis|disari cik|buradan cik)$")
+    private val EMERGENCY = Regex(
+        "^(?:acil durum|acil durum ekrani|acil durum ekranini ac|acil durumu ac|acil durum bilgileri|acil yardim|sos|" +
+            "ilk yardim|ilk yardim bilgileri|ilk yardim ekrani|ilk yardimi ac|deprem oldu|deprem oluyor|deprem aninda ne yapmaliyim)$",
+    )
     private val HOME = Regex("^(?:ana ekran|ana ekrana don|ana ekrana git|ana sayfa|ana sayfaya don|sohbete don|basa don|en basa don)$")
     private val PAGE_DOWN = Regex("^(?:asagi|asagi in|asagi kaydir|asagiya kaydir|sayfayi asagi kaydir|kaydir|devamini goster|sayfayi cevir|sonraki sayfa)$")
     private val PAGE_UP = Regex("^(?:yukari|yukari cik|yukari kaydir|yukariya kaydir|sayfayi yukari kaydir|onceki sayfa)$")
@@ -89,6 +95,7 @@ object QuickCommandRouter {
         if (STOP.matches(n)) return QuickCommand.StopSpeaking
         if (BACK.matches(n)) return QuickCommand.Back
         if (HOME.matches(n)) return QuickCommand.MainScreen
+        if (EMERGENCY.matches(n.replace(Regex("[?.!]+$"), "").trim())) return QuickCommand.Emergency
         if (PAGE_DOWN.matches(n)) return QuickCommand.Page(1)
         if (PAGE_UP.matches(n)) return QuickCommand.Page(-1)
         PLANET.matchEntire(n)?.let { m -> io.github.ahmetdurmus1218.jarvis.core.vision.PlanetKind.fromSpeech(m.groupValues[1])?.let { return QuickCommand.ShowPlanet(it) } }

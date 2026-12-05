@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.ui
 
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
+import io.github.ahmetdurmus1218.jarvis.core.models.StorageCheck
 import io.github.ahmetdurmus1218.jarvis.core.models.formatBytes
 import io.github.ahmetdurmus1218.jarvis.core.net.DownloadPolicy
 import io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent
@@ -195,6 +196,11 @@ class ModelInstaller(
             pending.forEach { setStatus(it.id, ItemStatus.Failed(gateMissingText())) }
             return false
         }
+        // Never fill the device: what is still to download must fit, with room left for the phone itself.
+        storageProblem(pending)?.let { text ->
+            pending.forEach { setStatus(it.id, ItemStatus.Failed(text)) }
+            return false
+        }
         val req = ApprovalRequest(
             title = "İnternet erişimi onayı",
             action = "${pending.size} dosya indirilecek",
@@ -354,6 +360,17 @@ class ModelInstaller(
         bridge.models.delete(item)
         _status.value = _status.value - item.id
         _installedVersion.value++
+    }
+
+    /** Bytes still to download for [items] (an interrupted transfer resumes where it stopped). */
+    fun bytesToDownload(items: List<LockedItem>): Long =
+        items.distinctBy { it.id }.sumOf { (it.size - runCatching { bridge.models.partialBytes(it) }.getOrDefault(0L)).coerceAtLeast(0L) }
+
+    /** Why [items] cannot be downloaded for lack of space, or null when they fit. */
+    fun storageProblem(items: List<LockedItem>): String? {
+        val free = runCatching { bridge.freeStorageBytes() }.getOrDefault(0L)
+        val needed = bytesToDownload(items)
+        return if (StorageCheck.fits(free, needed)) null else StorageCheck.notEnoughText(free, needed)
     }
 
     fun gateMissingText(): String = when (bridge.platform) {

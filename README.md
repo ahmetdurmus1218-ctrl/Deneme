@@ -142,12 +142,37 @@ aynıysa onu alır, internete hiç çıkmaz:
 4. Rick dosyanın SHA-256 özetini hesaplar; kilit listesindeki bir dosyayla eşleşirse kurar. Eşleşmezse kırmızı
    **"Doğrulanamadı"** uyarısı gösterir ve iki ayrı onay ister — emin değilseniz reddedin.
 
-## 4b. Wikipedia ve belgeler
+## 4b. Wikipedia, kitaplar ve belgeler
 
 - **Wikipedia:** Modeller → "Türkçe Wikipedia (resimsiz)" → İndir (3,7 GB; Wi-Fi'de indirin). Kurulunca bilgi
   soruları kaynak gösterilerek cevaplanır.
+- **Kitaplar (📚):** Modeller ekranındaki "Kitaplar" bölümünden isteğe bağlı olarak:
+  - **Sağlık:** MDWiki tıp ansiklopedisi (İngilizce),
+  - **Tamir:** iFixit tamir rehberleri (Türkçe),
+  - **Afet ve yaşam:** Appropedia: su, enerji, tarım (İngilizce),
+  - **Vikikitap:** Türkçe açık kitaplar.
+
+  Kurulan her kitap internetsiz okunur. Rick sorularınızda Wikipedia ile birlikte bunlara da bakar ve cevabın
+  hangi kitaptan geldiğini gösterir. İngilizce kitaplardan gelen bilgiyi Türkçe anlatır (bunun için dil modeli
+  kurulu olmalı).
+- **Yer kontrolü:** İndirmeden önce Rick telefonda yer olup olmadığına bakar. Telefonun kendisi için her zaman
+  1 GB boş bırakır, yetmiyorsa ne kadar yer açmanız gerektiğini söyler. Boş alan 2 GB'ın altına inince Rick sizi
+  uyarır.
 - **Belgeleriniz:** Hafıza → "Belge ekle (PDF / TXT / MD)". Sonra "kira sözleşmemde depozito ne kadar?" gibi sorun.
   Belgeler yalnızca cihazınızda saklanır.
+
+## 4b-2. 🆘 Acil durum
+
+Sohbet ekranında yazı kutusunun altındaki **🆘** düğmesine basın ya da "Rick, acil durum", "ilk yardım",
+"deprem oldu" deyin. Açılan ekranda:
+
+- önemli numaralar (112, 114 zehir danışma, 177 orman yangını, 187 doğal gaz, 158 sahil güvenlik); telefonda
+  **📞 Ara** numarayı çevirir, aramayı siz başlatırsınız,
+- deprem anında ve sonrasında yapılacaklar, enkaz altında kalınca,
+- temel ilk yardım (kanama, yanık, kırık, boğulma), içme suyu güvenliği, afet çantası.
+
+Bu ekran uygulamanın içindedir: dil modeli, kitap ya da internet olmadan hemen açılır. Bilgiler AFAD ve Türk
+Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin yerini tutmaz.
 
 ## 4c. Eğlenceli özellikler
 
@@ -155,7 +180,7 @@ aynıysa onu alır, internete hiç çıkmaz:
   paketini indirin. ✋ ateş, ✋✋ mühür halkaları, 🤏 gezegen ("Rick, Mars yap"), ✊→✋ patlatma, ☝️☝️ şimşek, ☝️ ışık izi.
   Basılı tutun: 👍 dinle, ✌️ "bu ne?", ✊ sus. ⚙ ile efektleri tek tek kapatın, adınızı yazın (yüz kilidi).
 - **Kahve falı:** 📷 → "☕ Kahve falı" ile fincan fotoğrafını seçin (görebilen model gerekir).
-- **☰ menüsü** (sohbet ekranı): günlük brifing, yapılacaklar, ev, kitaplık, el kontrolü, uyku modu.
+- **☰ menüsü** (sohbet ekranı): acil durum, günlük brifing, yapılacaklar, ev, kitaplık, el kontrolü, uyku modu.
 - **Günlük brifing:** "Rick, brifing ver" ya da "aydınlat beni": tarih, gün ışığı, yapılacaklar, okuduğunuz kitap, ev.
 - **Yapılacaklar (✅):** "not al: süt al", "yapılacaklarım neler?", "fatura tamam".
 - **Temalar:** Ayarlar → Görünüm: yedi tema, yazı boyutu, "Hareketi azalt".
@@ -269,6 +294,10 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Whisper small (sherpa-onnx) | `csukuangfj/sherpa-onnx-whisper-small` | MIT (OpenAI Whisper) |
 | Piper `tr_TR-dfki-medium` | `k2-fsa/sherpa-onnx` `tts-models` (kaynak: `rhasspy/piper-voices`) | piper-voices deposu MIT; sesin eğitim verisi DFKI'nin Türkçe ses verisidir — ayrıntı için model kartına bakın: <https://huggingface.co/rhasspy/piper-voices/blob/main/tr/tr_TR/dfki/medium/MODEL_CARD> |
 | Türkçe Wikipedia (ZIM) | Kiwix | CC BY-SA 4.0 |
+| MDWiki (ZIM) | Kiwix / mdwiki.org | CC BY-SA 4.0 |
+| iFixit Türkçe (ZIM) | Kiwix / iFixit | CC BY-NC-SA 3.0 (ticari olmayan kullanım) |
+| Appropedia (ZIM) | Kiwix / appropedia.org | CC BY-SA 4.0 |
+| Vikikitap Türkçe (ZIM) | Kiwix / Wikibooks | CC BY-SA 4.0 |
 | llama.cpp `llama-server` | `ggml-org/llama.cpp` | MIT |
 | kiwix-tools | Kiwix | GPL-3.0 |
 | MediaPipe el/yüz modelleri (hand_landmarker, BlazeFace) | Google (`storage.googleapis.com/mediapipe-models`) | Apache-2.0 |

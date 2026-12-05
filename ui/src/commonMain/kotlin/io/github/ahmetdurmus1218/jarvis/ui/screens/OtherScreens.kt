@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import io.github.ahmetdurmus1218.jarvis.core.memory.Fact
 import io.github.ahmetdurmus1218.jarvis.core.memory.MemoryStore
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
+import io.github.ahmetdurmus1218.jarvis.core.models.StorageCheck
 import io.github.ahmetdurmus1218.jarvis.core.models.formatBytes
 import io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.DocumentIndex
@@ -68,8 +69,14 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
     var msg by remember { mutableStateOf<String?>(null) }
     val items = registry.forPlatform(bridge.platform)
     val gate by bridge.downloader.state.collectAsState()
+    // Free space, read again after every install or delete.
+    val free = remember(version, status.size) { runCatching { bridge.freeStorageBytes() }.getOrDefault(0L) }
     ScreenColumn("Modeller") {
         Text("Her dosyanın SHA-256 özeti models.lock.json ile karşılaştırılır. Kilit: ${registry.lock.generatedAt ?: "boş"}", color = JarvisColors.TextDim, fontSize = 12.sp)
+        if (free > 0) {
+            val low = StorageCheck.lowWarning(free)
+            Text(low?.let { "⚠ $it" } ?: "Boş alan: ${formatBytes(free)}", color = if (low != null) JarvisColors.Red else JarvisColors.TextDim, fontSize = 13.sp)
+        }
         when (val g = gate) {
             is DownloadState.Ready -> Text("İndirme yolu: ${g.label}", color = JarvisColors.Green, fontSize = 13.sp)
             DownloadState.Unavailable -> Text(installer.gateMissingText(), color = JarvisColors.Amber, fontSize = 13.sp)
@@ -90,7 +97,15 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
         msg?.let { Text(it, color = JarvisColors.Amber) }
         if (items.isEmpty()) Text("Bu sürümün kilit dosyasında model yok.", color = JarvisColors.Amber)
         val busy by installer.busy.collectAsState()
-        items.groupBy { it.group }.forEach { (_, group) ->
+        val firstBook = items.firstOrNull { it.kind == "zim" }?.group
+        items.groupBy { it.group }.forEach { (groupId, group) ->
+            if (groupId == firstBook) {
+                Text("📚 Kitaplar", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                Text(
+                    "İnternetsiz okunur. Rick sorularınızı kurulu kitaplardan kaynak göstererek cevaplar: Wikipedia, sağlık, tamir, afet ve yaşam.",
+                    color = JarvisColors.TextDim, fontSize = 12.sp,
+                )
+            }
             // One button per group: Whisper needs encoder + decoder + tokens together.
             val installedFlags = group.map { item -> remember(version, item.id) { bridge.models.isInstalled(item) } }
             group.forEachIndexed { i, item -> ItemRow(item, status[item.id], installedFlags[i]) }
@@ -102,7 +117,14 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
                     TextButton(enabled = !busy, onClick = { group.forEach { installer.delete(it) } }) { Text("Sil") }
                 } else {
                     val label = if (missing.size > 1) "İndir (${missing.size} dosya, ${formatBytes(missing.sumOf { it.size })})" else "İndir"
-                    TextButton(enabled = !busy, onClick = { installer.installInBackground(missing, "Kullanıcı isteği: ${group.first().title}") }) { Text(label) }
+                    TextButton(enabled = !busy, onClick = {
+                        // Checked before the approval screen: no point in asking for a download that cannot fit.
+                        val problem = installer.storageProblem(missing)
+                        if (problem != null) {
+                            // Shown under the item itself, where the user just tapped.
+                            missing.forEach { installer.setStatus(it.id, io.github.ahmetdurmus1218.jarvis.ui.ItemStatus.Failed(problem)) }
+                        } else installer.installInBackground(missing, "Kullanıcı isteği: ${group.first().title}")
+                    }) { Text(label) }
                 }
             }
         }

@@ -160,6 +160,11 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [ ] Yeni ana ekranın CI ekran görüntüleri kullanıcıya gösterilecek.
 - [x] Gerçek göz (kod): kullanıcının seçtiği kamu malı göz fotoğrafı, ışığa duyarlı göz bebeği, gerçek kapalı göz fotoğrafından göz kırpma; varsayılan görünüm (D50).
 - [x] Gerçek gözün CI ekran görüntüsü (33-gercek-goz) kullanıcıya gösterildi; kapak köşe düzeltmesi, çerçevesiz kenar, çizim hızı (göz yalnızca kıpırdarken çizilir).
+- [x] v1.6.0 (kod): HAS_Disk fikirleri telefonda (D51): 📚 kitaplar (MDWiki, iFixit TR, Appropedia, Vikikitap TR) tek
+  kütüphanede, 🆘 acil durum ekranı (düğme, ☰, sesli komut), indirmeden önce yer kontrolü ve az yer uyarısı. Kilit
+  artık mevcut öğeleri koruyor (`--keep`). Core, UI ve masaüstü testleri yerelde yeşil.
+- [ ] v1.6.0: `lock-models` yeni kitapları kilide yazacak (CI); Android derlemesi ve emülatör CI'da doğrulanacak.
+- [ ] v1.6.0: yayım kullanıcının onayını bekliyor (`.github/release-request` → `v1.6.0`).
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
@@ -175,3 +180,5 @@ Yayım kullanıcının onayını bekliyor (`.github/release-request` → `v1.5.0
 beğenmedi, "ütopik" bir görünüm istedi: üç ana ekran taslağı gönderildi, seçimi bekleniyor. CI notu: GitHub
 artifact kotası dolu olduğu için iş akışları dosyaları önbellekle aktarıyor; emülatör ekran görüntüleri günlüğe
 küçük resim olarak basılıyor.
+Oturum 4 (2026-12-05): Kullanıcı HAS_Disk'e (Raspberry Pi çevrimdışı bilgi kutusu) benzer bir şeyi telefonda istedi ve
+üç maddeyi onayladı: kitaplar, acil durum ekranı, yer uyarısı (D51). Pi tarafı yapılmadı (Kale'de internet izni yok).

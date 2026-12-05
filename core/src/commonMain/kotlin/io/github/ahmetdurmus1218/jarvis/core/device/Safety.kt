@@ -11,7 +11,8 @@ object CallSafety {
     enum class Kind { EMERGENCY, PAID, UNKNOWN_NUMBER, CONTACT }
 
     /** Emergency numbers (Turkey, plus the common international ones). */
-    private val EMERGENCY = setOf("112", "110", "155", "156", "177", "158", "183", "122", "911", "999")
+    // 114 poison advice (UZEM) and 187 natural-gas emergency are free public lines too (the 🆘 screen lists them).
+    private val EMERGENCY = setOf("112", "110", "155", "156", "177", "158", "183", "122", "114", "187", "911", "999")
 
     /** [number] as dialled (digits and an optional leading +); [fromContacts]: it came from the address book. */
     fun kind(number: String, fromContacts: Boolean): Kind {

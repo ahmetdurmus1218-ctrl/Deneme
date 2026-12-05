@@ -63,6 +63,8 @@ interface PlatformBridge {
     val platform: Platform
     val appVersion: String
     fun deviceInfo(): DeviceInfo
+    /** Free bytes where models and books are stored (0 when unknown). */
+    fun freeStorageBytes(): Long = deviceInfo().freeStorageBytes
     val files: AppFiles
     val speechInput: SpeechInput?
     val speechOutput: SpeechOutput?
@@ -334,6 +336,9 @@ interface ModelStorage {
     fun keepUnverified(tempPath: String, fileName: String)
     /** Opens the system file picker and copies the chosen file into a temp location while hashing it. */
     suspend fun pickAndImport(): ImportOutcome
+
+    /** Bytes of [item] already downloaded by an interrupted transfer (they are resumed, not needed again). */
+    fun partialBytes(item: LockedItem): Long = 0L
 
     /**
      * Looks for [items] already on this device — an older installation, the Downloads folder, other

@@ -146,6 +146,85 @@
       }
     },
     {
+      "id": "kitap-saglik-mdwiki",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Sağlık: MDWiki tıp ansiklopedisi (İngilizce, resimsiz)",
+      "group": "kitap-saglik",
+      "license": "CC BY-SA 4.0",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/other/",
+        "prefixes": [
+          "mdwiki_en_all_nopic_",
+          "mdwiki_en_all_maxi_"
+        ]
+      }
+    },
+    {
+      "id": "kitap-tamir-ifixit-tr",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Tamir: iFixit tamir rehberleri (Türkçe)",
+      "group": "kitap-tamir",
+      "license": "CC BY-NC-SA 3.0",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/ifixit/",
+        "prefixes": [
+          "ifixit_tr_all_"
+        ]
+      }
+    },
+    {
+      "id": "kitap-afet-appropedia",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Afet ve yaşam: Appropedia — su, enerji, tarım (İngilizce)",
+      "group": "kitap-afet",
+      "license": "CC BY-SA 4.0",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/other/",
+        "prefixes": [
+          "appropedia_en_all_nopic_",
+          "appropedia_en_all_maxi_"
+        ]
+      }
+    },
+    {
+      "id": "kitap-vikikitap-tr",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Vikikitap: Türkçe açık kitaplar",
+      "group": "kitap-vikikitap",
+      "license": "CC BY-SA 4.0",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/wikibooks/",
+        "prefixes": [
+          "wikibooks_tr_all_maxi_",
+          "wikibooks_tr_all_nopic_"
+        ]
+      }
+    },
+    {
       "id": "bin-llama-server-vulkan",
       "kind": "binary",
       "platforms": [

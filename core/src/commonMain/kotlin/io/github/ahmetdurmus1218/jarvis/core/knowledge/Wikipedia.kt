@@ -13,7 +13,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-data class WikiHit(val title: String, val path: String, val snippet: String = "")
+/** One search hit; [source] names its book ("Türkçe Wikipedia", "Sağlık: MDWiki") when it comes from the library. */
+data class WikiHit(val title: String, val path: String, val snippet: String = "", val source: String = "")
 
 /** What a platform provides for an offline Wikipedia (libkiwix on Android, kiwix-serve on PC). */
 interface ZimBackend {
@@ -32,6 +33,12 @@ data class WikiArticle(val title: String, val path: String, val text: String)
 /** Search and reading on top of a [ZimBackend], shared by both platforms. */
 class Wikipedia(private val backend: ZimBackend) {
     fun isReady(): Boolean = backend.isReady()
+
+    /** The book an article path belongs to, when the backend is the multi-book [ZimLibrary]. */
+    fun sourceOf(path: String): String? = (backend as? ZimLibrary)?.labelOf(path)
+
+    /** Names of the installed books ("Türkçe Wikipedia", "Sağlık: MDWiki"…). */
+    fun installedBooks(): List<String> = (backend as? ZimLibrary)?.installed()?.map { it.label } ?: listOfNotNull("Türkçe Wikipedia".takeIf { isReady() })
 
     /** Title hits first (an exact title wins), then full-text hits, without duplicates. */
     suspend fun search(question: String, limit: Int = 5): List<WikiHit> {
@@ -86,10 +93,11 @@ object WikiQuery {
 
 private fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 
-/** wiki_ara: searches the offline Wikipedia and returns the hits plus the start of the best article. */
+/** wiki_ara: searches the offline library (Wikipedia and the other installed books) and returns the hits plus the start of the best article. */
 class WikiAraTool(private val wiki: Wikipedia?, private val label: String = "Türkçe Wikipedia") : Tool {
     override val name = "wiki_ara"
-    override val description = "Çevrimdışı $label'da arama yapar; sonuçları ve en iyi makalenin başını verir."
+    override val description = "Çevrimdışı kütüphanede ($label ve kuruluysa sağlık, tamir, afet kitapları) arama yapar; " +
+        "sonuçları ve en iyi makalenin başını verir. İngilizce kitaplarda bir şey bulunamazsa İngilizce terimle de ara."
     override val parameters = "{\"sorgu\": \"metin\"}"
     override val trust = Trust.UNTRUSTED
 
@@ -102,12 +110,21 @@ class WikiAraTool(private val wiki: Wikipedia?, private val label: String = "Tü
         return ToolOutput(
             buildJsonObject {
                 put("sorgu", q)
-                put("kaynak", label)
+                put("kaynak", hits.firstOrNull()?.source?.ifBlank { null } ?: label)
                 put("sonuclar", buildJsonArray {
-                    hits.forEach { h -> add(buildJsonObject { put("baslik", h.title); put("yol", h.path); put("ozet", h.snippet) }) }
+                    hits.forEach { h ->
+                        add(buildJsonObject {
+                            put("baslik", h.title); put("yol", h.path); put("ozet", h.snippet)
+                            if (h.source.isNotBlank()) put("kitap", h.source)
+                        })
+                    }
                 })
                 if (first != null) {
-                    put("ilk_makale", buildJsonObject { put("baslik", first.title); put("yol", first.path); put("metin", first.text) })
+                    put("ilk_makale", buildJsonObject {
+                        put("baslik", first.title); put("yol", first.path)
+                        wiki.sourceOf(first.path)?.let { put("kitap", it) }
+                        put("metin", first.text)
+                    })
                 }
             }.toString(),
             ok = hits.isNotEmpty(),
@@ -137,6 +154,7 @@ class WikiOkuTool(private val wiki: Wikipedia?) : Tool {
         return ToolOutput(
             buildJsonObject {
                 put("baslik", a.title); put("yol", a.path); put("parca", part)
+                wiki.sourceOf(a.path)?.let { put("kitap", it) }
                 put("devami_var", part * Wikipedia.PART_CHARS < total)
                 put("metin", a.text)
             }.toString(),

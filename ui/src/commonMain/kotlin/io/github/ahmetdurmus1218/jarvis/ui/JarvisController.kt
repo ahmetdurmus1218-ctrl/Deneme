@@ -653,7 +653,8 @@ class JarvisController(
                     return
                 }
                 val inApp = ev.command is QuickCommand.ShowPlanet || ev.command is QuickCommand.HandControl || ev.command is QuickCommand.Home ||
-                    ev.command == QuickCommand.Sleep || ev.command == QuickCommand.Back || ev.command == QuickCommand.MainScreen || ev.command is QuickCommand.Page
+                    ev.command == QuickCommand.Sleep || ev.command == QuickCommand.Back || ev.command == QuickCommand.MainScreen || ev.command is QuickCommand.Page ||
+                    ev.command == QuickCommand.Emergency
                 if (inApp) _appCommands.tryEmit(ev.command)
                 val error = if (inApp) null else bridge.execute(ev.command)
                 if (error == null) logHandoff(ev.command)

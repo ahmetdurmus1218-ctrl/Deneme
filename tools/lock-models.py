@@ -8,7 +8,8 @@ Kiwix master-mirror path), the byte size and the SHA-256. Sources:
   * Kiwix ZIM: the official <file>.sha256 published next to each ZIM.
   * Kiwix release binaries: hashed locally (no published checksum).
 
-Usage: python3 tools/lock-models.py [--select tools/models.select.json] [--out models.lock.json]
+Usage: python3 tools/lock-models.py [--select tools/models.select.json] [--out models.lock.json] [--keep models.lock.json]
+With --keep, items that are already locked stay exactly as they are and only new ids are resolved.
 Needs network access to huggingface.co, api.github.com and download.kiwix.org (run it in CI).
 """
 import argparse
@@ -161,9 +162,16 @@ def kiwix_listing(directory):
 
 
 def resolve_kiwix_zim(src):
-    names = [n for n in kiwix_listing(src["dir"]) if n.startswith(src["prefix"]) and n.endswith(".zim")]
+    # "prefixes" lists alternatives in order of preference (e.g. the picture-less edition first).
+    prefixes = src.get("prefixes") or [src["prefix"]]
+    listing = kiwix_listing(src["dir"])
+    names = []
+    for prefix in prefixes:
+        names = [n for n in listing if n.startswith(prefix) and n.endswith(".zim")]
+        if names:
+            break
     if not names:
-        raise SystemExit(f"no ZIM with prefix {src['prefix']}")
+        raise LookupError(f"no ZIM in {src['dir']} with prefix {' / '.join(prefixes)}")
     name = sorted(names)[-1]
     sha_line = get_text(KIWIX_LIST + src["dir"] + name + ".sha256").split()
     sha = sha_line[0].lower()
@@ -197,10 +205,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--select", default="tools/models.select.json")
     ap.add_argument("--out", default="models.lock.json")
+    ap.add_argument("--keep", metavar="OLD_LOCK",
+                    help="keep every item already locked in OLD_LOCK unchanged and only resolve new ids "
+                         "(adding a book must not move the Wikipedia users already downloaded to a new edition)")
     args = ap.parse_args()
     select = json.load(open(args.select, encoding="utf-8"))
+    kept = {}
+    if args.keep and os.path.exists(args.keep):
+        kept = {it["id"]: it for it in json.load(open(args.keep, encoding="utf-8")).get("items", [])}
     items = []
     for entry in select["items"]:
+        if entry["id"] in kept:
+            items.append(kept[entry["id"]])
+            print(f"kept {entry['id']}: {kept[entry['id']]['fileName']}", file=sys.stderr)
+            continue
         src = entry["source"]
         try:
             resolved = RESOLVERS[src["type"]](src)

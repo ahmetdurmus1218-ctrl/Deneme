@@ -256,12 +256,14 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         var homeOpen by remember { mutableStateOf(false) }
         var libraryOpen by remember { mutableStateOf(false) }
         var todoOpen by remember { mutableStateOf(false) }
+        var emergencyOpen by remember { mutableStateOf(false) }
         var notice by remember { mutableStateOf<String?>(null) }
         var sleeping by remember { mutableStateOf(false) }
         var waking by remember { mutableStateOf(false) }
         // Never stuck: one step back (voice "geri", ✌️ held, the phone's back button) …
         fun goBack(): Boolean = when {
             approval != null -> { graph.installer.answerApproval(false); true }
+            emergencyOpen -> { emergencyOpen = false; true }
             cameraOpen -> { cameraOpen = false; true }
             homeOpen -> { homeOpen = false; true }
             libraryOpen -> { libraryOpen = false; true }
@@ -278,6 +280,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             homeOpen = false
             libraryOpen = false
             todoOpen = false
+            emergencyOpen = false
             sleeping = false
             tab = Tab.CHAT
         }
@@ -307,6 +310,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Home -> c.action.notice()?.let { notice = it }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Back -> goBack()
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.MainScreen -> closeAll()
+                    io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Page -> io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.pageScroll?.let { sc ->
                         scope.launch { sc.animateScrollBy(c.dir * sc.viewportSize * 0.7f) }
                     }
@@ -353,6 +357,13 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         // The voice chosen in Settings (man / woman, Rick's own or the phone's).
         LaunchedEffect(settings.voiceId) { graph.bridge.speechOutput?.choose(settings.voiceId) }
         LaunchedEffect(Unit) { graph.bridge.downloader.refresh() }
+        // A nearly full phone: say so when Rick opens and after every download (once per change).
+        val installedNow by graph.installer.installedVersion.collectAsState()
+        LaunchedEffect(installedNow, wizard) {
+            if (wizard) return@LaunchedEffect
+            val free = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { graph.bridge.freeStorageBytes() }.getOrDefault(0L) }
+            io.github.ahmetdurmus1218.jarvis.core.models.StorageCheck.lowWarning(free)?.let { controller.showNotice("⚠ $it") }
+        }
         // Load the language model and the speech recognizer as soon as the app is open (and again
         // after the wizard installed them), so the first question is answered without a long wait.
         LaunchedEffect(wizard) {
@@ -456,6 +467,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                     ChatScreen(
                                         controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer,
                                         menu = listOf(
+                                            "🆘 Acil durum" to { emergencyOpen = true },
                                             "☀ Günlük brifing" to { controller.send("Rick, brifing ver") },
                                             "✅ Yapılacaklar" to { todoOpen = true },
                                             "🏠 Ev" to { homeOpen = true },
@@ -475,6 +487,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                             "✋ El kontrolü (efektler)" to { cameraOpen = true },
                                             "🌙 Uyku modu" to { sleeping = true },
                                         ),
+                                        onEmergency = { emergencyOpen = true },
                                     )
                                 }
                                 if (settings.hudMark == 2) Mark2(graph, settings.city, chat) else chat()
@@ -490,6 +503,17 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
             if (todoOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TodoPanel(graph.todos) { todoOpen = false }
             if (libraryOpen) LibraryPanel(graph.library, graph.assistant, pickPhoto = { graph.bridge.pickImageJpeg() }) { libraryOpen = false }
+            if (emergencyOpen) {
+                // The phone opens its dialer with the number (the user presses call); the PC cannot call.
+                val dial: (suspend (String) -> String?)? = if (graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) {
+                    { number ->
+                        graph.bridge.execute(
+                            io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Device(io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.Call(number)),
+                        )
+                    }
+                } else null
+                io.github.ahmetdurmus1218.jarvis.ui.screens.EmergencyPanel(dial) { emergencyOpen = false }
+            }
             if (sleeping) {
                 SleepScreen(graph.bridge, settings) { sleeping = false; waking = true }
             } else if (waking) {
@@ -498,7 +522,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                         "Beyin" to graph.engineLabel,
                         "Ses tanıma" to (graph.bridge.speechInput?.engineName ?: "yok"),
                         "Ses" to (graph.bridge.speechOutput?.engineName ?: "yok"),
-                        "Wikipedia" to (if (graph.bridge.zim?.isReady() == true) "hazır" else "kurulu değil"),
+                        "Kütüphane" to (graph.wiki?.installedBooks()?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "kurulu değil"),
                         "Belgeler" to "${graph.documents.list().size} belge",
                         "Ev" to "simülasyon · 2 ışık, 2 kahve makinesi",
                         "Ağ" to "kapalı · her şey bu cihazda",

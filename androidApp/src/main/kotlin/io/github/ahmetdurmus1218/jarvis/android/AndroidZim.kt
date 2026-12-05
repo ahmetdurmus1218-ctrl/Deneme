@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.android
 
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimBackend
+import io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimLibrary
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import kotlinx.coroutines.Dispatchers
@@ -102,5 +103,14 @@ class AndroidZim(private val zimPath: () -> String?) : ZimBackend {
         /** Path of the installed, verified Turkish Wikipedia ZIM, if any. */
         fun installedZim(storage: AndroidModelStorage, registry: ModelRegistry): String? =
             registry.forPlatform(Platform.ANDROID).filter { it.kind == "zim" }.firstOrNull { storage.isInstalled(it) }?.let(storage::pathOf)
+
+        /**
+         * Every locked book as one library; each book opens its own ZIM once that file is installed and
+         * verified (until then it is simply left out of searches).
+         */
+        fun library(storage: AndroidModelStorage, registry: ModelRegistry): ZimLibrary =
+            ZimLibrary.of(registry.forPlatform(Platform.ANDROID)) { item ->
+                AndroidZim { item.takeIf { storage.isInstalled(it) }?.let(storage::pathOf) }
+            }
     }
 }
