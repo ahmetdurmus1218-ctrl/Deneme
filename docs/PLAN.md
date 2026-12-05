@@ -163,7 +163,9 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.6.0 (kod): HAS_Disk fikirleri telefonda (D51): 📚 kitaplar (MDWiki, iFixit TR, Appropedia, Vikikitap TR) tek
   kütüphanede, 🆘 acil durum ekranı (düğme, ☰, sesli komut), indirmeden önce yer kontrolü ve az yer uyarısı. Kilit
   artık mevcut öğeleri koruyor (`--keep`). Core, UI ve masaüstü testleri yerelde yeşil.
-- [ ] v1.6.0: `lock-models` yeni kitapları kilide yazacak (CI); Android derlemesi ve emülatör CI'da doğrulanacak.
+- [x] v1.6.0: `lock-models` yeni kitapları kilide yazdı (Wikipedia 2026-09 korundu); MDWiki'nin resimsiz sürümü yok, resimli seçildi.
+- [x] v1.6.0: İngilizce kitaplar için Türkçe → İngilizce arama terimleri (`SearchTerms`, kullanıcı kararı bize bıraktı).
+- [ ] v1.6.0: emülatör testi CI'da yeşil olacak (ilk koşuda emülatörün kendi "googlesdksetup yanıt vermiyor" uyarısı yazmayı engelledi).
 - [ ] v1.6.0: yayım kullanıcının onayını bekliyor (`.github/release-request` → `v1.6.0`).
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 

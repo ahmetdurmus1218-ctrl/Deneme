@@ -10,6 +10,8 @@ class ZimBook(
     /** Short name shown with every hit and source: "Türkçe Wikipedia", "Sağlık: MDWiki". */
     val label: String,
     val backend: ZimBackend,
+    /** An English book: a Turkish query is searched with its English words ([SearchTerms]) first. */
+    val english: Boolean = false,
 )
 
 /**
@@ -26,9 +28,9 @@ class ZimLibrary(private val books: List<ZimBook>) : ZimBackend, AutoCloseable {
 
     override fun isReady(): Boolean = installed().isNotEmpty()
 
-    override suspend fun titleSearch(query: String, limit: Int): List<WikiHit> = merged(query, limit) { b -> b.backend.titleSearch(query, limit) }
+    override suspend fun titleSearch(query: String, limit: Int): List<WikiHit> = merged(query, limit) { b, q -> b.backend.titleSearch(q, limit) }
 
-    override suspend fun fullTextSearch(query: String, limit: Int): List<WikiHit> = merged(query, limit) { b -> b.backend.fullTextSearch(query, limit) }
+    override suspend fun fullTextSearch(query: String, limit: Int): List<WikiHit> = merged(query, limit) { b, q -> b.backend.fullTextSearch(q, limit) }
 
     override suspend fun article(path: String): Pair<String, String>? {
         val (book, inner) = route(path) ?: return null
@@ -59,12 +61,19 @@ class ZimLibrary(private val books: List<ZimBook>) : ZimBackend, AutoCloseable {
      * Hits from every installed book: an exact title match from any book first, then the books' hits
      * taken in turn (Wikipedia, then the others), so one large book cannot push the rest out.
      */
-    private suspend fun merged(query: String, limit: Int, search: suspend (ZimBook) -> List<WikiHit>): List<WikiHit> {
+    private suspend fun merged(query: String, limit: Int, search: suspend (ZimBook, String) -> List<WikiHit>): List<WikiHit> {
+        val english = SearchTerms.toEnglish(query)
         val perBook = installed().map { b ->
-            runCatching { search(b) }.getOrDefault(emptyList()).map { h -> h.copy(path = outerPath(b, h.path), source = b.label) }
+            // An English book is searched with the English words first, then (if that finds nothing) as asked.
+            val hits = if (b.english && english != null) {
+                runCatching { search(b, english) }.getOrDefault(emptyList()).ifEmpty { runCatching { search(b, query) }.getOrDefault(emptyList()) }
+            } else {
+                runCatching { search(b, query) }.getOrDefault(emptyList())
+            }
+            hits.map { h -> h.copy(path = outerPath(b, h.path), source = b.label) }
         }
-        val nq = Turkish.normalize(query)
-        val exact = perBook.flatten().filter { Turkish.normalize(it.title) == nq }
+        val wanted = setOfNotNull(Turkish.normalize(query), english?.let(Turkish::normalize))
+        val exact = perBook.flatten().filter { Turkish.normalize(it.title) in wanted }
         val interleaved = buildList {
             val longest = perBook.maxOfOrNull { it.size } ?: 0
             for (i in 0 until longest) perBook.forEach { hits -> hits.getOrNull(i)?.let(::add) }
@@ -88,9 +97,12 @@ class ZimLibrary(private val books: List<ZimBook>) : ZimBackend, AutoCloseable {
         fun of(zims: List<LockedItem>, backendFor: (LockedItem) -> ZimBackend): ZimLibrary {
             val ordered = zims.filter { it.kind == "zim" }.distinctBy { it.group }
                 .sortedBy { if (it.group == WIKIPEDIA_GROUP) 0 else 1 }
-            return ZimLibrary(ordered.map { ZimBook(it.group, labelFor(it), backendFor(it)) })
+            return ZimLibrary(ordered.map { ZimBook(it.group, labelFor(it), backendFor(it), english = isEnglish(it)) })
         }
 
         const val WIKIPEDIA_GROUP = "wiki-tr"
+
+        /** Kiwix names carry the language: "mdwiki_en_all_maxi_2025-11.zim". */
+        fun isEnglish(item: LockedItem): Boolean = "_en_" in item.fileName
     }
 }

@@ -638,5 +638,13 @@ kutuya bağlanmak da bu kuralı bozardı. Her şey Rick'in içinde.
   `CallSafety` acil numaralarına eklendi, yoksa kısa numara diye reddediliyorlardı.
 - Testler: `OfflineLibraryTest` (yönlendirme, birleştirme, kurulu olmayan kitap, araç çıktıları, yer kuralları,
   sesli komut, numaralar); masaüstü `AppUiTest` 🆘 ekranını açıp kapatır (ekran görüntüsü `05a-acil-durum`).
-- Bilinen sınır: İngilizce kitaplarda Türkçe sorgu çoğu zaman sonuç vermez; araç açıklaması modele İngilizce
-  terimle de aramasını söyler. Dil modeli yokken (hazır cevaplar) yalnızca Türkçe kitaplar işe yarar.
+- **İngilizce kitaplarda Türkçe arama:** Türkçe sorgu İngilizce dizinde sonuç vermiyordu ("yanık" ≠ "burn").
+  Kullanıcıya üç yol sunuldu (böyle kalsın / terim listesi / İngilizce kitapları kaldır); kullanıcı kararı bize
+  bıraktı, terim listesi seçildi. `SearchTerms` (core) yaklaşık 250 Türkçe → İngilizce sağlık, ilk yardım, su,
+  gıda, barınma, enerji, afet ve tamir terimi içerir. Uzun ifade önce eşleşir ("su arıtma" > "su"). Son kelimede
+  Türkçe ek ve k→ğ / t→d / p→b yumuşaması tolerans görür ("yanığa", "kırığı"). Bu tolerans yalnızca 5 harf ve üstü
+  köklerde geçerlidir: "deri"/"derin", "yara"/"yarar" karışmasın. Bilinmeyen kelimeler İngilizce aramaya
+  katılmaz. Kiwix dosya adında `_en_` olan kitap İngilizce sayılır ve önce İngilizce kelimelerle aranır, sonuç
+  yoksa sorgu olduğu gibi aranır. Model İngilizce sorgu verirse (araç açıklaması bunu söyler) liste devreye
+  girmez. Sayfalar İngilizce kalır; model kuruluysa Türkçe anlatır. Kitapların tamamı çevrilmedi: GB'larca metin,
+  telefonda çok uzun sürer ve sağlık bilgisinde yanlış çeviri tehlikelidir.

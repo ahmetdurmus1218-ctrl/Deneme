@@ -153,8 +153,9 @@ aynıysa onu alır, internete hiç çıkmaz:
   - **Vikikitap:** Türkçe açık kitaplar.
 
   Kurulan her kitap internetsiz okunur. Rick sorularınızda Wikipedia ile birlikte bunlara da bakar ve cevabın
-  hangi kitaptan geldiğini gösterir. İngilizce kitaplardan gelen bilgiyi Türkçe anlatır (bunun için dil modeli
-  kurulu olmalı).
+  hangi kitaptan geldiğini gösterir. İngilizce kitapların içi İngilizcedir. Siz yine Türkçe sorarsınız: Rick
+  "yanık", "kanama", "su arıtma" gibi kelimeleri kendi terim listesiyle İngilizceye çevirip arar (dil modeli
+  olmadan da), dil modeli kuruluysa bulduğunu Türkçe anlatır.
 - **Yer kontrolü:** İndirmeden önce Rick telefonda yer olup olmadığına bakar. Telefonun kendisi için her zaman
   1 GB boş bırakır, yetmiyorsa ne kadar yer açmanız gerektiğini söyler. Boş alan 2 GB'ın altına inince Rick sizi
   uyarır.

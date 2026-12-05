@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.core
 
 import io.github.ahmetdurmus1218.jarvis.core.device.CallSafety
 import io.github.ahmetdurmus1218.jarvis.core.emergency.Emergency
+import io.github.ahmetdurmus1218.jarvis.core.knowledge.SearchTerms
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiAraTool
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiOkuTool
@@ -127,19 +128,53 @@ class OfflineLibraryTest {
     }
 
     @Test
+    fun turkishWordsFindTheirEnglishSearchTerms() {
+        assertEquals("burn", SearchTerms.toEnglish("yanık"))
+        assertEquals("burn", SearchTerms.toEnglish("yanığa ne yapılır"), "suffix and k→ğ softening")
+        assertEquals("bleeding", SearchTerms.toEnglish("kanamada"))
+        assertEquals("bone fracture", SearchTerms.toEnglish("kırığı"))
+        assertEquals("water purification", SearchTerms.toEnglish("su arıtma"), "the longer phrase wins over \"su\"")
+        assertEquals("emergency kit", SearchTerms.toEnglish("deprem çantası"))
+        assertEquals("first aid snakebite", SearchTerms.toEnglish("ilk yardım yılan ısırığı"))
+        assertNull(SearchTerms.toEnglish("Atatürk"), "unknown words give no English search")
+        assertNull(SearchTerms.toEnglish("derin yarar"), "short stems do not swallow other words (deri/derin, yara/yarar)")
+        assertNull(SearchTerms.toEnglish("sus"), "\"su\" only matches exactly")
+    }
+
+    @Test
+    fun englishBooksAreSearchedWithEnglishWords() = runTest {
+        val turkishOnly = Book(mapOf("Yanık" to ("Yanık" to "Yanık, deride hasardır.")))
+        val english = Book(mapOf("Burn" to ("Burn" to "A burn is an injury to skin.")))
+        val lib = ZimLibrary(
+            listOf(
+                ZimBook("wiki-tr", "Türkçe Wikipedia", turkishOnly),
+                ZimBook("kitap-saglik", "Sağlık: MDWiki", english, english = true),
+            ),
+        )
+        val hits = lib.titleSearch("yanığa", 5)
+        assertEquals(listOf("@kitap-saglik/Burn"), hits.map { it.path }, "the Turkish book gets the Turkish word, the English book \"burn\"")
+        assertEquals(listOf("Yanık", "@kitap-saglik/Burn"), lib.titleSearch("yanık", 5).map { it.path })
+        assertEquals(listOf("@kitap-saglik/Burn"), lib.titleSearch("burn", 5).map { it.path }, "an English query (from the model) still works")
+        val wiki = Wikipedia(lib)
+        val ara = json(WikiAraTool(wiki).run(input("sorgu" to "yanığa ne yapmalıyım?")).text)
+        assertTrue(ara["sonuclar"]!!.jsonArray.any { it.jsonObject["yol"]!!.jsonPrimitive.content == "@kitap-saglik/Burn" })
+    }
+
+    @Test
     fun libraryIsBuiltFromTheLockWithWikipediaFirst() {
-        fun zim(id: String, group: String, title: String) = LockedItem(
-            id, "zim", listOf("android"), title, group, "https://mirror.download.kiwix.org/zim/x/$id.zim", "mirror.download.kiwix.org",
-            "$id.zim", 1, "0".repeat(64), "2026-11", "kiwix:$id",
+        fun zim(id: String, group: String, title: String, file: String) = LockedItem(
+            id, "zim", listOf("android"), title, group, "https://mirror.download.kiwix.org/zim/x/$file", "mirror.download.kiwix.org",
+            file, 1, "0".repeat(64), "2026-11", "kiwix:$file",
         )
         val items = listOf(
-            zim("kitap-saglik-mdwiki", "kitap-saglik", "Sağlık: MDWiki tıp ansiklopedisi (İngilizce)"),
-            zim("wiki-tr-nopic", "wiki-tr", "Türkçe Wikipedia (resimsiz)"),
+            zim("kitap-saglik-mdwiki", "kitap-saglik", "Sağlık: MDWiki tıp ansiklopedisi (İngilizce)", "mdwiki_en_all_maxi_2025-11.zim"),
+            zim("wiki-tr-nopic", "wiki-tr", "Türkçe Wikipedia (resimsiz)", "wikipedia_tr_all_nopic_2026-09.zim"),
         )
         val seen = mutableListOf<String>()
         val lib = ZimLibrary.of(items) { seen += it.id; Book(emptyMap()) }
         assertEquals(listOf("wiki-tr-nopic", "kitap-saglik-mdwiki"), seen, "the Turkish Wikipedia is the first book (plain paths)")
         assertEquals(listOf("Türkçe Wikipedia", "Sağlık: MDWiki tıp ansiklopedisi"), lib.installed().map { it.label })
+        assertEquals(listOf(false, true), lib.installed().map { it.english }, "Kiwix's _en_ marks an English book")
     }
 
     @Test
