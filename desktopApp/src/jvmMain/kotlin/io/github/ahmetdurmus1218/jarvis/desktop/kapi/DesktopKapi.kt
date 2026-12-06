@@ -3,11 +3,14 @@ package io.github.ahmetdurmus1218.jarvis.desktop.kapi
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import io.github.ahmetdurmus1218.jarvis.core.net.DownloadPolicy
+import io.github.ahmetdurmus1218.jarvis.core.net.ParallelRanges
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadOutcome
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadProgress
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadState
 import io.github.ahmetdurmus1218.jarvis.ui.Downloader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -41,6 +44,9 @@ import java.net.Socket
 class DesktopKapi(
     private val partialDir: File,
     private val client: HttpClient = defaultClient(),
+    private val chunk: Long = ParallelRanges.CHUNK_BYTES,
+    private val connections: Int = ParallelRanges.CONNECTIONS,
+    private val minParallel: Long = ParallelRanges.MIN_PARALLEL_BYTES,
     /** Checked for the first URL and every redirect hop. Tests replace it to talk to a local server. */
     private val urlCheck: (String) -> DownloadPolicy.Verdict = ::productionUrlCheck,
 ) : Downloader {
@@ -54,6 +60,116 @@ class DesktopKapi(
 
     fun partialFile(item: LockedItem) = File(partialDir, item.sha256 + ".part")
 
+    /**
+     * Gap-free length of a split download (pieces are written side by side, so the .part file can be
+     * longer than what is complete). Kept next to it, so closing Rick mid-download never resumes past a gap.
+     */
+    private fun prefixFile(item: LockedItem) = File(partialDir, item.sha256 + ".prefix")
+    private fun safePrefix(item: LockedItem): Long? = runCatching { prefixFile(item).readText().trim().toLong() }.getOrNull()
+    private fun setSafePrefix(item: LockedItem, prefix: Long) {
+        val tmp = File(partialDir, item.sha256 + ".prefix.tmp")
+        tmp.writeText(prefix.toString())
+        java.nio.file.Files.move(tmp.toPath(), prefixFile(item).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
+    private fun clearSafePrefix(item: LockedItem) { prefixFile(item).delete() }
+
+    private class KapiFailure(message: String, val bytes: Long) : Exception(message)
+
+    /** Follows redirects with [urlCheck] on every hop; the caller closes the body. */
+    private fun open(startUrl: String, range: String?): HttpResponse<java.io.InputStream>? {
+        var url = startUrl
+        for (hop in 0..DownloadPolicy.MAX_REDIRECTS) {
+            when (val v = urlCheck(url)) {
+                is DownloadPolicy.Verdict.Denied -> throw KapiFailure(v.reason, -1)
+                DownloadPolicy.Verdict.Allowed -> {}
+            }
+            val rb = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(2)).header("User-Agent", "JarvisKapi/1").GET()
+            if (range != null) rb.header("Range", range)
+            val r = client.send(rb.build(), HttpResponse.BodyHandlers.ofInputStream())
+            if (r.statusCode() in setOf(301, 302, 303, 307, 308)) {
+                r.body().close()
+                val loc = r.headers().firstValue("location").orElse(null) ?: throw KapiFailure("Yönlendirme adresi yok", -1)
+                url = URI.create(url).resolve(loc).toString()
+                continue
+            }
+            return r
+        }
+        return null
+    }
+
+    /**
+     * Several connections side by side, each fetching its own piece with a Range request (servers slow
+     * down a single connection). Returns the host, or null when the server does not serve pieces (then
+     * the file comes in one stream as before). On failure the file is cut back to its gap-free part.
+     */
+    private suspend fun fetchParallel(item: LockedItem, dest: File, start: Long, onProgress: (DownloadProgress) -> Unit): String? {
+        val finalUrl = java.util.concurrent.atomic.AtomicReference<String>()
+        val probe = open(item.url, "bytes=$start-$start") ?: return null
+        probe.body().use {
+            val cr = probe.headers().firstValue("content-range").orElse(null)
+            if (probe.statusCode() != 206 || ParallelRanges.contentRangeStart(cr) != start) return null
+            ParallelRanges.contentRangeTotal(cr)?.let { total ->
+                if (total != item.size) throw KapiFailure("Sunucudaki dosyanın boyutu kilit dosyasıyla uyuşmuyor", start)
+            }
+            finalUrl.set(probe.uri().toString())
+        }
+        setSafePrefix(item, start)
+        val done = java.util.concurrent.atomic.AtomicLong(start)
+        val lastReport = java.util.concurrent.atomic.AtomicLong(0)
+        val plan = ParallelRanges(start, item.size, chunk)
+        java.nio.channels.FileChannel.open(dest.toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE).use { out ->
+            try {
+                plan.run(connections, onPrefix = { setSafePrefix(item, it) }) { from, to ->
+                    var attempt = 0
+                    while (true) {
+                        var got = 0L
+                        try {
+                            val r = open(finalUrl.get(), "bytes=$from-${to - 1}") ?: throw java.io.IOException("Çok fazla yönlendirme")
+                            r.body().use { input ->
+                                // Another status (an expired signed CDN address): tried again from the start address.
+                                if (r.statusCode() != 206) throw java.io.IOException("HTTP ${r.statusCode()}")
+                                if (ParallelRanges.contentRangeStart(r.headers().firstValue("content-range").orElse(null)) != from) {
+                                    throw KapiFailure("Sunucu yanlış parçayı gönderdi", from)
+                                }
+                                val buf = ByteArray(1 shl 18)
+                                var pos = from
+                                while (pos < to) {
+                                    if (cancelled.get()) throw KapiFailure("İptal edildi", from)
+                                    currentCoroutineContext().ensureActive()
+                                    val n = input.read(buf, 0, minOf(buf.size.toLong(), to - pos).toInt())
+                                    if (n < 0) break
+                                    val bb = java.nio.ByteBuffer.wrap(buf, 0, n)
+                                    while (bb.hasRemaining()) pos += out.write(bb, pos)
+                                    got += n
+                                    done.addAndGet(n.toLong())
+                                    val now = System.currentTimeMillis()
+                                    val last = lastReport.get()
+                                    if (now - last > 300 && lastReport.compareAndSet(last, now)) onProgress(DownloadProgress(done.get(), item.size))
+                                }
+                                if (pos != to) throw java.io.IOException("Parça eksik geldi")
+                                if (input.read() >= 0) throw KapiFailure("Sunucu beklenenden fazla veri gönderdi", from)
+                            }
+                            break
+                        } catch (e: java.io.IOException) {
+                            done.addAndGet(-got)
+                            if (++attempt >= PIECE_ATTEMPTS || cancelled.get()) throw e
+                            finalUrl.set(item.url)
+                        } catch (e: Throwable) {
+                            done.addAndGet(-got)
+                            throw e
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                out.truncate(plan.prefix)
+                setSafePrefix(item, plan.prefix)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                throw KapiFailure(e.message ?: e.javaClass.simpleName, plan.prefix)
+            }
+        }
+        return runCatching { URI(finalUrl.get()).host }.getOrNull() ?: item.host
+    }
+
     override suspend fun download(item: LockedItem, onProgress: (DownloadProgress) -> Unit): DownloadOutcome = withContext(Dispatchers.IO) {
         cancelled.set(false)
         when (val v = DownloadPolicy.check(item, Platform.DESKTOP, urlCheck)) {
@@ -63,8 +179,25 @@ class DesktopKapi(
         partialDir.mkdirs()
         val dest = partialFile(item)
         try {
+            // A split download that was stopped may have pieces past a gap: keep only the complete part.
+            safePrefix(item)?.let { safe ->
+                if (safe < dest.length()) RandomAccessFile(dest, "rw").use { it.setLength(safe) }
+            }
             var existing = if (dest.length() > item.size) { dest.delete(); 0L } else dest.length()
             var host = item.host
+            val split = if (existing < item.size && minParallel > 0 && item.size - existing >= minParallel) {
+                try {
+                    fetchParallel(item, dest, existing, onProgress)
+                } catch (e: KapiFailure) {
+                    return@withContext DownloadOutcome.Failed(e.message ?: "İndirme hatası", if (e.bytes >= 0) e.bytes else existing)
+                }
+            } else null
+            if (split != null) {
+                host = split
+                existing = item.size
+            } else {
+                clearSafePrefix(item) // one stream: the file length is the complete part
+            }
             if (existing < item.size) {
                 var url = item.url
                 var response: HttpResponse<java.io.InputStream>? = null
@@ -129,6 +262,7 @@ class DesktopKapi(
                     if (total != item.size) return@withContext DownloadOutcome.Failed("Eksik indirme; tekrar denenince kaldığı yerden sürer", total)
                 }
             }
+            clearSafePrefix(item)
             onProgress(DownloadProgress(item.size, item.size))
             val (sha, size) = sha256(dest)
             DownloadOutcome.Done(dest.absolutePath, size, sha, host)
@@ -169,6 +303,9 @@ class DesktopKapi(
     }
 
     companion object {
+        /** Tries per piece on a dropped connection before the attempt stops (Rick then resumes). */
+        const val PIECE_ATTEMPTS = 3
+
         fun defaultClient(): HttpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(30))

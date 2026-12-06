@@ -692,7 +692,9 @@ private fun MicButton(active: Boolean, level: Float, onTap: () -> Unit, onHoldSt
 @Composable
 private fun SpeechModelBar(offer: SpeechModelOffer, onDone: (Boolean) -> Unit) {
     val status by offer.installer.status.collectAsState()
-    val busy by offer.installer.busy.collectAsState()
+    val queued by offer.installer.queued.collectAsState()
+    // Only this offer's own files count: another download running elsewhere does not hide the button.
+    val busy = offer.items.any { it.id in queued }
     val states = offer.items.map { status[it.id] }
     val done = states.count { it is ItemStatus.Done }
     val active = states.firstOrNull { it is ItemStatus.Downloading } as? ItemStatus.Downloading
@@ -703,7 +705,8 @@ private fun SpeechModelBar(offer: SpeechModelOffer, onDone: (Boolean) -> Unit) {
     ) {
         when {
             active != null -> Text(
-                "${offer.what} indiriliyor (${done + 1}/${offer.items.size}): ${formatBytes(active.bytes)} / ${formatBytes(active.total)}",
+                "${offer.what} indiriliyor (${done + 1}/${offer.items.size}): ${formatBytes(active.bytes)} / ${formatBytes(active.total)}" +
+                    (if (active.bytesPerSecond > 0) " · ${formatBytes(active.bytesPerSecond)}/sn" else ""),
                 color = JarvisColors.Cyan, fontSize = 13.sp,
             )
             busy -> Text("${offer.what} hazırlanıyor…", color = JarvisColors.Cyan, fontSize = 13.sp)

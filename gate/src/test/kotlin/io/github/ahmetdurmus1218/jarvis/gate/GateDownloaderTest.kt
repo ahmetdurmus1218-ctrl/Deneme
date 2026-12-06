@@ -33,7 +33,7 @@ class GateDownloaderTest {
         "huggingface.co", "m.gguf", body.size.toLong(), sha, "abc", "hf:org/repo@abc/m.gguf",
     )
     private val registry = ModelRegistry(ModelLock(1, items = listOf(item)))
-    private val seen = mutableListOf<String>()
+    private val seen: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
     private fun client(handler: (Request) -> Response): OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false)
@@ -144,6 +144,112 @@ class GateDownloaderTest {
         val (_, raf) = target()
         val e = assertFailsWith<GateException> { raf.use { gate.download(item, it.fd, AtomicBoolean(true)) { _, _ -> } } }
         assertTrue(e.message!!.contains("İptal"), e.message)
+    }
+
+    // ---- several connections side by side (split download) ----
+
+    private val big = ByteArray(1000) { (it * 31 % 251).toByte() }
+    private val bigItem = item.copy(
+        id = "big", size = big.size.toLong(),
+        sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(big).joinToString("") { "%02x".format(it) },
+    )
+    private val bigRegistry = ModelRegistry(ModelLock(1, items = listOf(bigItem)))
+
+    /** A CDN that serves byte ranges like Hugging Face's (after one redirect). */
+    private fun rangeServer(fail: (Long) -> Boolean = { false }): (Request) -> Response = { req ->
+        when (req.url.host) {
+            "huggingface.co" -> respond(req, 302, headers = mapOf("Location" to "https://us.aws.cdn.hf.co/xet/big?sig=1"))
+            "us.aws.cdn.hf.co" -> {
+                val m = Regex("bytes=(\\d+)-(\\d*)").find(req.header("Range").orEmpty())
+                if (m == null) respond(req, 200, big) else {
+                    val a = m.groupValues[1].toLong()
+                    val b = m.groupValues[2].toLongOrNull()?.coerceAtMost(big.size - 1L) ?: (big.size - 1L)
+                    if (fail(a)) respond(req, 500) else
+                        respond(req, 206, big.copyOfRange(a.toInt(), b.toInt() + 1), mapOf("Content-Range" to "bytes $a-$b/${big.size}"))
+                }
+            }
+            else -> error("unexpected ${req.url}")
+        }
+    }
+
+    private fun split(handler: (Request) -> Response, store: GateDownloader.PrefixStore = GateDownloader.PrefixStore.InMemory()) =
+        GateDownloader(bigRegistry, client(handler), store, chunk = 64, connections = 3, minParallel = 1)
+
+    @Test
+    fun aBigFileComesInPiecesOverSeveralConnections() {
+        val (file, raf) = target()
+        var last = 0L
+        val result = raf.use { split(rangeServer()).download(bigItem, it.fd, AtomicBoolean(false)) { b, _ -> last = b } }
+        assertContentEquals(big, file.readBytes())
+        assertEquals("us.aws.cdn.hf.co", result.host)
+        assertEquals(bigItem.sha256, result.sha256)
+        assertEquals(big.size.toLong(), last)
+        val pieces = seen.filter { it.contains("cdn.hf.co") }
+        assertTrue(pieces.size >= 16, "1 probe + 16 pieces, got ${pieces.size}")
+        // Every request, piece or redirect, went only to allowed hosts.
+        assertTrue(seen.all { it.startsWith("https://huggingface.co/") || it.startsWith("https://us.aws.cdn.hf.co/") }, seen.toString())
+    }
+
+    @Test
+    fun aServerWithoutRangesGetsOneStream() {
+        val (file, raf) = target()
+        raf.use { split({ req -> respond(req, 200, big) }).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+    }
+
+    @Test
+    fun aFailedPieceKeepsOnlyTheGapFreePartAndTheNextTryResumes() {
+        val store = GateDownloader.PrefixStore.InMemory()
+        val (file, raf) = target()
+        val e = assertFailsWith<GateException> {
+            raf.use { split(rangeServer(fail = { it == 320L }), store).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        }
+        assertTrue(e.bytes <= 320, "kept ${e.bytes}")
+        assertEquals(e.bytes, file.length())
+        assertEquals(e.bytes, store.get(bigItem.sha256))
+        assertContentEquals(big.copyOfRange(0, e.bytes.toInt()), file.readBytes())
+        seen.clear()
+        val (_, raf2) = file to java.io.RandomAccessFile(file, "rw")
+        raf2.use { split(rangeServer(), store).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+        assertEquals(null, store.get(bigItem.sha256), "cleared once complete")
+    }
+
+    @Test
+    fun aKilledSplitDownloadNeverResumesPastAGap() {
+        // The gate was killed: pieces past byte 100 were written with a gap; only 100 bytes are safe.
+        val store = GateDownloader.PrefixStore.InMemory().apply { set(bigItem.sha256, 100) }
+        val prefill = big.copyOfRange(0, 100) + ByteArray(400)
+        val (file, raf) = target(prefill)
+        raf.use { split(rangeServer(), store).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+        assertTrue(seen.any { it.contains("cdn.hf.co") }, seen.toString())
+    }
+
+    @Test
+    fun aPieceRedirectedOffTheAllowlistIsRefused() {
+        var probe = true
+        val handler: (Request) -> Response = { req ->
+            when (req.url.host) {
+                "huggingface.co" -> if (probe) { probe = false; respond(req, 302, headers = mapOf("Location" to "https://us.aws.cdn.hf.co/x")) }
+                    else respond(req, 302, headers = mapOf("Location" to "https://evil.example/x"))
+                "us.aws.cdn.hf.co" -> if (req.header("Range") == "bytes=0-0") respond(req, 206, big.copyOfRange(0, 1), mapOf("Content-Range" to "bytes 0-0/1000"))
+                    else respond(req, 403) // "expired": the piece goes back to huggingface.co, which now points elsewhere
+                else -> error("must never contact ${req.url}")
+            }
+        }
+        val (_, raf) = target()
+        val e = assertFailsWith<GateException> { raf.use { split(handler).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } } }
+        assertTrue(e.message!!.contains("İzin listesinde"), e.message)
+        assertTrue(seen.none { it.contains("evil.example") })
+    }
+
+    @Test
+    fun aServerReportingAnotherSizeIsRefused() {
+        val handler: (Request) -> Response = { req -> respond(req, 206, big.copyOfRange(0, 1), mapOf("Content-Range" to "bytes 0-0/999999")) }
+        val (_, raf) = target()
+        val e = assertFailsWith<GateException> { raf.use { split(handler).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } } }
+        assertTrue(e.message!!.contains("boyut"), e.message)
     }
 
     // ---- certificate pins checked against the real root certificates in the JDK trust store ----

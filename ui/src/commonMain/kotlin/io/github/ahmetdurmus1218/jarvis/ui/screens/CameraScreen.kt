@@ -517,7 +517,8 @@ private fun DrawScope.drawHand(h: Hand, m: ImageMapper, iw: Float, ih: Float, t:
 
 @Composable
 private fun TrackingOffer(installer: ModelInstaller, items: List<LockedItem>) {
-    val busy by installer.busy.collectAsState()
+    val queued by installer.queued.collectAsState()
+    val busy = items.any { it.id in queued }
     if (items.isEmpty()) return
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text("El ve yüz takibi için küçük bir model paketi gerekiyor.", color = JarvisColors.TextDim, fontSize = 12.sp)

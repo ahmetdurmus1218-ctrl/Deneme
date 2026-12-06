@@ -56,7 +56,12 @@ class ModelInstallerTest {
         private val failFirst: Int = 0,
         /** Ids "already on the device" (found by the local search, hash-checked). */
         private val onDevice: Set<String> = emptySet(),
+        /** A download of this id waits until [release] completes (a long transfer still running). */
+        private val holdId: String? = null,
     ) : PlatformBridge {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val order = mutableListOf<String>()
+        var sessionsEnded = 0
         val stt = FakeStt()
         val committed = mutableListOf<String>()
         val deletedTemp = mutableListOf<String>()
@@ -78,11 +83,14 @@ class ModelInstallerTest {
             override fun refresh() {}
             override suspend fun download(item: LockedItem, onProgress: (DownloadProgress) -> Unit): DownloadOutcome {
                 downloads++
+                order += item.id
+                if (item.id == holdId) { onProgress(DownloadProgress(1, item.size)); release.await() }
                 if (downloads <= failFirst) return DownloadOutcome.Failed("Software caused connection abort", if (moving) downloads * 1_000L else 3)
                 onProgress(DownloadProgress(item.size, item.size))
                 return DownloadOutcome.Done("/tmp/${item.fileName}.part", item.size, returnSha, item.host)
             }
             override fun cancel() {}
+            override suspend fun endSession(installedPaths: List<String>) { sessionsEnded++ }
         }
         override val models = object : ModelStorage {
             override fun isInstalled(item: LockedItem) = item.id in committed
@@ -102,10 +110,12 @@ class ModelInstallerTest {
         override suspend fun execute(command: QuickCommand): String? = null
     }
 
+    private val second = item.copy(id = "w", fileName = "w.onnx", url = "https://huggingface.co/x/resolve/r/w.onnx", group = "w")
+
     private fun installer(bridge: FakeBridge): Triple<ModelInstaller, NetworkLogStore, SettingsStore> {
         val settings = SettingsStore(bridge.files)
         val log = NetworkLogStore(bridge.files)
-        return Triple(ModelInstaller(bridge, ModelRegistry(ModelLock(1, items = listOf(item))), settings, log), log, settings)
+        return Triple(ModelInstaller(bridge, ModelRegistry(ModelLock(1, items = listOf(item, second))), settings, log), log, settings)
     }
 
     @Test
@@ -285,5 +295,79 @@ class ModelInstallerTest {
         approver.cancel()
         assertEquals(1, bridge.downloads)
         assertEquals(listOf("m"), bridge.committed)
+    }
+
+    @Test
+    fun aSecondDownloadIsApprovedWhileTheFirstRunsAndWaitsInTheQueue() = runTest {
+        val bridge = FakeBridge(good, holdId = "m")
+        val (inst, log) = installer(bridge)
+        val approvals = mutableListOf<String>()
+        val approver = launch {
+            while (true) {
+                approvals += inst.approval.first { it != null }!!.reason
+                inst.answerApproval(true)
+                inst.approval.first { it == null }
+            }
+        }
+        val a = async { inst.install(listOf(item), "first") }
+        inst.status.first { it["m"] is ItemStatus.Downloading }
+        assertTrue(inst.busy.value)
+        // The first download is still running: the second request is approved now, not after it.
+        val b = async { inst.install(listOf(second), "second") }
+        inst.status.first { it["w"] is ItemStatus.Waiting }
+        assertEquals(listOf("first", "second"), approvals)
+        assertEquals(setOf("m", "w"), inst.queued.value.keys)
+        assertEquals(listOf("m"), bridge.order, "the queued file waits for the running one")
+        bridge.release.complete(Unit)
+        assertTrue(a.await())
+        assertTrue(b.await())
+        approver.cancel()
+        assertEquals(listOf("m", "w"), bridge.order)
+        assertEquals(listOf("m", "w"), bridge.committed)
+        assertTrue(inst.queued.value.isEmpty())
+        assertFalse(inst.busy.value)
+        assertEquals(2, log.events.value.count { it.result == "tamam" })
+        // The PC's firewall gate closes once, after the last queued download, not between them.
+        assertEquals(1, bridge.sessionsEnded)
+    }
+
+    @Test
+    fun aFileQueuedByAnotherRequestIsNotApprovedOrDownloadedAgain() = runTest {
+        val bridge = FakeBridge(good, holdId = "m")
+        val (inst, _) = installer(bridge)
+        var asked = 0
+        val approver = launch {
+            while (true) {
+                inst.approval.first { it != null }
+                asked++
+                inst.answerApproval(true)
+                inst.approval.first { it == null }
+            }
+        }
+        val a = async { inst.install(listOf(item), "a") }
+        inst.status.first { it["m"] is ItemStatus.Downloading }
+        // The same file plus a new one: only the new one needs an approval and a download.
+        val b = async { inst.install(listOf(item, second), "b") }
+        inst.status.first { it["w"] is ItemStatus.Waiting }
+        bridge.release.complete(Unit)
+        assertTrue(a.await())
+        assertTrue(b.await())
+        approver.cancel()
+        assertEquals(2, asked)
+        assertEquals(listOf("m", "w"), bridge.order)
+    }
+
+    @Test
+    fun speedIsMeasuredOverTheLastSeconds() {
+        var t = 0L
+        val clock = object : io.github.ahmetdurmus1218.jarvis.core.time.NowProvider {
+            override fun now() = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().copy(epochMillis = t)
+        }
+        val meter = SpeedMeter(clock)
+        assertEquals(0, meter.update(0))
+        t = 500; assertEquals(0, meter.update(1_000_000), "too early to tell")
+        t = 2_000; assertEquals(2_000_000, meter.update(4_000_000))
+        t = 10_000; meter.update(20_000_000)
+        t = 12_000; assertEquals(4_000_000, meter.update(28_000_000), "old samples drop out")
     }
 }

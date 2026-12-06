@@ -648,3 +648,44 @@ kutuya bağlanmak da bu kuralı bozardı. Her şey Rick'in içinde.
   yoksa sorgu olduğu gibi aranır. Model İngilizce sorgu verirse (araç açıklaması bunu söyler) liste devreye
   girmez. Sayfalar İngilizce kalır; model kuruluysa Türkçe anlatır. Kitapların tamamı çevrilmedi: GB'larca metin,
   telefonda çok uzun sürer ve sağlık bilgisinde yanlış çeviri tehlikelidir.
+
+## D52 — Hızlı indirme ve indirme kuyruğu (v1.6.1)
+
+**Sorun (kullanıcıdan):** Modeller çok yavaş iniyordu. Bir indirme başlayınca öteki "İndir" düğmeleri kilitleniyordu.
+
+**Hız:** İndirme sunucuları (Kiwix aynası, Hugging Face'in CDN'i) tek bir bağlantının hızını sınırlıyor. Kapı
+(telefon) ve rick-kapi (PC) artık 32 MB'tan büyük bir dosyayı 16 MB'lık parçalara bölüyor. Parçaları 4 bağlantıyla
+aynı anda, Range isteğiyle indiriyor ve her parçayı dosyada kendi yerine yazıyor (`core/net/ParallelRanges`; ağ
+kodu yok, yalnızca plan). Değişmeyen kurallar:
+- Her istek ve her yönlendirme yine izin listesinden ve sertifika sabitlemesinden geçer.
+- Sunucunun bildirdiği boyut kilit dosyasıyla uyuşmazsa indirme reddedilir.
+- Parça sınırını aşan veri reddedilir.
+- Sonda SHA-256 hem Kapı'da hem Rick'te hesaplanır.
+
+Önce 1 baytlık bir deneme isteği atılır. Sunucu parça vermiyorsa (200 dönerse) dosya eskisi gibi tek akışla iner.
+Kopan bir parça 3 kez yeniden denenir. Süresi dolan imzalı CDN adresi 403 döner; bu durumda deneme kilitteki
+adresten yeniden başlar.
+
+Kaldığı yerden devam etme korunuyor. Parçalar sırayla dağıtıldığı için dosyanın boşluksuz bir baş kısmı
+(`prefix`) vardır. Hata olursa dosya bu uzunluğa kesilir ve bir sonraki deneme oradan sürer. Kapı ya da Rick
+öldürülürse ya da telefon yeniden başlarsa, boşluksuz uzunluk Kapı'da SharedPreferences'ta (`commit`), PC'de
+`<sha>.prefix` dosyasında saklandığı için hiçbir zaman bir boşluğun ötesinden devam edilmez.
+
+Alternatif olarak bağlantı sayısını kullanıcıya seçtirmek düşünüldü; gerek görülmedi. 4 bağlantı sunuculara
+yük bindirmeden hattı doldurur.
+
+**Kuyruk:** `ModelInstaller` artık iki kilit kullanıyor:
+- Onay kilidi: aynı anda tek onay ekranı açılır.
+- İndirme kilidi: aynı anda tek aktarım yapılır.
+
+Bir indirme sürerken başka bir "İndir"e basılırsa onay hemen sorulur ve dosyalar "Sırada" görünür. İlki bitince
+sıradaki kendiliğinden başlar. Başka bir isteğin sıraya koyduğu dosya ikinci kez onaylanmaz ve indirilmez; o
+istek ilkinin sonucunu bekler. Yer kontrolü sıradaki dosyaları da hesaba katar.
+
+PC'nin güvenlik duvarı kapısı (`endSession`), sırada ya da onay aşamasında hiçbir istek kalmayınca bir kez
+kapanır. İndirmelerin arasında kapanmaz.
+
+Düğmeler artık yalnızca kendi dosyaları sıradayken kilitlenir. İndirme satırı hızı da gösterir
+(`SpeedMeter`, son 4 saniye).
+
+Kapı'da web aramaları da ayrı bir iş parçacığında çalışıyor. Böylece büyük bir indirmenin arkasında beklemiyorlar.

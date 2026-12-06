@@ -96,7 +96,7 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
         }) { Text("📂 Klasörde bul (indirmeden)") }
         msg?.let { Text(it, color = JarvisColors.Amber) }
         if (items.isEmpty()) Text("Bu sürümün kilit dosyasında model yok.", color = JarvisColors.Amber)
-        val busy by installer.busy.collectAsState()
+        val queued by installer.queued.collectAsState()
         val firstBook = items.firstOrNull { it.kind == "zim" }?.group
         items.groupBy { it.group }.forEach { (groupId, group) ->
             if (groupId == firstBook) {
@@ -112,12 +112,14 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
             val groupMissing = group.filterIndexed { i, _ -> !installedFlags[i] }
             // On the PC the program that runs the file (kiwix-tools, llama.cpp) comes along in the same download.
             val missing = if (groupMissing.isEmpty()) emptyList() else registry.withRuntime(group, bridge.platform).filter { !bridge.models.isInstalled(it) }
+            // Another download running does not lock this one: it is approved now and waits in the queue.
+            val inQueue = group.any { it.id in queued }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (groupMissing.isEmpty()) {
-                    TextButton(enabled = !busy, onClick = { group.forEach { installer.delete(it) } }) { Text("Sil") }
+                    TextButton(enabled = !inQueue, onClick = { group.forEach { installer.delete(it) } }) { Text("Sil") }
                 } else {
                     val label = if (missing.size > 1) "İndir (${missing.size} dosya, ${formatBytes(missing.sumOf { it.size })})" else "İndir"
-                    TextButton(enabled = !busy, onClick = {
+                    TextButton(enabled = !inQueue, onClick = {
                         // Checked before the approval screen: no point in asking for a download that cannot fit.
                         val problem = installer.storageProblem(missing)
                         if (problem != null) {
@@ -128,7 +130,7 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
                 }
             }
         }
-        if (busy) Text("Bir indirme sürüyor; bitene kadar diğer düğmeler bekler.", color = JarvisColors.TextDim, fontSize = 12.sp)
+        if (queued.size > 1) Text("İndirmeler sırayla yapılır: biri bitince sıradaki kendiliğinden başlar.", color = JarvisColors.TextDim, fontSize = 12.sp)
         val unverified = remember(version) { bridge.models.importedUnverifiedFiles() }
         if (unverified.isNotEmpty()) {
             Text("Doğrulanmamış dosyalar", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold)

@@ -60,6 +60,25 @@ class DesktopKapiTest {
             ex.sendResponseHeaders(200, 500)
             ex.responseBody.use { it.write(ByteArray(500)) }
         }
+        server.createContext("/pieces") { ex ->
+            val m = Regex("bytes=(\\d+)-(\\d*)").find(ex.requestHeaders.getFirst("Range").orEmpty())
+            if (m == null) {
+                ex.sendResponseHeaders(200, big.size.toLong())
+                ex.responseBody.use { it.write(big) }
+            } else {
+                val a = m.groupValues[1].toInt()
+                val b = m.groupValues[2].toIntOrNull()?.coerceAtMost(big.size - 1) ?: (big.size - 1)
+                if (a == failAt) {
+                    ex.sendResponseHeaders(500, -1)
+                    ex.close()
+                } else {
+                    pieceRequests += a
+                    ex.responseHeaders.add("Content-Range", "bytes $a-$b/${big.size}")
+                    ex.sendResponseHeaders(206, (b - a + 1).toLong())
+                    ex.responseBody.use { it.write(big, a, b - a + 1) }
+                }
+            }
+        }
         server.createContext("/gone") { ex ->
             ex.sendResponseHeaders(416, -1)
             ex.close()
@@ -70,6 +89,52 @@ class DesktopKapiTest {
 
     @AfterTest
     fun stop() = server.stop(0)
+
+    private val big = ByteArray(1000) { (it * 31 % 251).toByte() }
+    private val bigSha = java.security.MessageDigest.getInstance("SHA-256").digest(big).joinToString("") { "%02x".format(it) }
+    @Volatile private var failAt = -1
+    private val pieceRequests = Collections.synchronizedList(mutableListOf<Int>())
+    private fun bigItem() = LockedItem("big", "llm", listOf("desktop"), "B", "g", "$base/pieces", "127.0.0.1", "b.gguf", big.size.toLong(), bigSha, "r", "o")
+    private fun splitKapi(dir: File) =
+        DesktopKapi(dir, HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), chunk = 64, connections = 3, minParallel = 1) { DownloadPolicy.Verdict.Allowed }
+
+    @Test
+    fun aBigFileComesInPiecesOverSeveralConnections() = runTest {
+        val dir = Files.createTempDirectory("kapi").toFile()
+        val out = splitKapi(dir).download(bigItem()) {}
+        assertIs<DownloadOutcome.Done>(out)
+        assertEquals(bigSha, out.sha256)
+        assertContentEquals(big, File(out.path).readBytes())
+        assertTrue(pieceRequests.size >= 16, "1 probe + 16 pieces, got ${pieceRequests.size}")
+        assertTrue(dir.listFiles()!!.none { it.name.endsWith(".prefix") }, "no leftovers once complete")
+    }
+
+    @Test
+    fun aFailedPieceKeepsTheGapFreePartAndTheNextTryResumes() = runTest {
+        val dir = Files.createTempDirectory("kapi").toFile()
+        failAt = 320
+        val first = splitKapi(dir).download(bigItem()) {}
+        assertIs<DownloadOutcome.Failed>(first)
+        assertTrue(first.bytes <= 320, "kept ${first.bytes}")
+        val part = File(dir, "$bigSha.part")
+        assertEquals(first.bytes, part.length())
+        assertContentEquals(big.copyOfRange(0, first.bytes.toInt()), part.readBytes())
+        failAt = -1
+        val second = splitKapi(dir).download(bigItem()) {}
+        assertIs<DownloadOutcome.Done>(second)
+        assertContentEquals(big, File(second.path).readBytes())
+    }
+
+    @Test
+    fun aStoppedSplitDownloadNeverResumesPastAGap() = runTest {
+        // Rick was closed: pieces past byte 100 were written with a gap; only 100 bytes are known complete.
+        val dir = Files.createTempDirectory("kapi").toFile()
+        File(dir, "$bigSha.part").writeBytes(big.copyOfRange(0, 100) + ByteArray(400))
+        File(dir, "$bigSha.prefix").writeText("100")
+        val out = splitKapi(dir).download(bigItem()) {}
+        assertIs<DownloadOutcome.Done>(out)
+        assertContentEquals(big, File(out.path).readBytes())
+    }
 
     private fun item(path: String, kind: String = "llm", name: String = "m.gguf") =
         LockedItem("x", kind, listOf("desktop"), "X", "g", base + path, "127.0.0.1", name, body.size.toLong(), sha, "r", "o")

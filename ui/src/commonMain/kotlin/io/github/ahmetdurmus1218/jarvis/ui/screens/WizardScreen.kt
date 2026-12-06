@@ -169,7 +169,8 @@ fun ItemRow(item: LockedItem, status: ItemStatus?, installed: Boolean) {
         }
         val (text, color) = when {
             installed || status is ItemStatus.Done -> "✓ Kurulu, SHA-256 doğrulandı" to JarvisColors.Green
-            status is ItemStatus.Downloading -> "İndiriliyor ${formatBytes(status.bytes)} / ${formatBytes(status.total)}" to JarvisColors.Cyan
+            status is ItemStatus.Downloading -> "İndiriliyor ${formatBytes(status.bytes)} / ${formatBytes(status.total)}" +
+                (if (status.bytesPerSecond > 0) " · ${formatBytes(status.bytesPerSecond)}/sn" else "") to JarvisColors.Cyan
             status is ItemStatus.Verifying -> "SHA-256 doğrulanıyor…" to JarvisColors.Cyan
             status is ItemStatus.Failed -> (if (status.hashMismatch) "✗ " else "") + status.message to JarvisColors.Red
             status is ItemStatus.Waiting -> "Sırada" to JarvisColors.TextDim

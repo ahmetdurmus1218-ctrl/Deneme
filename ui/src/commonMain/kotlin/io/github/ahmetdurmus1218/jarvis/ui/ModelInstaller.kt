@@ -19,6 +19,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 
 /** What the approval screen shows (section 3.3.1). */
 data class ApprovalRequest(
@@ -38,9 +40,22 @@ data class ApprovalRequest(
 
 data class ApprovalLine(val name: String, val size: Long?, val sha256: String?)
 
+/** Download speed over the last few seconds (bytes per second; 0 until there is enough to tell). */
+class SpeedMeter(private val now: NowProvider = NowProvider.System, private val windowMs: Long = 4_000) {
+    private val samples = ArrayDeque<Pair<Long, Long>>()
+    fun update(bytes: Long): Long {
+        val t = now.now().epochMillis
+        if (samples.isNotEmpty() && bytes < samples.last().second) samples.clear() // restarted from an earlier point
+        samples.addLast(t to bytes)
+        while (samples.size > 2 && t - samples.first().first > windowMs) samples.removeFirst()
+        val (t0, b0) = samples.first()
+        return if (t - t0 >= 1_000) (bytes - b0) * 1_000 / (t - t0) else 0
+    }
+}
+
 sealed interface ItemStatus {
     data object Waiting : ItemStatus
-    data class Downloading(val bytes: Long, val total: Long) : ItemStatus
+    data class Downloading(val bytes: Long, val total: Long, val bytesPerSecond: Long = 0) : ItemStatus
     data object Verifying : ItemStatus
     data object Done : ItemStatus
     data class Failed(val message: String, val hashMismatch: Boolean = false) : ItemStatus
@@ -116,26 +131,152 @@ class ModelInstaller(
         _status.value = _status.value + (id to s)
     }
 
-    /**
-     * Installs [items] after ONE approval covering exactly these files. Returns true if all succeeded.
-     */
-    private val installLock = Mutex()
+    /** One approval screen at a time (and "Bul" never runs beside it). */
+    private val approvalLock = Mutex()
+    /** One transfer at a time: approved requests wait here in order (the download queue). */
+    private val downloadLock = Mutex()
+    /** Items approved and waiting or downloading, with their result: a second request never fetches them twice. */
+    private val inFlight = MutableStateFlow<Map<String, CompletableDeferred<Boolean>>>(emptyMap())
+    private val _active = MutableStateFlow(0)
     private val _busy = MutableStateFlow(false)
-    /** True while an approval or download is running; screens disable their download buttons. */
+    /**
+     * True while an approval or download is running (keeps the app alive, shows "hazırlanıyor"). Download
+     * buttons stay usable: a new request is approved right away and joins the queue.
+     */
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /** Ids approved and not finished yet (waiting in the queue or downloading). */
+    val queued: StateFlow<Map<String, CompletableDeferred<Boolean>>> = inFlight.asStateFlow()
+
+    private fun activity(delta: Int) {
+        val n = _active.updateAndGet { it + delta }
+        _busy.value = n > 0
+    }
+
+    // The PC opens its firewall gate with an approval and closes it when the session ends: with a
+    // queue, the session ends only when no approved request is left (approving or downloading).
+    private val sessionLock = Mutex()
+    private var openRequests = 0
+    private val sessionInstalled = mutableListOf<String>()
+
+    private suspend fun requestOpened() = sessionLock.withLock { openRequests++ }
+
+    // Runs to the end even when cancelled: a request that is never counted out would keep the PC's gate open.
+    private suspend fun requestClosed(installedPaths: List<String>) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        sessionLock.withLock {
+            sessionInstalled += installedPaths
+            openRequests--
+            if (openRequests == 0) {
+                val paths = sessionInstalled.toList()
+                sessionInstalled.clear()
+                // Close the session (the PC's firewall gate) whatever happened.
+                runCatching { bridge.downloader.endSession(paths) }
+            }
+        }
+    }
 
     /**
      * Installs [items] after ONE approval covering exactly these files. Returns true if all succeeded.
-     * Only one install runs at a time: a second request waits, then skips what is already installed
-     * (two buttons of the same group must never download the same file twice).
+     * While another download runs, the approval is asked right away and the files wait in the queue;
+     * files that another request already queued are not downloaded twice (this one waits for them).
      */
-    suspend fun install(items: List<LockedItem>, reason: String): Boolean = installLock.withLock {
-        _busy.value = true
+    suspend fun install(items: List<LockedItem>, reason: String): Boolean {
+        activity(+1)
         try {
-            installLocked(items, reason)
+            val wanted = items.distinctBy { it.id }
+            val prepared = approvalLock.withLock { prepare(wanted, reason) }
+            var allOk = prepared.ok
+            if (prepared.claimed.isNotEmpty()) {
+                val installed = mutableListOf<String>()
+                try {
+                    downloadLock.withLock {
+                        for (item in prepared.claimed) {
+                            val ok = try {
+                                downloadOne(item, prepared.method!!)
+                            } finally {
+                                inFlight.value[item.id]?.let { d -> if (!d.isCompleted) d.complete(bridge.models.isInstalled(item)) }
+                                inFlight.update { it - item.id }
+                            }
+                            if (ok) installed += bridge.models.pathOf(item) else allOk = false
+                        }
+                    }
+                } finally {
+                    // Cancelled while waiting in the queue: release what this request claimed.
+                    for (item in prepared.claimed) {
+                        inFlight.value[item.id]?.let { d -> if (!d.isCompleted) d.complete(false) }
+                        inFlight.update { it - item.id }
+                    }
+                    _installedVersion.value++
+                    requestClosed(installed)
+                }
+            }
+            for (d in prepared.others) if (!d.await()) allOk = false
+            return allOk
         } finally {
-            _busy.value = false
+            activity(-1)
         }
+    }
+
+    private class Prepared(
+        val ok: Boolean,
+        val claimed: List<LockedItem> = emptyList(),
+        val method: ApprovalMethod? = null,
+        val others: List<CompletableDeferred<Boolean>> = emptyList(),
+    )
+
+    /** Checks, the approval screen, then claims the files for this request (under [approvalLock]). */
+    private suspend fun prepare(wanted: List<LockedItem>, reason: String): Prepared {
+        val queuedNow = inFlight.value
+        val others = wanted.mapNotNull { queuedNow[it.id] }
+        val free = wanted.filter { it.id !in queuedNow }
+        // Already on this device (an update, a copy in Downloads)? Then it is not downloaded again.
+        adoptLocal(free.filterNot { bridge.models.isInstalled(it) })
+        val pending = free.filterNot { bridge.models.isInstalled(it) }
+        if (pending.isEmpty()) return Prepared(true, others = others)
+        if (settings.state.value.fullOffline) {
+            pending.forEach { setStatus(it.id, ItemStatus.Failed("Tam offline mod açık")) }
+            return Prepared(false, others = others)
+        }
+        for (item in pending) {
+            val verdict = DownloadPolicy.check(item, bridge.platform)
+            if (verdict is DownloadPolicy.Verdict.Denied) {
+                setStatus(item.id, ItemStatus.Failed(verdict.reason))
+                return Prepared(false, others = others)
+            }
+        }
+        if (bridge.downloader.state.value is DownloadState.Unavailable) {
+            pending.forEach { setStatus(it.id, ItemStatus.Failed(gateMissingText())) }
+            return Prepared(false, others = others)
+        }
+        // Never fill the device: what is still to download (queued files included) must fit, with room left for the phone itself.
+        storageProblem(pending)?.let { text ->
+            pending.forEach { setStatus(it.id, ItemStatus.Failed(text)) }
+            return Prepared(false, others = others)
+        }
+        val req = ApprovalRequest(
+            title = "İnternet erişimi onayı",
+            action = "${pending.size} dosya indirilecek",
+            hosts = pending.map { it.host }.distinct(),
+            totalBytes = pending.sumOf { it.size },
+            reason = reason,
+            lines = pending.map { ApprovalLine(it.fileName, it.size, it.sha256) },
+        )
+        requestOpened()
+        val method = try {
+            requestApproval(req)
+        } catch (e: Throwable) {
+            requestClosed(emptyList())
+            throw e
+        }
+        if (method == null) {
+            requestClosed(emptyList())
+            pending.forEach { setStatus(it.id, ItemStatus.Failed(rejectionText())) }
+            netLog.record(NetworkEvent(now.now().epochMillis, req.hosts.joinToString(), 0, req.action, "-", "reddedildi"))
+            return Prepared(false, others = others)
+        }
+        inFlight.update { m -> m + pending.associate { it.id to CompletableDeferred<Boolean>() } }
+        pending.forEach { setStatus(it.id, ItemStatus.Waiting) }
+        return Prepared(true, pending, method, others)
     }
 
     /**
@@ -150,13 +291,14 @@ class ModelInstaller(
      * folder, a folder the user picks with [askFolder]) once their SHA-256 matched the lock. No
      * approval is needed because nothing leaves the device. Returns how many were taken over.
      */
-    suspend fun findLocal(items: List<LockedItem>, askFolder: Boolean = false): Int = installLock.withLock {
-        _busy.value = true
+    suspend fun findLocal(items: List<LockedItem>, askFolder: Boolean = false): Int = approvalLock.withLock {
+        activity(+1)
         try {
             if (askFolder && !bridge.models.pickSearchFolder()) return@withLock -1
-            adoptLocal(items.distinctBy { it.id }.filterNot { bridge.models.isInstalled(it) })
+            val queuedNow = inFlight.value
+            adoptLocal(items.distinctBy { it.id }.filterNot { it.id in queuedNow || bridge.models.isInstalled(it) })
         } finally {
-            _busy.value = false
+            activity(-1)
         }
     }
 
@@ -176,61 +318,6 @@ class ModelInstaller(
         return adopted.size
     }
 
-    private suspend fun installLocked(items: List<LockedItem>, reason: String): Boolean {
-        // Already on this device (an update, a copy in Downloads)? Then it is not downloaded again.
-        adoptLocal(items.distinctBy { it.id }.filterNot { bridge.models.isInstalled(it) })
-        val pending = items.distinctBy { it.id }.filterNot { bridge.models.isInstalled(it) }
-        if (pending.isEmpty()) return true
-        if (settings.state.value.fullOffline) {
-            pending.forEach { setStatus(it.id, ItemStatus.Failed("Tam offline mod açık")) }
-            return false
-        }
-        for (item in pending) {
-            val verdict = DownloadPolicy.check(item, bridge.platform)
-            if (verdict is DownloadPolicy.Verdict.Denied) {
-                setStatus(item.id, ItemStatus.Failed(verdict.reason))
-                return false
-            }
-        }
-        if (bridge.downloader.state.value is DownloadState.Unavailable) {
-            pending.forEach { setStatus(it.id, ItemStatus.Failed(gateMissingText())) }
-            return false
-        }
-        // Never fill the device: what is still to download must fit, with room left for the phone itself.
-        storageProblem(pending)?.let { text ->
-            pending.forEach { setStatus(it.id, ItemStatus.Failed(text)) }
-            return false
-        }
-        val req = ApprovalRequest(
-            title = "İnternet erişimi onayı",
-            action = "${pending.size} dosya indirilecek",
-            hosts = pending.map { it.host }.distinct(),
-            totalBytes = pending.sumOf { it.size },
-            reason = reason,
-            lines = pending.map { ApprovalLine(it.fileName, it.size, it.sha256) },
-        )
-        val method = requestApproval(req)
-        if (method == null) {
-            pending.forEach { setStatus(it.id, ItemStatus.Failed(rejectionText())) }
-            netLog.record(NetworkEvent(now.now().epochMillis, req.hosts.joinToString(), 0, req.action, "-", "reddedildi"))
-            return false
-        }
-        pending.forEach { setStatus(it.id, ItemStatus.Waiting) }
-        var allOk = true
-        try {
-            for (item in pending) {
-                if (!downloadOne(item, method)) allOk = false
-            }
-        } finally {
-            // Close the session (the PC's firewall gate) whatever happened, even on cancel.
-            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                runCatching { bridge.downloader.endSession(pending.filter { bridge.models.isInstalled(it) }.map { bridge.models.pathOf(it) }) }
-            }
-        }
-        _installedVersion.value++
-        return allOk
-    }
-
     private suspend fun downloadOne(item: LockedItem, method: ApprovalMethod): Boolean {
         setStatus(item.id, ItemStatus.Downloading(0, item.size))
         // Mobile networks drop connections (Wi-Fi ↔ LTE switch, the screen going off). The gate resumes
@@ -243,7 +330,8 @@ class ModelInstaller(
         var tries = 0
         while (true) {
             tries++
-            outcome = bridge.downloader.download(item) { p -> setStatus(item.id, ItemStatus.Downloading(p.bytes, p.total)) }
+            val speed = SpeedMeter(now)
+            outcome = bridge.downloader.download(item) { p -> setStatus(item.id, ItemStatus.Downloading(p.bytes, p.total, speed.update(p.bytes))) }
             if (outcome is DownloadOutcome.Done || bridge.downloader.state.value is DownloadState.Unavailable) break
             val got = (outcome as DownloadOutcome.Failed).bytes
             if (got > lastBytes) { lastBytes = got; stalls = 0 } else stalls++
@@ -369,7 +457,10 @@ class ModelInstaller(
     /** Why [items] cannot be downloaded for lack of space, or null when they fit. */
     fun storageProblem(items: List<LockedItem>): String? {
         val free = runCatching { bridge.freeStorageBytes() }.getOrDefault(0L)
-        val needed = bytesToDownload(items)
+        // Files already waiting in the queue will take their space too.
+        val queuedIds = inFlight.value.keys
+        val queuedItems = registry.forPlatform(bridge.platform).filter { it.id in queuedIds && it.id !in items.map { i -> i.id } }
+        val needed = bytesToDownload(items + queuedItems)
         return if (StorageCheck.fits(free, needed)) null else StorageCheck.notEnoughText(free, needed)
     }
 

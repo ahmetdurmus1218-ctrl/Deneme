@@ -29,8 +29,10 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class GateService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
+    /** Web searches are short and must not wait behind a multi-gigabyte download. */
+    private val queryExecutor = Executors.newSingleThreadExecutor()
     private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
-    private val downloader by lazy { GateDownloader() }
+    private val downloader by lazy { GateDownloader(prefixes = PrefsPrefixStore(this)) }
     private lateinit var messenger: Messenger
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -100,6 +102,7 @@ class GateService : Service() {
     override fun onDestroy() {
         cancelFlags.values.forEach { it.set(true) }
         executor.shutdownNow()
+        queryExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -173,7 +176,7 @@ class GateService : Service() {
 
     /** One approved web search (Rick asked the user first); short, so no foreground notification. */
     private fun startQuery(url: String, replyTo: Messenger?) {
-        executor.execute {
+        queryExecutor.execute {
             val log = GateLog(this)
             try {
                 val r = query.fetch(url)
@@ -202,6 +205,14 @@ class GateService : Service() {
 object BuildInfo {
     fun version(context: Context): String =
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+}
+
+/** Gap-free length of split downloads, kept across a killed gate or a reboot (see GateDownloader). */
+class PrefsPrefixStore(context: Context) : GateDownloader.PrefixStore {
+    private val prefs = context.getSharedPreferences("gate-prefix", Context.MODE_PRIVATE)
+    override fun get(sha256: String): Long? = prefs.getLong(sha256, -1L).takeIf { it >= 0 }
+    override fun set(sha256: String, prefix: Long) { prefs.edit().putLong(sha256, prefix).commit() } // on disk before pieces past it are written
+    override fun clear(sha256: String) { prefs.edit().remove(sha256).apply() }
 }
 
 /** Last 50 gate events, shown on the status screen. Kale keeps the authoritative network log. */
