@@ -298,16 +298,22 @@ def fetch_test_zim():
 
 
 def scroll_find(pred, what, tries=12):
-    """Swipes up until a node matching pred is fully visible above the bottom navigation."""
-    for _ in range(tries):
-        root = dump()
-        nav = find(tab("Ayarlar"), root)
-        nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
-        for n in nodes(root):
-            if pred(n) and bounds(n)[3] < nav_top:
-                return n
-        adb("shell", "input", "swipe", "540", "1600", "540", "900", "400")
-        time.sleep(1)
+    """Swipes until a node matching pred is fully visible above the bottom navigation.
+
+    Looks further down first (the usual case), then back up: a screen keeps its scroll position, so
+    after an earlier step scrolled past the target it is above the visible part.
+    """
+    for start, end in (("1600", "900"), ("900", "1600")):
+        for _ in range(tries):
+            root = dump()
+            nav = find(tab("Ayarlar"), root)
+            nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
+            for n in nodes(root):
+                if pred(n) and bounds(n)[3] < nav_top:
+                    return n
+            adb("shell", "input", "swipe", "540", start, "540", end, "400")
+            time.sleep(1)
+    print("visible at the end:", " | ".join(screen_texts())[:1500], flush=True)
     raise SystemExit(f"not found after scrolling: {what}")
 
 
