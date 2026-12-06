@@ -221,6 +221,29 @@ def tab(name):
     return lambda n: label(n) == name or (label(n).endswith(name) and len(label(n)) <= len(name) + 5)
 
 
+TAB_MARKERS = {
+    "Modeller": "Her dosyanın SHA-256",
+    "Ağ": "Ağ kayıt defteri",
+    "Sohbet": "R.I.C.K",
+}
+
+
+def open_tab(name):
+    """Taps a bottom navigation item and checks that its screen came up (a busy emulator can drop the tap)."""
+    marker = TAB_MARKERS.get(name)
+    for attempt in range(3):
+        tap(wait_for(tab(name), f"{name} tab"))
+        if marker is None:
+            return
+        end = time.time() + 10
+        while time.time() < end:
+            if any(marker in t for t in screen_texts()):
+                return
+            time.sleep(1)
+        print(f"tab {name}: tap {attempt + 1} did not open it", flush=True)
+    raise SystemExit(f"could not open the {name} tab")
+
+
 def text_re(rx):
     r = re.compile(rx)
     return lambda n: bool(r.search(label(n)))
@@ -424,7 +447,7 @@ def main():
     check_no_crash()
 
     step("gate detected")
-    tap(wait_for(tab("Modeller"), "Models tab"))
+    open_tab("Modeller")
     wait_for(text_has("İndirme yolu: Rick Kapı"), "gate status")
     shot("03-kale-modeller")
     check_no_crash()
@@ -458,7 +481,7 @@ def main():
         enter_pin()
         wait_for(text_has("SHA-256 doğrulandı"), "verified install", timeout=300)
         shot("06-kale-kuruldu")
-        tap(wait_for(tab("Ağ"), "network tab"))
+        open_tab("Ağ")
         wait_for(text_has("Sonuç: tamam"), "network log entry")
         shot("07-kale-ag-kaydi")
         adb("shell", "am", "start", "-W", "-n", f"{GATE}/.StatusActivity")
@@ -473,7 +496,7 @@ def main():
 
         step("offers: a need said in passing is only offered; 'Hayır' does nothing")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         type_into(lambda n: n.get("class") == "android.widget.EditText", "Burasi cok karanlik")
         tap(wait_for(text_is("Gönder"), "send button"))
         wait_for(text_is("Feneri açayım mı?"), "torch offer")
@@ -494,29 +517,29 @@ def main():
         enter_pin()
         wait_for(text_has("Web: Ankara"), "answer with its web source chip", timeout=120)
         shot("08e-web-cevap")
-        tap(wait_for(tab("Ağ"), "network tab"))
+        open_tab("Ağ")
         wait_for(text_has('Wikipedia araması: "Ankara"'), "web search in the network log")
         shot("08f-web-ag-kaydi")
         check_no_crash()
 
         step("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         type_into(lambda n: n.get("class") == "android.widget.EditText", "Youtubedan Tarkan Simarik ac")
         tap(wait_for(text_is("Gönder"), "send button"))
         time.sleep(5)
         shot("08g-youtube")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         done = wait_for(lambda n: text_has("sonuçlarını açıyorum")(n) or text_has("bulunamadı")(n), "hand-off reply")
         if "sonuçlarını" in label(done):
-            tap(wait_for(tab("Ağ"), "network tab"))
+            open_tab("Ağ")
             wait_for(text_has("YouTube uygulamasına aktarıldı"), "hand-off in the network log")
             shot("08h-youtube-ag-kaydi")
         check_no_crash()
 
         step("Whisper from the chat: mic → 'Turkish unsupported' → one-tap download (3 files, one approval)")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         tap(wait_for(text_is("Mikrofon"), "mic button"))
         offer = wait_for(lambda n: label(n).startswith("Rick'in ses tanımasını indir"), "Whisper offer in the chat", timeout=30)
         shot("09-kale-whisper-teklif")
@@ -545,12 +568,12 @@ def main():
             raise SystemExit("Whisper download did not finish: " + " | ".join(screen_texts()))
         wait_for(text_has("Ses tanıma hazır"), "'ready' notice replaces the old error in the chat")
         shot("10-kale-whisper-indi")
-        tap(wait_for(tab("Modeller"), "Models tab"))
+        open_tab("Modeller")
         scroll_find(lambda n: label(n).startswith("Whisper small (tokens)"), "Whisper rows")
         texts = screen_texts()
         if any(t.startswith("İndir (3 dosya") for t in texts):
             raise SystemExit("Whisper group still shows a download button")
-        tap(wait_for(tab("Ağ"), "network tab"))
+        open_tab("Ağ")
         time.sleep(1)
         ok_entries = sum(1 for t in screen_texts() if "Sonuç: tamam" in t)
         print("network log 'tamam' entries:", ok_entries)
@@ -581,7 +604,7 @@ def main():
 
         step("camera: open → permission → tracking models through Kapı (storage.googleapis.com) → 'BU NE?'")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         tap(wait_for(text_is("Kamera"), "camera button"))
         tap(wait_for(text_is("Kamera · el kontrolü"), "camera menu item"))
         # The permission question may come late or miss a tap while it slides in: keep answering it
@@ -628,15 +651,15 @@ def main():
 
         step("mic with Whisper installed: tap → listening → feedback")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         mic_feedback()
         shot("11-kale-mikrofon-whisper")
-        tap(wait_for(tab("Ayarlar"), "settings tab"))
+        open_tab("Ayarlar")
         scroll_find(text_has("Ses tanıma: Whisper small"), "Whisper is the active recognizer")
         check_no_crash()
 
         step("the day's news: 'Gunun haberleri' → PIN → Kapı → feeds.bbci.co.uk (pinned) → headlines read aloud → Ağ log")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         type_into(lambda n: n.get("class") == "android.widget.EditText", "Gunun haberleri")
         tap(wait_for(text_is("Gönder"), "send button"))
         time.sleep(4)
@@ -669,12 +692,12 @@ def main():
         if len(headlines) < 3 or not any(t.startswith("Web: ") for t in seen):
             raise SystemExit("headlines not shown; texts: " + " | ".join(seen))
         print(f"news: {len(headlines)} headline cards with their BBC Türkçe links")
-        tap(wait_for(tab("Ağ"), "network tab"))
+        open_tab("Ağ")
         wait_for(text_has("Günün haberleri (BBC Türkçe)"), "news read in the network log")
         check_no_crash()
 
         step("hand navigation: ☰ → 'El ile yönet' → full-screen camera behind Rick + cursor layer, small window, no crash, then off")
-        tap(wait_for(tab("Sohbet"), "chat tab"))
+        open_tab("Sohbet")
         tap(wait_for(text_is("Menü"), "menu"))
         tap(wait_for(text_has("El ile yönet"), "hand navigation menu item"))
         wait_for(text_has("El ile yönetim · kapat"), "hand navigation layer", timeout=20)
@@ -695,7 +718,7 @@ def main():
 
         step("floating Rick: overlay permission → Settings toggle → face over the home screen → tap / hold")
         adb("shell", "appops", "set", KALE, "SYSTEM_ALERT_WINDOW", "allow")
-        tap(wait_for(tab("Ayarlar"), "settings tab"))
+        open_tab("Ayarlar")
         row = scroll_find(text_is("Ekranda Rick'i göster"), "floating Rick toggle")
         y = (bounds(row)[1] + bounds(row)[3]) // 2
         sw = find(lambda n: n.get("checkable") == "true" and bounds(n)[1] <= y <= bounds(n)[3])
