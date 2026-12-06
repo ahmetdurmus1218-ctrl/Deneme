@@ -125,21 +125,52 @@ def cpu(label_):
             print("    thread", line.rstrip()[:150])
 
 
+def field_text(field_pred):
+    n = find(field_pred)
+    return None if n is None else n.get("text", "")
+
+
+def wait_text_change(field_pred, before, seconds):
+    """Waits until the field shows something other than `before` (keys on a busy emulator arrive late)."""
+    end = time.time() + seconds
+    shown = field_text(field_pred)
+    while shown == before and time.time() < end:
+        time.sleep(0.5)
+        shown = field_text(field_pred)
+    return shown
+
+
 def type_into(field_pred, text):
-    """Types text into a field and waits until all of it arrived (adb input can drop the tail on a busy emulator)."""
+    """Types text into a field and waits until all of it arrived.
+
+    A slow emulator drops or delays keys from `adb input`, so the text goes in one word at a time and
+    every word is checked; when the field shows only the start of the text, only the missing rest is
+    sent again. Clearing is a single adb call (40 separate calls took minutes and kept the phone busy).
+    """
     for attempt in range(3):
         field = wait_for(field_pred, "text field")
         tap(field)
-        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
-        for _ in range(40):
-            adb("shell", "input", "keyevent", "KEYCODE_DEL")
-        adb("shell", "input", "text", text.replace(" ", "%s"))
-        for _ in range(20):
-            n = find(field_pred)
-            if n is not None and n.get("text", "") == text:
-                return
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * 40))
+        shown = field_text(field_pred)
+        end = time.time() + 15
+        while shown and time.time() < end:
             time.sleep(0.5)
-        print(f"typing attempt {attempt + 1}: field shows {find(field_pred).get('text', '') if find(field_pred) is not None else None!r}", flush=True)
+            shown = field_text(field_pred)
+        for _ in range(len(text) + 8):
+            shown = shown or ""
+            if shown == text:
+                return
+            if shown.rstrip() == text:
+                # A stray trailing space (soft keyboard): remove it.
+                adb("shell", "input", "keyevent", *(["KEYCODE_DEL"] * (len(shown) - len(text))))
+            elif text.startswith(shown):
+                rest = text[len(shown):]
+                word = re.match(r" *[^ ]+| +", rest).group(0)
+                adb("shell", "input", "text", word.replace(" ", "%s"))
+            else:
+                break  # out of order: clear and start over
+            shown = wait_text_change(field_pred, shown, 15)
+        print(f"typing attempt {attempt + 1}: field shows {field_text(field_pred)!r}", flush=True)
         if attempt == 0:
             # Something keeps the phone too busy to take the keys: show what (threads of Rick, frames).
             cpu("typing dropped keys")
