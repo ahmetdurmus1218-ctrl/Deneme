@@ -37,6 +37,12 @@ interface PlatformBridge {
     /** Memory used by Rick in MB (Mark 2's session panel), null if unknown. */
     fun memoryUsedMb(): Long? = null
 
+    /** Why Rick closed the last few times (crash, out of memory, ...), newest first; empty where unknown. */
+    fun lastExits(): List<String> = emptyList()
+
+    /** Forgets the crash Rick recorded itself (the system's own list stays). */
+    fun clearExits() {}
+
     /** Keeps the screen from turning off (sleep mode waits for claps). */
     fun keepScreenOn(on: Boolean) {}
 

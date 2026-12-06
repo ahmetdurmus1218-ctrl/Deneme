@@ -158,7 +158,7 @@ private fun Info(label: String, value: String) {
 }
 
 @Composable
-fun ItemRow(item: LockedItem, status: ItemStatus?, installed: Boolean) {
+fun ItemRow(item: LockedItem, status: ItemStatus?, installed: Boolean, partial: Boolean = false) {
     Column(
         Modifier.fillMaxWidth().background(JarvisColors.SurfaceHigh, RoundedCornerShape(10.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -169,11 +169,15 @@ fun ItemRow(item: LockedItem, status: ItemStatus?, installed: Boolean) {
         }
         val (text, color) = when {
             installed || status is ItemStatus.Done -> "✓ Kurulu, SHA-256 doğrulandı" to JarvisColors.Green
+            status is ItemStatus.Downloading && status.bytes == 0L && status.resuming ->
+                "Yarım kalan indirme kaldığı yerden sürüyor, bağlanıyor…" to JarvisColors.Cyan
             status is ItemStatus.Downloading -> "İndiriliyor ${formatBytes(status.bytes)} / ${formatBytes(status.total)}" +
                 (if (status.bytesPerSecond > 0) " · ${formatBytes(status.bytesPerSecond)}/sn" else "") to JarvisColors.Cyan
             status is ItemStatus.Verifying -> "SHA-256 doğrulanıyor…" to JarvisColors.Cyan
-            status is ItemStatus.Failed -> (if (status.hashMismatch) "✗ " else "") + status.message to JarvisColors.Red
+            status is ItemStatus.Failed -> (if (status.hashMismatch) "✗ " else "") + status.message +
+                (if (partial && !status.hashMismatch) " · indirilen kısım duruyor, kaldığı yerden sürer" else "") to JarvisColors.Red
             status is ItemStatus.Waiting -> "Sırada" to JarvisColors.TextDim
+            partial -> "Yarım kaldı · İndir'e basınca kaldığı yerden sürer" to JarvisColors.Amber
             else -> "Kurulu değil · ${item.host}" to JarvisColors.TextDim
         }
         Text(text, color = color, fontSize = 13.sp)

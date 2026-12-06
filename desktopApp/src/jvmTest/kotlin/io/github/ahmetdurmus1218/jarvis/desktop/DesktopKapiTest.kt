@@ -79,6 +79,32 @@ class DesktopKapiTest {
                 }
             }
         }
+        server.createContext("/mirror") { ex ->
+            val m = Regex("bytes=(\\d+)-(\\d*)").find(ex.requestHeaders.getFirst("Range").orEmpty())!!
+            val a = m.groupValues[1].toInt()
+            val b = m.groupValues[2].toIntOrNull()?.coerceAtMost(big.size - 1) ?: (big.size - 1)
+            mirrorRequests += a
+            ex.responseHeaders.add("Content-Range", "bytes $a-$b/${big.size}")
+            ex.sendResponseHeaders(206, (b - a + 1).toLong())
+            ex.responseBody.use { it.write(big, a, b - a + 1) }
+        }
+        server.createContext("/broken") { ex ->
+            // Answers the one-byte probe, then fails every piece.
+            val m = Regex("bytes=(\\d+)-(\\d*)").find(ex.requestHeaders.getFirst("Range").orEmpty())!!
+            val a = m.groupValues[1].toInt()
+            if (m.groupValues[2] == a.toString()) {
+                ex.responseHeaders.add("Content-Range", "bytes $a-$a/${big.size}")
+                ex.sendResponseHeaders(206, 1)
+                ex.responseBody.use { it.write(big, a, 1) }
+            } else {
+                ex.sendResponseHeaders(500, -1)
+                ex.close()
+            }
+        }
+        server.createContext("/missing") { ex ->
+            ex.sendResponseHeaders(404, -1)
+            ex.close()
+        }
         server.createContext("/gone") { ex ->
             ex.sendResponseHeaders(416, -1)
             ex.close()
@@ -94,9 +120,13 @@ class DesktopKapiTest {
     private val bigSha = java.security.MessageDigest.getInstance("SHA-256").digest(big).joinToString("") { "%02x".format(it) }
     @Volatile private var failAt = -1
     private val pieceRequests = Collections.synchronizedList(mutableListOf<Int>())
+    private val mirrorRequests = Collections.synchronizedList(mutableListOf<Int>())
     private fun bigItem() = LockedItem("big", "llm", listOf("desktop"), "B", "g", "$base/pieces", "127.0.0.1", "b.gguf", big.size.toLong(), bigSha, "r", "o")
-    private fun splitKapi(dir: File) =
-        DesktopKapi(dir, HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), chunk = 64, connections = 3, minParallel = 1) { DownloadPolicy.Verdict.Allowed }
+    private fun splitKapi(dir: File, mirrors: List<String> = emptyList()) =
+        DesktopKapi(
+            dir, HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), chunk = 64, connections = 3, minParallel = 1,
+            mirrors = { mirrors }, retryDelayMs = 1,
+        ) { DownloadPolicy.Verdict.Allowed }
 
     @Test
     fun aBigFileComesInPiecesOverSeveralConnections() = runTest {
@@ -110,19 +140,30 @@ class DesktopKapiTest {
     }
 
     @Test
-    fun aFailedPieceKeepsTheGapFreePartAndTheNextTryResumes() = runTest {
+    fun aFailingPieceIsRetriedAndFinishedPiecesAreKeptForNextTime() = runTest {
         val dir = Files.createTempDirectory("kapi").toFile()
         failAt = 320
         val first = splitKapi(dir).download(bigItem()) {}
         assertIs<DownloadOutcome.Failed>(first)
-        assertTrue(first.bytes <= 320, "kept ${first.bytes}")
+        assertEquals(1000L - 64, first.bytes) // every piece but the broken one is kept
         val part = File(dir, "$bigSha.part")
-        assertEquals(first.bytes, part.length())
-        assertContentEquals(big.copyOfRange(0, first.bytes.toInt()), part.readBytes())
+        assertContentEquals(big.copyOfRange(0, 320), part.readBytes().copyOfRange(0, 320))
         failAt = -1
+        pieceRequests.clear()
         val second = splitKapi(dir).download(bigItem()) {}
         assertIs<DownloadOutcome.Done>(second)
         assertContentEquals(big, File(second.path).readBytes())
+        assertEquals(listOf(320, 320), pieceRequests.toList()) // the probe, then only the missing piece
+    }
+
+    @Test
+    fun piecesComeFromSeveralMirrorsAndABrokenMirrorIsLeftOut() = runTest {
+        val dir = Files.createTempDirectory("kapi").toFile()
+        val out = splitKapi(dir, listOf("$base/mirror", "$base/broken", "$base/missing")).download(bigItem()) {}
+        assertIs<DownloadOutcome.Done>(out)
+        assertContentEquals(big, File(out.path).readBytes())
+        assertEquals(listOf(0), pieceRequests.toList()) // two mirrors answered: the main server only got the probe
+        assertTrue(mirrorRequests.size >= 16, mirrorRequests.toString())
     }
 
     @Test

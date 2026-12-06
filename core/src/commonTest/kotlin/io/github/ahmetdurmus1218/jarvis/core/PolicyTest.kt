@@ -15,11 +15,12 @@ class PolicyTest {
     fun hostAllowlist() {
         listOf("huggingface.co", "cdn-lfs.huggingface.co", "us.aws.cdn.hf.co", "cas-bridge.xethub.hf.co",
             "download.kiwix.org", "mirror.download.kiwix.org", "github.com",
-            "objects.githubusercontent.com", "release-assets.githubusercontent.com").forEach {
+            "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+            "wi.mirror.driftle.ss", "ftp.nluug.nl", "mirrors.dotsrc.org", "dumps.wikimedia.org").forEach {
             assertTrue(DownloadPolicy.hostAllowed(it), it)
         }
         listOf("evil.com", "huggingface.co.evil.com", "nothf.co", "githubusercontent.com", "raw.githubusercontent.com",
-            "kiwix.org", "wi.mirror.driftle.ss").forEach {
+            "kiwix.org", "mirror.driftle.ss", "evil.mirror.driftle.ss", "nluug.nl", "wikimedia.org").forEach {
             assertTrue(!DownloadPolicy.hostAllowed(it), it)
         }
     }

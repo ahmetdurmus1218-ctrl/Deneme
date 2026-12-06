@@ -168,7 +168,8 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.6.0: emülatör testi CI'da yeşil (koşu 47600644656). GitHub'ın sanal telefonu yavaşladığı için (dokunulmamış v1.5.3 de aynı yerde takıldı, koşu 47583339116) test betiği sağlamlaştırıldı: kelime kelime yazma ve eksik harfi yeniden gönderme, PIN'in kabul edildiğini denetleme, sekme dokunuşunu doğrulama, iki yönlü kaydırma, boşta uyuyan Rick'i geri tuşuyla uyandırma. Uygulama kodu değişmedi.
 - [x] v1.6.0 yayımlandı (Release iş akışı 47610416760): rick.apk, rick-kapi.apk, Rick-Setup-1.6.0.msi, SHA256SUMS.txt; v1.5.3 ile aynı test anahtarı.
 - [x] v1.6.1 (CI yeşil, koşu 47652017734; yayımlandı): hızlı indirme (4 bağlantı, parçalı) ve indirme kuyruğu (D52). Testler: core 216, ui 50, desktop 71, gate 22; Android derleniyor.
-- [ ] v1.6.0: yayım kullanıcının onayını bekliyor (`.github/release-request` → `v1.6.0`).
+- [x] v1.6.2 (kod): Kiwix aynalarından aynı anda indirme, hata veren parçayı başka bağlantıya verme, biten parçaları saklama, Rick kapanınca Kapı'nın eski aktarımı bırakması, indirirken uyku yok, Ayarlar'da "Rick neden kapandı?" (D53).
+- [ ] v1.6.2: CI yeşil olunca kullanıcı onayıyla yayım (`.github/release-request` → `v1.6.2`).
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer

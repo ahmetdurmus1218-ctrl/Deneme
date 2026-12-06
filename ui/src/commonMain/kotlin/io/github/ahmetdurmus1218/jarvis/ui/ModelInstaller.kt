@@ -55,7 +55,8 @@ class SpeedMeter(private val now: NowProvider = NowProvider.System, private val 
 
 sealed interface ItemStatus {
     data object Waiting : ItemStatus
-    data class Downloading(val bytes: Long, val total: Long, val bytesPerSecond: Long = 0) : ItemStatus
+    /** [resuming]: part of the file is already on disk and the transfer continues from there. */
+    data class Downloading(val bytes: Long, val total: Long, val bytesPerSecond: Long = 0, val resuming: Boolean = false) : ItemStatus
     data object Verifying : ItemStatus
     data object Done : ItemStatus
     data class Failed(val message: String, val hashMismatch: Boolean = false) : ItemStatus
@@ -319,7 +320,8 @@ class ModelInstaller(
     }
 
     private suspend fun downloadOne(item: LockedItem, method: ApprovalMethod): Boolean {
-        setStatus(item.id, ItemStatus.Downloading(0, item.size))
+        val onDisk = runCatching { bridge.models.partialBytes(item) }.getOrDefault(0L)
+        setStatus(item.id, ItemStatus.Downloading(0, item.size, resuming = onDisk > 0))
         // Mobile networks drop connections (Wi-Fi ↔ LTE switch, the screen going off). The gate resumes
         // with Range, so a dropped transfer continues where it stopped — as many times as needed while
         // it keeps moving (a 3.7 GB Wikipedia drops more than a few times); it gives up only after

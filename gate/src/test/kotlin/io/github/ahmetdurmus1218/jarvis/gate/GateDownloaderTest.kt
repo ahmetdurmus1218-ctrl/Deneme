@@ -4,6 +4,7 @@ import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelLock
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.net.DownloadPolicy
+import io.github.ahmetdurmus1218.jarvis.core.net.PieceProgress
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -172,8 +173,20 @@ class GateDownloaderTest {
         }
     }
 
-    private fun split(handler: (Request) -> Response, store: GateDownloader.PrefixStore = GateDownloader.PrefixStore.InMemory()) =
-        GateDownloader(bigRegistry, client(handler), store, chunk = 64, connections = 3, minParallel = 1)
+    private fun split(
+        handler: (Request) -> Response,
+        store: GateDownloader.ProgressStore = GateDownloader.ProgressStore.InMemory(),
+        mirrors: List<String> = emptyList(),
+    ) = GateDownloader(bigRegistry, client(handler), store, chunk = 64, connections = 3, minParallel = 1, mirrors = { mirrors }, retryDelayMs = 1)
+
+    /** Serves [big] in ranges, like the Kiwix mirrors do. */
+    private fun ranged(req: Request, fail: Boolean = false): Response {
+        val m = Regex("bytes=(\\d+)-(\\d*)").find(req.header("Range").orEmpty()) ?: return respond(req, 200, big)
+        val a = m.groupValues[1].toLong()
+        val b = m.groupValues[2].toLongOrNull()?.coerceAtMost(big.size - 1L) ?: (big.size - 1L)
+        if (fail && a != b) return respond(req, 500) // answers the probe, then fails every piece
+        return respond(req, 206, big.copyOfRange(a.toInt(), b.toInt() + 1), mapOf("Content-Range" to "bytes $a-$b/${big.size}"))
+    }
 
     @Test
     fun aBigFileComesInPiecesOverSeveralConnections() {
@@ -198,27 +211,78 @@ class GateDownloaderTest {
     }
 
     @Test
-    fun aFailedPieceKeepsOnlyTheGapFreePartAndTheNextTryResumes() {
-        val store = GateDownloader.PrefixStore.InMemory()
+    fun aFailingPieceIsRetriedAndFinishedPiecesAreKeptForNextTime() {
+        val store = GateDownloader.ProgressStore.InMemory()
         val (file, raf) = target()
         val e = assertFailsWith<GateException> {
             raf.use { split(rangeServer(fail = { it == 320L }), store).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
         }
-        assertTrue(e.bytes <= 320, "kept ${e.bytes}")
-        assertEquals(e.bytes, file.length())
-        assertEquals(e.bytes, store.get(bigItem.sha256))
-        assertContentEquals(big.copyOfRange(0, e.bytes.toInt()), file.readBytes())
+        // Every piece but the broken one is on disk and recorded, nothing is thrown away.
+        assertEquals(1000L - 64, e.bytes)
+        val saved = store.get(bigItem.sha256)!!
+        assertEquals(320L, saved.prefix)
+        assertEquals(setOf(384L, 448L, 512L, 576L, 640L, 704L, 768L, 832L, 896L, 960L), saved.done)
+        assertContentEquals(big.copyOfRange(0, 320), file.readBytes().copyOfRange(0, 320))
         seen.clear()
-        val (_, raf2) = file to java.io.RandomAccessFile(file, "rw")
+        val raf2 = RandomAccessFile(file, "rw")
         raf2.use { split(rangeServer(), store).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
         assertContentEquals(big, file.readBytes())
         assertEquals(null, store.get(bigItem.sha256), "cleared once complete")
+        // Only the missing piece came again (plus the probe and redirects).
+        val pieces = seen.filter { it.contains("cdn.hf.co") }
+        assertEquals(2, pieces.size, seen.toString())
+    }
+
+    @Test
+    fun piecesComeFromSeveralMirrorsAndABrokenMirrorIsLeftOut() {
+        val mirrors = listOf(
+            "https://ftp.nluug.nl/pub/kiwix/big.zim", "https://mirrors.dotsrc.org/kiwix/big.zim", "https://wi.mirror.driftle.ss/kiwix/big.zim",
+        )
+        val used = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        val handler: (Request) -> Response = { req ->
+            used.merge(req.url.host, 1, Int::plus)
+            when (req.url.host) {
+                "ftp.nluug.nl" -> ranged(req)
+                "mirrors.dotsrc.org" -> ranged(req, fail = true)
+                "wi.mirror.driftle.ss" -> respond(req, 404) // this mirror does not have the file
+                "huggingface.co" -> respond(req, 302, headers = mapOf("Location" to "https://us.aws.cdn.hf.co/xet/big?sig=1"))
+                "us.aws.cdn.hf.co" -> ranged(req)
+                else -> error("unexpected ${req.url}")
+            }
+        }
+        val (file, raf) = target()
+        val result = raf.use { split(handler, mirrors = mirrors).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+        assertEquals("ftp.nluug.nl", result.host)
+        // Two mirrors answered, so the (slow) main server only got the probe.
+        assertEquals(1, used["us.aws.cdn.hf.co"])
+        assertTrue(used["ftp.nluug.nl"]!! >= 16, used.toString())
+    }
+
+    @Test
+    fun theSameFileAskedAgainStartsFromWhatIsOnDisk() {
+        val store = GateDownloader.ProgressStore.InMemory()
+        val (file, raf) = target()
+        val cancel = AtomicBoolean(false)
+        val e = assertFailsWith<GateException> {
+            raf.use {
+                split({ req -> ranged(req).also { r -> if (r.code == 206 && req.header("Range") == "bytes=448-511") cancel.set(true) } }, store)
+                    .download(bigItem, it.fd, cancel) { _, _ -> }
+            }
+        }
+        assertEquals("İptal edildi", e.message)
+        val kept = store.get(bigItem.sha256)!!
+        assertTrue(kept.completeBytes(1000) > 0, kept.toString())
+        seen.clear()
+        RandomAccessFile(file, "rw").use { split({ req -> ranged(req) }, store).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+        assertTrue(seen.size - 1 < 16, "only the missing pieces again, got ${seen.size}")
     }
 
     @Test
     fun aKilledSplitDownloadNeverResumesPastAGap() {
         // The gate was killed: pieces past byte 100 were written with a gap; only 100 bytes are safe.
-        val store = GateDownloader.PrefixStore.InMemory().apply { set(bigItem.sha256, 100) }
+        val store = GateDownloader.ProgressStore.InMemory().apply { set(bigItem.sha256, PieceProgress(100, 64)) }
         val prefill = big.copyOfRange(0, 100) + ByteArray(400)
         val (file, raf) = target(prefill)
         raf.use { split(rangeServer(), store).download(bigItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
@@ -320,6 +384,29 @@ class GateDownloaderTest {
         for (host in samples) {
             assertTrue(DownloadPolicy.hostAllowed(host), host)
             assertTrue(Pins.pinner.findMatchingPins(host).isNotEmpty(), "no pins for $host")
+        }
+    }
+
+    /**
+     * Against the real Kiwix mirrors (CI machines have internet): each one passes the certificate pins
+     * and serves the locked library file in pieces, at the locked size. Skipped only without network.
+     */
+    @Test
+    fun liveKiwixMirrorsThroughThePins() {
+        val zim = ModelRegistry.bundled.lock.items.first { it.kind == "zim" && "wikipedia" in it.url }
+        val http = GateDownloader.defaultClient()
+        for (url in io.github.ahmetdurmus1218.jarvis.core.net.KiwixMirrors.mirrorsFor(zim.url)) {
+            val req = Request.Builder().url(url).header("Range", "bytes=0-0").header("User-Agent", "JarvisKapi/1").build()
+            try {
+                http.newCall(req).execute().use { r ->
+                    assertEquals(206, r.code, url)
+                    assertEquals("bytes 0-0/${zim.size}", r.header("Content-Range"), url)
+                }
+                println("live mirror ok: $url")
+            } catch (e: java.io.IOException) {
+                if (e is SSLPeerUnverifiedException || e is javax.net.ssl.SSLHandshakeException) throw AssertionError("pins refused $url", e)
+                println("live mirror test skipped for $url: ${e.javaClass.simpleName} ${e.message}")
+            }
         }
     }
 

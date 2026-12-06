@@ -3,12 +3,17 @@ package io.github.ahmetdurmus1218.jarvis.desktop.kapi
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import io.github.ahmetdurmus1218.jarvis.core.net.DownloadPolicy
+import io.github.ahmetdurmus1218.jarvis.core.net.KiwixMirrors
 import io.github.ahmetdurmus1218.jarvis.core.net.ParallelRanges
+import io.github.ahmetdurmus1218.jarvis.core.net.PieceProgress
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadOutcome
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadProgress
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadState
 import io.github.ahmetdurmus1218.jarvis.ui.Downloader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +52,9 @@ class DesktopKapi(
     private val chunk: Long = ParallelRanges.CHUNK_BYTES,
     private val connections: Int = ParallelRanges.CONNECTIONS,
     private val minParallel: Long = ParallelRanges.MIN_PARALLEL_BYTES,
+    /** Other addresses of the same file (Kiwix mirrors); each is checked before use. */
+    private val mirrors: (String) -> List<String> = KiwixMirrors::mirrorsFor,
+    private val retryDelayMs: Long = ParallelRanges.RETRY_DELAY_MS,
     /** Checked for the first URL and every redirect hop. Tests replace it to talk to a local server. */
     private val urlCheck: (String) -> DownloadPolicy.Verdict = ::productionUrlCheck,
 ) : Downloader {
@@ -61,29 +69,40 @@ class DesktopKapi(
     fun partialFile(item: LockedItem) = File(partialDir, item.sha256 + ".part")
 
     /**
-     * Gap-free length of a split download (pieces are written side by side, so the .part file can be
-     * longer than what is complete). Kept next to it, so closing Rick mid-download never resumes past a gap.
+     * Which parts of a split download are complete (pieces are written side by side, so the .part file
+     * can have gaps). Kept next to it, so closing Rick mid-download never trusts a gap, and never
+     * fetches a finished piece again.
      */
-    private fun prefixFile(item: LockedItem) = File(partialDir, item.sha256 + ".prefix")
-    private fun safePrefix(item: LockedItem): Long? = runCatching { prefixFile(item).readText().trim().toLong() }.getOrNull()
-    private fun setSafePrefix(item: LockedItem, prefix: Long) {
+    private fun progressFile(item: LockedItem) = File(partialDir, item.sha256 + ".prefix")
+    private fun savedProgress(item: LockedItem): PieceProgress? = runCatching { PieceProgress.decode(progressFile(item).readText()) }.getOrNull()
+    private fun saveProgress(item: LockedItem, progress: PieceProgress) {
         val tmp = File(partialDir, item.sha256 + ".prefix.tmp")
-        tmp.writeText(prefix.toString())
-        java.nio.file.Files.move(tmp.toPath(), prefixFile(item).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        tmp.writeText(progress.encode())
+        java.nio.file.Files.move(tmp.toPath(), progressFile(item).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     }
-    private fun clearSafePrefix(item: LockedItem) { prefixFile(item).delete() }
+    private fun clearProgress(item: LockedItem) { progressFile(item).delete() }
+
+    /** What of the partial file can be kept: the recorded pieces, or (no record) all of it, written in one stream. */
+    private fun startingPoint(item: LockedItem, dest: File): PieceProgress {
+        val length = dest.length()
+        if (length > item.size) { dest.delete(); clearProgress(item); return PieceProgress(0, chunk) }
+        val saved = savedProgress(item) ?: return PieceProgress(length, chunk)
+        val prefix = minOf(saved.prefix, length)
+        val done = saved.done.filter { it >= prefix && minOf(it + saved.chunk, item.size) <= length }.toSet()
+        return PieceProgress(prefix, saved.chunk, done)
+    }
 
     private class KapiFailure(message: String, val bytes: Long) : Exception(message)
 
     /** Follows redirects with [urlCheck] on every hop; the caller closes the body. */
-    private fun open(startUrl: String, range: String?): HttpResponse<java.io.InputStream>? {
+    private fun open(startUrl: String, range: String?, timeout: Duration = Duration.ofMinutes(2)): HttpResponse<java.io.InputStream>? {
         var url = startUrl
         for (hop in 0..DownloadPolicy.MAX_REDIRECTS) {
             when (val v = urlCheck(url)) {
                 is DownloadPolicy.Verdict.Denied -> throw KapiFailure(v.reason, -1)
                 DownloadPolicy.Verdict.Allowed -> {}
             }
-            val rb = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(2)).header("User-Agent", "JarvisKapi/1").GET()
+            val rb = HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", "JarvisKapi/1").GET()
             if (range != null) rb.header("Range", range)
             val r = client.send(rb.build(), HttpResponse.BodyHandlers.ofInputStream())
             if (r.statusCode() in setOf(301, 302, 303, 307, 308)) {
@@ -97,36 +116,63 @@ class DesktopKapi(
         return null
     }
 
-    /**
-     * Several connections side by side, each fetching its own piece with a Range request (servers slow
-     * down a single connection). Returns the host, or null when the server does not serve pieces (then
-     * the file comes in one stream as before). On failure the file is cut back to its gap-free part.
-     */
-    private suspend fun fetchParallel(item: LockedItem, dest: File, start: Long, onProgress: (DownloadProgress) -> Unit): String? {
-        val finalUrl = java.util.concurrent.atomic.AtomicReference<String>()
-        val probe = open(item.url, "bytes=$start-$start") ?: return null
-        probe.body().use {
-            val cr = probe.headers().firstValue("content-range").orElse(null)
-            if (probe.statusCode() != 206 || ParallelRanges.contentRangeStart(cr) != start) return null
-            ParallelRanges.contentRangeTotal(cr)?.let { total ->
-                if (total != item.size) throw KapiFailure("Sunucudaki dosyanın boyutu kilit dosyasıyla uyuşmuyor", start)
+    private sealed interface Probe {
+        data class Ok(val source: String, val finalUrl: String) : Probe
+        data object WrongSize : Probe
+        data object Unusable : Probe
+    }
+
+    private fun probe(source: String, at: Long, size: Long): Probe = try {
+        val r = open(source, "bytes=$at-$at", Duration.ofMillis(PROBE_MS))
+        if (r == null) Probe.Unusable else r.body().use {
+            val cr = r.headers().firstValue("content-range").orElse(null)
+            val total = ParallelRanges.contentRangeTotal(cr)
+            when {
+                r.statusCode() != 206 || ParallelRanges.contentRangeStart(cr) != at -> Probe.Unusable
+                total != null && total != size -> Probe.WrongSize
+                else -> Probe.Ok(source, r.uri().toString())
             }
-            finalUrl.set(probe.uri().toString())
         }
-        setSafePrefix(item, start)
-        val done = java.util.concurrent.atomic.AtomicLong(start)
+    } catch (e: KapiFailure) {
+        Probe.Unusable
+    } catch (e: java.io.IOException) {
+        Probe.Unusable
+    }
+
+    /**
+     * The file in 16 MB pieces over several connections and, for Kiwix library files, from several
+     * official mirrors at once (one server alone is often slow). A piece that fails is fetched again by
+     * another connection; a server that keeps failing is dropped. Returns the host, or null when no
+     * server serves pieces (then the file comes in one stream). Finished pieces are recorded, so a
+     * stopped download continues where it was.
+     */
+    private suspend fun fetchParallel(item: LockedItem, dest: File, start: PieceProgress, onProgress: (DownloadProgress) -> Unit): String? = coroutineScope {
+        val candidates = (listOf(item.url) + mirrors(item.url)).distinct()
+        val probes = candidates.map { src -> async(Dispatchers.IO) { probe(src, start.prefix, item.size) } }.awaitAll()
+        if (cancelled.get()) throw KapiFailure("İptal edildi", start.completeBytes(item.size))
+        val good = probes.filterIsInstance<Probe.Ok>()
+        if (good.isEmpty()) {
+            if (probes.first() == Probe.WrongSize) throw KapiFailure("Sunucudaki dosyanın boyutu kilit dosyasıyla uyuşmuyor", start.prefix)
+            return@coroutineScope null
+        }
+        // The main Kiwix server is much slower than its mirrors: used only when fewer than two mirrors work.
+        val mirrorsOk = good.filter { it.source != item.url }
+        val sources = if (mirrorsOk.size >= 2) mirrorsOk else good
+        val perSource = if (sources.size == 1) connections else ParallelRanges.lanesPerSource(sources.size)
+
+        val done = java.util.concurrent.atomic.AtomicLong(start.completeBytes(item.size))
         val lastReport = java.util.concurrent.atomic.AtomicLong(0)
-        val plan = ParallelRanges(start, item.size, chunk)
+        val plan = ParallelRanges(start, item.size)
         java.nio.channels.FileChannel.open(dest.toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE).use { out ->
-            try {
-                plan.run(connections, onPrefix = { setSafePrefix(item, it) }) { from, to ->
-                    var attempt = 0
-                    while (true) {
+            val lanes = sources.flatMap { src ->
+                val url = java.util.concurrent.atomic.AtomicReference(src.finalUrl)
+                List(perSource) {
+                    val lane: suspend (Long, Long) -> Unit = { from, to ->
                         var got = 0L
                         try {
-                            val r = open(finalUrl.get(), "bytes=$from-${to - 1}") ?: throw java.io.IOException("Çok fazla yönlendirme")
+                            val r = open(url.get(), "bytes=$from-${to - 1}") ?: throw java.io.IOException("Çok fazla yönlendirme")
                             r.body().use { input ->
-                                // Another status (an expired signed CDN address): tried again from the start address.
+                                // Another status (an expired signed CDN address): tried again from the source.
                                 if (r.statusCode() != 206) throw java.io.IOException("HTTP ${r.statusCode()}")
                                 if (ParallelRanges.contentRangeStart(r.headers().firstValue("content-range").orElse(null)) != from) {
                                     throw KapiFailure("Sunucu yanlış parçayı gönderdi", from)
@@ -149,25 +195,29 @@ class DesktopKapi(
                                 if (pos != to) throw java.io.IOException("Parça eksik geldi")
                                 if (input.read() >= 0) throw KapiFailure("Sunucu beklenenden fazla veri gönderdi", from)
                             }
-                            break
-                        } catch (e: java.io.IOException) {
-                            done.addAndGet(-got)
-                            if (++attempt >= PIECE_ATTEMPTS || cancelled.get()) throw e
-                            finalUrl.set(item.url)
+                            out.force(false) // on disk before it is recorded as complete
                         } catch (e: Throwable) {
-                            done.addAndGet(-got)
+                            done.addAndGet(-got) // a retried piece counts again from zero
+                            if (e !is kotlinx.coroutines.CancellationException) url.set(src.source)
                             throw e
                         }
                     }
+                    lane
+                }
+            }
+            saveProgress(item, plan.progress)
+            try {
+                withContext(Dispatchers.IO) {
+                    plan.runLanes(lanes, onProgress = { saveProgress(item, it) }, fatal = { cancelled.get() }, retryDelayMs = retryDelayMs)
                 }
             } catch (e: Throwable) {
-                out.truncate(plan.prefix)
-                setSafePrefix(item, plan.prefix)
+                saveProgress(item, plan.progress)
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                throw KapiFailure(e.message ?: e.javaClass.simpleName, plan.prefix)
+                val message = if (cancelled.get()) "İptal edildi" else e.message ?: e.javaClass.simpleName
+                throw KapiFailure(message, plan.progress.completeBytes(item.size))
             }
         }
-        return runCatching { URI(finalUrl.get()).host }.getOrNull() ?: item.host
+        runCatching { URI(sources.first().finalUrl).host }.getOrNull() ?: item.host
     }
 
     override suspend fun download(item: LockedItem, onProgress: (DownloadProgress) -> Unit): DownloadOutcome = withContext(Dispatchers.IO) {
@@ -179,15 +229,14 @@ class DesktopKapi(
         partialDir.mkdirs()
         val dest = partialFile(item)
         try {
-            // A split download that was stopped may have pieces past a gap: keep only the complete part.
-            safePrefix(item)?.let { safe ->
-                if (safe < dest.length()) RandomAccessFile(dest, "rw").use { it.setLength(safe) }
-            }
-            var existing = if (dest.length() > item.size) { dest.delete(); 0L } else dest.length()
+            val state = startingPoint(item, dest)
+            var existing = state.prefix
             var host = item.host
-            val split = if (existing < item.size && minParallel > 0 && item.size - existing >= minParallel) {
+            val remaining = item.size - state.completeBytes(item.size)
+            val wantSplit = state.prefix < item.size && minParallel > 0 && (state.done.isNotEmpty() || remaining >= minParallel)
+            val split = if (wantSplit) {
                 try {
-                    fetchParallel(item, dest, existing, onProgress)
+                    fetchParallel(item, dest, state, onProgress)
                 } catch (e: KapiFailure) {
                     return@withContext DownloadOutcome.Failed(e.message ?: "İndirme hatası", if (e.bytes >= 0) e.bytes else existing)
                 }
@@ -196,7 +245,9 @@ class DesktopKapi(
                 host = split
                 existing = item.size
             } else {
-                clearSafePrefix(item) // one stream: the file length is the complete part
+                // One stream from the gap-free part (pieces past a gap cannot be used this way).
+                if (dest.length() > existing) RandomAccessFile(dest, "rw").use { it.setLength(existing) }
+                clearProgress(item)
             }
             if (existing < item.size) {
                 var url = item.url
@@ -262,7 +313,7 @@ class DesktopKapi(
                     if (total != item.size) return@withContext DownloadOutcome.Failed("Eksik indirme; tekrar denenince kaldığı yerden sürer", total)
                 }
             }
-            clearSafePrefix(item)
+            clearProgress(item)
             onProgress(DownloadProgress(item.size, item.size))
             val (sha, size) = sha256(dest)
             DownloadOutcome.Done(dest.absolutePath, size, sha, host)
@@ -303,8 +354,8 @@ class DesktopKapi(
     }
 
     companion object {
-        /** Tries per piece on a dropped connection before the attempt stops (Rick then resumes). */
-        const val PIECE_ATTEMPTS = 3
+        /** A mirror that does not answer quickly is left out; the others carry the download. */
+        private const val PROBE_MS = 15_000L
 
         fun defaultClient(): HttpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -353,6 +404,10 @@ internal object PinningTrust {
         "C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=", "diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=",
         "fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=", "LoMHBotttiDko50Gi13uXW71eIy7LAttI+rYT8wXF4w=",
         "nWN7PSep5XDQdge5zK24CnCRXHr3KvzhKEGxsdqCX9E=",
+        // Root YE, YE1-YE3, YR3 (Let's Encrypt's 2025 hierarchy, from the Kiwix mirrors on 2026-12-06).
+        "sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=", "brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4=",
+        "s/tdAOmUzd8syaTuqfgGvFcn6DzA5Cmb+Vby1ST+U3Y=", "ppiiCCS+BOR6GjPE+kiHMb6SAR8jox6QDiyibJwqz84=",
+        "UaqofZhLVZrGnpKfiIoCLYMuCJ/026CkErUQG8pLx5k=",
     )
     private val SECTIGO = setOf(
         "sLVjNUaFYfW7n6EtgBeEpjOlcnBdNPMrZDRF36iwBdE=", "Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q=",
@@ -376,11 +431,15 @@ internal object PinningTrust {
         "mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c=",
     )
 
+    private val KIWIX_MIRRORS = setOf("wi.mirror.driftle.ss", "ny.mirror.driftle.ss", "ftp.nluug.nl", "mirrors.dotsrc.org")
+
     fun pinsFor(host: String): Set<String> {
         val h = host.lowercase()
         return when {
             h == "huggingface.co" || h.endsWith(".huggingface.co") || h == "hf.co" || h.endsWith(".hf.co") -> AMAZON
             h == "download.kiwix.org" || h.endsWith(".download.kiwix.org") -> LETS_ENCRYPT
+            h in KIWIX_MIRRORS -> LETS_ENCRYPT
+            h == "dumps.wikimedia.org" -> WIKIMEDIA
             h == "github.com" -> SECTIGO
             h == "objects.githubusercontent.com" || h == "release-assets.githubusercontent.com" -> LETS_ENCRYPT
             h == "storage.googleapis.com" -> GOOGLE

@@ -108,7 +108,10 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
             }
             // One button per group: Whisper needs encoder + decoder + tokens together.
             val installedFlags = group.map { item -> remember(version, item.id) { bridge.models.isInstalled(item) } }
-            group.forEachIndexed { i, item -> ItemRow(item, status[item.id], installedFlags[i]) }
+            group.forEachIndexed { i, item ->
+                val partial = !installedFlags[i] && remember(version, item.id, status[item.id]) { runCatching { bridge.models.partialBytes(item) > 0 }.getOrDefault(false) }
+                ItemRow(item, status[item.id], installedFlags[i], partial)
+            }
             val groupMissing = group.filterIndexed { i, _ -> !installedFlags[i] }
             // On the PC the program that runs the file (kiwix-tools, llama.cpp) comes along in the same download.
             val missing = if (groupMissing.isEmpty()) emptyList() else registry.withRuntime(group, bridge.platform).filter { !bridge.models.isInstalled(it) }
@@ -285,8 +288,27 @@ fun SettingsScreen(bridge: PlatformBridge, settings: SettingsStore, registry: Mo
         DisplaySettings(settings)
         WakeSettings(bridge, settings)
         FirewallSettings(bridge)
+        ExitHistory(bridge)
         Button(onClick = onRunWizard) { Text("Kurulum sihirbazını aç") }
         Text("Rick ${bridge.appVersion}", color = JarvisColors.TextDim, fontSize = 12.sp)
+    }
+}
+
+/** Why Rick closed the last few times, from the phone's own record (nothing leaves the device). */
+@Composable
+private fun ExitHistory(bridge: PlatformBridge) {
+    var lines by remember { mutableStateOf(bridge.lastExits()) }
+    if (lines.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Text("Rick neden kapandı?", fontWeight = FontWeight.SemiBold)
+    Text(
+        "Telefonun kendi kaydı: Rick kendiliğinden kapandıysa sebebi burada görünür. Sorun bildirirken bu satırları paylaşabilirsiniz.",
+        color = JarvisColors.TextDim, fontSize = 12.sp,
+    )
+    (if (open) lines else lines.take(3)).forEach { Text(it, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (lines.size > 3) OutlinedButton(onClick = { open = !open }) { Text(if (open) "Daha az" else "Tümünü göster") }
+        OutlinedButton(onClick = { bridge.clearExits(); lines = bridge.lastExits() }) { Text("Hata kaydını sil") }
     }
 }
 

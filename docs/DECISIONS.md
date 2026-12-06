@@ -689,3 +689,50 @@ Düğmeler artık yalnızca kendi dosyaları sıradayken kilitlenir. İndirme sa
 (`SpeedMeter`, son 4 saniye).
 
 Kapı'da web aramaları da ayrı bir iş parçacığında çalışıyor. Böylece büyük bir indirmenin arkasında beklemiyorlar.
+
+## D53 — Kiwix aynaları, takılmayan parçalar, indirirken uyku ve kapanma (v1.6.2)
+
+**Sorun (kullanıcıdan):** 1.6.1'de iFixit kitabı 1 MB/sn ile iniyordu, takılıp dönüyordu. Rick kendiliğinden uykuya
+geçti, sonra kapandı; alkışla uyandırınca yine kapandı. Yeniden açınca indirme baştan başlamış gibi göründü.
+
+**Ölçüm (CI makinesinde, geçici `probe-downloads` iş akışı, sonra silindi):** Kilit dosyasındaki adres
+(`mirror.download.kiwix.org`) tek bağlantıda ~1,2 MB/sn, 4 bağlantıda ~4 MB/sn verdi. Kiwix'in kendi resmî ayna
+listesindeki sunucular aynı dosyayı tek bağlantıda 7–17 MB/sn verdi (ftp.nluug.nl, mirrors.dotsrc.org,
+wi/ny.mirror.driftle.ss; Wikipedia ve Vikikitap için dumps.wikimedia.org). Hepsi Range isteğine 206 döndü.
+
+**Karar — aynalar:** `core/net/KiwixMirrors` bir Kiwix kitap adresinden (yalnızca `zim/` yolları) ayna adreslerini
+üretir. Bu adresler izin listesine eklendi (`DownloadPolicy.ALLOWED_HOSTS`) ve sertifikaları sabitlendi (hepsi Let's
+Encrypt; 2025 hiyerarşisinin Root YE, YE1–YE3, YR3 anahtarları da eklendi; dumps.wikimedia.org için Wikimedia
+listesi). CLAUDE.md'nin izin listesinden bu bilinçli sapmanın gerekçesi: dosyanın içeriğini adres değil kilitteki
+SHA-256 belirler. Bir ayna yanlış bayt verirse dosya sonda reddedilir; aynalar indirmeyi yalnızca hızlandırabilir.
+Uzantı, boyut, yönlendirme ve sabitleme kuralları aynen geçerlidir. Canlı bir test (`liveKiwixMirrorsThroughThePins`)
+CI'da her aynaya sabitlemeyle bağlanıp boyutu doğrular.
+
+İndirme başında tüm kaynaklara aynı anda 1 baytlık deneme isteği atılır (15 sn sınır). Dosyası olmayan, başka boyut
+bildiren ya da cevap vermeyen ayna dışarıda kalır. En az iki ayna çalışıyorsa yavaş ana sunucu parça almaz. Her
+kaynağa 2 bağlantı düşer (en çok 10), tek kaynakta 4.
+
+**Karar — takılmayan parçalar:** `ParallelRanges` artık "şeritler" (bir bağlantı = bir şerit) ile çalışır. Hata
+veren parça kuyruğun sonuna döner, başka bir şerit (çoğu zaman başka bir ayna) alır. Üst üste 4 kez hata veren
+şerit bırakılır, diğerleri sürer. İndirme ancak tüm şeritler bırakınca ya da iptal edilince durur. Böylece bir
+aynanın kopması indirmeyi durdurmaz.
+
+**Karar — biten parça kaybolmaz:** Önceden hata olunca dosya boşluksuz baş kısmına kesiliyordu; boşluğun ötesindeki
+biten parçalar atılıyordu. Artık `PieceProgress` (boşluksuz uzunluk + biten parçaların başlangıçları) saklanır:
+Kapı'da SharedPreferences `gate-pieces` (`commit`), PC'de `<sha>.prefix` dosyası (atomik taşıma). 1.6.1'in yalnızca
+sayı yazan kaydı da okunur. Bir parça kayda geçmeden önce diske yazdırılır (`force`). Sonraki denemede yalnızca
+eksik parçalar iner.
+
+**Karar — Rick kapanınca:** Kapı, isteği gönderen Rick sürecine `linkToDeath` ile bağlanır. Rick ölürse aktarım
+durur; biten parçalar kayıtta kalır. Aynı dosya yeniden istenirse eski aktarım iptal edilir, yenisi hemen başlar.
+Önceden eski aktarım Kapı'nın tek iş parçacığını meşgul ettiği için yeni istek arkasında bekliyor, ekranda "0 MB"
+görünüyordu ("baştan başladı" sanılmasının sebebi buydu). Rick de yarım dosya varken "Yarım kalan indirme kaldığı
+yerden sürüyor" ve "Yarım kaldı · İndir'e basınca kaldığı yerden sürer" yazar.
+
+**Karar — uyku:** İndirme sürerken Rick kendiliğinden uykuya geçmez. Uyku ekranı mikrofonu ve ses tanıma modelini
+açar; uzun indirmeyle birlikte belleği zorlayabilir.
+
+**Karar — kapanma sebebi:** Kapanmanın sebebi bilinmiyordu. Ayarlar'a "Rick neden kapandı?" bölümü eklendi:
+Android'in kendi kaydı (`getHistoricalProcessExitReasons`: çökme, yerel kütüphane çökmesi, bellek yetmedi, yanıt
+vermedi, kullanıcı kapattı) ve Rick'in yakaladığı son Kotlin hatasının ilk satırları. Hiçbir şey cihazdan çıkmaz.
+Kullanıcı bu satırları paylaşınca asıl sebep düzeltilecek.

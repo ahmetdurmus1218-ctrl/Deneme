@@ -290,11 +290,14 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         }
         val turnsNow by controller.turns.collectAsState()
         val modeNow by controller.mode.collectAsState()
-        // Sleep after a while without use (any question, answer, tab or panel restarts the wait).
-        LaunchedEffect(turnsNow.size, modeNow, tab, cameraOpen, homeOpen, sleeping, waking, wizard, settings.sleepAfterMin) {
-            if (sleeping || waking || wizard || settings.sleepAfterMin <= 0) return@LaunchedEffect
+        val downloading by graph.installer.busy.collectAsState()
+        // Sleep after a while without use (any question, answer, tab or panel restarts the wait). Never
+        // while a download runs: the progress stays in view, and the microphone and speech models the
+        // sleep screen loads would only compete with it for memory.
+        LaunchedEffect(turnsNow.size, modeNow, tab, cameraOpen, homeOpen, sleeping, waking, wizard, settings.sleepAfterMin, downloading) {
+            if (sleeping || waking || wizard || downloading || settings.sleepAfterMin <= 0) return@LaunchedEffect
             kotlinx.coroutines.delay(settings.sleepAfterMin * 60_000L)
-            if (controller.mode.value == CoreMode.IDLE && !cameraOpen && approval == null) sleeping = true
+            if (controller.mode.value == CoreMode.IDLE && !cameraOpen && approval == null && !graph.installer.busy.value) sleeping = true
         }
         LaunchedEffect(sleeping) { graph.bridge.keepScreenOn(sleeping) }
         // Hands-free standby only in normal use: not asleep (the sleep screen listens itself), waking or in the wizard.

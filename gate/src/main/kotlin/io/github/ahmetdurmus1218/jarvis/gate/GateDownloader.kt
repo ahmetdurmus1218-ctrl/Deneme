@@ -4,8 +4,12 @@ import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import io.github.ahmetdurmus1218.jarvis.core.net.DownloadPolicy
+import io.github.ahmetdurmus1218.jarvis.core.net.KiwixMirrors
 import io.github.ahmetdurmus1218.jarvis.core.net.ParallelRanges
+import io.github.ahmetdurmus1218.jarvis.core.net.PieceProgress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
@@ -22,6 +26,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class GateException(message: String, val bytes: Long = 0) : IOException(message)
 
@@ -44,33 +49,33 @@ data class GateResult(val bytes: Long, val host: String, val sha256: String)
 class GateDownloader(
     private val registry: ModelRegistry = ModelRegistry.bundled,
     private val client: OkHttpClient = defaultClient(),
-    /** Remembers how far a split download is gap-free, so a killed gate never resumes past a gap. */
-    private val prefixes: PrefixStore = PrefixStore.InMemory(),
+    /** Remembers which parts of a split download are complete, so a killed gate never trusts a gap. */
+    private val progressStore: ProgressStore = ProgressStore.InMemory(),
     private val chunk: Long = ParallelRanges.CHUNK_BYTES,
     private val connections: Int = ParallelRanges.CONNECTIONS,
     private val minParallel: Long = ParallelRanges.MIN_PARALLEL_BYTES,
+    /** Other addresses of the same file (Kiwix mirrors); each is checked before use. */
+    private val mirrors: (String) -> List<String> = KiwixMirrors::mirrorsFor,
+    private val retryDelayMs: Long = ParallelRanges.RETRY_DELAY_MS,
 ) {
     /**
-     * Gap-free length of a partial file, per file hash. A split download writes pieces side by side, so
-     * the file can be longer than what is complete; this is the part that can be trusted.
+     * What is complete in a partial file, per file hash. A split download writes pieces side by side,
+     * so the file can be longer than its gap-free part; this says which bytes can be trusted.
      */
-    interface PrefixStore {
-        fun get(sha256: String): Long?
-        fun set(sha256: String, prefix: Long)
+    interface ProgressStore {
+        fun get(sha256: String): PieceProgress?
+        fun set(sha256: String, progress: PieceProgress)
         fun clear(sha256: String)
 
-        class InMemory : PrefixStore {
-            private val map = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        class InMemory : ProgressStore {
+            private val map = java.util.concurrent.ConcurrentHashMap<String, PieceProgress>()
             override fun get(sha256: String) = map[sha256]
-            override fun set(sha256: String, prefix: Long) { map[sha256] = prefix }
+            override fun set(sha256: String, progress: PieceProgress) { map[sha256] = progress }
             override fun clear(sha256: String) { map.remove(sha256) }
         }
     }
 
     companion object {
-        /** Tries per piece on a dropped connection before the whole attempt stops (Rick then resumes). */
-        const val PIECE_ATTEMPTS = 3
-
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .followRedirects(false)
             .followSslRedirects(false)
@@ -79,6 +84,9 @@ class GateDownloader(
             .readTimeout(60, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+
+        /** A mirror that does not answer quickly is left out; the others carry the download. */
+        private const val PROBE_SECONDS = 15L
     }
 
     /** Returns the locked item the request refers to, or throws if anything does not match. */
@@ -96,23 +104,20 @@ class GateDownloader(
 
     fun download(item: LockedItem, fd: FileDescriptor, cancelled: AtomicBoolean, progress: (Long, Long) -> Unit): GateResult {
         val out = FileOutputStream(fd).channel
-        var existing = out.size()
-        // An earlier split download that was killed may have written pieces past a gap: keep only the
-        // part that is known to be complete.
-        prefixes.get(item.sha256)?.let { safe -> if (safe < existing) { out.truncate(safe); existing = safe } }
-        if (existing > item.size) {
-            out.truncate(0)
-            existing = 0
-        }
+        var state = startingPoint(item, out)
         var host = item.host
-        if (existing < item.size) {
-            host = if (minParallel > 0 && item.size - existing >= minParallel) {
-                fetchParallel(item, out, existing, cancelled, progress) ?: fetch(item, out, existing, cancelled, progress)
-            } else {
-                fetch(item, out, existing, cancelled, progress)
+        if (state.prefix < item.size) {
+            val remaining = item.size - state.completeBytes(item.size)
+            val split = minParallel > 0 && (state.done.isNotEmpty() || remaining >= minParallel)
+            val viaPieces = if (split) fetchParallel(item, out, state, cancelled, progress) else null
+            host = viaPieces ?: run {
+                // One stream from the gap-free part (pieces past a gap cannot be used this way).
+                if (out.size() > state.prefix) out.truncate(state.prefix)
+                progressStore.clear(item.sha256)
+                fetch(item, out, state.prefix, cancelled, progress)
             }
         }
-        prefixes.clear(item.sha256)
+        progressStore.clear(item.sha256)
         progress(item.size, item.size)
         val sha = sha256(fd, item.size)
         if (!sha.equals(item.sha256, ignoreCase = true)) {
@@ -123,11 +128,25 @@ class GateDownloader(
         return GateResult(item.size, host, sha)
     }
 
+    /** What of the partial file can be kept: the recorded pieces, or (no record) all of it, written in one stream. */
+    private fun startingPoint(item: LockedItem, out: java.nio.channels.FileChannel): PieceProgress {
+        val length = out.size()
+        if (length > item.size) {
+            out.truncate(0)
+            progressStore.clear(item.sha256)
+            return PieceProgress(0, chunk)
+        }
+        val saved = progressStore.get(item.sha256) ?: return PieceProgress(length, chunk)
+        val prefix = minOf(saved.prefix, length)
+        val done = saved.done.filter { it >= prefix && minOf(it + saved.chunk, item.size) <= length }.toSet()
+        return PieceProgress(prefix, saved.chunk, done)
+    }
+
     /**
      * Follows redirects from [startUrl] with the allowlist checked on every hop and returns the first
      * non-redirect response (the caller closes it).
      */
-    private fun open(startUrl: String, range: String?, bytesSoFar: Long): Response {
+    private fun open(startUrl: String, range: String?, bytesSoFar: Long, http: OkHttpClient = client): Response {
         var url = startUrl
         for (hop in 0..DownloadPolicy.MAX_REDIRECTS) {
             when (val v = DownloadPolicy.checkUrl(url)) {
@@ -142,7 +161,7 @@ class GateDownloader(
             }
             val rb = Request.Builder().url(httpUrl).header("User-Agent", "JarvisKapi/1").header("Accept-Encoding", "identity")
             if (range != null) rb.header("Range", range)
-            val r = client.newCall(rb.build()).execute()
+            val r = http.newCall(rb.build()).execute()
             if (r.code in setOf(301, 302, 303, 307, 308)) {
                 val loc = r.header("Location") ?: run { r.close(); throw GateException("Yönlendirme adresi yok", bytesSoFar) }
                 val next = r.request.url.resolve(loc)?.toString() ?: run { r.close(); throw GateException("Geçersiz yönlendirme", bytesSoFar) }
@@ -156,61 +175,89 @@ class GateDownloader(
         throw GateException("Yanıt alınamadı", bytesSoFar)
     }
 
-    /**
-     * Several connections side by side, each fetching its own 16 MB piece with a Range request (a
-     * single connection is often slowed down by the server). Returns the host, or null when the server
-     * does not serve pieces: then the caller downloads in one stream as before. On failure the file is
-     * cut back to its gap-free part, so the next attempt resumes from there.
-     */
-    private fun fetchParallel(item: LockedItem, out: java.nio.channels.FileChannel, start: Long, cancelled: AtomicBoolean, progress: (Long, Long) -> Unit): String? {
-        // Probe with one byte: it shows whether ranges work, the real size, and where the redirects end.
-        val finalUrl = java.util.concurrent.atomic.AtomicReference<String>()
-        open(item.url, "bytes=$start-$start", start).use { r ->
-            if (r.code != 206 || ParallelRanges.contentRangeStart(r.header("Content-Range")) != start) return null
-            ParallelRanges.contentRangeTotal(r.header("Content-Range"))?.let { total ->
-                if (total != item.size) throw GateException("Sunucudaki dosyanın boyutu kilit dosyasıyla uyuşmuyor", start)
+    /** What a one-byte probe of a source found. */
+    private sealed interface Probe {
+        data class Ok(val source: String, val finalUrl: String) : Probe
+        data object WrongSize : Probe
+        data object Unusable : Probe
+    }
+
+    private fun probe(source: String, at: Long, size: Long): Probe {
+        val quick = client.newBuilder().callTimeout(PROBE_SECONDS, TimeUnit.SECONDS).build()
+        return try {
+            open(source, "bytes=$at-$at", at, quick).use { r ->
+                if (r.code != 206 || ParallelRanges.contentRangeStart(r.header("Content-Range")) != at) return Probe.Unusable
+                val total = ParallelRanges.contentRangeTotal(r.header("Content-Range"))
+                if (total != null && total != size) return Probe.WrongSize
+                Probe.Ok(source, r.request.url.toString())
             }
-            finalUrl.set(r.request.url.toString())
+        } catch (_: IOException) {
+            Probe.Unusable
         }
-        prefixes.set(item.sha256, start)
-        val done = AtomicLong(start)
+    }
+
+    /**
+     * The file in 16 MB pieces, over several connections and, for Kiwix library files, from several
+     * official mirrors at once (one server alone is often slow). A piece that fails is fetched again by
+     * another connection; a server that keeps failing is dropped. Returns the host, or null when no
+     * server serves pieces (then the caller downloads in one stream). Finished pieces are recorded, so
+     * a stopped download continues where it was, even past a gap.
+     */
+    private fun fetchParallel(item: LockedItem, out: java.nio.channels.FileChannel, start: PieceProgress, cancelled: AtomicBoolean, progress: (Long, Long) -> Unit): String? {
+        val candidates = (listOf(item.url) + mirrors(item.url)).distinct()
+        val probes = runBlocking(Dispatchers.IO) {
+            candidates.map { src -> async { probe(src, start.prefix, item.size) } }.awaitAll()
+        }
+        if (cancelled.get()) throw GateException("İptal edildi", start.completeBytes(item.size))
+        val good = probes.filterIsInstance<Probe.Ok>()
+        if (good.isEmpty()) {
+            if (probes.first() == Probe.WrongSize) throw GateException("Sunucudaki dosyanın boyutu kilit dosyasıyla uyuşmuyor", start.prefix)
+            return null
+        }
+        // The main Kiwix server is much slower than its mirrors: used only when fewer than two mirrors work.
+        val mirrorsOk = good.filter { it.source != item.url }
+        val sources = if (mirrorsOk.size >= 2) mirrorsOk else good
+        val perSource = if (sources.size == 1) connections else ParallelRanges.lanesPerSource(sources.size)
+
+        val plan = ParallelRanges(start, item.size)
+        val done = AtomicLong(start.completeBytes(item.size))
         val lastReport = AtomicLong(0)
-        val plan = ParallelRanges(start, item.size, chunk)
-        val host = finalUrl.get().toHttpUrlOrNull()?.host ?: item.host
-        try {
-            runBlocking(Dispatchers.IO) {
-                plan.run(connections, onPrefix = { prefixes.set(item.sha256, it) }) { from, to ->
-                    var attempt = 0
-                    while (true) {
-                        try {
-                            fetchPiece(out, from, to, finalUrl.get(), cancelled, done) {
-                                val now = System.currentTimeMillis()
-                                val last = lastReport.get()
-                                if (now - last > 400 && lastReport.compareAndSet(last, now)) progress(done.get(), item.size)
-                            }
-                            break
-                        } catch (e: GateException) {
-                            throw e
-                        } catch (e: IOException) {
-                            // A dropped connection: try this piece again (from the start of the address,
-                            // in case a signed CDN address expired), a few times, before giving up.
-                            if (++attempt >= PIECE_ATTEMPTS || cancelled.get()) throw e
-                            currentCoroutineContext().ensureActive()
-                            finalUrl.set(item.url)
-                        }
+        val report = {
+            val now = System.currentTimeMillis()
+            val last = lastReport.get()
+            if (now - last > 400 && lastReport.compareAndSet(last, now)) progress(done.get(), item.size)
+        }
+        val lanes = sources.flatMap { src ->
+            val url = AtomicReference(src.finalUrl)
+            List(perSource) {
+                val lane: suspend (Long, Long) -> Unit = { from, to ->
+                    try {
+                        fetchPiece(out, from, to, url.get(), cancelled, done, report)
+                        out.force(false) // on disk before it is recorded as complete
+                    } catch (e: IOException) {
+                        url.set(src.source) // a signed CDN address may have expired: start over from the source
+                        throw e
                     }
                 }
+                lane
+            }
+        }
+        progressStore.set(item.sha256, plan.progress)
+        try {
+            runBlocking(Dispatchers.IO) {
+                plan.runLanes(
+                    lanes,
+                    onProgress = { progressStore.set(item.sha256, it) },
+                    fatal = { cancelled.get() },
+                    retryDelayMs = retryDelayMs,
+                )
             }
         } catch (e: Exception) {
-            out.truncate(plan.prefix)
-            prefixes.set(item.sha256, plan.prefix)
-            val message = when (e) {
-                is GateException -> e.message
-                else -> e.message ?: e.javaClass.simpleName
-            }
-            throw GateException(message ?: "İndirme hatası", plan.prefix)
+            progressStore.set(item.sha256, plan.progress)
+            val message = if (cancelled.get()) "İptal edildi" else e.message ?: e.javaClass.simpleName
+            throw GateException(message, plan.progress.completeBytes(item.size))
         }
-        return host
+        return sources.first().finalUrl.toHttpUrlOrNull()?.host ?: item.host
     }
 
     /** One piece: `from until to`, written at its own position. [done] counts all bytes received. */
@@ -232,7 +279,7 @@ class GateDownloader(
         cancelled: AtomicBoolean, onBytes: (Long) -> Unit,
     ) {
         open(url, "bytes=$from-${to - 1}", from).use { r ->
-            // Another status (an expired signed CDN address answers 403): tried again from the start address.
+            // Another status (an expired signed CDN address answers 403): tried again from the source.
             if (r.code != 206) throw IOException("HTTP ${r.code}")
             if (ParallelRanges.contentRangeStart(r.header("Content-Range")) != from) throw GateException("Sunucu yanlış parçayı gönderdi", from)
             val buf = ByteArray(1 shl 18)
@@ -256,7 +303,6 @@ class GateDownloader(
 
     private fun fetch(item: LockedItem, out: java.nio.channels.FileChannel, start: Long, cancelled: AtomicBoolean, progress: (Long, Long) -> Unit): String {
         var existing = start
-        prefixes.clear(item.sha256)
         var response: Response? = null
         try {
             response = open(item.url, if (existing > 0) "bytes=$existing-" else null, existing)

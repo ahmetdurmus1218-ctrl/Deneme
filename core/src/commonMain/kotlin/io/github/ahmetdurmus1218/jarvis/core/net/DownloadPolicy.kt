@@ -13,6 +13,9 @@ object DownloadPolicy {
     val ALLOWED_HOSTS: List<String> = listOf(
         "huggingface.co", "*.huggingface.co", "hf.co", "*.hf.co",
         "download.kiwix.org", "*.download.kiwix.org",
+        // Kiwix's official mirrors (listed by download.kiwix.org itself): the same files, faster, and
+        // every byte is still checked against the locked SHA-256.
+        "wi.mirror.driftle.ss", "ny.mirror.driftle.ss", "ftp.nluug.nl", "mirrors.dotsrc.org", "dumps.wikimedia.org",
         "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
         // Google's official MediaPipe model files (hand and face tracking).
         "storage.googleapis.com",

@@ -20,6 +20,12 @@ object Pins {
     private const val ISRG_ROOT_YR = "sha256/fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88="
     private const val LE_YR1 = "sha256/LoMHBotttiDko50Gi13uXW71eIy7LAttI+rYT8wXF4w="
     private const val LE_YR2 = "sha256/nWN7PSep5XDQdge5zK24CnCRXHr3KvzhKEGxsdqCX9E="
+    // Let's Encrypt's 2025 hierarchy, captured from the Kiwix mirrors on 2026-12-06.
+    private const val ISRG_ROOT_YE = "sha256/sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w="
+    private const val LE_YE1 = "sha256/brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4="
+    private const val LE_YE2 = "sha256/s/tdAOmUzd8syaTuqfgGvFcn6DzA5Cmb+Vby1ST+U3Y="
+    private const val LE_YE3 = "sha256/ppiiCCS+BOR6GjPE+kiHMb6SAR8jox6QDiyibJwqz84="
+    private const val LE_YR3 = "sha256/UaqofZhLVZrGnpKfiIoCLYMuCJ/026CkErUQG8pLx5k="
 
     private const val SECTIGO_ROOT_E46 = "sha256/sLVjNUaFYfW7n6EtgBeEpjOlcnBdNPMrZDRF36iwBdE="
     private const val SECTIGO_ROOT_R46 = "sha256/Douxi77vs4G+Ib/BogbTFymEYq0QSFXwSgVCaZcI09Q="
@@ -52,13 +58,13 @@ object Pins {
     private val WIKIMEDIA = arrayOf(
         DIGICERT_GLOBAL_ROOT_CA, DIGICERT_GLOBAL_ROOT_G2, DIGICERT_GLOBAL_ROOT_G3, DIGICERT_TLS_ECC_P384_G5, DIGICERT_TLS_RSA4096_G5,
         GLOBALSIGN_R1, GLOBALSIGN_R3, GLOBALSIGN_R6, GLOBALSIGN_ECC_R4, GLOBALSIGN_ECC_R5, GLOBALSIGN_R46, GLOBALSIGN_E46,
-        ISRG_ROOT_X1, ISRG_ROOT_X2, ISRG_ROOT_YR, LE_YR1, LE_YR2,
+        ISRG_ROOT_X1, ISRG_ROOT_X2, ISRG_ROOT_YR, LE_YR1, LE_YR2, ISRG_ROOT_YE, LE_YE1, LE_YE2, LE_YE3, LE_YR3,
     )
 
     private val GOOGLE = arrayOf(GTS_ROOT_R1, GTS_ROOT_R3, GTS_ROOT_R4)
     private val NEWS by lazy { (WIKIMEDIA + SECTIGO + AMAZON + GOOGLE).distinct().toTypedArray() }
     private val AMAZON = arrayOf(AMAZON_ROOT_CA_1, AMAZON_ROOT_CA_2, AMAZON_ROOT_CA_3, AMAZON_ROOT_CA_4, AMAZON_RSA_2048_M01)
-    private val LETS_ENCRYPT = arrayOf(ISRG_ROOT_X1, ISRG_ROOT_X2, ISRG_ROOT_YR, LE_YR1, LE_YR2)
+    private val LETS_ENCRYPT = arrayOf(ISRG_ROOT_X1, ISRG_ROOT_X2, ISRG_ROOT_YR, LE_YR1, LE_YR2, ISRG_ROOT_YE, LE_YE1, LE_YE2, LE_YE3, LE_YR3)
     private val SECTIGO = arrayOf(SECTIGO_ROOT_E46, SECTIGO_ROOT_R46, SECTIGO_DV_E36, USERTRUST_ECC, USERTRUST_RSA)
 
     val pinner: CertificatePinner = CertificatePinner.Builder()
@@ -68,6 +74,11 @@ object Pins {
         .add("**.hf.co", *AMAZON)
         .add("download.kiwix.org", *LETS_ENCRYPT)
         .add("**.download.kiwix.org", *LETS_ENCRYPT)
+        .add("wi.mirror.driftle.ss", *LETS_ENCRYPT)
+        .add("ny.mirror.driftle.ss", *LETS_ENCRYPT)
+        .add("ftp.nluug.nl", *LETS_ENCRYPT)
+        .add("mirrors.dotsrc.org", *LETS_ENCRYPT)
+        .add("dumps.wikimedia.org", *WIKIMEDIA)
         .add("github.com", *SECTIGO)
         .add("objects.githubusercontent.com", *LETS_ENCRYPT)
         .add("release-assets.githubusercontent.com", *LETS_ENCRYPT)

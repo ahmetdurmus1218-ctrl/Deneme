@@ -5,6 +5,11 @@ import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
 import kotlinx.coroutines.launch
 
 class JarvisApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        ExitLog.install(this)
+    }
+
     val bridge: AndroidBridge by lazy { AndroidBridge(this) }
     private val llm: AndroidLlm by lazy { AndroidLlm(this, bridge.models) }
     val graph: AppGraph by lazy {

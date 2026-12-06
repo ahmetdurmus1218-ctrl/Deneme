@@ -17,6 +17,8 @@ import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import androidx.core.os.BundleCompat
+import io.github.ahmetdurmus1218.jarvis.core.net.ParallelRanges
+import io.github.ahmetdurmus1218.jarvis.core.net.PieceProgress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -32,7 +34,7 @@ class GateService : Service() {
     /** Web searches are short and must not wait behind a multi-gigabyte download. */
     private val queryExecutor = Executors.newSingleThreadExecutor()
     private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
-    private val downloader by lazy { GateDownloader(prefixes = PrefsPrefixStore(this)) }
+    private val downloader by lazy { GateDownloader(progressStore = PrefsProgressStore(this)) }
     private lateinit var messenger: Messenger
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -144,11 +146,18 @@ class GateService : Service() {
             return
         }
         val flag = AtomicBoolean(false)
-        cancelFlags[req.itemId] = flag
+        // The same file asked again (Rick was closed and reopened): the old transfer stops, so the new
+        // one starts at once from what is already on disk instead of waiting behind it.
+        cancelFlags.put(req.itemId, flag)?.set(true)
+        // Rick's process died: nobody is waiting for this transfer any more, so it stops too (what is
+        // done is kept and continues next time).
+        val death = IBinder.DeathRecipient { flag.set(true) }
+        val linked = replyTo?.binder?.let { b -> runCatching { b.linkToDeath(death, 0) }.isSuccess } ?: false
         enterForeground()
         executor.execute {
             val log = GateLog(this)
             try {
+                if (flag.get()) throw GateException("İptal edildi")
                 val item = downloader.validate(req)
                 val result = pfd.use { downloader.download(item, it.fileDescriptor, flag) { b, t -> reply(replyTo, GateProtocol.MSG_PROGRESS) { putLong(GateProtocol.KEY_BYTES, b); putLong(GateProtocol.KEY_TOTAL, t) } } }
                 log.add("${item.fileName} · ${result.host} · tamam")
@@ -166,7 +175,8 @@ class GateService : Service() {
                     putLong(GateProtocol.KEY_BYTES, bytes)
                 }
             } finally {
-                cancelFlags.remove(req.itemId)
+                cancelFlags.remove(req.itemId, flag)
+                if (linked) runCatching { replyTo?.binder?.unlinkToDeath(death, 0) }
                 mainHandler.post { leaveForeground() }
             }
         }
@@ -207,12 +217,23 @@ object BuildInfo {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
 }
 
-/** Gap-free length of split downloads, kept across a killed gate or a reboot (see GateDownloader). */
-class PrefsPrefixStore(context: Context) : GateDownloader.PrefixStore {
-    private val prefs = context.getSharedPreferences("gate-prefix", Context.MODE_PRIVATE)
-    override fun get(sha256: String): Long? = prefs.getLong(sha256, -1L).takeIf { it >= 0 }
-    override fun set(sha256: String, prefix: Long) { prefs.edit().putLong(sha256, prefix).commit() } // on disk before pieces past it are written
-    override fun clear(sha256: String) { prefs.edit().remove(sha256).apply() }
+/** Which parts of split downloads are complete, kept across a killed gate or a reboot (see GateDownloader). */
+class PrefsProgressStore(context: Context) : GateDownloader.ProgressStore {
+    private val prefs = context.getSharedPreferences("gate-pieces", Context.MODE_PRIVATE)
+    /** 1.6.1 kept only the gap-free length, as a number. */
+    private val old = context.getSharedPreferences("gate-prefix", Context.MODE_PRIVATE)
+
+    override fun get(sha256: String): PieceProgress? =
+        PieceProgress.decode(prefs.getString(sha256, null))
+            ?: old.getLong(sha256, -1L).takeIf { it >= 0 }?.let { PieceProgress(it, ParallelRanges.CHUNK_BYTES) }
+
+    // commit(): on disk before the gate goes on, so a record never claims more than was written.
+    override fun set(sha256: String, progress: PieceProgress) { prefs.edit().putString(sha256, progress.encode()).commit() }
+
+    override fun clear(sha256: String) {
+        prefs.edit().remove(sha256).apply()
+        old.edit().remove(sha256).apply()
+    }
 }
 
 /** Last 50 gate events, shown on the status screen. Kale keeps the authoritative network log. */
