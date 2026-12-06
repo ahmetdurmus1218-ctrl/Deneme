@@ -148,6 +148,7 @@ def type_into(field_pred, text):
     sent again. Clearing is a single adb call (40 separate calls took minutes and kept the phone busy).
     """
     for attempt in range(3):
+        wake_if_asleep()
         field = wait_for(field_pred, "text field")
         tap(field)
         adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * 40))
@@ -228,10 +229,22 @@ TAB_MARKERS = {
 }
 
 
+def wake_if_asleep():
+    """After 5 idle minutes (a long download on a slow emulator) Rick shows its sleep screen over everything;
+    the phone's back button wakes it (a double tap through adb is too slow to count as one)."""
+    for _ in range(3):
+        if not any("ya da iki kez dokunun" in t or "Uyandırmak için ekrana iki kez dokunun" in t for t in screen_texts()):
+            return
+        print("Rick fell asleep while idle: waking it with the back button", flush=True)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
+
+
 def open_tab(name):
     """Taps a bottom navigation item and checks that its screen came up (a busy emulator can drop the tap)."""
     marker = TAB_MARKERS.get(name)
     for attempt in range(3):
+        wake_if_asleep()
         tap(wait_for(tab(name), f"{name} tab"))
         if marker is None:
             return
