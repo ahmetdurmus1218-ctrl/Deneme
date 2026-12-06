@@ -169,7 +169,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.6.0 yayımlandı (Release iş akışı 47610416760): rick.apk, rick-kapi.apk, Rick-Setup-1.6.0.msi, SHA256SUMS.txt; v1.5.3 ile aynı test anahtarı.
 - [x] v1.6.1 (CI yeşil, koşu 47652017734; yayımlandı): hızlı indirme (4 bağlantı, parçalı) ve indirme kuyruğu (D52). Testler: core 216, ui 50, desktop 71, gate 22; Android derleniyor.
 - [x] v1.6.2 (kod): Kiwix aynalarından aynı anda indirme, hata veren parçayı başka bağlantıya verme, biten parçaları saklama, Rick kapanınca Kapı'nın eski aktarımı bırakması, indirirken uyku yok, Ayarlar'da "Rick neden kapandı?" (D53).
-- [ ] v1.6.2: CI yeşil olunca kullanıcı onayıyla yayım (`.github/release-request` → `v1.6.2`).
+- [x] v1.6.2: CI yeşil (koşu 47662174456), kullanıcı onayıyla yayımlandı.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
