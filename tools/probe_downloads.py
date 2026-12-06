@@ -1,77 +1,50 @@
 #!/usr/bin/env python3
-"""Temporary diagnostic: mirror list, parallel Range throughput and status codes, certificate chains."""
-import re, ssl, socket, subprocess, threading, time, urllib.request
+"""Temporary diagnostic: which Kiwix mirrors carry each locked ZIM, and the SPKI pins of their chains."""
+import base64, hashlib, json, re, subprocess, urllib.request
 
 UA = {"User-Agent": "JarvisKapi/1"}
-PATHS = {
-    "ifixit": "zim/ifixit/ifixit_tr_all_2026-03.zim",
-    "wiki": "zim/wikipedia/wikipedia_tr_all_nopic_2026-09.zim",
-}
-
-def get(url, rng=None, timeout=30):
-    h = dict(UA)
-    if rng: h["Range"] = rng
-    return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout)
-
-mirrors = {}
-for name, p in PATHS.items():
+lock = json.load(open("models.lock.json"))
+zims = [i for i in lock["items"] if i["kind"] == "zim" or "kiwix" in i["url"]]
+hosts = set()
+for it in zims:
+    path = it["url"].split("mirror.download.kiwix.org/", 1)[1]
     try:
-        meta = get(f"https://download.kiwix.org/{p}.meta4").read().decode()
-        urls = re.findall(r'<url[^>]*?(?:location="(\w+)")?[^>]*priority="(\d+)"[^>]*>([^<]+)</url>', meta)
-        print(f"== meta4 {name}: {len(urls)} mirrors")
-        for loc, prio, u in urls: print("  ", prio, loc, u)
-        mirrors[name] = [u for _, _, u in urls]
+        meta = urllib.request.urlopen(urllib.request.Request(f"https://download.kiwix.org/{path}.meta4", headers=UA), timeout=30).read().decode()
+        urls = re.findall(r"<url[^>]*>([^<]+)</url>", meta)
     except Exception as e:
-        print("meta4 failed", name, e)
-    # mirrorbrain redirect from the CI runner's location
+        urls = []; print("meta4 failed", path, e)
+    print("==", it["id"], path)
+    for u in urls:
+        print("   ", u)
+        hosts.add(re.match(r"https://([^/]+)/", u).group(1))
+hosts |= {"dumps.wikimedia.org", "ftpmirror.your.org"}
+
+def spki(pem):
+    der = subprocess.run(["openssl", "x509", "-pubkey", "-noout"], input=pem, capture_output=True, text=True).stdout
+    key = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "der"], input=der.encode(), capture_output=True).stdout
+    return base64.b64encode(hashlib.sha256(key).digest()).decode()
+
+print("== chains with SPKI pins")
+for h in sorted(hosts):
+    out = subprocess.run(["bash", "-c", f"echo | openssl s_client -connect {h}:443 -servername {h} -showcerts 2>/dev/null"], capture_output=True, text=True).stdout
+    pems = re.findall(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----\n", out, re.S)
+    print(h)
+    for p in pems:
+        subj = subprocess.run(["openssl", "x509", "-noout", "-subject", "-issuer"], input=p, capture_output=True, text=True).stdout.replace("\n", " | ")
+        print("   ", spki(p), subj)
+# The roots themselves (trust anchors are not always sent): from the runner's trust store.
+print("== roots in the trust store")
+for name in ["ISRG_Root_X1", "ISRG_Root_X2", "ISRG_Root_YE", "ISRG_Root_YR"]:
     try:
-        r = urllib.request.urlopen(urllib.request.Request(f"https://download.kiwix.org/{p}", headers=UA, method="HEAD"), timeout=30)
-        print("redirect ->", r.geturl())
+        p = open(f"/etc/ssl/certs/{name}.pem").read()
+        print("   ", name, spki(p))
     except Exception as e:
-        print("redirect failed", e)
-
-def bench(url, conns, seconds=20, chunk=16 << 20):
-    stats = {"bytes": 0, "codes": {}, "errors": {}}
-    lock = threading.Lock()
-    nxt = [0]
-    end = time.time() + seconds
-    def worker():
-        while time.time() < end:
-            with lock:
-                a = nxt[0]; nxt[0] += chunk
-            try:
-                r = get(url, f"bytes={a}-{a + chunk - 1}", timeout=20)
-                with lock: stats["codes"][r.status] = stats["codes"].get(r.status, 0) + 1
-                while time.time() < end:
-                    b = r.read(1 << 16)
-                    if not b: break
-                    with lock: stats["bytes"] += len(b)
-            except urllib.error.HTTPError as e:
-                with lock: stats["codes"][e.code] = stats["codes"].get(e.code, 0) + 1
-                time.sleep(1)
-            except Exception as e:
-                k = type(e).__name__ + ":" + str(e)[:60]
-                with lock: stats["errors"][k] = stats["errors"].get(k, 0) + 1
-                time.sleep(1)
-    ts = [threading.Thread(target=worker) for _ in range(conns)]
-    t0 = time.time()
-    [t.start() for t in ts]; [t.join() for t in ts]
-    dt = time.time() - t0
-    print(f"  {conns} conn: {stats['bytes'] / dt / 1e6:6.1f} MB/s  codes={stats['codes']} errors={stats['errors']}", flush=True)
-
-cands = ["https://mirror.download.kiwix.org/" + PATHS["ifixit"]] + [u for u in mirrors.get("ifixit", []) if "mirror.download.kiwix.org" not in u][:6]
-for u in cands:
-    print("==", u, flush=True)
-    for c in (1, 4, 8):
-        bench(u, c)
-
-print("== huggingface (whisper encoder)")
-hf = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309/small-encoder.int8.onnx"
-for c in (1, 4):
-    bench(hf, c, seconds=10)
-
-print("== certificate chains")
-hosts = sorted({re.match(r"https://([^/]+)/", u).group(1) for u in cands})
-for h in hosts:
-    out = subprocess.run(["bash", "-c", f"echo | openssl s_client -connect {h}:443 -servername {h} -showcerts 2>/dev/null | grep -E '^ *[0-9] s:|^ *i:'"], capture_output=True, text=True).stdout
-    print(h); print(out)
+        print("   ", name, "missing", e)
+for u in ["https://letsencrypt.org/certs/gen-y/root-ye.pem", "https://letsencrypt.org/certs/gen-y/root-yr.pem",
+          "https://letsencrypt.org/certs/gen-y/int-ye1.pem", "https://letsencrypt.org/certs/gen-y/int-ye2.pem", "https://letsencrypt.org/certs/gen-y/int-ye3.pem",
+          "https://letsencrypt.org/certs/gen-y/int-yr1.pem", "https://letsencrypt.org/certs/gen-y/int-yr2.pem", "https://letsencrypt.org/certs/gen-y/int-yr3.pem"]:
+    try:
+        p = urllib.request.urlopen(u, timeout=30).read().decode()
+        print("   ", u.rsplit("/", 1)[1], spki(p))
+    except Exception as e:
+        print("   ", u, "failed", e)
