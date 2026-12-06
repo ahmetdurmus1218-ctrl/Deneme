@@ -297,6 +297,33 @@ def fetch_test_zim():
     return path
 
 
+def pin_prompt_shown():
+    return any("Tap to cancel authentication" in t or t == "Enter your PIN" for t in screen_texts())
+
+
+def enter_pin():
+    """Types the screen-lock PIN into the system prompt and checks that the prompt went away.
+
+    A busy emulator drops keys from `adb input`; then the prompt stays (or says the PIN was wrong) and the
+    PIN is cleared and typed again. Three tries stay below the lockout after five wrong PINs.
+    """
+    end = time.time() + 30
+    while not pin_prompt_shown() and time.time() < end:
+        time.sleep(1)
+    for attempt in range(3):
+        adb("shell", "input", "keyevent", *(["KEYCODE_DEL"] * 8))
+        adb("shell", "input", "text", PIN)
+        time.sleep(1)
+        adb("shell", "input", "keyevent", "66")
+        end = time.time() + 20
+        while pin_prompt_shown() and time.time() < end:
+            time.sleep(1)
+        if not pin_prompt_shown():
+            return
+        print(f"PIN attempt {attempt + 1}: the prompt is still there:", " | ".join(screen_texts())[:300], flush=True)
+    raise SystemExit("the PIN prompt did not accept the PIN")
+
+
 def scroll_find(pred, what, tries=12):
     """Swipes until a node matching pred is fully visible above the bottom navigation.
 
@@ -428,8 +455,7 @@ def main():
         tap(wait_for(text_is("Onayla"), "approve button"))
         time.sleep(4)
         shot("05-pin")
-        adb("shell", "input", "text", PIN)
-        adb("shell", "input", "keyevent", "66")
+        enter_pin()
         wait_for(text_has("SHA-256 doğrulandı"), "verified install", timeout=300)
         shot("06-kale-kuruldu")
         tap(wait_for(tab("Ağ"), "network tab"))
@@ -465,8 +491,7 @@ def main():
         tap(wait_for(text_is("Gönder"), "send button"))
         time.sleep(4)
         shot("08d-web-pin")
-        adb("shell", "input", "text", PIN)
-        adb("shell", "input", "keyevent", "66")
+        enter_pin()
         wait_for(text_has("Web: Ankara"), "answer with its web source chip", timeout=120)
         shot("08e-web-cevap")
         tap(wait_for(tab("Ağ"), "network tab"))
@@ -501,8 +526,7 @@ def main():
         wait_for(text_has("3 dosya indirilecek"), "one approval for the whole group")
         tap(wait_for(text_is("Onayla"), "approve button"))
         time.sleep(4)
-        adb("shell", "input", "text", PIN)
-        adb("shell", "input", "keyevent", "66")
+        enter_pin()
         seen_progress = False
         end = time.time() + 900
         while time.time() < end:
@@ -578,8 +602,7 @@ def main():
         wait_for(text_has("storage.googleapis.com"), "Google host on the approval screen")
         tap(wait_for(text_is("Onayla"), "approve button"))
         time.sleep(4)
-        adb("shell", "input", "text", PIN)
-        adb("shell", "input", "keyevent", "66")
+        enter_pin()
         # Once tracking is in place the legend shows (the effects one, or the air-control one with the camera).
         wait_for(lambda n: text_has("✋ ateş")(n) or text_has("👋 salla = çık")(n), "gesture legend once tracking is installed", timeout=300)
         shot("12-kale-kamera")
@@ -618,8 +641,7 @@ def main():
         tap(wait_for(text_is("Gönder"), "send button"))
         time.sleep(4)
         shot("18-haber-pin")
-        adb("shell", "input", "text", PIN)
-        adb("shell", "input", "keyevent", "66")
+        enter_pin()
         # Wait for the answer (👍 appears when it is done), then read the whole page from the top.
         for _ in range(60):
             if find(text_is("👍")) is not None or find(text_has("ulaşamadım")) is not None:
