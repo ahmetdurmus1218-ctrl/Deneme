@@ -10,7 +10,7 @@ for it in zims:
     path = it["url"].split("mirror.download.kiwix.org/", 1)[1]
     try:
         meta = urllib.request.urlopen(urllib.request.Request(f"https://download.kiwix.org/{path}.meta4", headers=UA), timeout=30).read().decode()
-        urls = re.findall(r"<url[^>]*>([^<]+)</url>", meta)
+        urls = re.findall(r"<url [^>]*>(https://[^<]+)</url>", meta)
     except Exception as e:
         urls = []; print("meta4 failed", path, e)
     print("==", it["id"], path)
