@@ -190,4 +190,5 @@ Oturum 4 (2026-12-05): Kullanıcı HAS_Disk'e (Raspberry Pi çevrimdışı bilgi
 Oturum 5 (2026-12-07): Kullanıcı 2000'lerin Türk "duyguları olan yapay insan" projesi Compishco'nun (Kompişko,
 Ali Murat Erkorkmaz) araştırılmasını ve uyarlanabilecek fikirlerin Rick'e eklenmesini istedi. Araştırma ve
 entegrasyon tasarımı: `docs/research/COMPISHCO.md` (13 motor, Rick'teki karşılıkları, öneri: ruh hâli + unutma →
-merak + kişi kartları → konu/çevre/alınganlık). Kod yazılmadı; kullanıcının hangi maddeleri onaylayacağı bekleniyor.
+merak + kişi kartları → konu/çevre/alınganlık). Kullanıcı ağ iznini verdi; belge birincil kaynaklarla (2006 resmî tanıtım metni, Vatan 2007 diyaloğu, Türkiye
+Gazetesi 2026 röportajı) yeniden yazıldı. Kod yazılmadı; kullanıcının hangi maddeleri onaylayacağı bekleniyor.
