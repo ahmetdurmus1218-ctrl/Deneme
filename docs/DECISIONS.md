@@ -736,3 +736,29 @@ açar; uzun indirmeyle birlikte belleği zorlayabilir.
 Android'in kendi kaydı (`getHistoricalProcessExitReasons`: çökme, yerel kütüphane çökmesi, bellek yetmedi, yanıt
 vermedi, kullanıcı kapattı) ve Rick'in yakaladığı son Kotlin hatasının ilk satırları. Hiçbir şey cihazdan çıkmaz.
 Kullanıcı bu satırları paylaşınca asıl sebep düzeltilecek.
+
+## D54 — Compishco yeniden kurulumu: sabit boyutlu holografik bellek ve modelsiz doğaçlama (araştırma motoru)
+
+**Bağlam:** Kullanıcı, Compishco'nun (2006) "820 KB, büyümeyen veri tabanı, doğaçlama konuşma" iddialarının
+çözülmesini, test edilmesini ve çözüm bulunmasını istedi. Ayrıntı: `docs/research/COMPISHCO.md` bölüm 6A.
+
+**Karar:** `core/.../core/kompi/` paketi yazıldı. Dil modeli kullanmaz, ağ kullanmaz, durumu 1 MB'ın altındadır:
+
+- `HoloMemory`: hiper-boyutlu (4096 boyut, ±1) vektörlerle sabit 256 KB'lık bellek. Bilgiler (özne, ilişki,
+  nesne) XOR ile bağlanıp 32 bankaya üst üste eklenir. Geçici ve kiler katmanları, unutma çarpanı, tekrarla
+  pekişme, "unut", unutmayı kapatma ve sabit boyutlu anlık görüntü var. Eşikler sıkı seçildi: 1000 bilgide %100
+  doğru, fazlasında "emin değilim" der, **uydurmaz** (ölçülen yanlış pozitif %0). Gevşek eşik daha çok hatırlıyor
+  ama %1–7 uyduruyordu; "uydurma yok" ilkesi gereği reddedildi.
+- `Dogaclama`: MegaHAL tarzı ileri/geri üçlü kelime zinciri, sabit tablolar (Misra–Gries), sınırlı sözlük. Nadir
+  kelimeyi tohum alır, kullanıcıyı ve kendi son cevaplarını tekrarlamaz, özel adların büyük harfini korur.
+- `Anla` (kural tabanlı Türkçe ayrıştırıcı ve ELIZA yansıtması), `Duygu` (sönümlenen ruh hâli), `Kompi` (hepsini
+  bağlayan, şablonlu cevaplar, tekrar soru fark etme, akraba adını bir kez merak etme).
+
+**Bulgu:** Doğaçlamanın kalitesi okunan metin miktarına bağlı: 113 cümleyle hiç yeni cümle yok, ~500 cümleyle
+20 sorudan 5'inde yeni ama anlamı rastgele cümle. Compishco'nun etkileyici cevapları büyük olasılıkla internetten
+o an bulunan metnin yeniden birleştirilmesiydi.
+
+**Sonuç:** Paket uygulamaya **bağlanmadı**. Rick'in beyni yerel dil modeli olarak kalır. Olası kullanımlar
+(kullanıcı onayı bekliyor): `HoloMemory` → kişi kartları ve unutan hafıza; `Duygu` → ruh hâli; `Kompi` → dil modeli
+yüklenemediğinde modelsiz yedek sohbet (cevaplar "doğaçlama, kaynaksız" etiketli). Testler: `KompiTest.kt`
+(HoloMemory 7, Anla 5, Dogaclama 5, Kompi 10).

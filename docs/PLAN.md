@@ -191,4 +191,8 @@ Oturum 5 (2026-12-07): Kullanıcı 2000'lerin Türk "duyguları olan yapay insan
 Ali Murat Erkorkmaz) araştırılmasını ve uyarlanabilecek fikirlerin Rick'e eklenmesini istedi. Araştırma ve
 entegrasyon tasarımı: `docs/research/COMPISHCO.md` (13 motor, Rick'teki karşılıkları, öneri: ruh hâli + unutma →
 merak + kişi kartları → konu/çevre/alınganlık). Kullanıcı ağ iznini verdi; belge birincil kaynaklarla (2006 resmî tanıtım metni, Vatan 2007 diyaloğu, Türkiye
-Gazetesi 2026 röportajı) yeniden yazıldı. Kod yazılmadı; kullanıcının hangi maddeleri onaylayacağı bekleniyor.
+Gazetesi 2026 röportajı) yeniden yazıldı. Ardından kullanıcı boyut mimarisinin ve doğaçlamanın çözülmesini
+istedi: `core/kompi/` araştırma motoru yazıldı (sabit 256 KB holografik bellek, MegaHAL tarzı doğaçlama, ELIZA
+yansıtması, ruh hâli; toplam durum ≈ 948 KB), 27 test eklendi, sonuçlar COMPISHCO.md 6A ve D54'te. Motor uygulamaya
+bağlı değil. Sıradaki: kullanıcının onayıyla v1.7.0 (ruh hâli + unutan hafıza, `HoloMemory` ve `Duygu` ile) ve
+isteğe bağlı modelsiz yedek sohbet.

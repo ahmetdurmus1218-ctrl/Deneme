@@ -202,6 +202,96 @@ yapılmamış. Ama **mimari fikri sağlam ve bugün de geçerli:** anlama → ko
 Rick'te "zekâyı" yerel dil modeli (Gemma, Qwen) zaten sağlıyor. Compishco'dan alınacak şey **iç dünya**: zamanla
 değişen ruh hâli, kişiye göre saygı ve yakınlık, merak, konu takibi ve insan gibi unutan bir hafıza.
 
+## 6A. Deney: 820 KB'a nasıl sığıyordu, nasıl doğaçlama yapıyordu? (çözüldü ve test edildi)
+
+Röportajdaki iki iddia bir yeniden kurulumla denendi: "büyümeyen veri tabanları" ve "1 ve 0 yerine farklı bir
+geometri, kendi dili". Kod: `core/.../core/kompi/` (araştırma motoru, uygulamaya henüz bağlı değil). Testler:
+`core/src/commonTest/.../KompiTest.kt` (27 test).
+
+### Boyut mimarisi: holografik (hiper-boyutlu) bellek
+
+En tutarlı açıklama **hiper-boyutlu vektör belleği** (Kanerva, Plate; 1990'lar). Bu kurulumda şöyle çalışıyor:
+
+- Her kelimenin 4096 boyutlu ±1 vektörü vardır. Vektör kelimenin özetinden (hash) üretilir, yani **kelimenin
+  kendisi hiçbir yerde saklanmaz**. Aynı kelime her zaman aynı vektörü verir. Bu, "kelime ve cümle saklamaz,
+  bilginin dokusunu kurar" ve "farklı bir geometri" sözleriyle örtüşüyor.
+- "Annem çay sever" gibi bir bilgi üç vektörün bağlanmasıyla (XOR) tek vektöre dönüşür. Sonra 32 sabit "banka"dan
+  birine **üst üste eklenir**. Bir banka yüzlerce bilgiyi aynı yerde taşır.
+- Sorgulama: "Annem ne sever?" için aday kelimelerin vektörleri bankayla çarpılır, en güçlü eşleşme cevaptır.
+  Ters soru da ("Kim çay sever?") ikinci bir bankadan cevaplanır.
+- **Boyut hiç büyümez:** 10 bilgi de 10.000 bilgi de aynı 256 KB'tır (bayt başına bir boyut, int8). Dolan bellek
+  çökmez. Önce "emin değilim" demeye başlar, sonra eski bilgiler solar.
+- Compishco'nun **unutma çarpanı** burada doğal olarak çıkıyor. Her yazımda banka biraz söner (geçici katman). Tekrar
+  söylenen bilgi ise yavaş sönen **kiler** katmanına taşınır.
+
+Ölçümler (32 banka × 4096 boyut, 256 KB, sabit):
+
+| Bilgi sayısı | Doğru | "Emin değilim" | Uydurma (olmayan bilgiye cevap) |
+|---|---|---|---|
+| 100 | %100 | %0 | %0 |
+| 500 | %100 | %0 | %0 |
+| 1000 | %100 | %0 | %0 |
+| 2000 | %77 | %23 | %0 |
+| 4000 | %16 | %84 | %0 |
+| 8000 | %1 | %99 | %0 |
+
+- Eşikler daha gevşek olunca 2000 bilgide doğruluk %96'ya çıkıyor ama %1–7 uydurma başlıyor. Rick'in "uydurma yok"
+  ilkesi için sıkı eşik seçildi.
+- 64 banka (512 KB) ile 8000 bilgide doğruluk %91. 32 bitlik sayılardan 8 bite inmek doğruluğu düşürmüyor.
+
+Unutma eğrisi (geçici katman; bilgi kaç yeni bilgi önce söylendi):
+
+| Önce söylenen | 10 | 100 | 300 | 1000 | 2000 |
+|---|---|---|---|---|---|
+| Hatırlama | %97 | %100 | %93 | %37 | %20 |
+
+İki kez söylenen bilgi, 3000 yeni bilgiden sonra bile güçlü hatırlanıyor (güç 1,6). Unutma kapatılabilir
+("unutma faktörü kapatılabilir"). Kullanıcı "unut" deyince bilgi bankadan çıkarılabilir.
+
+**Bütçe:** bellek 256 KB + doğaçlama tabloları 596 KB (sözlük dahil üst sınır) + ruh hâli birkaç bayt ≈ **948 KB**.
+Bu, Compishco'nun söylediği 600–860 KB aralığıyla aynı mertebede. İddia teknik olarak **mümkün**.
+
+### Doğaçlama: Markov zinciri + şablonlar + yansıtma
+
+Dil modeli olmadan "doğaçlama" konuşmanın 1990'lardaki yolu **MegaHAL** (1998) tarzı üçlü kelime zinciri:
+
+- Duyulan her cümle kelime üçlülerine bölünür ve ileri/geri sabit boyutlu tablolarda sayılır. Tablo dolunca en
+  az kullanılan unutulur (Misra–Gries). Tablolar büyümez.
+- Cevap verirken kullanıcının cümlesindeki **nadir** bir kelime tohum olur. Cümle sağa ve sola doğru 60 kez
+  büyütülür. En çok anahtar kelime taşıyan, yeni ve kopmadan kurulmuş aday seçilir. Kullanıcının cümlesini geri
+  söylemez, son cevaplarını tekrarlamaz.
+- **Yansıtma (ELIZA, 1966):** kullanıcının cümleleri ikinci şahsa çevrilerek öğrenilir: "Babamla maç izlemek en
+  sevdiğim şey" → "Babanızla maç izlemek en sevdiğiniz şey". Böylece makine "kullandığınız kelimelerden etkilenir"
+  ve sonra onları size geri söyler. Bu, Vatan 2007 diyaloğundaki izlenimin tam karşılığı.
+- **Şablonlar** ruh hâline göre seçilir: kırgın, neşeli, şaşkın… "Ben senin kölen değilim. Bana bağırıp çağırma"
+  ve "Aynı konuyu bir daha soruyorsun" türü cevaplar burada.
+
+Ölçüm (20 serbest soru):
+
+| Metin | Yeni cümle | Ezber cümle | Cevapsız |
+|---|---|---|---|
+| Yalnızca 113 başlangıç cümlesi | 0 | 15 | 5 |
+| + ~400 cümle | 5 | 12 | 3 |
+
+Yeni cümle örnekleri: "Kitaplar, müzik ve sohbet benim için en güzel koku taze ekmektir.", "Compishco, Türkiye
+teknoloji tarihinin tozlu raflarında neydi o günler dedirten bir anı." Dilbilgisi çoğu zaman düzgün ama anlam
+**rastgele**.
+
+**Sonuç:** Doğaçlamanın kalitesi tamamen okunan metin miktarına bağlı. 820 KB'lık bir program büyük bir metin
+taşıyamaz. Bu yüzden Compishco'nun etkileyici cevapları büyük olasılıkla **o an internetten bulunan cümlelerin**
+("bilmediği kelimeyi internette arar") şablon ve kelime zinciriyle yeniden birleştirilmesiydi. Gerçek anlama yoktu.
+Bir gazeteci aynı soruyu sorunca cümlenin kaynağını görebilirdi; görmediyse "kendi cümlesini kurdu" sandı.
+
+### Rick için çıkarımlar
+
+- **Sabit boyutlu holografik bellek:** Rick'in "kişi kartları" ve "unutan hafıza" (8.5, 8.8) için uygun. 256 KB'ta
+  1000 bilgiyi kusursuz tutar, fazlasında uydurmaz, "emin değilim" der.
+- **Doğaçlama motoru Rick'in beyni olamaz.** Gemma veya Qwen çok daha iyi. Ama dil modeli yüklenemediğinde
+  (düşük RAM, model indirilmemiş) **modelsiz yedek sohbet** olabilir. Offline Vikipedi'den ve kullanıcının
+  kendi cümlelerinden öğrenir. Cevapları "doğaçlama, kaynaksız" diye işaretlenir. Bilgi sorusu yine Vikipedi
+  aracından atıfla cevaplanır.
+- Ruh hâli (`Duygu`) ve merak (yakın akrabanın adını bir kez sorma) doğrudan 8.2 ve 8.7'ye taşınabilir.
+
 ## 7. Rick'te bugün ne var, ne eksik? (v1.6.2 koduna göre)
 
 | Compishco | Rick'teki karşılığı | Eksik |
