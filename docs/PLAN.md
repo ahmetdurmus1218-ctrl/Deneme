@@ -187,3 +187,7 @@ artifact kotası dolu olduğu için iş akışları dosyaları önbellekle aktar
 küçük resim olarak basılıyor.
 Oturum 4 (2026-12-05): Kullanıcı HAS_Disk'e (Raspberry Pi çevrimdışı bilgi kutusu) benzer bir şeyi telefonda istedi ve
 üç maddeyi onayladı: kitaplar, acil durum ekranı, yer uyarısı (D51). Pi tarafı yapılmadı (Kale'de internet izni yok).
+Oturum 5 (2026-12-07): Kullanıcı 2000'lerin Türk "duyguları olan yapay insan" projesi Compishco'nun (Kompişko,
+Ali Murat Erkorkmaz) araştırılmasını ve uyarlanabilecek fikirlerin Rick'e eklenmesini istedi. Araştırma ve
+entegrasyon tasarımı: `docs/research/COMPISHCO.md` (13 motor, Rick'teki karşılıkları, öneri: ruh hâli + unutma →
+merak + kişi kartları → konu/çevre/alınganlık). Kod yazılmadı; kullanıcının hangi maddeleri onaylayacağı bekleniyor.
