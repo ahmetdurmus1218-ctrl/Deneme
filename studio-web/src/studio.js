@@ -47,14 +47,46 @@ let labelSprites = [];
 let spin = 0;
 let animate = true;
 let dirty = true;
-let frames = 0, fpsT = performance.now(), fps = 60;
+let frames = 0, fpsT = performance.now(), fps = 60, busy = 0, lastDrawn = 0;
 
 controls.addEventListener('change', () => { dirty = true; });
+
+// Some phones' WebViews draw nothing through the glow (its half-float buffers) or nothing at all, with no
+// error: the screen just stays empty. One look at a test picture tells: glow off, or the app's own sketch.
+let useComposer = true, checked = false;
+function renderFrame() { if (useComposer) composer.render(); else renderer.render(scene, camera); }
+function selfTest() {
+  const gl = renderer.getContext();
+  const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+  if (w < 8 || h < 8 || checked) return;
+  checked = true;
+  const test = new THREE.Scene();
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: 0xff8800 }));
+  quad.position.z = -1;
+  test.add(quad);
+  const px = new Uint8Array(4);
+  const orange = () => { gl.readPixels(w >> 1, h >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px[0] > 120 && px[2] < 120; };
+  let direct = false, glow = false;
+  try {
+    renderer.render(test, cam); direct = orange();
+    const pass = composer.passes[0], keep = [pass.scene, pass.camera];
+    pass.scene = test; pass.camera = cam;
+    try { composer.render(); glow = orange(); } finally { [pass.scene, pass.camera] = keep; }
+  } catch (e) { /* counted as not drawn */ }
+  quad.geometry.dispose(); quad.material.dispose();
+  if (!direct) { post('error', 'webgl-blank'); return; }
+  if (!glow) { useComposer = false; post('notice', 'no-glow'); }
+  dirty = true;
+}
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); post('error', 'webgl-lost'); });
+canvas.addEventListener('webglcontextrestored', () => { if (current) window.Studio.load(current); });
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
+  selfTest();
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
   dirty = true;
@@ -429,10 +461,13 @@ function loop() {
   if (controls.update()) dirty = true;
   if (!dirty) return;
   dirty = false;
-  composer.render();
-  frames++;
+  selfTest();
+  renderFrame();
+  // Frames per second while it moves: idle time between redraws does not count.
   const now = performance.now();
-  if (now - fpsT > 2000) { fps = Math.round(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; post('stats', { fps, objects: (current.objects || []).length }); }
+  if (now - lastDrawn < 250) { frames++; busy += now - lastDrawn; }
+  lastDrawn = now;
+  if (frames >= 30 && now - fpsT > 2000) { fps = Math.round(frames * 1000 / busy); frames = 0; busy = 0; fpsT = now; post('stats', { fps, objects: (current.objects || []).length }); }
 }
 
 window.Studio = {
@@ -459,7 +494,7 @@ window.Studio = {
   resetView() { if (current) this.load(current); },
   exportPng() {
     try {
-      if (!current || current.mode === '3d') { composer.render(); post('png', canvas.toDataURL('image/png').split(',')[1]); return; }
+      if (!current || current.mode === '3d') { renderFrame(); post('png', canvas.toDataURL('image/png').split(',')[1]); return; }
       const svg = svgHost.innerHTML.replace('width="100%" height="100%"', `width="${window.innerWidth}" height="${window.innerHeight}"`);
       const img = new Image();
       img.onload = () => {

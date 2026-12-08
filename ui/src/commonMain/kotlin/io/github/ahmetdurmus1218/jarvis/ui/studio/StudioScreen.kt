@@ -137,6 +137,8 @@ fun StudioScreen(
                     is StudioEvent.Glb -> message = bridge.saveExport("rick-model-${stamp()}.glb", "model/gltf-binary", e.bytes)?.let { "3D model kaydedildi: $it" } ?: "Kaydedilemedi."
                     is StudioEvent.Error -> when (e.message) {
                         "no-webview" -> sketch = true
+                        // The phone's WebView draws nothing, or lost its GPU: the plain sketch instead of an empty box.
+                        "webgl-blank", "webgl-lost" -> { sketch = true; message = "Bu telefonda 3D görünüm boş kaldı; basit görünüme geçtim." }
                         "glb-2d" -> message = "GLB yalnızca 3D çizimler için; şema ve grafik PNG olarak kaydedilir."
                         else -> message = "Çizimde hata: ${e.message.take(120)}"
                     }

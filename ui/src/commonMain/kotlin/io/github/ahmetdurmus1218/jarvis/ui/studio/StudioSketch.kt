@@ -55,8 +55,10 @@ fun StudioSketch(scene: StudioScene?, accent: Color, text: Color, dim: Color, bg
     val moving = scene != null && scene.mode == StudioScene.MODE_3D && scene.animate && !io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.reduceMotion
     val clock = if (moving) rememberInfiniteTransition().animateFloat(0f, 3600f, infiniteRepeatable(tween(3_600_000, easing = LinearEasing))).value else 0f
     val time = clock
-    var yaw by remember(scene) { mutableFloatStateOf(0.6f) }
-    var pitch by remember(scene) { mutableFloatStateOf(0.45f) }
+    // A photo stood up in 3D (D65) is first seen almost from the front, like the photo itself.
+    val photo = scene?.objects?.any { it.isUprightRelief() } == true
+    var yaw by remember(scene) { mutableFloatStateOf(if (photo) 0.3f else 0.6f) }
+    var pitch by remember(scene) { mutableFloatStateOf(if (photo) 0.12f else 0.45f) }
     Canvas(
         modifier.pointerInput(scene) {
             detectDragGestures { _, d -> yaw += d.x / 180f; pitch = (pitch + d.y / 180f).coerceIn(-1.4f, 1.4f) }
@@ -71,6 +73,8 @@ fun StudioSketch(scene: StudioScene?, accent: Color, text: Color, dim: Color, bg
         }
     }
 }
+
+private fun StudioScene.Obj.isUprightRelief() = shape == "relief" && (rot?.firstOrNull() ?: 0.0) in 45.0..135.0
 
 private fun DrawScope.label(m: TextMeasurer, s: String, at: Offset, color: Color, size: Float = 12f, maxW: Int = 220) {
     val r = m.measure(s, TextStyle(color = color, fontSize = size.sp, textAlign = TextAlign.Center), constraints = Constraints(maxWidth = maxW.coerceAtLeast(1)))
@@ -91,14 +95,34 @@ private fun DrawScope.threeD(sc: StudioScene, yaw: Float, pitch: Float, t: Float
     }
     val items = sc.objects.filter { it.shape != "stars" && it.shape != "text" && it.opacity > 0.05 }
     if (items.isEmpty()) return
-    val pts = items.map { place(it) }
+    // A photo's subject (D65) is looked at where the scene says, not at the middle of the whole photo.
+    val look = sc.target?.takeIf { items.any { it.isUprightRelief() } }
+    val pts = items.map { place(it) }.map { p -> if (look == null) p else P(p.x - look[0], p.y - look[1], p.z - look.getOrElse(2) { 0.0 }) }
+    // Where every shown cell of a relief is, relative to [base] (also used to size the view).
+    fun cells(o: StudioScene.Obj, base: P): List<Pair<Int, P>> {
+        val cols = o.cols.coerceAtLeast(2); val hs = o.heights.orEmpty(); val rows = hs.length / cols
+        if (rows < 2) return emptyList()
+        val levels = io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.LEVELS
+        val w = o.size.first(); val top = o.size.getOrElse(1) { 1.5 }; val d = w * (rows - 1) / (cols - 1)
+        val upright = o.isUprightRelief()
+        return (0 until rows * cols).filter { !o.cut || levels.indexOf(hs[it]) > 0 }.map { idx ->
+            val row = idx / cols; val cx = idx % cols
+            val h = levels.indexOf(hs[idx]).coerceAtLeast(0) / 61.0 * top
+            val along = -d / 2 + d * row / (rows - 1)
+            val x = base.x - w / 2 + w * cx / (cols - 1)
+            idx to (if (upright) P(x, base.y - along, base.z + h) else P(x, base.y + h, base.z + along))
+        }
+    }
     // How far a shape reaches from its position (a traced outline, a relief's width).
     fun reach(o: StudioScene.Obj): Double = when (o.shape) {
         "extrude" -> o.points.orEmpty().chunked(2).maxOfOrNull { (x, y) -> sqrt(x * x + y * y) } ?: 1.0
         "relief" -> o.size.first() * 0.7
         else -> o.size.first()
     }
-    val radius = items.indices.maxOf { i -> sqrt(pts[i].x * pts[i].x + pts[i].y * pts[i].y + pts[i].z * pts[i].z) + reach(items[i]) }.coerceAtLeast(1.0)
+    val radius = items.indices.maxOf { i ->
+        if (items[i].shape == "relief" && look != null) cells(items[i], pts[i]).maxOfOrNull { (_, q) -> sqrt(q.x * q.x + q.y * q.y + q.z * q.z) } ?: 1.0
+        else sqrt(pts[i].x * pts[i].x + pts[i].y * pts[i].y + pts[i].z * pts[i].z) + reach(items[i])
+    }.coerceAtLeast(1.0)
     val cy = cos(yaw.toDouble()); val sy = sin(yaw.toDouble()); val cp = cos(pitch.toDouble()); val sp = sin(pitch.toDouble())
     val camD = radius * 3.2
     val scale = min(size.width, size.height) * 0.42f
@@ -142,20 +166,14 @@ private fun DrawScope.threeD(sc: StudioScene, yaw: Float, pitch: Float, t: Float
                 drawPath(face(half), col.copy(alpha = 0.9f).let { Color(it.red * 0.6f, it.green * 0.6f, it.blue * 0.6f) }, style = Stroke(1.2f))
             }
             "relief" -> {
-                val cols = o.cols.coerceAtLeast(2); val hs = o.heights.orEmpty(); val rows = hs.length / cols
-                val w = o.size.first(); val top = o.size.getOrElse(1) { 1.5 }; val d = w * (rows - 1) / (cols - 1)
-                val cell = max(1.5f, (w / cols * k * scale).toFloat() * 0.75f)
                 val levels = io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.LEVELS
-                // Stood up facing the viewer (a photo with its depth, D65): the heights come forward.
-                val upright = (o.rot?.firstOrNull() ?: 0.0) in 45.0..135.0
-                val cells = (0 until rows * cols).filter { !o.cut || levels.indexOf(hs[it]) > 0 }
-                    .let { c -> if (upright) c.sortedBy { levels.indexOf(hs[it]) } else c }
-                for (idx in cells) {
-                    val row = idx / cols; val cx = idx % cols
-                    val h = levels.indexOf(hs[idx]).coerceAtLeast(0) / 61.0 * top
-                    val along = -d / 2 + d * row / (rows - 1)
-                    val q = (if (upright) project(P(pts[i].x - w / 2 + w * cx / (cols - 1), pts[i].y - along, pts[i].z + h))
-                        else project(P(pts[i].x - w / 2 + w * cx / (cols - 1), pts[i].y + h, pts[i].z + along))).first
+                val hs = o.heights.orEmpty()
+                // Cells slightly larger than their spacing, so the surface reads as one piece, not dots.
+                val cell = max(1.5f, (o.size.first() / o.cols.coerceAtLeast(2) * k * scale).toFloat() * 1.15f)
+                // Stood up facing the viewer (a photo with its depth, D65): the low cells first, the near ones over them.
+                val shown = cells(o, pts[i]).let { c -> if (o.isUprightRelief()) c.sortedBy { levels.indexOf(hs[it.first]) } else c }
+                for ((idx, at) in shown) {
+                    val q = project(at).first
                     val tint = o.tints?.substring(idx * 6, idx * 6 + 6)?.let { hexColor("#$it", col) } ?: col
                     drawRect(tint, Offset(q.x - cell / 2, q.y - cell / 2), Size(cell, cell))
                 }

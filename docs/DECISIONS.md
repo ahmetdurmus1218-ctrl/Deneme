@@ -1139,3 +1139,27 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **PC:** Masaüstünde LiteRT'nin JVM sürümü olmadığı için derinlik yok; PC'de görebilen model ve D64 yolları kalır.
 - **Sınırlar:** Gerçek bir telefonda henüz denenmedi. Doğruluk model kartına ve CI'daki deneme çalıştırmasına
   dayanıyor. GPU'su olmayan telefonlarda birkaç saniye sürebilir.
+
+## D66 — Stüdyo bazı telefonlarda boş: kendini sınayan çizim (v1.10.1)
+- **Belirti (kullanıcının ekran görüntüsü):** Stüdyo'da tuval boş. 3D sayfası açılmış (⟲, PNG, GLB düğmeleri var;
+  sayfa "hazır" demiş). Derinlik modeli 1,8 s'de cevap vermiş. Eski çizim ("Ev") de boş. Hiçbir hata gelmemiş.
+- **Olası nedenler** (telefonda doğrulanamadı; ADB kaydı yok):
+  - Parlama efekti (UnrealBloom, EffectComposer) ara görüntüleri yarım hassasiyetli (half-float) dokulara çizer.
+    Bunu desteklemeyen WebView'ler hiçbir hata vermeden boş görüntü üretir.
+  - Ya da WebView'in GPU bağlantısı kopar (webglcontextlost). Derinlik modelinin GPU'yu kullanması buna yol açabilir.
+- **Çözüm:**
+  - Sayfa, tuval ilk kez boyut aldığında bir deneme görüntüsü (ekranı kaplayan turuncu bir kare) çizer ve ortadaki
+    pikseli okur: önce doğrudan, sonra parlama zinciriyle.
+    - Parlama zinciri boş çıkarsa parlama kapatılır, sahne doğrudan çizilir.
+    - Doğrudan çizim de boşsa uygulamaya `webgl-blank` gider.
+  - `webglcontextlost` olayında uygulamaya `webgl-lost` gider; bağlantı geri gelirse sahne yeniden kurulur.
+  - Uygulama `webgl-blank` ve `webgl-lost` gelince Compose'un basit görünümüne geçer ve bunu söyler.
+  - Basit görünüm dik duran fotoğraf kabartmasını önden bakarak açar, konuyu ortalar ve çerçeveyi doldurur. Hücreler
+    aralıklarından biraz büyük çizilir; böylece yüzey noktalı değil, tek parça görünür.
+  - fps sayacı yalnızca hareket sırasındaki kareleri sayar. Önceden boşta geçen süre de sayıldığı için "1 fps"
+    gibi yanıltıcı değerler gösteriyordu.
+- **Doğrulama:**
+  - Playwright'ta üç durum denendi: normal, parlama boş (sayfa parlamayı kapatıp çizdi) ve her şey boş (`webgl-blank`
+    gitti). `readPixels` boş döndürülerek taklit edildi.
+  - Basit görünüm masaüstü testinde derinlik sahnesiyle çizildi.
+  - Kullanıcının telefonunda sorunun gerçekten bu olup olmadığı bilinmiyor.
