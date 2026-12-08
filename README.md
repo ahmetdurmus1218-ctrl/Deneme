@@ -192,6 +192,9 @@ sesleri çalar, öbürü mikrofonla dinler.
   Telefon soruyu bip sesleriyle söyler, PC cevabı yine sesle verir. Cevap telefonun sohbetine eklenir.
 - **Eşitle:** Hafıza ve yapılacaklar iki cihazda aynı olur. Sildikleriniz geri gelmez. "Daha var" yazarsa bir kez
   daha basın.
+- **Sesli konuşma:** İki cihaz bip seslerinin yanında ne konuştuklarını Rick'in sesiyle de söyler. İstemezseniz
+  bağlantı ekranındaki "🔊 Konuşmaları sesli söyle" anahtarını kapatın. Soruyu telefona sesle de sorabilirsiniz:
+  "Rick, PC'ye sor: kara delikler nasıl oluşur".
 - **Bağlantıyı kes:** İki tarafta da aynı adlı düğme. Karşı tarafa da haber verilir; duymadıysa orada da basın.
 
 PC'nin hoparlörü ve mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon → masaüstü uygulamalarına

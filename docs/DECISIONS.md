@@ -894,6 +894,16 @@ ise ayrı izin ve eşleştirme ister. Hoparlör ve mikrofon için yeni izin gere
     gider; az önce karşıdan geleni geri göndermez. Silinenler için not tutulur (hafıza en çok 500, yapılacaklar 300),
     böylece eşitleme silineni geri getirmez. Yapılacaklarda en son değişiklik kazanır. Hafıza kapalıysa hafıza
     eşitlenmez.
+- **Sesli konuşma (kullanıcı: "Bağlantı biple olsun da, konuşmalar sesli de olabilmeli"):** Bilgiyi bipler taşır.
+  İki cihaz ne konuştuğunu Rick'in sesiyle de söyler, iki robotun konuşması gibi:
+  - Telefon: "PC, sana bir şey soracağım."
+  - PC: "Telefon soruyor: …", sonra "Cevabım hazır, telefona gönderiyorum."
+  - Telefon cevabı okur.
+  - Eşitlemede iki taraf da kaç bilgi geldiğini söyler; eşleşince ikisi de 4 haneli kodu söyler.
+  Sıra korunur: cihaz önce konuşur, sonra cevap biplerini çalar. Karşı taraf o sırada sessizce bekler, böylece söz
+  ve bip üst üste binmez. Eşleşme bipleri gidip gelirken hiçbir şey söylenmez. Bağlantı ekranındaki "🔊 Konuşmaları
+  sesli söyle" anahtarıyla kapatılır (varsayılan açık). Rick'in sesi kapalıysa hiçbir şey söylenmez. Soru,
+  sohbette sesle de sorulabilir: "Rick, PC'ye sor: …".
 - **Kesme:** İki tarafta da "Bağlantıyı kes" anahtarı siler. Önce "güle güle" çalınır; karşı taraf duyarsa o da
   unutur, duymazsa orada da basılır. Anahtar olmadan hiçbir mesaj açılamaz.
 - **Veri düşük:** yalnızca metin gider. Ses kaydı, görüntü ya da model dosyası gitmez; mikrofon sesi saklanmaz.

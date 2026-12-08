@@ -492,6 +492,16 @@ class JarvisController(
         speechQueue.trySend(text)
     }
 
+    /**
+     * Says [text] in Rick's voice and returns once everything queued has been said: the phone–PC link
+     * talks aloud between its tones and must not play over its own voice (D58).
+     */
+    suspend fun sayAndWait(text: String) {
+        if (text.isBlank() || bridge.speechOutput == null || !settings.state.value.voiceEnabled) return
+        say(text)
+        kotlinx.coroutines.withTimeoutOrNull(60_000) { while (queued > 0) delay(100) }
+    }
+
     fun stopSpeaking() {
         while (speechQueue.tryReceive().isSuccess) queued--
         queued = 0

@@ -31,6 +31,8 @@ data class Settings(
     val generalKnowledge: Boolean = true,
     /** Hard questions are first talked over by the inner council (D57). null: the platform's default (PC on, phone off). */
     val council: Boolean? = null,
+    /** The phone–PC link says aloud what the two are telling each other, besides the tones (D58). */
+    val linkVoice: Boolean = true,
     /** Blocks every network path (gate/kapi), including model downloads. */
     val fullOffline: Boolean = false,
     val memoryEnabled: Boolean = true,

@@ -16,11 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,8 +76,13 @@ fun LinkPanel(graph: AppGraph, controller: JarvisController, request: LinkComman
                 TextButton(onClick = onClose) { Text("KAPAT", color = JarvisColors.TextDim, fontSize = 11.sp) }
             }
             LinkBody(graph, controller, request)
+            val settings by graph.settings.state.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🔊 Konuşmaları sesli söyle", color = JarvisColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Switch(settings.linkVoice, { on -> graph.settings.update { it.copy(linkVoice = on) } })
+            }
             Text(
-                "İnternet, Wi-Fi ya da kablo yok: iki cihaz kısa bip sesleriyle konuşur (hoparlör → mikrofon). Her mesaj eşleşmede " +
+                "İnternet, Wi-Fi ya da kablo yok: bilgiyi kısa bip sesleri taşır (hoparlör → mikrofon); ne konuştuklarını Rick sesli de söyler. Her mesaj eşleşmede " +
                     "iki cihazın birlikte hesapladığı anahtarla şifrelenir; anahtar hiç çalınmaz, başka bir cihaz okuyamaz. " +
                     "\"Bağlantıyı kes\" anahtarı siler.",
                 color = JarvisColors.TextDim, fontSize = 11.sp,
@@ -134,6 +141,33 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         }
     }
 
+    /** Says aloud what is going on between the two (D58), unless the user turned it off. */
+    suspend fun speak(text: String) {
+        if (graph.settings.state.value.linkVoice) controller.sayAndWait(text)
+    }
+    val other = if (phone) "PC" else "Telefon"
+    fun digits(c: String) = c.toList().joinToString(" ")
+
+    suspend fun voice(ev: LinkEndpoint.Event?) {
+        when (ev) {
+            // Nothing is said while pairing tones still go back and forth; only once both know.
+            LinkEndpoint.Event.Paired -> {
+                val c = link.checkCode?.let { " Kod ${digits(it)}." }.orEmpty()
+                speak(if (phone) "PC ile bağlandık.$c" else "Telefon bağlandı.$c Artık konuşabiliriz.")
+            }
+            LinkEndpoint.Event.Unpaired -> speak("$other bağlantıyı kesti.")
+            is LinkEndpoint.Event.Ask -> speak("Telefon soruyor: ${ev.question.take(300)}")
+            is LinkEndpoint.Event.Synced -> {
+                val got = "${ev.result.facts} bilgi ve ${ev.result.todos} yapılacak"
+                speak(
+                    if (phone) "PC'den $got geldi. Eşitlendik.${if (ev.more) " Daha var, bir kez daha eşitleyelim." else ""}"
+                    else "Telefondan $got geldi. Benimkileri gönderiyorum.",
+                )
+            }
+            else -> {}
+        }
+    }
+
     fun finishWaiting(line: String) {
         busy = false
         waitJob?.cancel()
@@ -175,6 +209,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                     val reply = text.ifBlank { "Bunu cevaplayamadım." }
                     lastQa = ev.question to reply
                     val out = handling.withLock { link.answer(ev.id, reply, detail) } ?: return@launch
+                    speak("Cevabım hazır, telefona gönderiyorum.")
                     status = "Cevap telefona çalınıyor (≈ ${seconds(out.frames)} sn)…"
                     play(out.frames)
                     status = "✓ Cevap gönderildi. Telefon bir parçayı duyamazsa kendisi tekrar ister."
@@ -218,6 +253,9 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                     lastHeard = now()
                     val r = handling.withLock { link.onFrame(f) }
                     react(r.event)
+                    // One at a time, like a conversation: the words first, then the tones that answer.
+                    // The other side is quiet meanwhile (it waits for those tones).
+                    voice(r.event)
                     play(r.play)
                 }
             }
@@ -237,10 +275,11 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         }
     }
 
-    fun waitForReply(what: String, frames: List<ByteArray>, then: String) {
+    fun waitForReply(intro: String, what: String, frames: List<ByteArray>, then: String) {
         waitJob?.cancel()
         busy = true
         waitJob = scope.launch {
+            speak(intro)
             status = "$what (≈ ${seconds(frames)} sn). Telefonu PC'nin yanında tutun."
             play(frames)
             status = then
@@ -253,13 +292,13 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         val (id, out) = link.ask(q) ?: return
         asked = q
         askedId = id
-        waitForReply("Soru PC'ye çalınıyor", out.frames, "Soru gitti; PC'nin cevabını dinliyorum…")
+        waitForReply("PC, sana bir şey soracağım.", "Soru PC'ye çalınıyor", out.frames, "Soru gitti; PC'nin cevabını dinliyorum…")
     }
 
     fun syncPc() {
         scope.launch {
             val out = handling.withLock { link.syncMessage() } ?: return@launch
-            waitForReply("Değişiklikler PC'ye çalınıyor", out.frames, "Gitti; PC'nin değişikliklerini dinliyorum…")
+            waitForReply("PC, eşitleyelim.", "Değişiklikler PC'ye çalınıyor", out.frames, "Gitti; PC'nin değişikliklerini dinliyorum…")
         }
     }
 
@@ -317,6 +356,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             code = null
             scope.launch {
                 status = "Telefonu çağırıyorum (bip sesi)…"
+                speak("Telefonu arıyorum.")
                 var tries = 0
                 while (link.pairing && tries < PAIR_TRIES) {
                     // Never over the phone: wait while it is answering.
@@ -346,7 +386,10 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             pairingNow = false
             code = null
             status = "Bağlantı kesildi. Karşı tarafa da haber veriliyor (ses); duymazsa orada da \"Bağlantıyı kes\"e basın."
-            scope.launch { bye?.let { play(it.frames) } }
+            scope.launch {
+                speak("Görüşürüz, bağlantıyı kesiyorum.")
+                bye?.let { play(it.frames) }
+            }
         }) { Text("Bağlantıyı kes") }
     }
 }
