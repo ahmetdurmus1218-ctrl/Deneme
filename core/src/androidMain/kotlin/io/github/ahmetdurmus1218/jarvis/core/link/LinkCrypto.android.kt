@@ -51,3 +51,22 @@ internal actual fun platformInflate(data: ByteArray, max: Int): ByteArray? = run
     inf.end()
     out.toByteArray()
 }.getOrNull()
+
+internal actual fun platformSha256(data: ByteArray): ByteArray = java.security.MessageDigest.getInstance("SHA-256").digest(data)
+
+internal actual fun platformKeyPair(): Pair<ByteArray, ByteArray> {
+    val g = java.security.KeyPairGenerator.getInstance("EC")
+    g.initialize(java.security.spec.ECGenParameterSpec("secp256r1"), random)
+    val kp = g.generateKeyPair()
+    return kp.private.encoded to kp.public.encoded
+}
+
+internal actual fun platformAgree(myPrivate: ByteArray, theirPublic: ByteArray): ByteArray? = runCatching {
+    val f = java.security.KeyFactory.getInstance("EC")
+    val priv = f.generatePrivate(java.security.spec.PKCS8EncodedKeySpec(myPrivate))
+    val pub = f.generatePublic(java.security.spec.X509EncodedKeySpec(theirPublic))
+    val ka = javax.crypto.KeyAgreement.getInstance("ECDH")
+    ka.init(priv)
+    ka.doPhase(pub, true)
+    ka.generateSecret()
+}.getOrNull()

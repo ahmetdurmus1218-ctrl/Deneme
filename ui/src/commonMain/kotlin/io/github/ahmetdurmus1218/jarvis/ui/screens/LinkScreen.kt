@@ -1,6 +1,5 @@
 package io.github.ahmetdurmus1218.jarvis.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,10 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -32,19 +29,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ahmetdurmus1218.jarvis.core.assistant.AssistantEvent
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand
-import io.github.ahmetdurmus1218.jarvis.core.link.PcLink
-import io.github.ahmetdurmus1218.jarvis.core.link.PhoneLink
+import io.github.ahmetdurmus1218.jarvis.core.link.LinkEndpoint
+import io.github.ahmetdurmus1218.jarvis.core.link.LinkRole
 import io.github.ahmetdurmus1218.jarvis.core.link.SoundModem
 import io.github.ahmetdurmus1218.jarvis.core.link.SoundReceiver
-import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
 import io.github.ahmetdurmus1218.jarvis.ui.JarvisController
 import io.github.ahmetdurmus1218.jarvis.ui.MicUse
@@ -54,8 +49,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
+import kotlin.time.TimeSource
 
-/** Phone ↔ PC without a network (D58): the PC's or the phone's side, by platform. */
+/**
+ * Phone ↔ PC without a network (D58): both sides speak through the loudspeaker and listen with the
+ * microphone while this panel is open. The same screen on both, with what only one side does.
+ */
 @Composable
 fun LinkPanel(graph: AppGraph, controller: JarvisController, request: LinkCommand?, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
@@ -68,167 +68,184 @@ fun LinkPanel(graph: AppGraph, controller: JarvisController, request: LinkComman
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val phone = graph.bridge.platform == Platform.ANDROID
+            val phone = graph.link.role == LinkRole.PHONE
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (phone) "💻 PC BAĞLANTISI" else "📱 TELEFON BAĞLANTISI", color = JarvisColors.Cyan, fontFamily = FontFamily.Monospace, letterSpacing = 3.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = onClose) { Text("KAPAT", color = JarvisColors.TextDim, fontSize = 11.sp) }
             }
-            if (phone) PhoneSide(graph, controller, request) else PcSide(graph)
+            LinkBody(graph, controller, request)
             Text(
-                "İnternet yok, kablo yok: PC karekod gösterir, telefon kamerasıyla okur; telefon kısa bip sesleriyle konuşur, PC mikrofonla " +
-                    "dinler. Her mesaj eşleşirken paylaşılan anahtarla şifrelenir; başka bir cihaz okuyamaz. \"Bağlantıyı kes\" anahtarı siler.",
+                "İnternet, Wi-Fi ya da kablo yok: iki cihaz kısa bip sesleriyle konuşur (hoparlör → mikrofon). Her mesaj eşleşmede " +
+                    "iki cihazın birlikte hesapladığı anahtarla şifrelenir; anahtar hiç çalınmaz, başka bir cihaz okuyamaz. " +
+                    "\"Bağlantıyı kes\" anahtarı siler.",
                 color = JarvisColors.TextDim, fontSize = 11.sp,
             )
         }
     }
 }
 
-// ---- PC ----------------------------------------------------------------------------------------
+/** Set while this device plays, so its microphone does not decode its own tones. */
+private class Mute {
+    @Volatile var on = false
+}
 
 @Composable
-private fun PcSide(graph: AppGraph) {
-    val pc = graph.pcLink
+private fun LinkBody(graph: AppGraph, controller: JarvisController, request: LinkCommand?) {
+    val link = graph.link
+    val phone = link.role == LinkRole.PHONE
+    val speaker = graph.bridge.linkSpeaker
+    val mic = graph.bridge.micStream
     val scope = rememberCoroutineScope()
-    var screen by remember { mutableStateOf(pc.screen) }
-    var paired by remember { mutableStateOf(pc.paired) }
+    val clock = remember { TimeSource.Monotonic.markNow() }
+    val mute = remember { Mute() }
+    val talk = remember { Mutex() }
+    val handling = remember { Mutex() }
+
+    var paired by remember { mutableStateOf(link.paired) }
+    var code by remember { mutableStateOf(if (link.paired) link.checkCode else null) }
+    var status by remember { mutableStateOf("") }
     var micOk by remember { mutableStateOf<Boolean?>(null) }
-    var heardTones by remember { mutableStateOf(false) }
-    val lock = remember { Mutex() }
+    var pairingNow by remember { mutableStateOf(false) }
+    var lastHeard by remember { mutableStateOf(-60_000L) }
+    // Phone: the question on its way.
+    var question by remember { mutableStateOf((request as? LinkCommand.Ask)?.question.orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf("") }
+    var askedId by remember { mutableIntStateOf(-1) }
+    var waitJob by remember { mutableStateOf<Job?>(null) }
+    // PC: the last question and answer, so the PC's screen shows what was said.
+    var lastQa by remember { mutableStateOf<Pair<String, String>?>(null) }
     var answering by remember { mutableStateOf<Job?>(null) }
+
+    fun now() = clock.elapsedNow().inWholeMilliseconds
+    fun seconds(frames: List<ByteArray>) = (frames.sumOf { SoundModem.durationMs(it.size) + 120 } + 999) / 1000
+
+    suspend fun play(frames: List<ByteArray>) {
+        val sp = speaker ?: return
+        if (frames.isEmpty()) return
+        talk.withLock {
+            mute.on = true
+            try {
+                for (f in frames) sp.play(SoundModem.encodePcm16(f, sp.rate))
+            } finally {
+                delay(150)
+                mute.on = false
+            }
+        }
+    }
+
+    fun finishWaiting(line: String) {
+        busy = false
+        waitJob?.cancel()
+        status = line
+    }
+
+    fun react(ev: LinkEndpoint.Event?) {
+        when (ev) {
+            is LinkEndpoint.Event.Code -> {
+                code = ev.code
+                status = "${ev.peer.ifBlank { if (phone) "PC" else "Telefon" }} ile eşleşiyor…"
+            }
+            LinkEndpoint.Event.Paired -> {
+                paired = true
+                pairingNow = false
+                code = link.checkCode
+                status = "✓ Bağlandı: ${link.peerName.ifBlank { if (phone) "PC" else "telefon" }}."
+            }
+            LinkEndpoint.Event.Unpaired -> {
+                paired = false
+                code = null
+                finishWaiting("Karşı taraf bağlantıyı kesti.")
+            }
+            is LinkEndpoint.Event.Ask -> {
+                status = "Telefon sordu: \"${ev.question.take(80)}\" · düşünüyorum…"
+                answering?.cancel()
+                answering = scope.launch {
+                    var text = ""
+                    var detail: String? = null
+                    runCatching {
+                        graph.assistant.ask(ev.question).collect { a ->
+                            if (a is AssistantEvent.Completed) {
+                                text = a.reply.scenes.joinToString(" ") { it.sahne.ses }
+                                detail = a.reply.detay
+                            }
+                            if (a is AssistantEvent.Quick) text = a.scene.sahne.ses
+                        }
+                    }
+                    val reply = text.ifBlank { "Bunu cevaplayamadım." }
+                    lastQa = ev.question to reply
+                    val out = handling.withLock { link.answer(ev.id, reply, detail) } ?: return@launch
+                    status = "Cevap telefona çalınıyor (≈ ${seconds(out.frames)} sn)…"
+                    play(out.frames)
+                    status = "✓ Cevap gönderildi. Telefon bir parçayı duyamazsa kendisi tekrar ister."
+                }
+            }
+            is LinkEndpoint.Event.Answer -> if (busy && ev.id == askedId) {
+                finishWaiting("✓ PC cevapladı (sohbete de eklendi).")
+                controller.addLinkAnswer(asked, ev.text, ev.detail, link.peerName.ifBlank { "PC" })
+            }
+            is LinkEndpoint.Event.Received -> if (phone && busy && ev.busy) status = "PC soruyu aldı, düşünüyor… Telefonu PC'nin yanında tutun."
+            is LinkEndpoint.Event.Synced -> {
+                val more = if (ev.more) " Daha var: bir kez daha \"Eşitle\"ye basın." else ""
+                val line = "✓ Eşitlendi: ${ev.result.facts} bilgi, ${ev.result.todos} yapılacak geldi.$more"
+                if (phone) finishWaiting(line) else status = "$line Değişiklikler telefona çalınıyor…"
+            }
+            is LinkEndpoint.Event.Progress -> status = "Duyuyorum: ${ev.have}/${ev.of}"
+            null -> {}
+        }
+    }
 
     // The microphone is this panel's while it is open (hands-free standby steps aside).
     DisposableEffect(Unit) {
         MicUse.take()
         onDispose {
-            graph.bridge.micStream?.stop()
+            mic?.stop()
             MicUse.release()
             answering?.cancel()
+            waitJob?.cancel()
+            link.stopPairing()
         }
     }
     LaunchedEffect(Unit) {
-        val mic = graph.bridge.micStream ?: run { micOk = false; return@LaunchedEffect }
+        val m = mic ?: run { micOk = false; return@LaunchedEffect }
+        if (!m.permitted && !m.requestPermission()) { micOk = false; return@LaunchedEffect }
         val rx = SoundReceiver(16_000)
-        micOk = mic.start { samples, n ->
+        micOk = m.start { samples, n ->
+            if (mute.on) return@start
             val frames = rx.feed(samples.copyOf(n))
             if (frames.isNotEmpty()) scope.launch {
-                heardTones = true
                 for (f in frames) {
-                    val ev = lock.withLock { pc.onFrame(f) }
-                    screen = pc.screen
-                    paired = pc.paired
-                    if (ev is PcLink.Event.Ask) {
-                        answering?.cancel()
-                        answering = scope.launch {
-                            var text = ""
-                            var detail: String? = null
-                            runCatching {
-                                graph.assistant.ask(ev.question).collect { a ->
-                                    if (a is AssistantEvent.Completed) {
-                                        text = a.reply.scenes.joinToString(" ") { it.sahne.ses }
-                                        detail = a.reply.detay
-                                    }
-                                    if (a is AssistantEvent.Quick) text = a.scene.sahne.ses
-                                }
-                            }
-                            lock.withLock { pc.answer(ev.id, text.ifBlank { "Bunu cevaplayamadım." }, detail) }
-                            screen = pc.screen
-                        }
-                    }
+                    lastHeard = now()
+                    val r = handling.withLock { link.onFrame(f) }
+                    react(r.event)
+                    play(r.play)
+                }
+            }
+        }
+    }
+    // A message heard only in part: once the room is quiet, ask for the missing parts.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(400)
+            if (!mute.on && link.waitingForRest && now() - lastHeard > QUIET_MS) {
+                val again = handling.withLock { link.onSilence() }
+                if (again.isNotEmpty()) {
+                    status = "Birkaç parçayı duyamadım; tekrarını istiyorum."
+                    play(again)
                 }
             }
         }
     }
 
-    when {
-        micOk == false -> Text("PC'nin mikrofonu açılamadı. Telefon PC'ye sesle konuşur; bir mikrofon gerekli (Windows Ayarlar → Gizlilik → Mikrofon).", color = JarvisColors.Amber, fontSize = 13.sp)
-        !paired && screen.qr.isEmpty() -> {
-            Text("Telefonu bağlamak için aşağıdaki düğmeye basın; ekrana gelen karekodu telefondaki Rick ile okutun (☰ → 💻 PC bağlantısı).", color = JarvisColors.Text, fontSize = 13.sp)
-            OutlinedButton(onClick = { pc.startPairing(graph.bridge.deviceName); screen = pc.screen }) { Text("Telefonu bağla") }
-        }
-        else -> {
-            if (paired) Text("✓ Bağlı: ${graph.linkState.state.peerName.ifBlank { "telefon" }}. Bu ekran açıkken dinliyorum.", color = JarvisColors.Green, fontSize = 13.sp)
-            QrCycle(graph, screen.qr)
-            if (screen.status.isNotBlank()) Text(screen.status, color = JarvisColors.Text, fontSize = 13.sp)
-            if (!heardTones) Text("Telefonu PC'nin mikrofonuna yakın tutun (bir karış yeter) ve telefonun sesini açın.", color = JarvisColors.TextDim, fontSize = 12.sp)
-        }
-    }
-    if (paired || graph.linkState.key() != null) {
-        OutlinedButton(onClick = { pc.forget(); screen = pc.screen; paired = false }) { Text("Bağlantıyı kes") }
-    }
-}
-
-/** Shows the codes one after another (a long answer takes several); the phone collects them in any order. */
-@Composable
-private fun QrCycle(graph: AppGraph, codes: List<String>) {
-    if (codes.isEmpty()) return
-    var i by remember(codes) { mutableIntStateOf(0) }
-    LaunchedEffect(codes) {
-        while (codes.size > 1) { delay(QR_MS); i = (i + 1) % codes.size }
-    }
-    val matrix = remember(codes, i) { graph.bridge.qrMatrix(codes[i % codes.size]) }
-    if (matrix == null) {
-        Text("Bu cihaz karekod çizemiyor.", color = JarvisColors.Amber, fontSize = 12.sp)
-        return
-    }
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White, RoundedCornerShape(8.dp)).padding(18.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val n = matrix.size
-            val cell = size.minDimension / n
-            for (y in 0 until n) for (x in 0 until n) {
-                if (matrix[y][x]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
-            }
-        }
-    }
-    if (codes.size > 1) Text("Karekod ${i % codes.size + 1}/${codes.size}", color = JarvisColors.TextDim, fontSize = 11.sp)
-}
-
-private const val QR_MS = 450L
-
-// ---- Phone -------------------------------------------------------------------------------------
-
-@Composable
-private fun PhoneSide(graph: AppGraph, controller: JarvisController, request: LinkCommand?) {
-    val link = graph.phoneLink
-    val scope = rememberCoroutineScope()
-    val speaker = graph.bridge.linkSpeaker
-    val scanner = graph.bridge.qrScanner
-    var paired by remember { mutableStateOf(link.paired) }
-    var status by remember { mutableStateOf("") }
-    var scanning by remember { mutableStateOf(!link.paired) }
-    var question by remember { mutableStateOf((request as? LinkCommand.Ask)?.question.orEmpty()) }
-    var busy by remember { mutableStateOf(false) }
-    var asked by remember { mutableStateOf("") }
-    var askedId by remember { mutableIntStateOf(-1) }
-    // What was last played, so missing frames can be played again.
-    var lastFrames by remember { mutableStateOf<List<ByteArray>>(emptyList()) }
-    var lastMsg by remember { mutableIntStateOf(-1) }
-    var repeats by remember { mutableIntStateOf(0) }
-    var job by remember { mutableStateOf<Job?>(null) }
-
-    suspend fun playFrames(frames: List<ByteArray>) {
-        val sp = speaker ?: return
-        for (f in frames) sp.play(SoundModem.encodePcm16(f, sp.rate))
-    }
-
-    fun sendOut(out: PhoneLink.Outgoing?, what: String, then: String) {
-        out ?: return
-        job?.cancel()
-        job = scope.launch {
-            busy = true
-            scanning = false
-            lastFrames = out.frames; lastMsg = out.msg; repeats = 0
-            val secs = (out.frames.sumOf { SoundModem.durationMs(it.size) } + 999) / 1000
-            status = "$what (≈ $secs sn). Telefonu PC'nin mikrofonuna yakın tutun."
-            playFrames(out.frames)
+    fun waitForReply(what: String, frames: List<ByteArray>, then: String) {
+        waitJob?.cancel()
+        busy = true
+        waitJob = scope.launch {
+            status = "$what (≈ ${seconds(frames)} sn). Telefonu PC'nin yanında tutun."
+            play(frames)
             status = then
-            scanning = true
-            // The PC answers on its screen; give up after a while so the screen never hangs.
             delay(ANSWER_TIMEOUT_MS)
-            if (busy) {
-                busy = false
-                scanning = false
-                status = "PC cevap vermedi. PC'de Rick → ☰ → 📱 Telefon bağlantısı ekranı açık mı, mikrofon çalışıyor mu? Tekrar deneyin."
-            }
+            if (busy) finishWaiting("PC cevap vermedi. PC'de Rick → ☰ → 📱 Telefon bağlantısı ekranı açık mı, sesi açık mı? Tekrar deneyin.")
         }
     }
 
@@ -236,88 +253,105 @@ private fun PhoneSide(graph: AppGraph, controller: JarvisController, request: Li
         val (id, out) = link.ask(q) ?: return
         asked = q
         askedId = id
-        sendOut(out, "Soru PC'ye sesle gidiyor", "Şimdi kamerayı PC ekranındaki karekoda tutun.")
+        waitForReply("Soru PC'ye çalınıyor", out.frames, "Soru gitti; PC'nin cevabını dinliyorum…")
+    }
+
+    fun syncPc() {
+        scope.launch {
+            val out = handling.withLock { link.syncMessage() } ?: return@launch
+            waitForReply("Değişiklikler PC'ye çalınıyor", out.frames, "Gitti; PC'nin değişikliklerini dinliyorum…")
+        }
     }
 
     // A request from the chat ("PC'ye sor …", "eşitle") starts by itself once linked.
     LaunchedEffect(request, paired) {
-        if (!paired) return@LaunchedEffect
+        if (!phone || !paired || busy) return@LaunchedEffect
         when (request) {
             is LinkCommand.Ask -> if (request.question.isNotBlank()) askPc(request.question)
-            LinkCommand.Sync -> sendOut(link.syncMessage(), "Değişiklikler PC'ye gidiyor", "Şimdi kamerayı PC ekranındaki karekoda tutun.")
+            LinkCommand.Sync -> syncPc()
             else -> {}
         }
     }
 
-    if (speaker == null || scanner == null) {
-        Text("Bu cihazda hoparlör ya da kamera yok; bağlantı kurulamaz.", color = JarvisColors.Amber, fontSize = 13.sp)
+    // ---- what is shown ----
+    if (speaker == null) {
+        Text("Bu cihazda hoparlör yok; bağlantı kurulamaz.", color = JarvisColors.Amber, fontSize = 13.sp)
         return
     }
-    if (!paired) {
+    if (micOk == false) {
         Text(
-            "1) PC'de Rick → ☰ → 📱 Telefon bağlantısı → \"Telefonu bağla\".\n2) PC ekranındaki karekodu aşağıdaki kameraya gösterin.",
-            color = JarvisColors.Text, fontSize = 13.sp,
+            if (phone) "Mikrofon izni gerekli: PC cevabını sesle verir. Telefon Ayarları → Uygulamalar → Rick → İzinler → Mikrofon."
+            else "PC'nin mikrofonu açılamadı. Telefon PC'ye sesle konuşur; bir mikrofon gerekli (Windows Ayarlar → Gizlilik → Mikrofon).",
+            color = JarvisColors.Amber, fontSize = 13.sp,
         )
+        return
+    }
+    code?.let {
+        Text("Eşleşme kodu: $it", color = JarvisColors.Cyan, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        if (!paired || pairingNow) Text("Diğer ekranda da aynı kod görünmeli. Farklıysa \"Bağlantıyı kes\"e basın.", color = JarvisColors.TextDim, fontSize = 12.sp)
+    }
+    if (paired) Text("✓ Bağlı: ${link.peerName.ifBlank { if (phone) "PC" else "telefon" }}. Bu ekran açıkken dinliyorum.", color = JarvisColors.Green, fontSize = 13.sp)
+
+    if (phone) {
+        if (!paired) {
+            Text(
+                "1) PC'de Rick → ☰ → 📱 Telefon bağlantısı → \"Telefonu bağla\".\n2) Telefonu PC'nin hoparlörüne ve mikrofonuna yakın tutun " +
+                    "(bir karış), iki cihazın da sesi açık olsun. Eşleşme kendiliğinden olur.",
+                color = JarvisColors.Text, fontSize = 13.sp,
+            )
+            if (status.isBlank()) Text("Dinliyorum…", color = JarvisColors.TextDim, fontSize = 13.sp)
+        } else {
+            OutlinedTextField(question, { question = it }, label = { Text("PC'ye sorulacak soru") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = !busy && question.isNotBlank(), onClick = { askPc(question.trim()) }) { Text("PC'ye sor") }
+                OutlinedButton(enabled = !busy, onClick = { syncPc() }) { Text("Eşitle") }
+            }
+        }
     } else {
-        Text("✓ Bağlı: ${graph.linkState.state.peerName.ifBlank { "PC" }}", color = JarvisColors.Green, fontSize = 13.sp)
-        OutlinedTextField(question, { question = it }, label = { Text("PC'ye sorulacak soru") }, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !busy && question.isNotBlank(), onClick = { askPc(question.trim()) }) { Text("PC'ye sor") }
-            OutlinedButton(enabled = !busy, onClick = {
-                scope.launch { sendOut(link.syncMessage(), "Değişiklikler PC'ye gidiyor", "Şimdi kamerayı PC ekranındaki karekoda tutun.") }
-            }) { Text("Eşitle") }
+        if (!paired && !pairingNow) {
+            Text("Telefonu bağlamak için düğmeye basın, sonra telefonda Rick → ☰ → 💻 PC bağlantısı'nı açın ve telefonu PC'nin yanına koyun.", color = JarvisColors.Text, fontSize = 13.sp)
+        }
+        OutlinedButton(enabled = !pairingNow, onClick = {
+            link.startPairing()
+            pairingNow = true
+            code = null
+            scope.launch {
+                status = "Telefonu çağırıyorum (bip sesi)…"
+                var tries = 0
+                while (link.pairing && tries < PAIR_TRIES) {
+                    // Never over the phone: wait while it is answering.
+                    if (now() - lastHeard > 5_000) {
+                        play(link.pairingOffer())
+                        tries++
+                    }
+                    delay(PAIR_PAUSE_MS)
+                }
+                if (link.pairing) {
+                    link.stopPairing()
+                    pairingNow = false
+                    status = "Telefon cevap vermedi. Telefonda 💻 PC bağlantısı ekranı açık mı, iki cihazın sesi açık mı? Tekrar deneyin."
+                }
+            }
+        }) { Text(if (paired) "Başka telefon bağla" else "Telefonu bağla") }
+        lastQa?.let { (q, a) ->
+            Text("Telefon sordu: $q", color = JarvisColors.TextDim, fontSize = 12.sp)
+            Text(a, color = JarvisColors.Text, fontSize = 13.sp)
         }
     }
     if (status.isNotBlank()) Text(status, color = JarvisColors.Text, fontSize = 13.sp)
-    if (scanning) {
-        scanner.Scanner(Modifier.fillMaxWidth().height(300.dp)) { text ->
-            scope.launch {
-                when (val ev = link.onQr(text, graph.bridge.deviceName)) {
-                    is PhoneLink.Event.Paired -> {
-                        paired = true
-                        scanning = false
-                        status = "${ev.pcName} bulundu. Şimdi PC'ye haber veriyorum (ses)…"
-                        playFrames(ev.sound)
-                        status = "✓ Bağlandı. PC ekranında \"bağlandı\" yazısını görmelisiniz; görmezseniz telefonu mikrofona yaklaştırıp \"Bağlantıyı kes\" ve yeniden deneyin."
-                    }
-                    is PhoneLink.Event.Missing -> if (ev.msg == lastMsg && repeats < MAX_REPEATS && busy) {
-                        repeats++
-                        scanning = false
-                        status = "PC birkaç parçayı duyamadı; tekrar çalıyorum (${ev.missing.size} parça)."
-                        playFrames(ev.missing.mapNotNull { lastFrames.getOrNull(it) })
-                        status = "Şimdi kamerayı yine PC ekranındaki karekoda tutun."
-                        scanning = true
-                    }
-                    is PhoneLink.Event.Received -> if (ev.busy) status = "PC soruyu aldı, düşünüyor… Kamerayı ekranda tutun."
-                    is PhoneLink.Event.Reading -> status = "PC'nin cevabı okunuyor: ${ev.have}/${ev.of}"
-                    is PhoneLink.Event.Answer -> if (busy && ev.id == askedId) {
-                        busy = false
-                        scanning = false
-                        job?.cancel()
-                        status = "✓ PC cevapladı (sohbete de eklendi)."
-                        controller.addLinkAnswer(asked.ifBlank { question }, ev.text, ev.detail, graph.linkState.state.peerName.ifBlank { "PC" })
-                    }
-                    is PhoneLink.Event.Synced -> if (busy) {
-                        busy = false
-                        scanning = false
-                        job?.cancel()
-                        status = "✓ Eşitlendi: PC'den ${ev.result.facts} bilgi ve ${ev.result.todos} yapılacak geldi."
-                    }
-                    null -> {}
-                }
-            }
-        }
-    }
-    if (paired) {
+    if (paired || code != null) {
         OutlinedButton(enabled = !busy, onClick = {
             val bye = link.forget()
             paired = false
-            scanning = true
-            status = "Bağlantı kesildi. PC'ye de haber veriliyor (ses); PC'de de \"Bağlantıyı kes\"e basabilirsiniz."
-            scope.launch { bye?.let { playFrames(it.frames) } }
+            pairingNow = false
+            code = null
+            status = "Bağlantı kesildi. Karşı tarafa da haber veriliyor (ses); duymazsa orada da \"Bağlantıyı kes\"e basın."
+            scope.launch { bye?.let { play(it.frames) } }
         }) { Text("Bağlantıyı kes") }
     }
 }
 
 private const val ANSWER_TIMEOUT_MS = 180_000L
-private const val MAX_REPEATS = 3
+private const val QUIET_MS = 1_800L
+private const val PAIR_TRIES = 12
+private const val PAIR_PAUSE_MS = 5_000L

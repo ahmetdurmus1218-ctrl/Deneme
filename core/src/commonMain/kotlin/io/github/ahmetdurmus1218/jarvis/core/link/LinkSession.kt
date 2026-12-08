@@ -1,164 +1,231 @@
 package io.github.ahmetdurmus1218.jarvis.core.link
 
 /**
- * The PC's side of the link (D58). The PC shows QR codes (the phone reads them with its camera) and
- * listens with its microphone (the phone plays its messages as sound). It never starts anything: it
- * only answers a phone that holds the pair's key.
+ * One end of the phone ↔ PC link (D58). Both ends speak (loudspeaker) and listen (microphone): the
+ * screen plays what [onFrame], [onSilence] and the send functions return, and feeds every frame its
+ * microphone hears back into [onFrame]. Nothing here uses a network.
+ *
+ * - Pairing: the PC plays an offer ([pairingOffer]) until a phone answers; the phone answers by itself
+ *   while it is not linked yet. Both then show the same 4-digit [checkCode].
+ * - The phone asks ([ask]) and syncs ([syncMessage]); the PC answers ([answer]) and syncs back.
+ * - A message that arrived in part is asked for again when the room goes quiet ([onSilence]).
  */
-class PcLink(private val state: LinkStateStore, private val sync: LinkSync) {
+class LinkEndpoint(
+    val role: LinkRole,
+    private val state: LinkStateStore,
+    private val sync: LinkSync,
+    private val myName: () -> String,
+) {
     private val assembler = FrameAssembler()
 
-    /** What the screen should show now: the QR codes to cycle through, and a line for the user. */
-    data class Screen(val qr: List<String>, val status: String)
-
-    sealed interface Event {
-        /** The phone asked: run the model, then call [PcLink.answer]. */
-        data class Ask(val id: Int, val question: String) : Event
-        data class Synced(val result: SyncResult) : Event
-        data object Paired : Event
-        data object Unpaired : Event
-    }
-
-    var screen = Screen(emptyList(), "")
-        private set
-
-    val paired: Boolean get() = state.key() != null && state.state.confirmed
-
-    /** Starts pairing: a new key, shown as a QR code until the phone's hello is heard. */
-    fun startPairing(name: String): String {
-        val key = LinkCrypto.randomBytes(LinkQr.KEY_BYTES)
-        state.setKey(key, peer = "", confirmed = false)
-        val qr = LinkQr.pairing(key, name)
-        screen = Screen(listOf(qr), "Telefonda Rick → ☰ → 💻 PC bağlantısı ekranını açıp bu karekodu kameraya gösterin.")
-        return qr
-    }
-
-    fun forget() {
-        state.forget()
-        screen = Screen(emptyList(), "Bağlantı kesildi.")
-    }
-
-    /** A frame heard from the phone. Returns what happened (null: nothing yet). */
-    suspend fun onFrame(frame: ByteArray): Event? {
-        val key = state.key() ?: return null
-        val codec = LinkCodec(key)
-        val msgId = LinkFrames.msgId(frame)
-        val whole = assembler.feed(frame)
-        if (whole == null) {
-            val (have, all) = assembler.progress(msgId) ?: return null
-            // Tell the phone what is still missing, so it repeats only that.
-            show(codec, LinkMessage.Got(msgId, assembler.missing(msgId)), "Telefondan alınıyor: $have/$all")
-            return null
-        }
-        val message = codec.decode(whole.second) ?: return null
-        return when (message) {
-            is LinkMessage.Hello -> {
-                state.update { it.copy(confirmed = true, peerName = message.name) }
-                show(codec, LinkMessage.Got(msgId), "✓ ${message.name} bağlandı.")
-                Event.Paired
-            }
-            is LinkMessage.Bye -> {
-                state.forget()
-                screen = Screen(emptyList(), "Telefon bağlantıyı kesti.")
-                Event.Unpaired
-            }
-            is LinkMessage.Ask -> {
-                if (!state.state.confirmed) state.update { it.copy(confirmed = true) }
-                show(codec, LinkMessage.Got(msgId, busy = true), "Telefon sordu: \"${message.question.take(80)}\" · düşünüyorum…")
-                Event.Ask(message.id, message.question)
-            }
-            is LinkMessage.Sync -> {
-                val result = sync.apply(message)
-                show(codec, sync.outgoing(), "✓ Eşitlendi: ${result.facts} bilgi, ${result.todos} yapılacak geldi. Telefon şimdi PC'nin değişikliklerini okuyor.")
-                Event.Synced(result)
-            }
-            else -> null
-        }
-    }
-
-    /** The model's answer to the phone's question [id], shown as QR codes until the next message. */
-    fun answer(id: Int, text: String, detail: String?) {
-        val key = state.key() ?: return
-        show(LinkCodec(key), LinkMessage.Answer(id, text.take(MAX_ANSWER), detail?.take(MAX_DETAIL)), "Cevap hazır: telefonu ekrana tutun.")
-    }
-
-    private fun show(codec: LinkCodec, m: LinkMessage, status: String) {
-        val bytes = codec.encode(m)
-        val frames = LinkFrames.split(state.takeMsgId(), bytes, LinkFrames.QR_DATA)
-        screen = Screen(frames.map(LinkQr::frame), status)
-    }
-
-    companion object {
-        const val MAX_ANSWER = 4_000
-        const val MAX_DETAIL = 8_000
-    }
-}
-
-/**
- * The phone's side (D58): reads the PC's QR codes with the camera and plays its own messages as
- * sound. Kale still has no internet permission; nothing here uses a network.
- */
-class PhoneLink(private val state: LinkStateStore, private val sync: LinkSync) {
-    private val assembler = FrameAssembler()
-
-    val paired: Boolean get() = state.key() != null
-
-    sealed interface Event {
-        /** Paired with the PC: play [sound] (the hello) so the PC knows. */
-        data class Paired(val pcName: String, val sound: List<ByteArray>) : Event
-        /** The PC has the message [msg] but [missing] frames: play them again. */
-        data class Missing(val msg: Int, val missing: List<Int>) : Event
-        /** The PC has the whole message [msg] ([busy]: it is working on an answer). */
-        data class Received(val msg: Int, val busy: Boolean) : Event
-        data class Answer(val id: Int, val text: String, val detail: String?) : Event
-        data class Synced(val result: SyncResult) : Event
-        /** Part of a longer code was read. */
-        data class Reading(val have: Int, val of: Int) : Event
-    }
+    /** This side's pairing key pair while pairing is under way (never stored). */
+    private var pairKeys: Pair<ByteArray, ByteArray>? = null
+    private var lastSent: Outgoing? = null
+    private var replays = 0
+    private var partial: Int? = null
+    private val askedAgain = HashMap<Int, Int>()
+    private var syncMore = false
 
     /** A message cut into sound frames ready to play. */
     data class Outgoing(val msg: Int, val frames: List<ByteArray>)
 
-    /** A QR code the camera read. */
-    suspend fun onQr(text: String, phoneName: String): Event? {
-        LinkQr.readPairing(text)?.let { (key, pcName) ->
-            state.setKey(key, pcName, confirmed = true)
-            val hello = send(LinkMessage.Hello(phoneName)) ?: return null
-            return Event.Paired(pcName, hello.frames)
-        }
-        val key = state.key() ?: return null
-        val frame = LinkQr.readFrame(text) ?: return null
+    sealed interface Event {
+        /** A pairing is under way with [peer]: show [code] (the other screen shows the same). */
+        data class Code(val code: String, val peer: String) : Event
+        /** The other side proved it holds the key. */
+        data object Paired : Event
+        /** The other side cut the link. */
+        data object Unpaired : Event
+        /** (PC) The phone asked: run the model, then play [LinkEndpoint.answer]. */
+        data class Ask(val id: Int, val question: String) : Event
+        /** (phone) The PC's answer. */
+        data class Answer(val id: Int, val text: String, val detail: String?) : Event
+        /** The other side has our message [msg] ([busy]: it is working on it). */
+        data class Received(val msg: Int, val busy: Boolean) : Event
+        /** A sync came in; [more]: one side still has changes waiting (sync again). */
+        data class Synced(val result: SyncResult, val more: Boolean) : Event
+        /** Part of a longer message has been heard. */
+        data class Progress(val have: Int, val of: Int) : Event
+    }
+
+    /** What a heard frame leads to: something to show, and frames to play back. */
+    data class Reply(val event: Event? = null, val play: List<ByteArray> = emptyList())
+
+    /** Linked and confirmed by the other side. */
+    val paired: Boolean get() = state.key() != null && state.state.confirmed
+
+    val peerName: String get() = state.state.peerName
+
+    /** The 4-digit code of the current key (the same on both screens). */
+    val checkCode: String? get() = state.key()?.let(LinkPairing::checkCode)
+
+    /** True while the PC is offering to pair. */
+    val pairing: Boolean get() = pairKeys != null
+
+    /** (PC) Starts pairing (a new key replaces any old link once a phone answers). */
+    fun startPairing() {
+        pairKeys = LinkCrypto.newKeyPair()
+    }
+
+    fun stopPairing() {
+        pairKeys = null
+    }
+
+    /** (PC) The offer to play, again and again until a phone answers (each with its own number). */
+    fun pairingOffer(): List<ByteArray> {
+        val keys = pairKeys ?: return emptyList()
+        return LinkFrames.split(state.takeMsgId(), LinkPairing.offer(keys.second, myName()), LinkFrames.SOUND_DATA)
+    }
+
+    suspend fun onFrame(frame: ByteArray): Reply {
+        if (frame.size < LinkFrames.HEADER) return Reply()
         val id = LinkFrames.msgId(frame)
-        val whole = assembler.feed(frame) ?: return assembler.progress(id)?.let { Event.Reading(it.first, it.second) }
-        return when (val m = LinkCodec(key).decode(whole.second)) {
-            is LinkMessage.Got -> if (m.missing.isNotEmpty()) Event.Missing(m.msg, m.missing) else Event.Received(m.msg, m.busy)
-            is LinkMessage.Answer -> Event.Answer(m.id, m.text, m.detail)
-            is LinkMessage.Sync -> Event.Synced(sync.apply(m))
-            else -> null
+        val whole = assembler.feed(frame)
+        if (whole == null) {
+            val (have, of) = assembler.progress(id) ?: return Reply()
+            partial = id
+            return Reply(Event.Progress(have, of))
+        }
+        if (partial == id) partial = null
+        val bytes = whole.second
+        LinkPairing.read(bytes)?.let { return onPairing(it) }
+        val key = state.key() ?: return Reply()
+        val m = LinkCodec(key, role).decode(bytes) ?: return Reply()
+        return when (m) {
+            is LinkMessage.Hello -> if (role == LinkRole.PC) {
+                state.update { it.copy(confirmed = true, peerName = m.name.ifBlank { it.peerName }) }
+                pairKeys = null
+                Reply(Event.Paired, receipt(id))
+            } else Reply()
+            is LinkMessage.Got -> onGot(m)
+            is LinkMessage.Ask -> if (role == LinkRole.PC) {
+                confirm()
+                Reply(Event.Ask(m.id, m.question), receipt(id, busy = true))
+            } else Reply()
+            is LinkMessage.Answer -> if (role == LinkRole.PHONE) Reply(Event.Answer(m.id, m.text, m.detail)) else Reply()
+            is LinkMessage.Sync -> {
+                confirm()
+                val result = sync.apply(m)
+                if (role == LinkRole.PC) {
+                    // The PC answers a sync with its own changes.
+                    val back = sync.outgoing(MAX_SYNC_CHARS)
+                    Reply(Event.Synced(result, m.more || back.more), send(back)?.frames.orEmpty())
+                } else {
+                    Reply(Event.Synced(result, m.more || syncMore))
+                }
+            }
+            LinkMessage.Bye -> {
+                state.forget()
+                pairKeys = null
+                Reply(Event.Unpaired)
+            }
         }
     }
 
-    fun send(m: LinkMessage): Outgoing? {
+    /**
+     * The room went quiet after part of a message: asks the other side for the missing frames (a few
+     * times at most). Empty when there is nothing to ask for.
+     */
+    fun onSilence(): List<ByteArray> {
+        val id = partial ?: return emptyList()
+        partial = null
+        if (state.key() == null) return emptyList()
+        val missing = assembler.missing(id)
+        val n = askedAgain.getOrElse(id) { 0 }
+        if (missing.isEmpty() || n >= MAX_REPLAYS) return emptyList()
+        askedAgain[id] = n + 1
+        return send(LinkMessage.Got(id, missing), remember = false)?.frames.orEmpty()
+    }
+
+    /** True when part of a message is still missing (the screen calls [onSilence] once it is quiet). */
+    val waitingForRest: Boolean get() = partial != null
+
+    fun send(m: LinkMessage, remember: Boolean = true): Outgoing? {
         val key = state.key() ?: return null
         val id = state.takeMsgId()
-        return Outgoing(id, LinkFrames.split(id, LinkCodec(key).encode(m), LinkFrames.SOUND_DATA))
+        val out = Outgoing(id, LinkFrames.split(id, LinkCodec(key, role).encode(m), LinkFrames.SOUND_DATA))
+        if (remember) {
+            lastSent = out
+            replays = 0
+        }
+        return out
     }
 
-    suspend fun syncMessage(): Outgoing? = send(sync.outgoing())
+    /** (phone) This side's changes since the PC last confirmed, kept short. */
+    suspend fun syncMessage(): Outgoing? {
+        if (state.key() == null) return null
+        val m = sync.outgoing(MAX_SYNC_CHARS)
+        syncMore = m.more
+        return send(m)
+    }
 
+    /** (phone) Asks the PC's model; returns the question's id and the frames to play. */
     fun ask(question: String): Pair<Int, Outgoing>? {
         val id = (state.state.nextMsg * 7 + question.length) and 0x7fff
         return send(LinkMessage.Ask(id, question.take(MAX_QUESTION)))?.let { id to it }
     }
 
-    /** Cuts the link here; [bye] is played first so the PC forgets the key too (if it is listening). */
+    /** (PC) The answer to the phone's question [id], short enough to play in a few seconds. */
+    fun answer(id: Int, text: String, detail: String?): Outgoing? =
+        send(LinkMessage.Answer(id, text.take(MAX_ANSWER), detail?.takeIf { it.isNotBlank() }?.take(MAX_DETAIL)))
+
+    /** Cuts the link here; play the returned bye first so the other side forgets the key too. */
     fun forget(): Outgoing? {
-        val bye = send(LinkMessage.Bye)
+        val bye = send(LinkMessage.Bye, remember = false)
         state.forget()
+        pairKeys = null
+        lastSent = null
         return bye
     }
 
+    private fun onPairing(p: LinkPairing.Heard): Reply {
+        if (p.offer && role == LinkRole.PHONE && !paired) {
+            // Answer with our own public key; the key itself is computed on both sides, never played.
+            val mine = LinkCrypto.newKeyPair()
+            val secret = LinkCrypto.agree(mine.first, p.publicKey) ?: return Reply()
+            val key = LinkPairing.key(secret, p.publicKey, mine.second)
+            state.setKey(key, p.name, confirmed = false)
+            val reply = LinkFrames.split(state.takeMsgId(), LinkPairing.reply(mine.second, myName()), LinkFrames.SOUND_DATA)
+            val hello = send(LinkMessage.Hello(myName()), remember = false)?.frames.orEmpty()
+            return Reply(Event.Code(LinkPairing.checkCode(key), p.name), reply + hello)
+        }
+        val keys = pairKeys
+        if (!p.offer && role == LinkRole.PC && keys != null) {
+            val secret = LinkCrypto.agree(keys.first, p.publicKey) ?: return Reply()
+            val key = LinkPairing.key(secret, keys.second, p.publicKey)
+            state.setKey(key, p.name, confirmed = false)
+            return Reply(Event.Code(LinkPairing.checkCode(key), p.name))
+        }
+        return Reply()
+    }
+
+    private fun onGot(m: LinkMessage.Got): Reply {
+        val sent = lastSent
+        if (m.missing.isNotEmpty()) {
+            if (sent == null || sent.msg != m.msg || replays >= MAX_REPLAYS) return Reply()
+            replays++
+            return Reply(Event.Progress(sent.frames.size - m.missing.size, sent.frames.size), m.missing.mapNotNull { sent.frames.getOrNull(it) })
+        }
+        if (role == LinkRole.PHONE && !state.state.confirmed) {
+            state.update { it.copy(confirmed = true) }
+            return Reply(Event.Paired)
+        }
+        return Reply(Event.Received(m.msg, m.busy))
+    }
+
+    private fun confirm() {
+        if (!state.state.confirmed) state.update { it.copy(confirmed = true) }
+    }
+
+    private fun receipt(id: Int, busy: Boolean = false): List<ByteArray> =
+        send(LinkMessage.Got(id, busy = busy), remember = false)?.frames.orEmpty()
+
     companion object {
-        const val MAX_QUESTION = 1_000
+        const val MAX_QUESTION = 600
+        /** Over sound an answer is kept to what can be played in about 20 seconds. */
+        const val MAX_ANSWER = 700
+        const val MAX_DETAIL = 600
+        const val MAX_SYNC_CHARS = 800
+        const val MAX_REPLAYS = 3
     }
 }

@@ -856,45 +856,50 @@ değil, hepsi birlikte gönderilmesini istedi: v1.6.3 yayımlanmadı, her şey v
   QR ile izinsiz yollar var (COMPISHCO.md 6C). Ancak gerçek odada bayt/sn ve hata oranı ölçülmeden söz verilmeyecek.
 
 
-## D58 — Telefon ↔ PC bağlantısı: karekod + ses, internetsiz (v1.8.0)
+## D58 — Telefon ↔ PC bağlantısı: iki yönde de ses, internetsiz (v1.8.0)
 
-**İstek (kullanıcı, 2026-12-08):** "Karekodla olsun." Bağlantı kesilebilmeli. PC'nin kamerası yok. Bağlantı her şeyi
-yapabilmeli: zor soruyu PC'ye sormak, hafızayı eşitlemek, yapılacakları ve notları eşitlemek.
+**İstek (kullanıcı, 2026-12-08):** Önce "karekodla olsun" dedi. PC'nin kamerası olmadığı için ilk tasarım "PC →
+telefon karekod, telefon → PC ses" idi. Ardından kullanıcı "ikisi de sesle olsun, karekodla uğraşmayalım" dedi;
+karekod tamamen kaldırıldı (ZXing bağımlılığı da). Bağlantı kesilebilmeli. Her şeyi yapabilmeli: zor soruyu PC'ye
+sormak, hafızayı eşitlemek, yapılacakları ve notları eşitlemek.
 
-**Neden ağ değil:** Kale'nin internet izni yok (bölüm 1, 3.1). Yerel ağ (Wi-Fi, soket) da aynı izni ister,
-Bluetooth ise ayrı izinler ve eşleştirme ister. Karekod ve ses hiçbir izin istemez: kamera ve mikrofon zaten var.
+**Neden ağ değil:** Kale'nin internet izni yok (bölüm 1, 3.1). Yerel ağ (Wi-Fi, soket) aynı izni ister, Bluetooth
+ise ayrı izin ve eşleştirme ister. Hoparlör ve mikrofon için yeni izin gerekmez (mikrofon izni zaten var).
 
 **Kararlar**
-- **PC → telefon: karekod.** PC ekranda karekod gösterir, telefon kamerayla okur (ZXing `core` 3.5.4, Maven Central,
-  2026-12-08). Bir karekod 400 baytlık parça taşır (`RK1:` + Base64, hata düzeltme L, ~81×81 modül). Uzun cevap
-  birkaç karekoddur. PC bunları ~0,45 sn'de bir değiştirir, telefon hangi sırayla görürse görsün birleştirir.
-- **Telefon → PC: ses.** PC'nin kamerası olmadığı için telefon hoparlörden kısa bip dizileri çalar, PC mikrofonla
-  (16 kHz) dinler. `SoundModem`: iki bantta 32'şer ton (1000–2550 Hz ve 3000–4550 Hz, 50 Hz aralık). Sembol başına
-  10 bit, sembol 30 ms, Goertzel penceresi 20 ms. 10 sembollük giriş deseni ve faz kilidi kullanılır. Çerçeve en çok
-  120 bayttır, uzunluk ve tümleyeni başlıkta, CRC-16 sonda. Hız yaklaşık 40 bayt/sn: bir soru 1–3 saniyelik bir bip.
-  Odada gürültü, yankı ve 48/44,1 kHz → 16 kHz dönüşümüyle benzetimde sınandı. **Gerçek odada ölçülmedi.**
-- **Mesajlar:** JSON → deflate → AES-256-GCM (eşleşmede üretilen 32 baytlık anahtar, 12 bayt nonce, AAD
-  `RICK-LINK-1`). Çerçeve başlığı: mesaj no (2 bayt), sıra, adet. Alıcı eksik parçaları `Got` ile bildirir,
-  telefon yalnızca onları yeniden çalar (en çok 3 kez). Tamamlanan bir mesaj ikinci kez işlenmez; ekranda kalmış
-  eski bir karekod ya da iki kez duyulan bir bip tekrar uygulanmaz.
-- **Eşleşme:** PC "Telefonu bağla" ile yeni bir anahtar üretip `RICKPAIR1:` karekodunda gösterir. Telefon okuyunca
-  "merhaba"yı sesle çalar; PC bunu duyup çözebilirse eşleşme onaylanır. Anahtar iki tarafta da şifreli dosyalarla
-  birlikte (`link.json`) durur. Başka bir anahtarla mühürlenmiş her şey (başka telefon, eski eşleşme) yok sayılır.
-- **Kesme:** İki tarafta da "Bağlantıyı kes" anahtarı siler. Telefon önce "güle güle"yi çalar; PC dinliyorsa o da
-  anahtarı unutur. Duymazsa PC'de de "Bağlantıyı kes"e basılır. Anahtar olmadan hiçbir mesaj açılamaz.
+- **Ses modemi (iki yön de):** Cihaz hoparlörden kısa bip dizileri çalar (48 kHz), karşı taraf mikrofonla 16 kHz'te
+  dinler. `SoundModem` iki bant kullanır, her bantta 32 ton (1000–2550 Hz ve 3000–4550 Hz, 50 Hz aralık). Sembol
+  başına 10 bit taşınır; sembol 30 ms, Goertzel penceresi 20 ms. 10 sembollük giriş deseni ve faz kilidi kullanılır.
+  Çerçeve en çok 120 bayt; başlıkta uzunluk ve tümleyeni, sonda CRC-16 var. Hız yaklaşık 40 bayt/sn.
+  Benzetimde gürültü, yankı ve 48/44,1 kHz → 16 kHz dönüşümüyle sınandı. **Gerçek odada ölçülmedi.**
+- **Sırayla konuşma:** Çalarken kendi mikrofonu dinlemez. Mesajlar yöne göre mühürlenir (AAD `RICK-LINK-1:P` / `:C`),
+  böylece bir cihaz odadan geri gelen kendi sesini karşı tarafın mesajı sanmaz.
+- **Eşleşme (anahtar hiç çalınmaz):** PC "Telefonu bağla" ile tek kullanımlık bir P-256 anahtar çifti üretir ve açık
+  anahtarını sesle çalar; ~5 sn arayla, en çok 12 kez. Telefon bağlı değilken ekran açıksa kendi açık anahtarıyla ve
+  şifreli bir "merhaba" ile cevap verir. İki taraf ECDH ile aynı sırrı hesaplar. Anahtar şudur:
+  SHA-256(etiket + sır + iki açık anahtar). Odada dinleyen biri anahtarı öğrenemez. İki ekranda da aynı 4 haneli
+  kod görünür; araya giren üçüncü bir cihaz farklı kod gösterir. PC "merhaba"yı çözebilince, telefon da PC'nin
+  şifreli alındısını duyunca eşleşme onaylanır.
+- **Mesajlar:** JSON → deflate → AES-256-GCM (12 bayt nonce). Çerçeve başlığı: mesaj no (2 bayt), sıra, adet. Bir
+  mesajın parçası eksik kalırsa alıcı oda sessizleşince (1,8 sn) eksik parçaları `Got` ile ister. Gönderen yalnızca
+  onları yeniden çalar (her mesaj için en çok 3 kez). Tamamlanan bir mesaj ikinci kez işlenmez.
+- **Ses yavaş olduğu için kısa:** Bir cevap en çok 700 karakter, ayrıntı en çok 600 karakterdir (~15–25 sn bip).
+  Eşitleme her turda ~800 karakterlik değişiklik taşır, en eskiden başlar. Fazlası varsa "daha var" denir, bir
+  sonraki tur kaldığı yerden devam eder. İlk eşitlemeden sonra bir tur birkaç yüz bayttır.
 - **Ne yapar:**
-  - *PC'ye sor:* telefondaki soru PC'nin modeline (Qwen, iç meclis açık) gider. Cevap karekodla döner ve telefonun
-    sohbetine "💻 … cevapladı" kartıyla eklenir. Sohbette "PC'ye sor: …" ya da "…, PC'ye sor" demek ekranı açar ve
-    soruyu kendiliğinden gönderir.
-  - *Eşitle:* hafıza bilgileri ve yapılacaklar iki yönde de eşitlenir. Yalnızca karşı tarafın son onayından sonra
-    değişenler gider, az önce karşıdan geleni geri göndermez. İlk eşitlemeden sonra mesaj birkaç yüz bayttır.
-    Silinenler için "silindi" notu tutulur (hafıza: en çok 500, yapılacaklar: 300), eşitleme silineni geri
-    getirmez. Yapılacaklarda en son değişiklik kazanır. Hafıza kapalıysa hafıza eşitlenmez.
-- **Veri düşük:** bağlantıda yalnızca metin gider; ses kaydı, görüntü ya da model dosyası gitmez. Karekod
-  görüntüleri ve mikrofon sesleri saklanmaz.
-- **Güvenlik:** `:core` hâlâ ağ kodu içermez (`check-core-no-network.sh`). Kale'ye yeni izin eklenmedi. Gelen cevap
-  da "veri"dir: telefonda ağ isteği ya da riskli işlem tetikleyemez. "Tam offline mod" bağlantıyı kapatmaz, çünkü
-  bağlantı ağ kullanmaz.
-- **Bilinen sınırlar:** PC panel açıkken dinler (mikrofon o sırada eller serbest beklemeden alınır). Telefon PC'nin
-  mikrofonuna yakın (bir karış) ve sesi açık olmalı. Gürültülü odada eksik parçalar yeniden çalınır; olmazsa ekran
-  ne yapılacağını söyler. Telefon PC'ye kendiliğinden bağlanmaz: her işlem kullanıcı ekranı açınca olur.
+  - *PC'ye sor:* telefondaki soru PC'nin modeline (iç meclis açık) gider. Cevap sesle döner ve telefonun sohbetine
+    "💻 … cevapladı" kartıyla eklenir; PC'nin ekranında da görünür. Sohbette "PC'ye sor: …" ya da "…, PC'ye sor"
+    demek ekranı açar ve soruyu kendiliğinden gönderir.
+  - *Eşitle:* hafıza ve yapılacaklar iki yönde eşitlenir. Yalnızca karşı tarafın son onayından sonra değişenler
+    gider; az önce karşıdan geleni geri göndermez. Silinenler için not tutulur (hafıza en çok 500, yapılacaklar 300),
+    böylece eşitleme silineni geri getirmez. Yapılacaklarda en son değişiklik kazanır. Hafıza kapalıysa hafıza
+    eşitlenmez.
+- **Kesme:** İki tarafta da "Bağlantıyı kes" anahtarı siler. Önce "güle güle" çalınır; karşı taraf duyarsa o da
+  unutur, duymazsa orada da basılır. Anahtar olmadan hiçbir mesaj açılamaz.
+- **Veri düşük:** yalnızca metin gider. Ses kaydı, görüntü ya da model dosyası gitmez; mikrofon sesi saklanmaz.
+- **Güvenlik:** `:core` ağ kodu içermez (`check-core-no-network.sh`). Kale'ye yeni izin eklenmedi. Gelen cevap
+  "veri"dir: ağ isteği ya da riskli işlem tetikleyemez. "Tam offline mod" bağlantıyı kapatmaz, çünkü bağlantı ağ
+  kullanmaz.
+- **Bilinen sınırlar:** İki taraf da yalnızca bağlantı ekranı açıkken dinler. O sırada mikrofon eller serbest
+  beklemeden alınır ve ekran uykuya geçmez. Cihazlar yakın olmalı (bir karış), iki cihazın sesi açık olmalı.
+  Gürültülü odada eksik parçalar yeniden istenir; olmazsa ekran ne yapılacağını söyler.

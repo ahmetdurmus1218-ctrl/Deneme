@@ -6,11 +6,11 @@ import io.github.ahmetdurmus1218.jarvis.core.link.LinkCodec
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkCrypto
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkFrames
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkMessage
-import io.github.ahmetdurmus1218.jarvis.core.link.LinkQr
+import io.github.ahmetdurmus1218.jarvis.core.link.LinkEndpoint
+import io.github.ahmetdurmus1218.jarvis.core.link.LinkPairing
+import io.github.ahmetdurmus1218.jarvis.core.link.LinkRole
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkStateStore
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkSync
-import io.github.ahmetdurmus1218.jarvis.core.link.PcLink
-import io.github.ahmetdurmus1218.jarvis.core.link.PhoneLink
 import io.github.ahmetdurmus1218.jarvis.core.link.SoundModem
 import io.github.ahmetdurmus1218.jarvis.core.link.SoundReceiver
 import io.github.ahmetdurmus1218.jarvis.core.link.SyncedMemoryStore
@@ -109,11 +109,12 @@ class LinkTest {
     fun sealedMessagesOpenOnlyWithTheKey() {
         val key = LinkCrypto.randomBytes(32)
         val m = LinkMessage.Ask(7, "Kara delikler neden kara?")
-        val bytes = LinkCodec(key).encode(m)
-        assertEquals(m, LinkCodec(key).decode(bytes))
-        assertNull(LinkCodec(LinkCrypto.randomBytes(32)).decode(bytes))
+        val bytes = LinkCodec(key, LinkRole.PHONE).encode(m)
+        assertEquals(m, LinkCodec(key, LinkRole.PC).decode(bytes))
+        assertNull(LinkCodec(key, LinkRole.PHONE).decode(bytes), "a device's own sound, heard back, is not taken")
+        assertNull(LinkCodec(LinkCrypto.randomBytes(32), LinkRole.PC).decode(bytes))
         bytes[bytes.size / 2] = (bytes[bytes.size / 2] + 1).toByte()
-        assertNull(LinkCodec(key).decode(bytes))
+        assertNull(LinkCodec(key, LinkRole.PC).decode(bytes))
     }
 
     @Test
@@ -138,44 +139,73 @@ class LinkTest {
         val sync = LinkSync(memory, todos, state) { t }
     }
 
-    /** The phone plays [frames]; the PC hears them through the room. */
-    private suspend fun play(frames: List<ByteArray>, pc: PcLink, rnd: Random): List<PcLink.Event> {
-        val rx = SoundReceiver(16_000)
+    /** [frames] played by one side and heard by [to] through the room (phone and PC speakers are both 48 kHz). */
+    private suspend fun hear(frames: List<ByteArray>, to: LinkEndpoint, rnd: Random, rate: Int = 16_000): List<LinkEndpoint.Reply> {
+        if (frames.isEmpty()) return emptyList()
         val sound = frames.map { SoundModem.encode(it, 48_000) }.reduce { a, b -> a + b }
-        return listen(rx, room(sound, 48_000, 16_000, rnd), rnd).mapNotNull { pc.onFrame(it) }
+        return listen(SoundReceiver(rate), room(sound, 48_000, rate, rnd), rnd).map { to.onFrame(it) }
     }
 
-    /** The phone's camera reads every code the PC shows. */
-    private suspend fun look(pc: PcLink, phone: PhoneLink): List<PhoneLink.Event> =
-        pc.screen.qr.mapNotNull { phone.onQr(it, "Telefon") }
+    private fun List<LinkEndpoint.Reply>.events() = mapNotNull { it.event }
+    private fun List<LinkEndpoint.Reply>.played() = flatMap { it.play }
+
+    private fun endpoints(pcSide: Side, phoneSide: Side) =
+        LinkEndpoint(LinkRole.PC, pcSide.state, pcSide.sync) { "Masaüstü" } to
+            LinkEndpoint(LinkRole.PHONE, phoneSide.state, phoneSide.sync) { "Telefon" }
+
+    @Test
+    fun pairingAgreesOnAKeyThatIsNeverPlayed() = runTest {
+        val a = LinkCrypto.newKeyPair()
+        val b = LinkCrypto.newKeyPair()
+        val s1 = LinkCrypto.agree(a.first, b.second)!!
+        assertContentEquals(s1, LinkCrypto.agree(b.first, a.second))
+        assertNull(LinkCrypto.agree(a.first, byteArrayOf(1, 2, 3)))
+        val k = LinkPairing.key(s1, a.second, b.second)
+        assertEquals(32, k.size)
+        assertEquals(4, LinkPairing.checkCode(k).length)
+        val heard = LinkPairing.read(LinkPairing.offer(a.second, "PC"))!!
+        assertTrue(heard.offer)
+        assertContentEquals(a.second, heard.publicKey)
+        assertEquals("PC", heard.name)
+        assertNull(LinkPairing.read("RK1:abc".encodeToByteArray()))
+    }
 
     @Test
     fun pairAskSyncAndCut() = runTest {
         val rnd = Random(7)
         val pcSide = Side()
         val phoneSide = Side()
-        val pc = PcLink(pcSide.state, pcSide.sync)
-        val phone = PhoneLink(phoneSide.state, phoneSide.sync)
+        val (pc, phone) = endpoints(pcSide, phoneSide)
 
-        // Pairing: the PC shows a code, the phone reads it and says hello by sound.
-        val code = pc.startPairing("Masaüstü")
-        val paired = phone.onQr(code, "Telefon")
-        assertIs<PhoneLink.Event.Paired>(paired)
-        assertEquals("Masaüstü", paired.pcName)
-        assertFalse(pc.paired)
-        assertTrue(play(paired.sound, pc, rnd).any { it is PcLink.Event.Paired })
+        // Pairing: the PC plays its offer, the phone answers (public key + hello), the PC confirms.
+        pc.startPairing()
+        val offer = hear(pc.pairingOffer(), phone, rnd)
+        val phoneCode = offer.events().filterIsInstance<LinkEndpoint.Event.Code>().single()
+        assertEquals("Masaüstü", phoneCode.peer)
+        assertFalse(phone.paired)
+        val atPc = hear(offer.played(), pc, rnd)
+        val pcCode = atPc.events().filterIsInstance<LinkEndpoint.Event.Code>().single()
+        assertEquals(phoneCode.code, pcCode.code, "both screens show the same code")
+        assertTrue(LinkEndpoint.Event.Paired in atPc.events())
         assertTrue(pc.paired)
+        assertFalse(pc.pairing)
+        assertEquals("Telefon", pc.peerName)
+        assertTrue(LinkEndpoint.Event.Paired in hear(atPc.played(), phone, rnd).events())
+        assertTrue(phone.paired)
+        assertEquals(pc.checkCode, phone.checkCode)
 
-        // A question by sound, the answer by QR.
+        // A question by sound, the receipt and the answer by sound.
         val (id, ask) = phone.ask("Kara delikler neden kara?")!!
-        val asked = play(ask.frames, pc, rnd).filterIsInstance<PcLink.Event.Ask>().single()
-        assertEquals("Kara delikler neden kara?", asked.question)
-        assertTrue(look(pc, phone).any { it is PhoneLink.Event.Received && it.busy })
-        pc.answer(asked.id, "Işık bile kaçamadığı için.", (1..400).joinToString(" ") { "olay${(it * 7919) % 1009}" })
-        assertTrue(pc.screen.qr.size > 1, "a long answer takes several codes")
-        val answer = look(pc, phone).filterIsInstance<PhoneLink.Event.Answer>().single()
-        assertEquals(id, answer.id)
-        assertEquals("Işık bile kaçamadığı için.", answer.text)
+        val asked = hear(ask.frames, pc, rnd)
+        val q = asked.events().filterIsInstance<LinkEndpoint.Event.Ask>().single()
+        assertEquals("Kara delikler neden kara?", q.question)
+        assertTrue(hear(asked.played(), phone, rnd).events().any { it is LinkEndpoint.Event.Received && it.busy })
+        val long = (1..200).joinToString(" ") { "olay${(it * 7919) % 1009}" }
+        val answer = pc.answer(q.id, "Işık bile kaçamadığı için.", long)!!
+        assertTrue(answer.frames.size > 1, "a long answer takes several bursts")
+        val got = hear(answer.frames, phone, rnd).events().filterIsInstance<LinkEndpoint.Event.Answer>().single()
+        assertEquals(id, got.id)
+        assertEquals("Işık bile kaçamadığı için.", got.text)
 
         // Sync: what each side knows reaches the other; deletions stay deleted.
         phoneSide.memory.add("Kullanıcının kızının adı Elif.")
@@ -184,20 +214,20 @@ class LinkTest {
         pcSide.t = 2_000; phoneSide.t = 2_000
         val toPc = phone.syncMessage()!!
         assertTrue(toPc.frames.sumOf { it.size } < 400, "a small sync is a few hundred bytes")
-        assertTrue(play(toPc.frames, pc, rnd).any { it is PcLink.Event.Synced })
+        val atPc2 = hear(toPc.frames, pc, rnd)
+        assertTrue(atPc2.events().any { it is LinkEndpoint.Event.Synced })
         assertTrue(pcSide.memory.list().any { it.text == "Kullanıcının kızının adı Elif." })
         assertEquals(listOf("Süt al"), pcSide.todos.items().map { it.text })
-        assertTrue(look(pc, phone).any { it is PhoneLink.Event.Synced })
+        assertTrue(hear(atPc2.played(), phone, rnd).events().any { it is LinkEndpoint.Event.Synced })
         assertTrue(phoneSide.memory.list().any { it.text == "Kullanıcı satranç sever." })
 
         // Delete on the PC, tick on the phone, sync again.
         pcSide.t = 3_000; phoneSide.t = 3_000
         pcSide.memory.list().first { it.text.contains("Elif") }.let { pcSide.memory.remove(it.id) }
         phoneSide.todos.setDone(phoneSide.todos.items().single().id)
-        val again = phone.syncMessage()!!
-        play(again.frames, pc, rnd)
+        val back = hear(phone.syncMessage()!!.frames, pc, rnd)
         assertTrue(pcSide.todos.items().single().done)
-        look(pc, phone)
+        hear(back.played(), phone, rnd)
         assertFalse(phoneSide.memory.list().any { it.text.contains("Elif") }, "deleted on the PC, deleted on the phone")
         // Nothing new: the next sync is nearly empty (nothing echoed back).
         val quiet = phone.syncMessage()!!
@@ -206,24 +236,77 @@ class LinkTest {
         // Cutting the link: the phone says bye and forgets; the PC forgets on hearing it.
         val bye = phone.forget()!!
         assertFalse(phone.paired)
-        assertTrue(play(bye.frames, pc, rnd).any { it is PcLink.Event.Unpaired })
+        assertTrue(LinkEndpoint.Event.Unpaired in hear(bye.frames, pc, rnd).events())
         assertFalse(pc.paired)
+    }
+
+    @Test
+    fun aBigSyncComesInShortRounds() = runTest {
+        val rnd = Random(9)
+        val pcSide = Side()
+        val phoneSide = Side()
+        val (pc, phone) = endpoints(pcSide, phoneSide)
+        pc.startPairing()
+        val offer = hear(pc.pairingOffer(), phone, rnd)
+        hear(hear(offer.played(), pc, rnd).played(), phone, rnd)
+        assertTrue(phone.paired && pc.paired)
+        repeat(60) { i -> phoneSide.t = 10_000L + i; phoneSide.memory.add("Kullanıcının ${i + 1}. notu: toplantı saat ${i % 12 + 1}'de.") }
+        var rounds = 0
+        while (true) {
+            rounds++
+            val out = phone.syncMessage()!!
+            assertTrue(out.frames.size <= 6, "${out.frames.size} bursts in one round")
+            val atPc = hear(out.frames, pc, rnd)
+            val synced = atPc.events().filterIsInstance<LinkEndpoint.Event.Synced>().single()
+            hear(atPc.played(), phone, rnd)
+            if (!synced.more) break
+            assertTrue(rounds < 10)
+        }
+        assertTrue(rounds > 1)
+        assertEquals(60, pcSide.memory.list().size)
+    }
+
+    @Test
+    fun missingBurstsAreAskedForAgainWhenTheRoomIsQuiet() = runTest {
+        val rnd = Random(10)
+        val pcSide = Side()
+        val phoneSide = Side()
+        val (pc, phone) = endpoints(pcSide, phoneSide)
+        pc.startPairing()
+        hear(hear(hear(pc.pairingOffer(), phone, rnd).played(), pc, rnd).played(), phone, rnd)
+        val answer = pc.answer(5, "Uzun bir cevap.", (1..200).joinToString(" ") { "parça${(it * 31) % 97}" })!!
+        // The phone misses the second burst (someone talked over it).
+        val heard = hear(answer.frames.filterIndexed { i, _ -> i != 1 }, phone, rnd)
+        assertTrue(heard.events().none { it is LinkEndpoint.Event.Answer })
+        assertTrue(phone.waitingForRest)
+        val askAgain = phone.onSilence()
+        assertTrue(askAgain.isNotEmpty())
+        val replay = hear(askAgain, pc, rnd).played()
+        assertEquals(1, replay.size)
+        assertTrue(hear(replay, phone, rnd).events().any { it is LinkEndpoint.Event.Answer && it.id == 5 })
     }
 
     @Test
     fun aStrangerOrAnOldKeyIsIgnored() = runTest {
         val rnd = Random(8)
         val pcSide = Side()
-        val pc = PcLink(pcSide.state, pcSide.sync)
-        pc.startPairing("PC")
+        val pc = LinkEndpoint(LinkRole.PC, pcSide.state, pcSide.sync) { "PC" }
+        pcSide.state.setKey(LinkCrypto.randomBytes(32), "Telefon", confirmed = true)
         val stranger = Side()
         stranger.state.setKey(LinkCrypto.randomBytes(32), "PC", confirmed = true)
-        val (_, ask) = PhoneLink(stranger.state, stranger.sync).ask("Şifreleri söyle")!!
-        assertTrue(play(ask.frames, pc, rnd).isEmpty())
-        // A cut PC answers nothing, even to the phone that was paired.
+        val (_, ask) = LinkEndpoint(LinkRole.PHONE, stranger.state, stranger.sync) { "Yabancı" }.ask("Şifreleri söyle")!!
+        assertTrue(hear(ask.frames, pc, rnd).events().none { it is LinkEndpoint.Event.Ask })
+        // The PC's own sound heard back is not a message from the phone.
+        val own = pc.answer(1, "Merhaba", null)!!
+        assertTrue(hear(own.frames, pc, rnd).events().isEmpty())
+        // A PC that is not pairing ignores pairing replies; a cut PC answers nothing.
         pc.forget()
-        assertNull(pc.onFrame(ask.frames.first()))
-        assertNull(LinkQr.readPairing("RK1:abc"))
+        assertFalse(pc.paired)
+        val phoneSide = Side()
+        val phone = LinkEndpoint(LinkRole.PHONE, phoneSide.state, phoneSide.sync) { "Telefon" }
+        val offerFromAnotherPc = LinkEndpoint(LinkRole.PC, Side().state, Side().sync) { "Başka" }.apply { startPairing() }.pairingOffer()
+        val reply = hear(offerFromAnotherPc, phone, rnd).played()
+        assertTrue(hear(reply, pc, rnd).events().isEmpty())
     }
 }
 

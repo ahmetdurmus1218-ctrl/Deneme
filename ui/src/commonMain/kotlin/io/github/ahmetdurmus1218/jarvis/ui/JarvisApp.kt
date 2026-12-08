@@ -129,10 +129,14 @@ class AppGraph(
     /** The user's to-do list ("not al: …", "yapılacaklarım neler"). */
     val todos = io.github.ahmetdurmus1218.jarvis.core.todo.TodoList(textStore) { NowProvider.System.now().epochMillis }
 
-    /** Phone ↔ PC without a network (D58): the PC shows QR codes and listens, the phone reads and plays tones. */
+    /** Phone ↔ PC without a network (D58): both play tones and listen with the microphone. */
     val linkSync = io.github.ahmetdurmus1218.jarvis.core.link.LinkSync(memory, todos, linkState) { NowProvider.System.now().epochMillis }
-    val pcLink = io.github.ahmetdurmus1218.jarvis.core.link.PcLink(linkState, linkSync)
-    val phoneLink = io.github.ahmetdurmus1218.jarvis.core.link.PhoneLink(linkState, linkSync)
+    /** This device's end of the phone ↔ PC link (D58): sound both ways. */
+    val link = io.github.ahmetdurmus1218.jarvis.core.link.LinkEndpoint(
+        if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PHONE
+        else io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PC,
+        linkState, linkSync,
+    ) { bridge.deviceName }
     /** Self-improvement: lessons from corrections / likes and the idle research notebook (sealed). */
     val learning = io.github.ahmetdurmus1218.jarvis.core.learning.Learning(textStore) { NowProvider.System.now().epochMillis }
     /** The offline Wikipedia, when its package is installed. */

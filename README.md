@@ -177,23 +177,26 @@ Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin
 
 ## 4b-3. 📱 ↔ 💻 Telefonu bilgisayara bağlamak (internetsiz)
 
-Telefon ile PC birbirine **internet, Wi-Fi ya da kablo olmadan** bağlanır: PC ekranda karekod gösterir, telefon
-kamerasıyla okur; telefon kısa bip sesleri çalar, PC mikrofonla dinler.
+Telefon ile PC birbirine **internet, Wi-Fi, kablo ya da karekod olmadan** bağlanır: ikisi de hoparlörden kısa bip
+sesleri çalar, öbürü mikrofonla dinler.
 
 **Bir kez eşleştirin**
-1. PC'de Rick → sağ üstteki ☰ → **📱 Telefon bağlantısı** → **Telefonu bağla**. Ekranda bir karekod çıkar.
-2. Telefonda Rick → ☰ → **💻 PC bağlantısı**. Kamera açılır; PC ekranındaki karekodu gösterin.
-3. Telefonun sesi açık olsun ve telefonu PC'nin mikrofonuna yakın tutun. Telefon bip çalar, PC "bağlandı" yazar.
+1. Telefonda Rick → ☰ → **💻 PC bağlantısı** ekranını açın.
+2. PC'de Rick → sağ üstteki ☰ → **📱 Telefon bağlantısı** → **Telefonu bağla**.
+3. Telefonu PC'nin yanına koyun (bir karış), iki cihazın da sesi açık olsun. Birkaç saniye bip sesi duyulur.
+   Ardından iki ekranda da **aynı 4 haneli kod** ve "Bağlandı" çıkar. Kodlar farklıysa "Bağlantıyı kes"e basıp
+   tekrar deneyin.
 
-**Kullanmak**
+**Kullanmak** (iki tarafta da bağlantı ekranı açık olmalı)
 - **PC'ye sor:** Telefondaki bağlantı ekranında soruyu yazıp "PC'ye sor"a basın ya da sohbette "PC'ye sor: …" deyin.
-  Telefon soruyu bip sesleriyle söyler; ardından kamerayı PC ekranına tutun. Cevap telefonun sohbetine eklenir.
-  PC'de bağlantı ekranı açık olmalı.
-- **Eşitle:** Hafıza ve yapılacaklar iki cihazda aynı olur. Sildikleriniz geri gelmez.
-- **Bağlantıyı kes:** İki tarafta da aynı adlı düğme. Telefon PC'ye de haber verir; PC duymadıysa orada da basın.
+  Telefon soruyu bip sesleriyle söyler, PC cevabı yine sesle verir. Cevap telefonun sohbetine eklenir.
+- **Eşitle:** Hafıza ve yapılacaklar iki cihazda aynı olur. Sildikleriniz geri gelmez. "Daha var" yazarsa bir kez
+  daha basın.
+- **Bağlantıyı kes:** İki tarafta da aynı adlı düğme. Karşı tarafa da haber verilir; duymadıysa orada da basın.
 
-PC'nin bir mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon → masaüstü uygulamalarına izin).
-Gürültülü odada PC birkaç parçayı duyamazsa telefon onları kendiliğinden tekrar çalar.
+PC'nin hoparlörü ve mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon → masaüstü uygulamalarına
+izin). Gürültülü odada bir parça duyulmazsa cihaz onu kendiliğinden tekrar ister. Ses yavaştır: bir cevap 15–25
+saniye sürebilir.
 
 ## 4c. Eğlenceli özellikler
 

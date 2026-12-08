@@ -84,8 +84,8 @@ class TodoList(private val store: TextStore, private val clock: () -> Long = { 0
     /** Items added or ticked after [t] (this device's clock). */
     fun changedSince(t: Long): List<Todo> = state.items.filter { maxOf(it.changedAt, it.addedAt) > t }
 
-    /** Normalized texts of items deleted after [t]. */
-    fun goneSince(t: Long): List<String> = state.gone.filter { it.value > t }.keys.toList()
+    /** Normalized texts of items deleted after [t], with when. */
+    fun goneSince(t: Long): Map<String, Long> = state.gone.filter { it.value > t }
 
     fun syncKey(text: String) = key(text)
 

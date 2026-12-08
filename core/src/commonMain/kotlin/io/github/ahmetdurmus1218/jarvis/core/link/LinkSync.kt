@@ -52,23 +52,61 @@ class LinkSync(
     /** Keys that just came from the other side (not echoed back in our next message). */
     private val echo = mutableSetOf<String>()
 
-    suspend fun outgoing(): LinkMessage.Sync {
+    /**
+     * This side's changes, oldest first, up to about [maxChars] characters (sound is slow). When more
+     * are waiting the message says so and carries the time of the last change it holds, so the other
+     * side's confirmation makes the next sync start right after it.
+     */
+    suspend fun outgoing(maxChars: Int = Int.MAX_VALUE): LinkMessage.Sync {
         val s = link.state
         val since = s.sentUpTo
         val memoryOn = memory.enabled()
-        val facts = if (memoryOn) {
-            memory.list().filter { it.createdAtMillis > since }.map { it.text }.filter { MemoryStore.dedupeKey(it) !in echo }
-        } else {
-            emptyList()
+        val changes = mutableListOf<Change>()
+        if (memoryOn) {
+            memory.list().filter { it.createdAtMillis > since && MemoryStore.dedupeKey(it.text) !in echo }
+                .forEach { changes += Change(it.createdAtMillis, it.text.length, fact = it.text) }
+            s.factsGone.filter { it.value > since && it.key !in echo }
+                .forEach { changes += Change(it.value, it.key.length, factGone = it.key) }
         }
-        val gone = if (memoryOn) s.factsGone.filter { it.value > since && it.key !in echo }.keys.toList() else emptyList()
-        val list = todos
-        val todoItems = list?.changedSince(since)?.filter { "todo:" + list.syncKey(it.text) !in echo }
-            ?.map { SyncTodo(it.text, it.done, maxOf(it.changedAt, it.addedAt)) }.orEmpty()
-        val todoGone = list?.goneSince(since)?.filter { "todo:$it" !in echo }.orEmpty()
+        todos?.let { list ->
+            list.changedSince(since).filter { "todo:" + list.syncKey(it.text) !in echo }.forEach {
+                val at = maxOf(it.changedAt, it.addedAt)
+                changes += Change(at, it.text.length + 8, todo = SyncTodo(it.text, it.done, at))
+            }
+            list.goneSince(since).filter { "todo:${it.key}" !in echo }
+                .forEach { changes += Change(it.value, it.key.length, todoGone = it.key) }
+        }
         echo.clear()
-        return LinkMessage.Sync(now = clock(), ack = s.peerNow, facts = facts, factsGone = gone, todos = todoItems, todosGone = todoGone)
+        changes.sortBy { it.at }
+        var taken = 0
+        var chars = 0
+        while (taken < changes.size && (taken == 0 || chars + changes[taken].size <= maxChars)) {
+            chars += changes[taken].size
+            taken++
+        }
+        // Never cut between two changes made at the same moment (the next sync starts after that moment).
+        while (taken in 1 until changes.size && changes[taken].at == changes[taken - 1].at) taken++
+        val more = taken < changes.size
+        val send = changes.take(taken)
+        return LinkMessage.Sync(
+            now = if (more) send.last().at else clock(),
+            ack = s.peerNow,
+            facts = send.mapNotNull { it.fact },
+            factsGone = send.mapNotNull { it.factGone },
+            todos = send.mapNotNull { it.todo },
+            todosGone = send.mapNotNull { it.todoGone },
+            more = more,
+        )
     }
+
+    private class Change(
+        val at: Long,
+        val size: Int,
+        val fact: String? = null,
+        val factGone: String? = null,
+        val todo: SyncTodo? = null,
+        val todoGone: String? = null,
+    )
 
     /** Takes the other side's changes; also notes how far it has ours. */
     suspend fun apply(m: LinkMessage.Sync): SyncResult {

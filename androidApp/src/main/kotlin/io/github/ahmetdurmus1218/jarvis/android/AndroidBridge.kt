@@ -93,12 +93,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         ensurePermission = { activity?.ensurePermission(android.Manifest.permission.CAMERA) ?: false },
         lifecycleOwner = { activity },
     )
-    // Phone ↔ PC link (D58): tones out of the speaker, the PC's QR codes in through the camera.
+    // Phone ↔ PC link (D58): tones out of the loudspeaker, the PC's tones in through the microphone.
     override val linkSpeaker = AndroidLinkSpeaker()
-    override val qrScanner = AndroidQrScanner(
-        ensurePermission = { activity?.ensurePermission(android.Manifest.permission.CAMERA) ?: false },
-        lifecycleOwner = { activity },
-    )
     override val deviceName: String get() = deviceLabel(app)
     /** The offline library: the Turkish Wikipedia and every other installed book (health, repair, disaster). */
     override val zim = AndroidZim.library(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)

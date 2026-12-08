@@ -642,7 +642,7 @@ class JarvisController(
             val phone = bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID
             val said = when (cmd) {
                 is io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Ask ->
-                    if (phone) "PC'ye soruyorum. Telefonu PC'nin yanına tutun; sonra kamerayı PC ekranındaki karekoda çevirin." else "Bu komut telefondan verilir: telefondaki Rick sorar, ben cevaplarım."
+                    if (phone) "PC'ye soruyorum: telefon soruyu bip sesleriyle söyleyecek, PC de cevabı sesle verecek. Telefonu PC'nin yanında tutun." else "Bu komut telefondan verilir: telefondaki Rick sorar, ben cevaplarım."
                 io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Sync ->
                     if (phone) "Eşitliyorum. Telefonu PC'nin yanına tutun." else "Eşitlemeyi telefondan başlatın; ben dinliyorum."
                 io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Open -> "Bağlantı ekranını açıyorum."

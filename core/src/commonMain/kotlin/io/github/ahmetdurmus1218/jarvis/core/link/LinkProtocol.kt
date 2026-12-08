@@ -49,36 +49,47 @@ sealed class LinkMessage {
         val factsGone: List<String> = emptyList(),
         val todos: List<SyncTodo> = emptyList(),
         val todosGone: List<String> = emptyList(),
+        /** More changes are waiting (a sync is kept short over sound): sync again for the rest. */
+        val more: Boolean = false,
     ) : LinkMessage()
 }
 
-/** Seals messages with the pair's key: JSON → deflate → AES-GCM. */
-class LinkCodec(private val key: ByteArray) {
-    fun encode(m: LinkMessage): ByteArray =
-        LinkCrypto.seal(key, LinkCrypto.deflate(JSON.encodeToString(LinkMessage.serializer(), m).encodeToByteArray()), AAD)
+/** Which end of the link this is. Both speak and both listen (sound both ways). */
+enum class LinkRole(internal val tag: String) {
+    PHONE("P"), PC("C");
 
-    /** null for anything not sealed with this pair's key (another phone, a stranger's code, damage). */
+    val other: LinkRole get() = if (this == PHONE) PC else PHONE
+}
+
+/**
+ * Seals messages with the pair's key: JSON → deflate → AES-GCM. The direction is sealed in too, so a
+ * device never takes its own sound (heard back from the room) for the other side's.
+ */
+class LinkCodec(private val key: ByteArray, private val me: LinkRole) {
+    fun encode(m: LinkMessage): ByteArray =
+        LinkCrypto.seal(key, LinkCrypto.deflate(JSON.encodeToString(LinkMessage.serializer(), m).encodeToByteArray()), aad(me))
+
+    /** null for anything not sealed by the other side with this pair's key (a stranger, an old pairing, damage, our own echo). */
     fun decode(bytes: ByteArray): LinkMessage? {
-        val plain = LinkCrypto.open(key, bytes, AAD) ?: return null
+        val plain = LinkCrypto.open(key, bytes, aad(me.other)) ?: return null
         val json = LinkCrypto.inflate(plain, MAX_MESSAGE) ?: return null
         return runCatching { JSON.decodeFromString(LinkMessage.serializer(), json.decodeToString()) }.getOrNull()
     }
 
     companion object {
-        private val AAD = "RICK-LINK-1".encodeToByteArray()
+        private fun aad(from: LinkRole) = "RICK-LINK-1:${from.tag}".encodeToByteArray()
         const val MAX_MESSAGE = 512 * 1024
         val JSON = Json { ignoreUnknownKeys = true; classDiscriminator = "t" }
     }
 }
 
 /**
- * A message cut into frames that fit one sound burst or one QR code: [msg id (2)][index][count][data].
+ * A message cut into frames that fit one sound burst: [msg id (2)][index][count][data].
  * Frames may arrive in any order and more than once.
  */
 object LinkFrames {
     const val HEADER = 4
     const val SOUND_DATA = SoundModem.MAX_FRAME - HEADER
-    const val QR_DATA = 400
 
     fun split(msgId: Int, bytes: ByteArray, maxData: Int): List<ByteArray> {
         val count = maxOf(1, (bytes.size + maxData - 1) / maxData)
@@ -130,26 +141,48 @@ class FrameAssembler {
     fun progress(msgId: Int): Pair<Int, Int>? = parts[msgId]?.let { s -> s.count { it != null } to s.size }
 }
 
-/** QR codes carry text: frames and the pairing code are written in Base64 behind a short tag. */
-@OptIn(ExperimentalEncodingApi::class)
-object LinkQr {
-    private const val FRAME = "RK1:"
-    private const val PAIR = "RICKPAIR1:"
+/**
+ * Pairing by sound (D58). The key is never played: the PC plays its public key, the phone answers with
+ * its own, and each computes the same secret (ECDH P-256). Someone listening in the room learns nothing
+ * useful; both screens show the same 4-digit check code, so a third device answering instead would show.
+ */
+object LinkPairing {
+    private val MAGIC = "RKP1".encodeToByteArray()
+    private const val OFFER: Byte = 1
+    private const val REPLY: Byte = 2
+    const val KEY_BYTES = 32
 
-    fun frame(bytes: ByteArray): String = FRAME + Base64.encode(bytes)
-    fun readFrame(text: String): ByteArray? =
-        text.takeIf { it.startsWith(FRAME) }?.let { runCatching { Base64.decode(it.removePrefix(FRAME)) }.getOrNull() }
+    class Heard(val offer: Boolean, val publicKey: ByteArray, val name: String)
 
-    /** The pairing code the PC shows: the new key and the PC's name. */
-    fun pairing(key: ByteArray, name: String): String = PAIR + Base64.encode(key + name.take(40).encodeToByteArray())
-    fun readPairing(text: String): Pair<ByteArray, String>? {
-        if (!text.startsWith(PAIR)) return null
-        val b = runCatching { Base64.decode(text.removePrefix(PAIR)) }.getOrNull() ?: return null
-        if (b.size < KEY_BYTES) return null
-        return b.copyOf(KEY_BYTES) to b.copyOfRange(KEY_BYTES, b.size).decodeToString()
+    fun offer(publicKey: ByteArray, name: String) = pack(OFFER, publicKey, name)
+    fun reply(publicKey: ByteArray, name: String) = pack(REPLY, publicKey, name)
+
+    private fun pack(type: Byte, pub: ByteArray, name: String): ByteArray {
+        require(pub.size < 256)
+        return MAGIC + byteArrayOf(type, pub.size.toByte()) + pub + name.take(24).encodeToByteArray()
     }
 
-    const val KEY_BYTES = 32
+    /** A pairing message, or null for anything else. */
+    fun read(bytes: ByteArray): Heard? {
+        if (bytes.size < MAGIC.size + 2 || !bytes.copyOf(MAGIC.size).contentEquals(MAGIC)) return null
+        val type = bytes[MAGIC.size]
+        if (type != OFFER && type != REPLY) return null
+        val n = bytes[MAGIC.size + 1].toInt() and 0xff
+        val start = MAGIC.size + 2
+        if (n == 0 || bytes.size < start + n) return null
+        return Heard(type == OFFER, bytes.copyOfRange(start, start + n), bytes.copyOfRange(start + n, bytes.size).decodeToString())
+    }
+
+    /** The pair's key from the agreed secret and both public keys (offer first). */
+    fun key(secret: ByteArray, offerKey: ByteArray, replyKey: ByteArray): ByteArray =
+        LinkCrypto.sha256("RICK-LINK-PAIR-1".encodeToByteArray() + secret + offerKey + replyKey)
+
+    /** The 4-digit code both screens show. */
+    fun checkCode(key: ByteArray): String {
+        val h = LinkCrypto.sha256("RICK-LINK-CODE".encodeToByteArray() + key)
+        val n = ((h[0].toInt() and 0xff) shl 8 or (h[1].toInt() and 0xff)) % 10_000
+        return n.toString().padStart(4, '0')
+    }
 }
 
 /** This device's side of the pair, kept with the encrypted files. */
@@ -181,7 +214,7 @@ class LinkStateStore(private val store: TextStore) {
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    fun key(): ByteArray? = state.key?.let { runCatching { Base64.decode(it) }.getOrNull() }?.takeIf { it.size == LinkQr.KEY_BYTES }
+    fun key(): ByteArray? = state.key?.let { runCatching { Base64.decode(it) }.getOrNull() }?.takeIf { it.size == LinkPairing.KEY_BYTES }
 
     @OptIn(ExperimentalEncodingApi::class)
     fun setKey(key: ByteArray, peer: String, confirmed: Boolean) =
