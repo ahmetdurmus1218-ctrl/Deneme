@@ -72,7 +72,7 @@ class JarvisController(
     val linkRequests: kotlinx.coroutines.flow.SharedFlow<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand> = _linkRequests
 
     /** The PC's answer to a question the phone asked over the link, shown and spoken like Rick's own. */
-    fun addLinkAnswer(question: String, text: String, detail: String?, from: String) {
+    fun addLinkAnswer(question: String, text: String, detail: String?, from: String, speak: Boolean = true) {
         val id = nextId++
         val scene = io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(
             io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(text, io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK, baslik = "$from cevapladı")),
@@ -81,7 +81,7 @@ class JarvisController(
             id, "💻 $question", scenes = listOf(scene), detay = detail, done = true,
             kaynaklar = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.Kaynak(from, "arac", "bağlantı")),
         )
-        say(text)
+        if (speak) say(text)
     }
 
     private val _turns = MutableStateFlow<List<Turn>>(emptyList())

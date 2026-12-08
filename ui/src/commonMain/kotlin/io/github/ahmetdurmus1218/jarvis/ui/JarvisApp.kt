@@ -136,7 +136,10 @@ class AppGraph(
         if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PHONE
         else io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PC,
         linkState, linkSync,
+        myMood = { kompi.mood.name },
     ) { bridge.deviceName }
+    /** What the two say aloud to each other, in their moods (D58). */
+    val linkTalk = io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk()
     /** Self-improvement: lessons from corrections / likes and the idle research notebook (sealed). */
     val learning = io.github.ahmetdurmus1218.jarvis.core.learning.Learning(textStore) { NowProvider.System.now().epochMillis }
     /** The offline Wikipedia, when its package is installed. */

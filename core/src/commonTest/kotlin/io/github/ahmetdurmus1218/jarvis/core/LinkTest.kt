@@ -328,3 +328,54 @@ class LinkCommandTest {
         assertNull(parse("Bunu bir de annene sor"))
     }
 }
+
+class LinkTalkTest {
+    @Test
+    fun linesFollowTheMoodAndDoNotRepeat() {
+        val talk = io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk(Random(1))
+        val m = io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.STANDART
+        val lines = List(3) { talk.asking(m) }
+        assertEquals(3, lines.toSet().size, "three asks, three different sentences: $lines")
+        val sad = talk.asking(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.UZGUN)
+        assertTrue("yardım" in sad || "çözemedim" in sad, sad)
+        assertTrue(talk.heardQuestion(m, "Kara delikler neden kara?", hard = true).startsWith("Telefon soruyor: Kara delikler neden kara?"))
+    }
+
+    @Test
+    fun theGreetingRemembersHowLongItHasBeen() {
+        val talk = io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk(Random(2))
+        val m = io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.STANDART
+        val first = talk.greet(m, phone = true, talks = 0, sinceMs = null)
+        assertTrue("Tanış" in first || "ekib" in first, first)
+        val missed = talk.greet(m, phone = true, talks = 5, sinceMs = 5L * 24 * 3_600_000)
+        assertTrue(listOf("özledim", "Kaç gündür", "uzun oldu").any { it in missed }, missed)
+        val glad = talk.greet(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.NESELI, phone = false, talks = 5, sinceMs = 60_000)
+        assertTrue("enerjim" in glad || "Keyfim çok" in glad, glad)
+    }
+
+    @Test
+    fun theOthersMoodIsNoticedOncePerChange() {
+        val talk = io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk(Random(3))
+        val sad = io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.UZGUN
+        assertNotNull(talk.peerMood(sad))
+        assertNull(talk.peerMood(sad), "not said twice")
+        assertNotNull(talk.peerMood(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.NESELI))
+        assertNull(talk.peerMood(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.STANDART))
+        val s = talk.synced(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.STANDART, phone = true, facts = 3, todos = 1, more = true)
+        assertTrue("3 yeni bilgi ve 1 yapılacak" in s, s)
+    }
+
+    @Test
+    fun moodsTravelWithTheMessagesAndMoveTheOther() = runTest {
+        val kompi = io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi(null)
+        val before = kompi.mood
+        repeat(3) { kompi.feelLink(io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi.LinkFeel.REUNION, 1_000L) }
+        assertTrue(kompi.mood != before && kompi.mood in setOf(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.NESELI, io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.MUTLU, io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.SASKIN), "${kompi.mood}")
+
+        val key = LinkCrypto.randomBytes(32)
+        val m = LinkMessage.Ask(1, "Nasılsın?", mood = "NESELI")
+        val decoded = LinkCodec(key, io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PC).decode(LinkCodec(key, io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PHONE).encode(m))
+        assertEquals("NESELI", (decoded as LinkMessage.Ask).mood)
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.NESELI, io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk.moodOf("NESELI"))
+    }
+}

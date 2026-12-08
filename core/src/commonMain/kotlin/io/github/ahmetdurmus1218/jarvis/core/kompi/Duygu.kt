@@ -48,6 +48,14 @@ class Duygu(private val halfLifeMinutes: Double = 45.0) {
         valence = valence.coerceIn(-1f, 1f); arousal = arousal.coerceIn(0f, 1f); hurt = hurt.coerceIn(0f, 1f)
     }
 
+    /** A small push from outside a conversation (the phone–PC link, D58): glad, excited or hurt a little. */
+    fun nudge(dValence: Float, dArousal: Float, dHurt: Float, now: Long) {
+        settle(now)
+        valence = (valence + dValence).coerceIn(-1f, 1f)
+        arousal = (arousal + dArousal).coerceIn(0f, 1f)
+        hurt = (hurt + dHurt).coerceIn(0f, 1f)
+    }
+
     /** Surprise: something new and big was learned. */
     fun surprise(now: Long) { settle(now); arousal = (arousal + 0.3f).coerceAtMost(1f) }
 

@@ -14,6 +14,8 @@ class LinkEndpoint(
     val role: LinkRole,
     private val state: LinkStateStore,
     private val sync: LinkSync,
+    /** This device's mood as a word (Mood.name), sent with every message; null: none. */
+    private val myMood: () -> String? = { null },
     private val myName: () -> String,
 ) {
     private val assembler = FrameAssembler()
@@ -59,6 +61,10 @@ class LinkEndpoint(
     /** The 4-digit code of the current key (the same on both screens). */
     val checkCode: String? get() = state.key()?.let(LinkPairing::checkCode)
 
+    /** The other device's mood as it said last (Mood.name), or null. */
+    var peerMood: String? = null
+        private set
+
     /** True while the PC is offering to pair. */
     val pairing: Boolean get() = pairKeys != null
 
@@ -91,6 +97,13 @@ class LinkEndpoint(
         LinkPairing.read(bytes)?.let { return onPairing(it) }
         val key = state.key() ?: return Reply()
         val m = LinkCodec(key, role).decode(bytes) ?: return Reply()
+        when (m) {
+            is LinkMessage.Hello -> m.mood
+            is LinkMessage.Ask -> m.mood
+            is LinkMessage.Answer -> m.mood
+            is LinkMessage.Sync -> m.mood
+            else -> null
+        }?.let { peerMood = it }
         return when (m) {
             is LinkMessage.Hello -> if (role == LinkRole.PC) {
                 state.update { it.copy(confirmed = true, peerName = m.name.ifBlank { it.peerName }) }
@@ -108,7 +121,7 @@ class LinkEndpoint(
                 val result = sync.apply(m)
                 if (role == LinkRole.PC) {
                     // The PC answers a sync with its own changes.
-                    val back = sync.outgoing(MAX_SYNC_CHARS)
+                    val back = sync.outgoing(MAX_SYNC_CHARS).copy(mood = myMood())
                     Reply(Event.Synced(result, m.more || back.more), send(back)?.frames.orEmpty())
                 } else {
                     Reply(Event.Synced(result, m.more || syncMore))
@@ -154,7 +167,7 @@ class LinkEndpoint(
     /** (phone) This side's changes since the PC last confirmed, kept short. */
     suspend fun syncMessage(): Outgoing? {
         if (state.key() == null) return null
-        val m = sync.outgoing(MAX_SYNC_CHARS)
+        val m = sync.outgoing(MAX_SYNC_CHARS).copy(mood = myMood())
         syncMore = m.more
         return send(m)
     }
@@ -162,12 +175,12 @@ class LinkEndpoint(
     /** (phone) Asks the PC's model; returns the question's id and the frames to play. */
     fun ask(question: String): Pair<Int, Outgoing>? {
         val id = (state.state.nextMsg * 7 + question.length) and 0x7fff
-        return send(LinkMessage.Ask(id, question.take(MAX_QUESTION)))?.let { id to it }
+        return send(LinkMessage.Ask(id, question.take(MAX_QUESTION), myMood()))?.let { id to it }
     }
 
     /** (PC) The answer to the phone's question [id], short enough to play in a few seconds. */
     fun answer(id: Int, text: String, detail: String?): Outgoing? =
-        send(LinkMessage.Answer(id, text.take(MAX_ANSWER), detail?.takeIf { it.isNotBlank() }?.take(MAX_DETAIL)))
+        send(LinkMessage.Answer(id, text.take(MAX_ANSWER), detail?.takeIf { it.isNotBlank() }?.take(MAX_DETAIL), myMood()))
 
     /** Cuts the link here; play the returned bye first so the other side forgets the key too. */
     fun forget(): Outgoing? {
@@ -186,7 +199,7 @@ class LinkEndpoint(
             val key = LinkPairing.key(secret, p.publicKey, mine.second)
             state.setKey(key, p.name, confirmed = false)
             val reply = LinkFrames.split(state.takeMsgId(), LinkPairing.reply(mine.second, myName()), LinkFrames.SOUND_DATA)
-            val hello = send(LinkMessage.Hello(myName()), remember = false)?.frames.orEmpty()
+            val hello = send(LinkMessage.Hello(myName(), myMood()), remember = false)?.frames.orEmpty()
             return Reply(Event.Code(LinkPairing.checkCode(key), p.name), reply + hello)
         }
         val keys = pairKeys

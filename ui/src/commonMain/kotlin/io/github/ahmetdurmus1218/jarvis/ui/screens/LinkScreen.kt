@@ -40,6 +40,12 @@ import io.github.ahmetdurmus1218.jarvis.core.assistant.AssistantEvent
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkEndpoint
 import io.github.ahmetdurmus1218.jarvis.core.link.LinkRole
+import io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk
+import io.github.ahmetdurmus1218.jarvis.core.time.NowProvider
+import io.github.ahmetdurmus1218.jarvis.core.kompi.Mood
+import io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi
+import io.github.ahmetdurmus1218.jarvis.core.router.Complexity
+import io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer
 import io.github.ahmetdurmus1218.jarvis.core.link.SoundModem
 import io.github.ahmetdurmus1218.jarvis.core.link.SoundReceiver
 import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
@@ -105,7 +111,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     val scope = rememberCoroutineScope()
     val clock = remember { TimeSource.Monotonic.markNow() }
     val mute = remember { Mute() }
-    val talk = remember { Mutex() }
+    val speakerLock = remember { Mutex() }
     val handling = remember { Mutex() }
 
     var paired by remember { mutableStateOf(link.paired) }
@@ -123,6 +129,10 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     // PC: the last question and answer, so the PC's screen shows what was said.
     var lastQa by remember { mutableStateOf<Pair<String, String>?>(null) }
     var answering by remember { mutableStateOf<Job?>(null) }
+    // The answer accepted by react(), for voice() to read aloud.
+    var heardAnswer by remember { mutableStateOf<LinkEndpoint.Event.Answer?>(null) }
+    // Bumped when a mood may have changed, so the faces on the screen follow.
+    var moodTick by remember { mutableIntStateOf(0) }
 
     fun now() = clock.elapsedNow().inWholeMilliseconds
     fun seconds(frames: List<ByteArray>) = (frames.sumOf { SoundModem.durationMs(it.size) + 120 } + 999) / 1000
@@ -130,7 +140,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     suspend fun play(frames: List<ByteArray>) {
         val sp = speaker ?: return
         if (frames.isEmpty()) return
-        talk.withLock {
+        speakerLock.withLock {
             mute.on = true
             try {
                 for (f in frames) sp.play(SoundModem.encodePcm16(f, sp.rate))
@@ -145,24 +155,59 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     suspend fun speak(text: String) {
         if (graph.settings.state.value.linkVoice) controller.sayAndWait(text)
     }
-    val other = if (phone) "PC" else "Telefon"
+    val talk = graph.linkTalk
+    fun nowMs() = NowProvider.System.now().epochMillis
+    fun me() = graph.kompi.mood
+    fun peer() = LinkTalk.moodOf(link.peerMood)
     fun digits(c: String) = c.toList().joinToString(" ")
+    suspend fun feel(f: RickKompi.LinkFeel) {
+        graph.kompi.feelLink(f, nowMs())
+        moodTick++
+    }
 
+    /** A word about the other one's mood when it changed, and Rick's own mood moves with it (empathy). */
+    suspend fun aboutPeer(): String? {
+        val p = peer()
+        val line = talk.peerMood(p) ?: return null
+        when (p) {
+            Mood.UZGUN, Mood.KIRGIN -> feel(RickKompi.LinkFeel.PEER_DOWN)
+            Mood.NESELI, Mood.MUTLU -> feel(RickKompi.LinkFeel.PEER_GLAD)
+            else -> {}
+        }
+        return line
+    }
+
+    /** What is said aloud when something arrives; the tones that answer it are played after (one at a time). */
     suspend fun voice(ev: LinkEndpoint.Event?) {
         when (ev) {
             // Nothing is said while pairing tones still go back and forth; only once both know.
             LinkEndpoint.Event.Paired -> {
-                val c = link.checkCode?.let { " Kod ${digits(it)}." }.orEmpty()
-                speak(if (phone) "PC ile bağlandık.$c" else "Telefon bağlandı.$c Artık konuşabiliriz.")
+                val (talks, since) = graph.linkState.noteTalk(nowMs())
+                feel(if (since != null && since > 86_400_000L) RickKompi.LinkFeel.REUNION else RickKompi.LinkFeel.MET)
+                val c = link.checkCode?.let { "Kodumuz ${digits(it)}." }
+                speak(listOfNotNull(talk.greet(me(), phone, talks, since), aboutPeer(), c).joinToString(" "))
             }
-            LinkEndpoint.Event.Unpaired -> speak("$other bağlantıyı kesti.")
-            is LinkEndpoint.Event.Ask -> speak("Telefon soruyor: ${ev.question.take(300)}")
+            LinkEndpoint.Event.Unpaired -> {
+                feel(RickKompi.LinkFeel.PARTED)
+                speak(talk.peerLeft(me(), phone))
+            }
+            is LinkEndpoint.Event.Ask -> {
+                val hard = ComplexityScorer.budget(ev.question).complexity == Complexity.HARD
+                speak(listOfNotNull(aboutPeer(), talk.heardQuestion(me(), ev.question, hard)).joinToString(" "))
+            }
+            is LinkEndpoint.Event.Answer -> if (heardAnswer?.id == ev.id) {
+                heardAnswer = null
+                if (graph.settings.state.value.linkVoice) {
+                    speak(listOfNotNull(aboutPeer(), talk.answerIntro(), ev.text).joinToString(" "))
+                    feel(RickKompi.LinkFeel.HELPED)
+                    speak(talk.thanks(me()))
+                } else {
+                    controller.sayAndWait(ev.text)
+                }
+            }
             is LinkEndpoint.Event.Synced -> {
-                val got = "${ev.result.facts} bilgi ve ${ev.result.todos} yapılacak"
-                speak(
-                    if (phone) "PC'den $got geldi. Eşitlendik.${if (ev.more) " Daha var, bir kez daha eşitleyelim." else ""}"
-                    else "Telefondan $got geldi. Benimkileri gönderiyorum.",
-                )
+                if (ev.result.facts >= 5) feel(RickKompi.LinkFeel.HELPED)
+                speak(listOfNotNull(aboutPeer(), talk.synced(me(), phone, ev.result.facts, ev.result.todos, ev.more)).joinToString(" "))
             }
             else -> {}
         }
@@ -209,7 +254,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                     val reply = text.ifBlank { "Bunu cevaplayamadım." }
                     lastQa = ev.question to reply
                     val out = handling.withLock { link.answer(ev.id, reply, detail) } ?: return@launch
-                    speak("Cevabım hazır, telefona gönderiyorum.")
+                    speak(talk.answerReady(me()))
                     status = "Cevap telefona çalınıyor (≈ ${seconds(out.frames)} sn)…"
                     play(out.frames)
                     status = "✓ Cevap gönderildi. Telefon bir parçayı duyamazsa kendisi tekrar ister."
@@ -217,7 +262,8 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             }
             is LinkEndpoint.Event.Answer -> if (busy && ev.id == askedId) {
                 finishWaiting("✓ PC cevapladı (sohbete de eklendi).")
-                controller.addLinkAnswer(asked, ev.text, ev.detail, link.peerName.ifBlank { "PC" })
+                heardAnswer = ev
+                controller.addLinkAnswer(asked, ev.text, ev.detail, link.peerName.ifBlank { "PC" }, speak = false)
             }
             is LinkEndpoint.Event.Received -> if (phone && busy && ev.busy) status = "PC soruyu aldı, düşünüyor… Telefonu PC'nin yanında tutun."
             is LinkEndpoint.Event.Synced -> {
@@ -284,7 +330,11 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             play(frames)
             status = then
             delay(ANSWER_TIMEOUT_MS)
-            if (busy) finishWaiting("PC cevap vermedi. PC'de Rick → ☰ → 📱 Telefon bağlantısı ekranı açık mı, sesi açık mı? Tekrar deneyin.")
+            if (busy) {
+                finishWaiting("PC cevap vermedi. PC'de Rick → ☰ → 📱 Telefon bağlantısı ekranı açık mı, sesi açık mı? Tekrar deneyin.")
+                feel(RickKompi.LinkFeel.IGNORED)
+                speak(talk.noAnswer(me()))
+            }
         }
     }
 
@@ -292,13 +342,13 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         val (id, out) = link.ask(q) ?: return
         asked = q
         askedId = id
-        waitForReply("PC, sana bir şey soracağım.", "Soru PC'ye çalınıyor", out.frames, "Soru gitti; PC'nin cevabını dinliyorum…")
+        waitForReply(talk.asking(me()), "Soru PC'ye çalınıyor", out.frames, "Soru gitti; PC'nin cevabını dinliyorum…")
     }
 
     fun syncPc() {
         scope.launch {
             val out = handling.withLock { link.syncMessage() } ?: return@launch
-            waitForReply("PC, eşitleyelim.", "Değişiklikler PC'ye çalınıyor", out.frames, "Gitti; PC'nin değişikliklerini dinliyorum…")
+            waitForReply(talk.syncStart(me()), "Değişiklikler PC'ye çalınıyor", out.frames, "Gitti; PC'nin değişikliklerini dinliyorum…")
         }
     }
 
@@ -330,6 +380,15 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         if (!paired || pairingNow) Text("Diğer ekranda da aynı kod görünmeli. Farklıysa \"Bağlantıyı kes\"e basın.", color = JarvisColors.TextDim, fontSize = 12.sp)
     }
     if (paired) Text("✓ Bağlı: ${link.peerName.ifBlank { if (phone) "PC" else "telefon" }}. Bu ekran açıkken dinliyorum.", color = JarvisColors.Green, fontSize = 13.sp)
+    // How each feels (Kompişko's DUYGU): Rick's own mood and the one the other sent with its last message.
+    androidx.compose.runtime.key(moodTick) {
+        val mine = me()
+        val theirs = peer()
+        Text(
+            "${LinkTalk.face(mine)} Ben: ${LinkTalk.word(mine)}" + if (paired && theirs != null) "   ·   ${LinkTalk.face(theirs)} ${if (phone) "PC" else "Telefon"}: ${LinkTalk.word(theirs)}" else "",
+            color = JarvisColors.TextDim, fontSize = 13.sp,
+        )
+    }
 
     if (phone) {
         if (!paired) {
@@ -356,7 +415,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             code = null
             scope.launch {
                 status = "Telefonu çağırıyorum (bip sesi)…"
-                speak("Telefonu arıyorum.")
+                speak(talk.calling(me()))
                 var tries = 0
                 while (link.pairing && tries < PAIR_TRIES) {
                     // Never over the phone: wait while it is answering.
@@ -387,7 +446,8 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             code = null
             status = "Bağlantı kesildi. Karşı tarafa da haber veriliyor (ses); duymazsa orada da \"Bağlantıyı kes\"e basın."
             scope.launch {
-                speak("Görüşürüz, bağlantıyı kesiyorum.")
+                speak(talk.bye(me()))
+                feel(RickKompi.LinkFeel.PARTED)
                 bye?.let { play(it.frames) }
             }
         }) { Text("Bağlantıyı kes") }

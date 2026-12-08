@@ -16,7 +16,7 @@ data class SyncTodo(val text: String, val done: Boolean, val changedAt: Long)
 sealed class LinkMessage {
     /** The phone has read the pairing code: "it is me" (proves it holds the key). */
     @Serializable @SerialName("hello")
-    data class Hello(val name: String) : LinkMessage()
+    data class Hello(val name: String, val mood: String? = null) : LinkMessage()
 
     /** The other side cut the link. */
     @Serializable @SerialName("bye")
@@ -24,11 +24,11 @@ sealed class LinkMessage {
 
     /** The phone asks the PC's model. */
     @Serializable @SerialName("ask")
-    data class Ask(val id: Int, val question: String) : LinkMessage()
+    data class Ask(val id: Int, val question: String, val mood: String? = null) : LinkMessage()
 
     /** The PC's answer to [Ask] [id]. */
     @Serializable @SerialName("answer")
-    data class Answer(val id: Int, val text: String, val detail: String? = null) : LinkMessage()
+    data class Answer(val id: Int, val text: String, val detail: String? = null, val mood: String? = null) : LinkMessage()
 
     /**
      * Receipt for the phone's message [msg]: [missing] frames are sent again; empty = all arrived
@@ -51,6 +51,8 @@ sealed class LinkMessage {
         val todosGone: List<String> = emptyList(),
         /** More changes are waiting (a sync is kept short over sound): sync again for the rest. */
         val more: Boolean = false,
+        /** The sender's mood (a word), so the other can feel with it (Kompişko's DUYGU, D58). */
+        val mood: String? = null,
     ) : LinkMessage()
 }
 
@@ -200,6 +202,9 @@ data class LinkState(
     /** Memory facts deleted here (normalized text → when), so a sync does not bring them back. */
     val factsGone: Map<String, Long> = emptyMap(),
     val nextMsg: Int = 1,
+    /** How many times the two have talked, and when last (the greeting depends on it). */
+    val talks: Int = 0,
+    val lastTalkAt: Long = 0,
 )
 
 class LinkStateStore(private val store: TextStore) {
@@ -222,6 +227,13 @@ class LinkStateStore(private val store: TextStore) {
 
     /** Cuts the link: the key is gone, nothing from the other side is accepted any more. */
     fun forget() = update { LinkState(factsGone = it.factsGone, nextMsg = it.nextMsg) }
+
+    /** A talk began at [now]: how many there were before, and how long since the last (null: the first). */
+    fun noteTalk(now: Long): Pair<Int, Long?> {
+        val before = state
+        update { it.copy(talks = it.talks + 1, lastTalkAt = now) }
+        return before.talks to (if (before.lastTalkAt > 0) now - before.lastTalkAt else null)
+    }
 
     fun takeMsgId(): Int {
         val id = state.nextMsg

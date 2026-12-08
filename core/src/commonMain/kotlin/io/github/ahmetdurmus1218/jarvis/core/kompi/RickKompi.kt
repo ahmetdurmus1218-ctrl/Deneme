@@ -33,6 +33,25 @@ class RickKompi(private val store: TextStore? = null, seed: Long = 7L) {
         r
     }
 
+    /** What the other device did over the link (D58), felt like something a friend did. */
+    enum class LinkFeel { MET, REUNION, PEER_GLAD, PEER_DOWN, HELPED, PARTED, IGNORED }
+
+    /** The link moves the mood a little; it fades with time like any other feeling. */
+    suspend fun feelLink(f: LinkFeel, now: Long) = lock.withLock {
+        val d = kompi.duygu
+        when (f) {
+            LinkFeel.MET -> d.nudge(0.2f, 0.15f, -0.1f, now)
+            LinkFeel.REUNION -> d.nudge(0.35f, 0.25f, -0.15f, now)
+            // Empathy: the other's good mood lifts, its low mood pulls down a little.
+            LinkFeel.PEER_GLAD -> d.nudge(0.12f, 0.05f, 0f, now)
+            LinkFeel.PEER_DOWN -> d.nudge(-0.1f, 0f, 0f, now)
+            LinkFeel.HELPED -> d.nudge(0.2f, 0.05f, -0.1f, now)
+            LinkFeel.PARTED -> d.nudge(-0.15f, -0.05f, 0f, now)
+            LinkFeel.IGNORED -> d.nudge(-0.1f, 0f, 0.1f, now)
+        }
+        store?.write(FILE, kompi.save())
+    }
+
     /** The user emptied Rick's memory: Kompi forgets too. */
     suspend fun forgetAll() = lock.withLock {
         kompi.clearMemory()

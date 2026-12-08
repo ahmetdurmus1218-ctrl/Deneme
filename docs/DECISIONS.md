@@ -904,6 +904,21 @@ ise ayrı izin ve eşleştirme ister. Hoparlör ve mikrofon için yeni izin gere
   ve bip üst üste binmez. Eşleşme bipleri gidip gelirken hiçbir şey söylenmez. Bağlantı ekranındaki "🔊 Konuşmaları
   sesli söyle" anahtarıyla kapatılır (varsayılan açık). Rick'in sesi kapalıysa hiçbir şey söylenmez. Soru,
   sohbette sesle de sorulabilir: "Rick, PC'ye sor: …".
+- **Duygu ve doğallık (kullanıcı: "Gayet doğal, Kompişko gibi duygu vs her şey olmalı"):** `LinkTalk` ve
+  Kompi'nin `Duygu`su (D54/D57) kullanılır.
+  - *Kendi ruh hâli:* Her cümle cihazın o anki ruh hâline göre seçilir (neşeli, mutlu, sakin, hüzünlü, kırgın,
+    meraklı). Aynı cümle üst üste söylenmez; son 12 cümle hatırlanır.
+  - *Karşının ruh hâli:* Her mesaj göndericinin ruh hâlini tek bir kelimeyle taşır (birkaç bayt). Karşı taraf bu
+    değiştiğinde bir kez tepki verir ("Biraz keyifsiz gibisin, iyi misin?") ve kendi ruh hâli de biraz ona
+    kayar (empati).
+  - *Olaylar duyguyu değiştirir:* tanışmak ve uzun aradan sonra buluşmak sevindirir, yardım almak sevindirir,
+    ayrılmak biraz üzer, cevapsız kalmak biraz kırar. Hepsi zamanla söner (`Duygu.nudge`, yarı ömür 45 dk).
+  - *İlişki hafızası:* kaç kez ve en son ne zaman konuşulduğu tutulur (`talks`, `lastTalkAt`). Selam buna göre
+    değişir: ilk tanışma, "uzun zamandır konuşmamıştık, seni özledim", "yine biz".
+  - *Soruya tepki:* PC zor soruya ("Güzel soru, iç meclisimi toplayayım") ve kolay soruya ("Hemen söylüyorum")
+    farklı tepki verir. Telefon cevaptan sonra teşekkür eder.
+  - Ekranda iki tarafın yüzü ve ruh hâli görünür (😄 neşeli · 😔 hüzünlü …). PC modelinin cevabının tonu zaten
+    ruh hâli satırıyla ayarlanır (D57); doğruluk kuralları değişmez.
 - **Kesme:** İki tarafta da "Bağlantıyı kes" anahtarı siler. Önce "güle güle" çalınır; karşı taraf duyarsa o da
   unutur, duymazsa orada da basılır. Anahtar olmadan hiçbir mesaj açılamaz.
 - **Veri düşük:** yalnızca metin gider. Ses kaydı, görüntü ya da model dosyası gitmez; mikrofon sesi saklanmaz.

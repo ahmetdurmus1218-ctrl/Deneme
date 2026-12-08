@@ -192,6 +192,8 @@ sesleri çalar, öbürü mikrofonla dinler.
   Telefon soruyu bip sesleriyle söyler, PC cevabı yine sesle verir. Cevap telefonun sohbetine eklenir.
 - **Eşitle:** Hafıza ve yapılacaklar iki cihazda aynı olur. Sildikleriniz geri gelmez. "Daha var" yazarsa bir kez
   daha basın.
+- **Duygular:** İki Rick kendi ruh hâlleriyle konuşur, birbirlerinin moralini fark eder, uzun aradan sonra
+  birbirini özler. Bağlantı ekranında ikisinin de yüzü ve ruh hâli görünür.
 - **Sesli konuşma:** İki cihaz bip seslerinin yanında ne konuştuklarını Rick'in sesiyle de söyler. İstemezseniz
   bağlantı ekranındaki "🔊 Konuşmaları sesli söyle" anahtarını kapatın. Soruyu telefona sesle de sorabilirsiniz:
   "Rick, PC'ye sor: kara delikler nasıl oluşur".

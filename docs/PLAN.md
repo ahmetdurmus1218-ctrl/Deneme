@@ -172,7 +172,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.6.2: CI yeşil (koşu 47662174456), kullanıcı onayıyla yayımlandı.
 - [x] v1.7.0 (kod): hız (değişen bilgiyi son mesaja taşıma, telefonda canlı konuşmayı koruma, PC'de `-ngl 99` yerine `--fit`, görsel model işlemcide), kişisel soruları sohbete yönlendirme, daha dolu cevaplar, 1,6 sn dinleme, soruyla ilgili hafıza seçimi, Ayarlar'da "Rick ne kadar hızlı?" (D55). Kaynak yoksa modelin kendi bilgisiyle "kaynaksız" rozetli cevap (D56, kullanıcı açtı). Kompi Rick'in içinde: anında hafıza cevabı, kişi bilgilerini modelsiz kaydetme, ruh hâli, model yokken Kompi sohbeti; zor sorularda iç meclis (D57). v1.6.3 ayrıca yayımlanmadı, hepsi v1.7.0'da.
 - [x] v1.7.0: testler core 283, ui 50, desktop 73; CI yeşil (koşu 48003521691; emülatör GitHub'ın yavaş sanal telefonu yüzünden bir kez takıldı, yeniden çalıştırınca geçti). Kullanıcının "hepsini gönder" isteğiyle yayımlandı.
-- [x] v1.8.0 (kod): telefon ↔ PC bağlantısı — iki yönde de ses modemi (karekod kullanıcı isteğiyle kaldırıldı); eşleşmede ECDH ve 4 haneli kod; AES-GCM; PC'ye sor, hafıza ve yapılacakları kısa turlarla eşitleme, eksik parçayı yeniden isteme, bağlantıyı kesme; iki cihaz konuşmayı Rick'in sesiyle de söylüyor (D58). Gerçek odada denenmedi.
+- [x] v1.8.0 (kod): telefon ↔ PC bağlantısı — iki yönde de ses modemi (karekod kullanıcı isteğiyle kaldırıldı); eşleşmede ECDH ve 4 haneli kod; AES-GCM; PC'ye sor, hafıza ve yapılacakları kısa turlarla eşitleme, eksik parçayı yeniden isteme, bağlantıyı kesme; iki cihaz konuşmayı Rick'in sesiyle, kendi ruh hâlleriyle ve birbirlerinin moralini fark ederek söylüyor (D58). Gerçek odada denenmedi.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
@@ -206,6 +206,6 @@ ruh hâli, model yokken Kompi yedek sohbeti. Ardından kullanıcı Rick'in yava�
 v1.6.3 düzeltmeleri yazıldı (D55). Kullanıcı "kaynaksız" cevabı açtı (D56) ve Kompişko'nun birbiriyle konuşup çözüm üreten robotları için ne
 yapılabileceğini sordu ("veri çok düşük kalmalı"), sonra "hepsini birlikte gönder" dedi: v1.7.0 = D55 + D56 + D57
 (Kompi entegrasyonu, iç meclis). Ertelenen: telefon ↔ PC'nin internetsiz konuşması (COMPISHCO.md 6C, önce ölçüm). Kullanıcı bunu "karekodla"
-istedi (PC'nin kamerası yok, bağlantı her şeyi yapabilmeli), sonra "ikisi de sesle olsun" ve "konuşmalar sesli de olabilmeli" dedi: v1.8.0 = D58 (iki
+istedi (PC'nin kamerası yok, bağlantı her şeyi yapabilmeli), sonra "ikisi de sesle olsun" "konuşmalar sesli de olabilmeli" ve "Kompişko gibi duygulu ve doğal olsun" dedi: v1.8.0 = D58 (iki
 yönde ses modemi, sesle eşleşme + 4 haneli kod, PC'ye sor, eşitleme, bağlantıyı kesme). Sıradaki: kullanıcının gerçek odadaki geri bildirimi (sesin PC'ye ulaşıp ulaşmadığı,
 karekodun okunma hızı); gerekirse ses seviyesi ve sembol süresi ayarı.
