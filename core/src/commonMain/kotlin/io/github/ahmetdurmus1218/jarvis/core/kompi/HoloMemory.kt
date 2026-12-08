@@ -177,6 +177,23 @@ class HoloMemory(private val banks: Int = BANKS) {
     fun recallObject(s: String, r: String, candidates: Collection<String>): Recall? =
         best(bankOf(s, r), candidates.distinct().filter { it != s }.map { it to key(s, r, it) })
 
+    /**
+     * Every object of [s] [r] that clearly stands out ("Anneniz çay ve kahve sever"), strongest first, at most [max].
+     * Used when two values tie and [recallObject] would rather say nothing.
+     */
+    fun recallObjects(s: String, r: String, candidates: Collection<String>, max: Int = 3): List<Recall> {
+        val bank = bankOf(s, r)
+        val g = gecici[bank]; val k = kiler[bank]
+        val both = FloatArray(Hv.D) { g[it] + k[it] }
+        val noise = noiseOf(bank)
+        val scored = candidates.distinct().filter { it != s }.map { it to Hv.dot(both, key(s, r, it)) / Hv.D }.sortedByDescending { it.second }
+        val top = scored.firstOrNull()?.second ?: return emptyList()
+        val strong = scored.filter { it.second > MIN_STRENGTH && it.second > NOISE_FACTOR * noise && it.second > top * 0.5f }
+        if (strong.size == scored.size && scored.size > max) return emptyList() // everything equally loud: noise
+        val rest = scored.getOrNull(strong.size)?.second ?: 0f
+        return strong.take(max).map { Recall(it.first, it.second, it.second - rest) }.filter { it.margin > MIN_MARGIN }
+    }
+
     /** "Who [r] [o]?" — the subject among [candidates]. */
     fun recallSubject(r: String, o: String, candidates: Collection<String>): Recall? =
         best(bankOf("~$r", o), candidates.distinct().filter { it != o }.map { it to key(it, r, o) })

@@ -292,6 +292,57 @@ Bir gazeteci aynı soruyu sorunca cümlenin kaynağını görebilirdi; görmediy
   aracından atıfla cevaplanır.
 - Ruh hâli (`Duygu`) ve merak (yakın akrabanın adını bir kez sorma) doğrudan 8.2 ve 8.7'ye taşınabilir.
 
+## 6B. Karşılaştırma: Kompi ile Rick'in bugünkü hafızası (2026-12-08)
+
+Ölçüm `core/src/jvmTest/.../KompiVsRickBench.kt` ile, Rick'in **gerçek** kodu (`FactExtractor`, `MemoryStore`,
+`SystemPrompt`) ve Kompi aynı cümlelerle çalıştırılarak yapıldı.
+
+**Ölçülemeyen:** Rick'in dil modeliyle (Gemma 4 E4B) yaptığı bilgi çıkarma ve sohbet. Bu oturumda modeli indirmek için
+gereken ağ izni yoktu. Aşağıdaki "Rick" satırları modelsiz kural katmanıdır. Modelli Rick büyük olasılıkla bu
+cümlelerin hepsini anlar, ama bu burada **test edilmedi**.
+
+### Rick'in bugünkü hafızası nasıl çalışıyor (koddan)
+
+- Bilgiler düz cümle olarak bir dosyada tutulur (en çok 500, en eskisi silinir; 500 kayıt ≈ 35 KB).
+- Modele her soruda **yalnızca en yeni 30 kayıt** gider (`SystemPrompt.MEMORY_IN_PROMPT`). Daha eskiler ancak model
+  kendiliğinden `hafiza_listele` aracını çağırırsa görülür.
+- Kural katmanı yalnızca kullanıcının **kendisi** hakkındaki kalıpları yakalar (ad, şehir, iş, sevdikleri, alerji,
+  doğum günü, "unutma: …"). Aile bilgileri ("Annem çay sever") yalnızca model kuruluysa kaydedilir.
+
+### Sonuçlar
+
+| Ölçüt | Rick (kural katmanı, modelsiz) | Kompi |
+|---|---|---|
+| 18 günlük cümleden kaydettiği | 8 (kullanıcının kendisiyle ilgili olanlar) | 11 (aile ve kişi bilgileri) |
+| Kaydettiğini doğru cevaplama | Modelsiz cevap veremez | 11/18 (biri hafızadan değil, ezber cümleden) |
+| Aynı soruyu farklı sorma | Model gerekir | 9/12 |
+| Bilgi değişince ("Hayır, adı Ece") | Eski ve yeni kayıt ikisi de durur, model yeniyi seçmeli | 3/3 (düzeltmeden sonra; önce 0/3 idi) |
+| 30'dan eski bilgi | Yalnızca model araç çağırırsa | Doğrudan; ~1000 bilgiye kadar kusursuz |
+| 500'den eski bilgi | Silinir | Solar; tekrarlanan kalır |
+| Hafıza boyutu | 35 KB (500 kayıt) | 256 KB sabit (toplam durum 948 KB) |
+| Cevap süresi | Model süresi (bu makinede ölçülemedi) | 0,8 ms |
+
+İki sistem **birbirini tamamlıyor**: Rick'in kuralları alerji, doğum günü, "sevmem" ve "unutma: …" gibi cümleleri
+yakalıyor; Kompi bunları kaçırıyor. Kompi ise aile ve kişi bilgilerini modelsiz yakalıyor; Rick'in kuralları
+bunları kaçırıyor.
+
+### Kompi'nin zayıf yanları (ölçülen)
+
+- Kalıp dışı cümleleri anlamıyor: "Eşim öğretmen", "Babam emekli oldu", "Fenerbahçe'yi tutuyorum".
+- Kalıp dışı soruları anlamıyor: "Kızımın adını hatırlıyor musun?", "Annemin sevdiği şey ne?", "Elif kim?".
+- Sohbet dili modelinin yerini tutmaz (6A).
+
+### Karar
+
+Kompi Rick'in **yerine** geçmez. Rick'e iki yerde eklenmeli:
+
+1. **Doğru hatırlama:** soruyla ilgili eski bilgiler modele en yeni 30 kaydın yanında verilmeli. Bugün 31. kayıt ve
+   sonrası pratikte görünmüyor.
+2. **Hızlı ve modelsiz cevap:** "Kızımın adı ne?" gibi sorulara model beklenmeden anında cevap. Model kurulu
+   değilken yedek sohbet.
+
+Bunlar v1.7.0'da uygulanacak.
+
 ## 7. Rick'te bugün ne var, ne eksik? (v1.6.2 koduna göre)
 
 | Compishco | Rick'teki karşılığı | Eksik |

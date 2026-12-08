@@ -22,6 +22,8 @@ data class Utterance(
     /** Relatives / people mentioned with "my" ("kızım"): root → display. */
     val mine: Map<String, String> = emptyMap(),
     val loud: Boolean = false,
+    /** The user is correcting something said before ("Hayır, …", "… artık …"): the new value replaces the old. */
+    val correction: Boolean = false,
 )
 
 enum class Intent { SELAM, VEDA, TESEKKUR, OVGU, HAKARET, OZUR, GULME, HIS_IYI, HIS_KOTU, BILGI, SORU, UNUT, SOHBET }
@@ -129,9 +131,15 @@ object Anla {
 
     private fun firstPerson(verbKey: String) = Regex("(im|um|rim|rum|yorum|iz|uz)$").containsMatchIn(verbKey)
 
+    /** "Hayır, kızımın adı Ece" / "Annem artık kahve sever": the correction words, removed before parsing. */
+    private val CORRECTION_LEAD = Regex("^\\s*(hayır|hayir|yok|aslında|aslinda|pardon|yanlış söyledim|yanlis soyledim)[,.!]?\\s+", RegexOption.IGNORE_CASE)
+    private val CORRECTION_WORD = Regex("(^|\\s)(artık|artik|aslında|aslinda|şimdi|simdi)(?=\\s)", RegexOption.IGNORE_CASE)
+
     fun parse(raw: String, loud: Boolean = false): Utterance {
         val norm = Turkish.normalize(raw)
-        val ws = words(raw)
+        val cleaned = raw.replace(CORRECTION_LEAD, "").replace(CORRECTION_WORD, " ").trim()
+        val correction = cleaned != raw.trim()
+        val ws = words(cleaned)
         val keys = ws.map { it.key }
         val isQuestion = raw.trim().endsWith("?") || keys.any { it in QWORDS } ||
             keys.any { it.matches(Regex("m[iu](s[iu]n|y[iu]m|y[iu]z|s[iu]n[iu]z|d[iu]r)?")) }
@@ -143,7 +151,7 @@ object Anla {
         }
         val keywords = ws.filter { it.key !in STOP && it.key !in QWORDS && it.key.length >= 3 }.map { nounRoot(it) }.distinct()
 
-        fun base(intent: Intent) = Utterance(raw, norm, intent, keywords = keywords, mine = mine, loud = shouting)
+        fun base(intent: Intent) = Utterance(raw, norm, intent, keywords = keywords, mine = mine, loud = shouting, correction = correction)
 
         if (hasAny(norm, listOf("unut", "aklindan cikar", "sil bunu"))) return fact(ws, base(Intent.UNUT)) ?: base(Intent.UNUT)
         fact(ws, base(if (isQuestion) Intent.SORU else Intent.BILGI))?.let { return it }
@@ -299,10 +307,20 @@ object Anla {
     }
 
     /** "İstanbul'da" → "İstanbul", "kahveyi" → "kahve" (display with Turkish letters kept). */
+    /**
+     * The word as it would be said bare: case endings off ("kahveyi" → "kahve", "çayı" → "çay"), but a word
+     * that simply ends in a vowel keeps it ("kahve", not "kahv": only ı/i/u/ü can be the accusative ending).
+     */
     private fun displayRoot(w: Word): String {
         if (w.proper) return w.display
-        val root = nounRoot(w)
+        relative(w.key)?.let { return RELATIVE_DISPLAY[it.first] ?: it.first }
         val lower = Turkish.lowercase(w.display)
-        return if (Turkish.normalize(lower).startsWith(root)) lower.take(root.length) else root
+        var k = w.key
+        repeat(2) {
+            val s = NOUN_SUFFIXES.firstOrNull { k.endsWith(it) && k.length - it.length >= 3 }
+            if (s != null) k = k.removeSuffix(s)
+        }
+        if (k == w.key && k.length >= 4 && k.last() in "iu" && k[k.length - 2] !in "aeiou") k = k.dropLast(1)
+        return lower.take(k.length)
     }
 }

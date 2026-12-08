@@ -4,7 +4,7 @@ import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
 import kotlin.random.Random
 
 /** What kind of answer Kompi gave (for tests, the UI and the language model's prompt). */
-enum class ReplyKind { HAFIZA_CEVAP, HAFIZA_KAYIT, HAFIZA_PEKISTI, UNUTTU, BILMIYOR, TEKRAR_SORU, BAGIRMA, HAKARET, OZUR, TESEKKUR, OVGU, SELAM, VEDA, GULME, EMPATI, DOGACLAMA, MERAK, SESSIZ }
+enum class ReplyKind { HAFIZA_CEVAP, HAFIZA_KAYIT, HAFIZA_PEKISTI, HAFIZA_DUZELTME, UNUTTU, BILMIYOR, TEKRAR_SORU, BAGIRMA, HAKARET, OZUR, TESEKKUR, OVGU, SELAM, VEDA, GULME, EMPATI, DOGACLAMA, MERAK, SESSIZ }
 
 data class Reply(val text: String, val kind: ReplyKind, val mood: Mood, val recall: Recall? = null)
 
@@ -90,9 +90,14 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
         if (u.intent == Intent.BILGI && s != null && rel != null && o != null) {
             know(o, u.objDisplay ?: o)
             if (u.subjectDisplay != null && s != "ben") know(s, u.subjectDisplay)
+            // A name or a home has one value; anything the user marks as a correction replaces the old one.
+            val old = memory.recallObject(s, rel, lexicon.keys)?.word
+            val corrected = old != null && old != o && (u.correction || rel in SINGLE_VALUED)
+            if (corrected) memory.forget(s, rel, old!!)
             val again = memory.store(s, rel, o, candidates = lexicon.keys)
-            if (!again) duygu.surprise(now)
             val said = fact(s, u.subjectDisplay, rel, u.objDisplay ?: o)
+            if (corrected) return r(pick("duzeltme").replace("{F}", said), ReplyKind.HAFIZA_DUZELTME)
+            if (!again) duygu.surprise(now)
             return if (again) r(pick("pekisti").replace("{F}", said), ReplyKind.HAFIZA_PEKISTI)
             else r(pick("kayit").replace("{F}", said), ReplyKind.HAFIZA_KAYIT)
         }
@@ -100,6 +105,15 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
             val repeated = isRepeat(u.norm, now)
             val rec = if (s != null) memory.recallObject(s, rel, lexicon.keys) else memory.recallSubject(rel, o!!, lexicon.keys)
             val pre = if (repeated) pick("tekrar") + " " else ""
+            if (rec == null && s != null) {
+                // Two values that tie ("çay" and "kahve") are both said rather than neither.
+                val many = memory.recallObjects(s, rel, lexicon.keys)
+                if (many.size >= 2) {
+                    val list = many.map { lexicon[it.word] ?: it.word }
+                    val joined = list.dropLast(1).joinToString(", ") + " ve " + list.last()
+                    return r(pre + fact(s, u.subjectDisplay, rel, joined), if (repeated) ReplyKind.TEKRAR_SORU else ReplyKind.HAFIZA_CEVAP, many.first())
+                }
+            }
             if (rec == null) {
                 val who = if (s != null) fact(s, u.subjectDisplay, rel, null) else null
                 return r(pre + pick("bilmiyor").replace("{Q}", who ?: "bunu"), if (repeated) ReplyKind.TEKRAR_SORU else ReplyKind.BILMIYOR)
@@ -179,6 +193,8 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
     companion object {
         const val LEXICON_MAX = 4096
         const val WEAK = 0.45f
+        /** Relations with one value at a time: a new one replaces the old (a name, where someone lives). */
+        val SINGLE_VALUED = setOf("ad", "yasa")
         const val REPEAT_WINDOW_MS = 15 * 60_000L
 
         /** Relative → (stem for "your …", vowel group). oğul → oğl-unuz, köpek → köpeğ-iniz. */
@@ -263,6 +279,7 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
                 Mood.SASKIN to listOf("Bunu bilmiyordum! {F} Not ettim.", "Ooo, yeni bir bilgi: {F}"),
                 Mood.KIRGIN to listOf("Peki, not ettim.", "Tamam. {F}"),
             ),
+            "duzeltme" to mapOf(Mood.STANDART to listOf("Düzelttim: {F}", "Tamam, eskisini sildim. {F}")),
             "pekisti" to mapOf(
                 Mood.STANDART to listOf("Bunu zaten biliyordum, şimdi iyice aklıma kazındı: {F}", "Evet, hatırlıyorum. {F} Artık unutmam."),
             ),

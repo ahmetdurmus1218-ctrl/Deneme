@@ -124,6 +124,24 @@ class AnlaTest {
     }
 
     @Test
+    fun bareObjectsKeepTheirLastVowel() {
+        assertEquals("kahve", Anla.parse("Annem kahve sever").objDisplay)
+        assertEquals("kahve", Anla.parse("Annem kahveyi sever").objDisplay)
+        assertEquals("çay", Anla.parse("Annem çayı sever").objDisplay)
+    }
+
+    @Test
+    fun correctionWordsAreMarkedAndRemoved() {
+        val u = Anla.parse("Hayır, kızımın adı Ece")
+        assertTrue(u.correction)
+        assertEquals("Ece", u.objDisplay)
+        val v = Anla.parse("Annem artık kahve sever")
+        assertTrue(v.correction)
+        assertEquals("kahve", v.objDisplay)
+        assertFalse(Anla.parse("Annem kahve sever").correction)
+    }
+
+    @Test
     fun recognizesFeelingsAndManners() {
         assertEquals(Intent.HAKARET, Anla.parse("Aptal makine").intent)
         assertEquals(Intent.OZUR, Anla.parse("Özür dilerim").intent)
@@ -287,6 +305,33 @@ class KompiTest {
         assertTrue(aboutIt.isNotEmpty(), replies.toString())
         // Said back as Kompi would say it: "your father", never "my father".
         assertTrue(aboutIt.none { it.contains("babamla", ignoreCase = true) }, aboutIt.toString())
+    }
+
+    @Test
+    fun aCorrectionReplacesTheOldValue() {
+        val k = Kompi(seed = 7)
+        k.say("Kızımın adı Elif")
+        k.say("Annem çay sever")
+        k.say("Babam Ankara'da yaşıyor")
+        assertEquals(ReplyKind.HAFIZA_DUZELTME, k.say("Hayır, kızımın adı Ece").kind)
+        assertEquals(ReplyKind.HAFIZA_DUZELTME, k.say("Annem artık kahve sever").kind)
+        // A name or a home has one value: no "hayır" needed.
+        assertEquals(ReplyKind.HAFIZA_DUZELTME, k.say("Babam İzmir'de yaşıyor").kind)
+        assertTrue(k.say("Kızımın adı ne?").text.contains("Ece"))
+        val likes = k.say("Annem ne sever?").text
+        assertTrue(likes.contains("kahve") && !likes.contains("çay"), likes)
+        val home = k.say("Babam nerede yaşıyor?").text
+        assertTrue(home.contains("İzmir") && !home.contains("Ankara"), home)
+    }
+
+    @Test
+    fun twoLikesAreBothSaid() {
+        val k = Kompi(seed = 7)
+        k.say("Annem çay sever")
+        k.say("Annem kahve sever")
+        val r = k.say("Annem ne sever?")
+        assertEquals(ReplyKind.HAFIZA_CEVAP, r.kind)
+        assertTrue(r.text.contains("çay") && r.text.contains("kahve"), r.text)
     }
 
     @Test

@@ -762,3 +762,11 @@ o an bulunan metnin yeniden birleştirilmesiydi.
 (kullanıcı onayı bekliyor): `HoloMemory` → kişi kartları ve unutan hafıza; `Duygu` → ruh hâli; `Kompi` → dil modeli
 yüklenemediğinde modelsiz yedek sohbet (cevaplar "doğaçlama, kaynaksız" etiketli). Testler: `KompiTest.kt`
 (HoloMemory 7, Anla 5, Dogaclama 5, Kompi 10).
+
+**Ek (2026-12-08) — Rick ile karşılaştırma:** `KompiVsRickBench` (COMPISHCO.md 6B). Rick'in bugünkü hafızası
+modele yalnızca en yeni 30 kaydı veriyor; kural katmanı aile bilgilerini kaydetmiyor. Kompi aile bilgilerini
+modelsiz kaydedip 0,8 ms'de cevaplıyor ama kalıp dışı cümleleri anlamıyor. Karşılaştırmada bulunan Kompi hatası
+düzeltildi: bilgi değişince ("Hayır, kızımın adı Ece", "Annem artık kahve sever") eski değer silinip yenisi yazılıyor.
+Ad ve yaşanan yer tek değerli sayılıyor. İki eşit değer ("çay ve kahve") birlikte söyleniyor. Model tarafı bu
+oturumda ölçülemedi: Hugging Face'e ağ izni verilmedi.
+

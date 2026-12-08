@@ -195,4 +195,8 @@ Gazetesi 2026 röportajı) yeniden yazıldı. Ardından kullanıcı boyut mimari
 istedi: `core/kompi/` araştırma motoru yazıldı (sabit 256 KB holografik bellek, MegaHAL tarzı doğaçlama, ELIZA
 yansıtması, ruh hâli; toplam durum ≈ 948 KB), 27 test eklendi, sonuçlar COMPISHCO.md 6A ve D54'te. Motor uygulamaya
 bağlı değil. Sıradaki: kullanıcının onayıyla v1.7.0 (ruh hâli + unutan hafıza, `HoloMemory` ve `Duygu` ile) ve
-isteğe bağlı modelsiz yedek sohbet.
+isteğe bağlı modelsiz yedek sohbet. Oturum 6 (2026-12-08): Kullanıcı v1.7.0 önerisini (hafıza + ruh hâli + modelsiz yedek
+sohbet) onayladı ve Rick ile karşılaştırma istedi. `KompiVsRickBench` yazıldı (COMPISHCO.md 6B): Rick modele yalnızca
+son 30 kaydı veriyor; Kompi düzeltme hatası giderildi. Model tarafı ölçülemedi (Hugging Face izni yok). Sıradaki: v1.7.0
+uygulaması — soruyla ilgili eski bilgileri modele verme, aile bilgilerini modelsiz kaydetme, anında hafıza cevabı,
+ruh hâli, model yokken Kompi yedek sohbeti.
