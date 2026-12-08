@@ -262,10 +262,35 @@ def depth():
                 print(f"RUN {repo}/{f}: ERROR {e}")
 
 
+VOICE_REPOS = [
+    "ozgurguler/ahenk-tts-tr", "ozgurguler/ahenk-cep-tr", "alicangunduz/nefes-0.5",
+    "Karayakar/Orpheus-TTS-Turkish-PT-5000", "onnx-community/chatterbox-multilingual-ONNX", "ResembleAI/chatterbox",
+    "erkint/zerre-tts", "freyavoice/Freya-TTS", "csukuangfj/vits-piper-tr_TR-fettah-medium",
+]
+
+
+def voice():
+    """Expressive Turkish voices (laughing, crying, singing): cards, files, licenses. Read-only."""
+    for q in ["turkish tts", "tts-tr", "piper tr_TR", "ahenk", "turkish emotion tts", "turkish singing"]:
+        hf_search(urllib.parse.quote(q), limit=12)
+    hf_files("rhasspy/piper-voices", r"^tr/.*(onnx|json|MODEL_CARD)$")
+    for repo in VOICE_REPOS:
+        hf_files(repo, r"\.(onnx|safetensors|bin|pt|gguf|json|md|txt)$")
+        for name in ["README.md"]:
+            try:
+                card = get(f"https://huggingface.co/{repo}/raw/main/{name}")
+                print(f"CARD {repo} ----8<----\n{card[:7000]}\n----8<----")
+            except Exception as e:  # noqa: BLE001
+                print(f"CARD {repo}: ERROR {e}")
+
+
 def main():
     section = sys.argv[1] if len(sys.argv) > 1 else "all"
     if section == "depth":
         depth()
+        return
+    if section == "voice":
+        voice()
         return
     if section in ("all", "maven"):
         for c in GOOGLE_COORDS:

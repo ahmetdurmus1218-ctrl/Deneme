@@ -19,6 +19,8 @@ jobs:
         run: |
           pip install --quiet ai-edge-litert numpy || true
           python3 tools/probe.py depth
+      - name: Expressive Turkish voices
+        run: python3 tools/probe.py voice
       - name: TLS chain SPKI pins (for certificate pinning)
         run: |
           for h in huggingface.co cdn-lfs.hf.co cas-bridge.xethub.hf.co download.kiwix.org mirror.download.kiwix.org github.com objects.githubusercontent.com release-assets.githubusercontent.com storage.googleapis.com; do
