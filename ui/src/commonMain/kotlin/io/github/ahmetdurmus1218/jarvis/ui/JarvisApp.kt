@@ -143,6 +143,10 @@ class AppGraph(
         myMood = { kompi.mood.name },
         myLevel = { learning.level() },
     ) { bridge.deviceName }
+    private companion object {
+        /** Exploring general knowledge on its own: at most one article this often (the user's own topics come first). */
+        const val EXPLORE_EVERY_MS = 10 * 60_000L
+    }
     /** What the two say aloud to each other, in their moods (D58). */
     val linkTalk = io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk()
     /** Self-improvement: lessons from corrections / likes and the idle research notebook (sealed). */
@@ -159,9 +163,14 @@ class AppGraph(
         val r = researcher ?: return null
         if (!settings.state.value.selfLearning || wiki?.isReady() != true) return null
         val facts = if (memory.enabled()) memory.list().map { it.text } else emptyList()
-        val topic = r.topics(facts, library.books().map { it.title }, recentQuestions).firstOrNull() ?: return null
+        val now = NowProvider.System.now().epochMillis
+        // Nothing the user cares about is left: explore general knowledge, now and then (D60).
+        val topic = r.topics(facts, library.books().map { it.title }, recentQuestions).firstOrNull()
+            ?: r.explore()?.takeIf { now - lastExplore >= EXPLORE_EVERY_MS }?.also { lastExplore = now }
+            ?: return null
         return r.research(topic)
     }
+    private var lastExplore = 0L
 
     /** The simulated home (lights, coffee machines) behind the home voice commands and the Ev panel. */
     val home = io.github.ahmetdurmus1218.jarvis.core.home.SmartHome()

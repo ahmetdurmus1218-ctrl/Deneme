@@ -451,3 +451,38 @@ class LearningGrowsWithoutGrowingTest {
         assertTrue(back.lessons.isEmpty() && back.read.isEmpty())
     }
 }
+
+class LearnsByItselfTest {
+
+    @Test
+    fun whatComesNextTellsHowTheAnswerWent() {
+        val q = "Kara delikler nasıl oluşur?"
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.LIKED, io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.judge(q, "Teşekkürler, süper!"))
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.LIKED, io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.judge(q, "Sağ ol Rick"))
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.NONE, io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.judge(q, "Teşekkürler ama bu sorumun cevabı değil"), "a 'but' is not praise")
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.MISSED, io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.judge(q, "Anlamadım"))
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.MISSED, io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.judge(q, "Kara delikler nasıl oluşuyor peki?"), "the same question again")
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.NONE, io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.judge(q, "Yarın hava nasıl olacak?"))
+    }
+
+    @Test
+    fun itNeverRunsOutOfThingsToRead() {
+        val l = io.github.ahmetdurmus1218.jarvis.core.learning.Learning(object : TextStore {
+            val m = HashMap<String, String>()
+            override fun read(name: String) = m[name]
+            override fun write(name: String, text: String) { m[name] = text }
+        }) { 1L }
+        val wiki = io.github.ahmetdurmus1218.jarvis.core.knowledge.Wikipedia(object : io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimBackend {
+            override fun isReady() = false
+            override suspend fun titleSearch(query: String, limit: Int) = emptyList<io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit>()
+            override suspend fun fullTextSearch(query: String, limit: Int) = emptyList<io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit>()
+            override suspend fun article(path: String): Pair<String, String>? = null
+        })
+        val r = io.github.ahmetdurmus1218.jarvis.core.learning.Researcher(wiki, l)
+        assertTrue(r.topics(emptyList(), emptyList(), emptyList()).isEmpty())
+        val first = r.explore()!!
+        l.markResearched(first)
+        assertTrue(r.explore() != first)
+        assertTrue(io.github.ahmetdurmus1218.jarvis.core.learning.Researcher.EXPLORE.size >= 80)
+    }
+}

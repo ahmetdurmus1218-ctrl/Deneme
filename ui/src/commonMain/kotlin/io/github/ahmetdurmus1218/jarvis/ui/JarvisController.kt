@@ -43,6 +43,8 @@ data class Turn(
     val offer: io.github.ahmetdurmus1218.jarvis.core.assistant.Offer? = null,
     /** The user's answer to [offer] (null: not answered yet). */
     val offerAnswer: Boolean? = null,
+    /** False for Rick's own notes (a correction acknowledged, the PC's answer): nothing to learn from them (D60). */
+    val learnable: Boolean = true,
 )
 
 enum class CoreMode { IDLE, LISTENING, THINKING, SPEAKING }
@@ -78,7 +80,7 @@ class JarvisController(
             io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(text, io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK, baslik = "$from cevapladı")),
         )
         _turns.value = _turns.value + Turn(
-            id, "💻 $question", scenes = listOf(scene), detay = detail, done = true,
+            id, "💻 $question", scenes = listOf(scene), detay = detail, done = true, learnable = false,
             kaynaklar = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.Kaynak(from, "arac", "bağlantı")),
         )
         if (speak) say(text)
@@ -608,9 +610,28 @@ class JarvisController(
             ),
         )
         updateTurn(target.id) { it.copy(feedback = -1) }
-        _turns.value = _turns.value + Turn(id, text, scenes = listOf(reply), done = true)
+        _turns.value = _turns.value + Turn(id, text, scenes = listOf(reply), done = true, learnable = false)
         say(reply.sahne.ses)
         return true
+    }
+
+    /**
+     * What the user says right after an answer tells how it went (D60): thanks keep it as a good
+     * example, "anlamadım" or the same question again puts it on the reading list. Nothing to press.
+     */
+    private fun learnImplicitly(text: String) {
+        val l = learning ?: return
+        if (!settings.state.value.selfLearning) return
+        val prev = _turns.value.lastOrNull { it.done } ?: return
+        if (!prev.learnable || prev.error != null || prev.scenes.isEmpty() || prev.feedback != 0) return
+        when (io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.judge(prev.user, text)) {
+            io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.LIKED -> {
+                l.like(prev.user, answerText(prev))
+                updateTurn(prev.id) { it.copy(feedback = 1) }
+            }
+            io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.MISSED -> l.noteGap(prev.user)
+            io.github.ahmetdurmus1218.jarvis.core.learning.ImplicitFeedback.Verdict.NONE -> {}
+        }
     }
 
     fun send(text: String) {
@@ -637,6 +658,7 @@ class JarvisController(
             }
         }
         if (learnCorrection(clean)) return
+        learnImplicitly(clean)
         // "geri", "ana ekran", "aşağı kaydır": move around without a new answer covering the screen.
         when (val nav = io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter.route(clean)) {
             QuickCommand.Back, QuickCommand.MainScreen, is QuickCommand.Page -> {

@@ -162,9 +162,9 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
             .map { it.first }
     }
 
-    fun addNote(topic: String, title: String, path: String, text: String): ResearchNote? {
+    fun addNote(topic: String, title: String, path: String, text: String, uses: Int = 0): ResearchNote? {
         if (state.notes.any { it.path == path } || text.isBlank()) return null
-        val note = ResearchNote(state.nextId, topic, title, path, text, clock())
+        val note = ResearchNote(state.nextId, topic, title, path, text, clock(), uses = uses)
         state = state.copy(nextId = state.nextId + 1, notes = keepNotes(state.notes + note))
         save()
         return note
@@ -290,6 +290,8 @@ class Researcher(private val wiki: Wikipedia, private val learning: Learning) {
 
     /** One research step: the best article for [topic] not yet in the notebook. */
     suspend fun research(topic: String): ResearchNote? {
+        // Read because a question could not be answered: worth keeping a little longer from the start.
+        val fromGap = learning.gaps().any { WikiQuery.clean(it).equals(topic, ignoreCase = true) }
         learning.markResearched(topic)
         if (!wiki.isReady()) return null
         val known = learning.notes().map { it.path }.toSet()
@@ -297,13 +299,34 @@ class Researcher(private val wiki: Wikipedia, private val learning: Learning) {
         val article = wiki.read(hit.path) ?: return null
         val lead = leadSentences(article.text)
         if (lead.length < 40) return null
-        val note = learning.addNote(topic, article.title, hit.path, lead) ?: return null
+        val note = learning.addNote(topic, article.title, hit.path, lead, uses = if (fromGap) 1 else 0) ?: return null
         // Curiosity: names in what was just read become the next things to read about.
         learning.curious(properNouns(lead).filter { Turkish.normalize(it) != Turkish.normalize(article.title) }.distinct().take(3))
         return note
     }
 
+    /**
+     * When nothing the user cares about is left to read: a broad topic of general knowledge, so Rick
+     * keeps learning by itself (the curiosity chain then goes on from what it read). Null when all are done.
+     */
+    fun explore(): String? = EXPLORE.firstOrNull { !learning.researched(it) }
+
     companion object {
+        /** Broad starting points of general knowledge (science, history, geography, health, culture, technology). */
+        val EXPLORE = listOf(
+            "Fotosentez", "Hücre", "DNA", "Evrim", "Bağışıklık sistemi", "Beyin", "Kalp", "Vitamin", "Uyku", "Aşı",
+            "Güneş Sistemi", "Kara delik", "Büyük Patlama", "Ay", "Mars", "Yerçekimi", "Işık", "Elektrik", "Atom", "Periyodik tablo",
+            "Su döngüsü", "İklim değişikliği", "Deprem", "Volkan", "Okyanus", "Yağmur ormanı", "Çöl", "Kutup bölgesi",
+            "Türkiye", "İstanbul", "Anadolu", "Göbeklitepe", "Hitit", "Truva", "Selçuklu İmparatorluğu", "Osmanlı İmparatorluğu",
+            "Türkiye Cumhuriyeti", "Mustafa Kemal Atatürk", "Kurtuluş Savaşı", "İpek Yolu", "Mezopotamya", "Antik Mısır",
+            "Antik Yunan", "Roma İmparatorluğu", "Rönesans", "Sanayi Devrimi", "Birinci Dünya Savaşı", "İkinci Dünya Savaşı",
+            "Matematik", "Pi sayısı", "Asal sayı", "Geometri", "Olasılık", "İstatistik", "Algoritma", "Bilgisayar", "İnternet",
+            "Yapay zekâ", "Programlama dili", "Yarı iletken", "Yenilenebilir enerji", "Güneş enerjisi", "Rüzgâr enerjisi",
+            "Felsefe", "Psikoloji", "Ekonomi", "Enflasyon", "Demokrasi", "Hukuk", "Dil", "Türkçe", "Edebiyat", "Divan edebiyatı",
+            "Yunus Emre", "Mevlânâ Celâleddîn-i Rûmî", "Mimar Sinan", "Müzik", "Resim", "Sinema", "Futbol", "Olimpiyat Oyunları",
+            "Tarım", "Buğday", "Çay", "Kahve", "Arı", "Kuş", "Balina", "Dinozor", "Orman", "Toprak",
+        )
+
         private val NOT_NAMES = setOf(
             "ben", "benim", "bana", "beni", "biz", "bizim", "sen", "senin", "o", "bu", "su", "bugun", "yarin", "dun",
             "evet", "hayir", "rick", "jarvis", "merhaba", "tamam", "lutfen", "cok", "her", "hep",

@@ -957,3 +957,23 @@ Model her soruda bunları kullanır.
 - **İç meclis telefonda da varsayılan açık:** yalnızca zor sorularda çalışır; Ayarlar'dan kapatılabilir.
 - **Gelişim seviyesi:** 1 + √(düzeltme×4 + beğeni×2 + not + kullanım/3 + okunan konu/5). Hafıza ekranında görünür.
   Bağlantıda iki taraf seviyelerini söyler ("Seviyem 6, seninki 9. Senden öğreneceğim çok şey var!").
+
+## D60 — Kullanıcı uğraşmadan kendi kendine öğrenme (v1.8.0)
+
+**İstek (kullanıcı, 2026-12-08):** "Kendini geliştirmesiyle ben uğraşamam; kendi öğrenmeli, verilerle."
+
+**Kararlar**
+- **Örtük geri bildirim (`ImplicitFeedback`):** 👍/👎 gerekmez. Cevaptan sonraki mesaja bakılır:
+  - Kısa bir teşekkür ya da övgü ("Teşekkürler", "Süper", "Sağ ol"; içinde "ama/fakat" yoksa) cevabı iyi örnek
+    olarak saklar.
+  - "Anlamadım", "olmadı", "yanlış" ya da aynı sorunun başka sözlerle tekrarı (terimlerin %70'i ortak) soruyu
+    "eksik" listesine yazar. Rick boştayken önce onu araştırır.
+  - Rick'in kendi notları (düzeltme onayı, PC'nin cevabı) bu değerlendirmeye girmez. Kendini geliştirme
+    kapalıysa hiçbir şey yapılmaz.
+- **Okuyacak konu hiç bitmez:** Kullanıcının ilgi alanlarından okunacak bir şey kalmayınca Rick genel kültürden geniş
+  bir konu seçer: bilim, tarih, coğrafya, sağlık, kültür, teknoloji; ~90 başlangıç konusu. Bu en çok 10 dakikada
+  bir olur; kullanıcının konuları hep önce gelir. Okuduklarındaki adlar merak zincirini (D59) sürdürür.
+  Kaynak, cihazdaki internetsiz kütüphanedir (Wikipedia ve kurulu kitaplar).
+- **Eksik sorudan okunan not** bir kullanım puanıyla başlar, kolay unutulmaz.
+- Sınır: dil modelinin ağırlıkları değişmez (D59). Okuma için internetsiz Wikipedia kurulu olmalıdır. Rick yalnızca
+  uygulama açıkken ve boştayken okur.
