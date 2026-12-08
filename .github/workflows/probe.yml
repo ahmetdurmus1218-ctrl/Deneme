@@ -15,6 +15,10 @@ jobs:
       - run: python3 tools/probe.py all
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Depth models for the Studio (D65)
+        run: |
+          pip install --quiet ai-edge-litert numpy || true
+          python3 tools/probe.py depth
       - name: TLS chain SPKI pins (for certificate pinning)
         run: |
           for h in huggingface.co cdn-lfs.hf.co cas-bridge.xethub.hf.co download.kiwix.org mirror.download.kiwix.org github.com objects.githubusercontent.com release-assets.githubusercontent.com storage.googleapis.com; do

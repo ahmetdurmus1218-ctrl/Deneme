@@ -170,8 +170,103 @@ def redirects(url, depth=0):
         print(f"REDIRECT {url}: ERROR {e}")
 
 
+DEPTH_REPOS = [
+    "litert-community/Depth-Anything-3-Small",
+    "litert-community/MiDaS-small",
+    "qualcomm/Depth-Anything-V2",
+    "mlboydaisuke/Depth-Anything-3-Small-LiteRT",
+]
+
+
+def depth():
+    """D65: depth models for the Studio's photo to 3D: cards, files, hashes, tensors, and a test run."""
+    import hashlib
+    import tempfile
+    for q in ["Depth-Anything-3", "Depth-Anything-V2-Small", "depth litert", "MiDaS tflite"]:
+        hf_search(urllib.parse.quote(q), limit=10)
+    hf_search("depth", author="litert-community", limit=20)
+    maven(GOOGLE, "com.google.ai.edge.litert:litert", n=5)
+    maven(GOOGLE, "com.google.ai.edge.litert:litert-gpu", n=5)
+    maven(GOOGLE, "com.google.ai.edge.litert:litert-api", n=5)
+    # What the runtimes the app already has pull in (two copies of the TFLite runtime must not clash).
+    for pom in ["https://dl.google.com/dl/android/maven2/com/google/ai/edge/litertlm/litertlm-android/0.19.0/litertlm-android-0.19.0.pom",
+                "https://dl.google.com/dl/android/maven2/com/google/mediapipe/tasks-vision/1.2.1/tasks-vision-1.2.1.pom",
+                "https://repo1.maven.org/maven2/com/google/mediapipe/tasks-vision/1.2.1/tasks-vision-1.2.1.pom"]:
+        try:
+            deps = re.findall(r"<artifactId>([^<]+)</artifactId>\s*<version>([^<]+)</version>", get(pom))
+            print(f"POM {pom.rsplit('/', 1)[-1]}: {deps}")
+        except Exception as e:  # noqa: BLE001
+            print(f"POM {pom}: ERROR {e}")
+    for repo in DEPTH_REPOS:
+        hf_files(repo, r"\.(tflite|md|json)$")
+        try:
+            card = get(f"https://huggingface.co/{repo}/raw/main/README.md")
+            print(f"CARD {repo} ----8<----\n{card[:6000]}\n----8<----")
+        except Exception as e:  # noqa: BLE001
+            print(f"CARD {repo}: ERROR {e}")
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+        import numpy as np
+    except Exception as e:  # noqa: BLE001
+        print(f"TFLITE: no interpreter ({e})")
+        return
+    # A test picture: a floor of checks going away from the camera, with a box close to it.
+    h, w = 518, 518
+    yy, xx = np.mgrid[0:h, 0:w]
+    z = 1.0 / np.maximum(yy / h, 0.05)
+    floor = (((xx - w / 2) / (yy + 10) * 8).astype(int) + (z * 2).astype(int)) % 2
+    img = np.where(floor[..., None] == 1, 200, 60).astype(np.float32) * np.ones((1, 1, 3), np.float32)
+    img[:h // 3] = [135, 180, 230]
+    img[300:470, 180:340] = [200, 60, 50]
+    for repo in DEPTH_REPOS[:2]:
+        try:
+            info = json.loads(get(f"https://huggingface.co/api/models/{repo}?blobs=true"))
+            files = [s["rfilename"] for s in info.get("siblings", []) if s["rfilename"].endswith(".tflite")]
+        except Exception as e:  # noqa: BLE001
+            print(f"RUN {repo}: ERROR {e}")
+            continue
+        for f in files[:4]:
+            url = f"https://huggingface.co/{repo}/resolve/{info['sha']}/{f}"
+            try:
+                path = os.path.join(tempfile.gettempdir(), f.replace("/", "_"))
+                req = urllib.request.Request(url, headers={"User-Agent": "jarvis-probe"})
+                with urllib.request.urlopen(req, timeout=600) as r, open(path, "wb") as out:
+                    out.write(r.read())
+                sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+                print(f"RUN {repo}/{f}: bytes={os.path.getsize(path)} sha256={sha}")
+                it = Interpreter(model_path=path)
+                it.allocate_tensors()
+                for d in it.get_input_details():
+                    print(f"  IN  {d['name']} shape={list(d['shape'])} dtype={d['dtype'].__name__} quant={d.get('quantization')}")
+                for d in it.get_output_details():
+                    print(f"  OUT {d['name']} shape={list(d['shape'])} dtype={d['dtype'].__name__}")
+                d = it.get_input_details()[0]
+                shp = list(d["shape"])
+                nchw = len(shp) == 4 and shp[1] == 3
+                ih, iw = (shp[2], shp[3]) if nchw else (shp[1], shp[2])
+                ys = (np.arange(ih) * h // ih); xs = (np.arange(iw) * w // iw)
+                x = img[ys][:, xs]
+                for name, prep in [("0..1", x / 255.0), ("imagenet", (x / 255.0 - [0.485, 0.456, 0.406]) / [0.229, 0.224, 0.225])]:
+                    t = prep.astype(np.float32)
+                    t = t.transpose(2, 0, 1)[None] if nchw else t[None]
+                    import time
+                    it.set_tensor(d["index"], t.astype(d["dtype"]))
+                    t0 = time.time(); it.invoke(); ms = (time.time() - t0) * 1000
+                    o = np.squeeze(it.get_tensor(it.get_output_details()[0]["index"]))
+                    oh, ow = o.shape[-2], o.shape[-1]
+                    sky = float(o[: oh // 6].mean()); near = float(o[oh * 5 // 6:].mean())
+                    box = float(o[oh * 300 // 518: oh * 470 // 518, ow * 180 // 518: ow * 340 // 518].mean())
+                    print(f"  TEST {name}: {ms:.0f} ms (CI CPU) out={list(o.shape)} min={o.min():.3f} max={o.max():.3f} "
+                          f"sky={sky:.3f} bottom={near:.3f} box={box:.3f} -> {'larger = nearer' if near > sky else 'larger = farther'}")
+            except Exception as e:  # noqa: BLE001
+                print(f"RUN {repo}/{f}: ERROR {e}")
+
+
 def main():
     section = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if section == "depth":
+        depth()
+        return
     if section in ("all", "maven"):
         for c in GOOGLE_COORDS:
             maven(GOOGLE, c)
