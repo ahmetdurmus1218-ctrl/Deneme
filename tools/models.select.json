@@ -314,6 +314,22 @@
         "repo": "ggml-org/gemma-4-E4B-it-GGUF",
         "fileRegex": "(?i)^mmproj.*\\.gguf$"
       }
+    },
+    {
+      "id": "vision-depth-da3-small",
+      "kind": "vision",
+      "platforms": [
+        "android"
+      ],
+      "title": "Derinlik (Depth Anything 3 Small, LiteRT)",
+      "group": "vision-depth",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "litert-community/Depth-Anything-3-Small",
+        "file": "da3_small_gpu_fp16.tflite"
+      }
     }
   ]
 }
