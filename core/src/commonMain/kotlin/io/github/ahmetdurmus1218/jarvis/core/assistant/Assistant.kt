@@ -223,10 +223,14 @@ class Assistant(
             }
         }
         // No language model: Kompi chats (its own memory, mood and improvisation) instead of canned lines.
-        if (heard != null && engine.id == "mock" && route is Route.Chat && heard.text.isNotBlank()) {
+        // The demo engine's own answers (calculation, memory tools, Wikipedia) are kept.
+        if (heard != null && engine.id == "mock" && route is Route.Chat && heard.text.isNotBlank() &&
+            io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine.hasNothingFor(userText)
+        ) {
             val scene = VerifiedScene(Sahne(heard.text))
+            val note = io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine.NO_MODEL_NOTE
             emit(AssistantEvent.SceneReady(0, scene))
-            emit(AssistantEvent.Completed(VerifiedReply(listOf(scene), null, emptyList()), SceneJson.encodeToString(Reply.serializer(), Reply(listOf(scene.sahne)))))
+            emit(AssistantEvent.Completed(VerifiedReply(listOf(scene), note, emptyList()), SceneJson.encodeToString(Reply.serializer(), Reply(listOf(scene.sahne), note))))
             return@flow
         }
         val moodLine = heard?.let { io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi.moodLine(it.mood) }

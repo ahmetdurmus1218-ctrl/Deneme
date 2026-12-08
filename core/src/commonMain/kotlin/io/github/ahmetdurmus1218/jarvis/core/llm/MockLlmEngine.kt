@@ -42,24 +42,24 @@ class MockLlmEngine(private val tokenDelayMs: Long = 12, private val chunkSize: 
         val text = last.content
         val n = Turkish.normalize(text)
         return when {
-            Regex("^(merhaba|selam|gunaydin|iyi aksamlar|hey (?:rick|rik|jarvis))").containsMatchIn(n) ->
+            GREETING.containsMatchIn(n) ->
                 reply(Sahne("Merhaba efendim, ben Rick. Her şey hazır.", Gorsel(GorselTip.BASLIK, baslik = "Merhaba")))
-            Regex("^(nasilsin|naber)").containsMatchIn(n) ->
+            HOW_ARE_YOU.containsMatchIn(n) ->
                 reply(Sahne("İyiyim, sorduğunuz için sağ olun. Siz nasılsınız, bugün ne yapalım?"))
-            Regex("\\b(tesekkur|sagol|eyvallah)").containsMatchIn(n) ->
+            THANKS.containsMatchIn(n) ->
                 reply(Sahne("Ne demek, her zaman."))
-            Regex("\\b(hatirla|unutma|aklinda tut)\\b").containsMatchIn(n) -> {
+            REMEMBER.containsMatchIn(n) -> {
                 val fact = text.replace(Regex("(?i)(bunu |şunu )?(hatırla|unutma|aklında tut)[:,]?"), "").trim().trimEnd('.')
                 toolCall("hafiza_ekle", "{\"bilgi\":${quote(fact)}}")
             }
-            Regex("\\b(ne hatirliyorsun|hafizanda ne var|hafizani goster)\\b").containsMatchIn(n) ->
+            MEMORY_LIST.containsMatchIn(n) ->
                 toolCall("hafiza_listele", "{}")
-            Regex("\\d").containsMatchIn(n) && Regex("\\b(arti|eksi|carpi|bolu|kere|ussu|karekok)\\b|[+*/^]").containsMatchIn(n) -> {
+            isMath(n) -> {
                 val expr = Regex("[\\d.,+\\-*/^()\\s]+|arti|eksi|carpi|bolu|kere|ussu|karekok").findAll(n)
                     .joinToString(" ") { it.value.trim() }.replace(Regex("\\s+"), " ").trim()
                 toolCall("hesapla", "{\"ifade\":${quote(expr)}}")
             }
-            messages.any { it.role == Role.TOOL && it.toolName == "wiki_ara" } || Regex("\\b(kimdir|nedir|ne zaman|nerede|nufusu|baskenti|kac yilinda)\\b").containsMatchIn(n) ->
+            messages.any { it.role == Role.TOOL && it.toolName == "wiki_ara" } || KNOWLEDGE.containsMatchIn(n) ->
                 fromWikipedia(messages) ?: reply(
                     Sahne("Bu bilgi kütüphanemde yok.", Gorsel(GorselTip.BASLIK, baslik = "Kaynak bulunamadı")),
                     Sahne("Wikipedia paketi kurulduğunda bu soruyu kaynağıyla cevaplayabilirim."),
@@ -147,4 +147,26 @@ class MockLlmEngine(private val tokenDelayMs: Long = 12, private val chunkSize: 
     private fun toolCall(name: String, inputJson: String) = "{\"arac_cagrilari\":[{\"ad\":\"$name\",\"girdi\":$inputJson}]}"
 
     private fun quote(s: String): String = kotlinx.serialization.json.JsonPrimitive(s).toString()
+
+    companion object {
+        private val GREETING = Regex("^(merhaba|selam|gunaydin|iyi aksamlar|hey (?:rick|rik|jarvis))")
+        private val HOW_ARE_YOU = Regex("^(nasilsin|naber)")
+        private val THANKS = Regex("\\b(tesekkur|sagol|eyvallah)")
+        private val REMEMBER = Regex("\\b(hatirla|unutma|aklinda tut)\\b")
+        private val MEMORY_LIST = Regex("\\b(ne hatirliyorsun|hafizanda ne var|hafizani goster)\\b")
+        private val KNOWLEDGE = Regex("\\b(kimdir|nedir|ne zaman|nerede|nufusu|baskenti|kac yilinda)\\b")
+        private fun isMath(n: String) = Regex("\\d").containsMatchIn(n) && Regex("\\b(arti|eksi|carpi|bolu|kere|ussu|karekok)\\b|[+*/^]").containsMatchIn(n)
+
+        /**
+         * True when the demo engine has nothing of its own for [text] (no calculation, no memory tool, no
+         * Wikipedia) and would only say that a language model is needed: Kompi chats there instead (D57).
+         */
+        fun hasNothingFor(text: String): Boolean {
+            val n = Turkish.normalize(text)
+            return listOf(REMEMBER, MEMORY_LIST, KNOWLEDGE).none { it.containsMatchIn(n) } && !isMath(n)
+        }
+
+        /** Said with Kompi's chat when there is no language model (not spoken). */
+        const val NO_MODEL_NOTE = "Bu, dil modeli olmadan verdiğim basit sohbet cevabı. Gerçek sohbet için Modeller ekranından dil modelini kurun."
+    }
 }
