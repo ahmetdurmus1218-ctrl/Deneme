@@ -180,6 +180,10 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
   Rehber (D62): "nerede yaparım?" sorusuna kart, "Aç ve başlat" ve "Yerini göster" (sekmeyi parlatma). Yeni arayüz
   (D63): beş sekme, Araçlar ızgarası, Hafıza'da seviye halkası, Sistem bölümleri, 3D çekirdek, PC'de kenar menüsü
   ve yan panel.
+- [ ] v1.9.0 yayımı: yerel testler yeşil (core 318, ui 56, desktop 76). CI çalışmadı: GitHub, hesabın ödemesi başarısız
+  olduğu ya da harcama sınırı dolduğu için işleri başlatmıyor (koşu 48065121006). Android derlemesi bu yüzden
+  doğrulanmadı (yerelde Android SDK yok). Ödeme düzelince: CI'yı yeniden çalıştır, yeşilse `.github/release-request`
+  dosyasına `v1.9.0` yaz.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
