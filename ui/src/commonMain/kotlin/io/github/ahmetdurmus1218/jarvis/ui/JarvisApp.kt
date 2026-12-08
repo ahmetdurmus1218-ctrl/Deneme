@@ -144,6 +144,13 @@ class AppGraph(
             override fun write(name: String, text: String) = files.write(name, text)
         },
     ) { NowProvider.System.now().epochMillis }
+    /** Kompi inside Rick (D57): its fixed-size state is kept with the other encrypted files. */
+    val kompi = io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi(
+        object : TextStore {
+            override fun read(name: String) = files.read(name)
+            override fun write(name: String, text: String) = files.write(name, text)
+        },
+    )
     val assistant = Assistant(
         engine,
         DefaultTools.create(
@@ -178,7 +185,12 @@ class AppGraph(
         // Opening a search in the browser is the browser going online, not Rick; still not in full offline mode.
         browserOffer = { !settings.state.value.fullOffline },
         generalKnowledge = { settings.state.value.generalKnowledge },
+        kompi = kompi,
+        council = { councilOn() },
     )
+
+    /** The inner council: on by default on the PC (fast graphics card), off on the phone (each step is a model call). */
+    fun councilOn(): Boolean = settings.state.value.council ?: (bridge.platform != io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID)
 
     /** A gate is there and the user allows Rick to offer online lookups (Wikipedia, the news). */
     fun webReady(): Boolean {

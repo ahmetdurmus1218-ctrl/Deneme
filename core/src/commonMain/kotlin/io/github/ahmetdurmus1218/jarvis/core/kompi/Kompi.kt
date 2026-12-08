@@ -6,7 +6,21 @@ import kotlin.random.Random
 /** What kind of answer Kompi gave (for tests, the UI and the language model's prompt). */
 enum class ReplyKind { HAFIZA_CEVAP, HAFIZA_KAYIT, HAFIZA_PEKISTI, HAFIZA_DUZELTME, UNUTTU, BILMIYOR, TEKRAR_SORU, BAGIRMA, HAKARET, OZUR, TESEKKUR, OVGU, SELAM, VEDA, GULME, EMPATI, DOGACLAMA, MERAK, SESSIZ }
 
-data class Reply(val text: String, val kind: ReplyKind, val mood: Mood, val recall: Recall? = null)
+data class Reply(
+    val text: String,
+    val kind: ReplyKind,
+    val mood: Mood,
+    val recall: Recall? = null,
+    /** What was just learned, as a sentence about the user for Rick's memory ("Kullanıcının kızının adı Elif."). */
+    val learned: LearnedFact? = null,
+)
+
+/**
+ * A fact Kompi just learned, worded for Rick's memory list. [replaced]: the sentence it replaces (a
+ * correction), to take out of that list. [aboutUser]: about the user themself ("ben"), which Rick's
+ * own rules already catch.
+ */
+data class LearnedFact(val text: String, val replaced: String? = null, val aboutUser: Boolean = false)
 
 /**
  * A working reconstruction of Compishco's design (docs/research/COMPISHCO.md): ANLA ([Anla]) finds who
@@ -47,7 +61,11 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
 
     val topicWords: List<String> get() = topic.entries.sortedByDescending { it.value }.map { it.key }
 
-    fun reply(text: String, loud: Boolean = false, now: Long = 0L): Reply {
+    /**
+     * Answers [text]. [learn] false: nothing is written to memory (the user turned memory off); facts
+     * are then only chatted about.
+     */
+    fun reply(text: String, loud: Boolean = false, now: Long = 0L, learn: Boolean = true): Reply {
         if (lastAt != Long.MIN_VALUE && now > lastAt) memory.idle(now - lastAt)
         lastAt = now
         val u = Anla.parse(text, loud)
@@ -57,16 +75,16 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
         if (u.intent == Intent.BILGI || u.intent == Intent.SOHBET || u.intent == Intent.HIS_IYI || u.intent == Intent.HIS_KOTU) dogaclama.learn(Anla.reflect(text))
 
         val prefix = if (u.loud) pick("bagirma") + " " else ""
-        val r = answer(u, now)
+        val r = answer(u, now, learn)
         val merak = curiosity(u, r)
         val body = listOf(prefix + r.text, merak).filter { it.isNotBlank() }.joinToString(" ")
         val kind = if (u.loud) ReplyKind.BAGIRMA else r.kind
-        return Reply(body.trim(), kind, duygu.mood, r.recall)
+        return Reply(body.trim(), kind, duygu.mood, r.recall, r.learned)
     }
 
-    private fun answer(u: Utterance, now: Long): Reply {
+    private fun answer(u: Utterance, now: Long, learn: Boolean): Reply {
         val mood = duygu.mood
-        fun r(text: String, kind: ReplyKind, recall: Recall? = null) = Reply(text, kind, mood, recall)
+        fun r(text: String, kind: ReplyKind, recall: Recall? = null, learned: LearnedFact? = null) = Reply(text, kind, mood, recall, learned)
 
         when (u.intent) {
             Intent.HAKARET -> return r(pick("hakaret"), ReplyKind.HAKARET)
@@ -87,7 +105,7 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
             if (target != null) memory.forget(s, rel, target)
             return r(pick("unut"), ReplyKind.UNUTTU)
         }
-        if (u.intent == Intent.BILGI && s != null && rel != null && o != null) {
+        if (u.intent == Intent.BILGI && s != null && rel != null && o != null && learn) {
             know(o, u.objDisplay ?: o)
             if (u.subjectDisplay != null && s != "ben") know(s, u.subjectDisplay)
             // A name or a home has one value; anything the user marks as a correction replaces the old one.
@@ -96,10 +114,15 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
             if (corrected) memory.forget(s, rel, old!!)
             val again = memory.store(s, rel, o, candidates = lexicon.keys)
             val said = fact(s, u.subjectDisplay, rel, u.objDisplay ?: o)
-            if (corrected) return r(pick("duzeltme").replace("{F}", said), ReplyKind.HAFIZA_DUZELTME)
+            val learned = LearnedFact(
+                text = third(s, u.subjectDisplay, rel, u.objDisplay ?: o),
+                replaced = if (corrected) third(s, u.subjectDisplay, rel, lexicon[old!!] ?: old) else null,
+                aboutUser = s == "ben",
+            )
+            if (corrected) return r(pick("duzeltme").replace("{F}", said), ReplyKind.HAFIZA_DUZELTME, learned = learned)
             if (!again) duygu.surprise(now)
-            return if (again) r(pick("pekisti").replace("{F}", said), ReplyKind.HAFIZA_PEKISTI)
-            else r(pick("kayit").replace("{F}", said), ReplyKind.HAFIZA_KAYIT)
+            return if (again) r(pick("pekisti").replace("{F}", said), ReplyKind.HAFIZA_PEKISTI, learned = learned)
+            else r(pick("kayit").replace("{F}", said), ReplyKind.HAFIZA_KAYIT, learned = learned)
         }
         if (u.intent == Intent.SORU && rel != null && (s != null || o != null)) {
             val repeated = isRepeat(u.norm, now)
@@ -188,6 +211,59 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
         }
     }
 
+    /** The same fact about the user, for Rick's memory: "Kullanıcının kızının adı Elif.", "Kullanıcının annesi çay sever." */
+    private fun third(s: String, sDisplay: String?, rel: String, o: String): String {
+        val (nom, gen) = when {
+            s == "ben" -> "Kullanıcı" to "Kullanıcının"
+            s in RELATIVE_FORMS -> theirs(s).let { "Kullanıcının $it" to "Kullanıcının ${it}n${i4(it)}n" }
+            else -> (sDisplay ?: lexicon[s] ?: s).let { it.cap() to genitive(it).cap() }
+        }
+        return when (rel) {
+            "ad" -> "$gen adı $o."
+            "sev" -> "$nom $o sever."
+            "yasa" -> "$nom ${locative(o)} yaşıyor."
+            "calis" -> "$nom ${locative(o)} çalışıyor."
+            "oku" -> "$nom $o okur."
+            "dinle" -> "$nom $o dinler."
+            "iste" -> "$nom $o istiyor."
+            else -> "$nom: $o."
+        }
+    }
+
+    // ---- Saving: the state stays the same size however much is learned ---------------------------
+
+    /** Everything Kompi has learned (memory, mood, the names it can answer with), to keep between runs. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    fun save(): String = KompiState.JSON.encodeToString(
+        KompiState.serializer(),
+        KompiState(
+            memory = kotlin.io.encoding.Base64.encode(memory.snapshot()),
+            mood = duygu.snapshot().toList(),
+            lexicon = lexicon.entries.map { listOf(it.key, it.value) },
+            asked = askedAbout.toList(),
+            lastAt = lastAt,
+        ),
+    )
+
+    /** Restores what [save] wrote; a damaged or older save is ignored (Kompi starts empty). */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    fun load(text: String): Boolean = runCatching {
+        val st = KompiState.JSON.decodeFromString(KompiState.serializer(), text)
+        memory.restore(kotlin.io.encoding.Base64.decode(st.memory))
+        if (st.mood.size == 3) duygu.restore(st.mood.toFloatArray())
+        lexicon.clear(); st.lexicon.filter { it.size == 2 }.takeLast(LEXICON_MAX).forEach { lexicon[it[0]] = it[1] }
+        askedAbout.clear(); askedAbout += st.asked
+        lastAt = st.lastAt
+        true
+    }.getOrDefault(false)
+
+    /** Forgets every fact (the user emptied Rick's memory); the mood and the improvisation stay. */
+    fun clearMemory() {
+        memory.restore(ByteArray(memory.sizeBytes).also { it[0] = if (memory.forgetting) 1 else 0 })
+        lexicon.clear()
+        askedAbout.clear()
+    }
+
     private fun String.cap() = replaceFirstChar { if (it == 'i') 'İ' else it.uppercaseChar() }
 
     companion object {
@@ -209,6 +285,13 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
 
         private fun lastVowel(s: String): Char = s.lowercase().lastOrNull { it in VOWELS } ?: 'e'
         private fun i4(s: String): Char = when (lastVowel(s)) { 'a', 'ı' -> 'ı'; 'e', 'i' -> 'i'; 'o', 'u' -> 'u'; else -> 'ü' }
+
+        /** "kızı", "annesi", "oğlu", "köpeği": the user's relative, in the third person. */
+        fun theirs(root: String): String {
+            val stem = RELATIVE_FORMS[root] ?: root
+            val v = i4(stem)
+            return stem + if (stem.last() in VOWELS) "s$v" else "$v"
+        }
 
         /** "kızınız" / "kızınızın", "anneniz" / "annenizin", "oğlunuz" / "oğlunuzun". */
         fun your(root: String, genitive: Boolean): String {
@@ -317,4 +400,17 @@ class Kompi(seed: Long = 42L, learnSeed: Boolean = true) {
 
     /** The whole state's upper bound in bytes: memory (fixed) + improvisation tables (fixed) + capped word lists. */
     val stateBudgetBytes: Int get() = memory.sizeBytes + dogaclama.maxSizeBytes + LEXICON_MAX * 24 + 12
+}
+
+@kotlinx.serialization.Serializable
+internal data class KompiState(
+    val memory: String,
+    val mood: List<Float>,
+    val lexicon: List<List<String>>,
+    val asked: List<String>,
+    val lastAt: Long,
+) {
+    companion object {
+        val JSON = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    }
 }

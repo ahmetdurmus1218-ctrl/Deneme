@@ -29,6 +29,8 @@ data class Settings(
      * "kaynaksız" badge instead of only saying it is not there (D56, the user turned this on).
      */
     val generalKnowledge: Boolean = true,
+    /** Hard questions are first talked over by the inner council (D57). null: the platform's default (PC on, phone off). */
+    val council: Boolean? = null,
     /** Blocks every network path (gate/kapi), including model downloads. */
     val fullOffline: Boolean = false,
     val memoryEnabled: Boolean = true,

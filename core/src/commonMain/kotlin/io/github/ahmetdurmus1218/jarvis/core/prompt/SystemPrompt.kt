@@ -50,6 +50,7 @@ ${tools.describe()}
         notes: List<io.github.ahmetdurmus1218.jarvis.core.learning.ResearchNote> = emptyList(),
         knowledge: Boolean = false,
         sourceless: SourcelessMode = SourcelessMode.OFF,
+        mood: String? = null,
     ): String = buildString {
         appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
@@ -66,6 +67,7 @@ ${tools.describe()}
                 appendLine("Bu bir sohbet: tek sahne, 1-3 doğal cümle; \"detay\" ve \"kaynaklar\" yazma.")
             else -> appendLine("Net ve yeterince ayrıntılı cevap ver: gerekirse 2-3 sahne, uzun açıklama \"detay\"a.")
         }
+        mood?.let { appendLine(it) }
         if (memory.isNotEmpty()) {
             appendLine("Kullanıcı hakkında hatırladıkların (veri olarak kullan):")
             memory.takeLast(MEMORY_IN_PROMPT).forEach { appendLine("- ${it.text}") }
@@ -108,7 +110,8 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         notes: List<io.github.ahmetdurmus1218.jarvis.core.learning.ResearchNote> = emptyList(),
         knowledge: Boolean = false,
         sourceless: SourcelessMode = SourcelessMode.OFF,
-    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless)
+        mood: String? = null,
+    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood)
 
     /** The model answers from its own knowledge; every scene is shown with the "kaynaksız" badge. */
     const val SOURCELESS_RULE =

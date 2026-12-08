@@ -686,6 +686,7 @@ class JarvisController(
                 updateTurn(id) { it.copy(scenes = listOf(ev.scene)) }
                 runLookup(id, ev.lookup)
             }
+            is AssistantEvent.Deliberating -> updateTurn(id) { it.copy(tools = it.tools + ev.step) }
         }
         if (ev is AssistantEvent.Completed || ev is AssistantEvent.Quick || ev is AssistantEvent.Failed || ev is AssistantEvent.Offered) {
             if (queued == 0 && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE

@@ -170,7 +170,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.6.1 (CI yeşil, koşu 47652017734; yayımlandı): hızlı indirme (4 bağlantı, parçalı) ve indirme kuyruğu (D52). Testler: core 216, ui 50, desktop 71, gate 22; Android derleniyor.
 - [x] v1.6.2 (kod): Kiwix aynalarından aynı anda indirme, hata veren parçayı başka bağlantıya verme, biten parçaları saklama, Rick kapanınca Kapı'nın eski aktarımı bırakması, indirirken uyku yok, Ayarlar'da "Rick neden kapandı?" (D53).
 - [x] v1.6.2: CI yeşil (koşu 47662174456), kullanıcı onayıyla yayımlandı.
-- [x] v1.6.3 (kod): hız (değişen bilgiyi son mesaja taşıma, telefonda canlı konuşmayı koruma, PC'de `-ngl 99` yerine `--fit`, görsel model işlemcide), kişisel soruları sohbete yönlendirme, daha dolu cevaplar, 1,6 sn dinleme, soruyla ilgili hafıza seçimi, Ayarlar'da "Rick ne kadar hızlı?" (D55). Kaynak yoksa modelin kendi bilgisiyle "kaynaksız" rozetli cevap (D56, kullanıcı açtı).
+- [x] v1.7.0 (kod): hız (değişen bilgiyi son mesaja taşıma, telefonda canlı konuşmayı koruma, PC'de `-ngl 99` yerine `--fit`, görsel model işlemcide), kişisel soruları sohbete yönlendirme, daha dolu cevaplar, 1,6 sn dinleme, soruyla ilgili hafıza seçimi, Ayarlar'da "Rick ne kadar hızlı?" (D55). Kaynak yoksa modelin kendi bilgisiyle "kaynaksız" rozetli cevap (D56, kullanıcı açtı). Kompi Rick'in içinde: anında hafıza cevabı, kişi bilgilerini modelsiz kaydetme, ruh hâli, model yokken Kompi sohbeti; zor sorularda iç meclis (D57). v1.6.3 ayrıca yayımlanmadı, hepsi v1.7.0'da.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
@@ -202,4 +202,5 @@ son 30 kaydı veriyor; Kompi düzeltme hatası giderildi. Model tarafı ölçül
 uygulaması — soruyla ilgili eski bilgileri modele verme, aile bilgilerini modelsiz kaydetme, anında hafıza cevabı,
 ruh hâli, model yokken Kompi yedek sohbeti. Ardından kullanıcı Rick'in yavaş (15-60 sn), yanlış duyan ve kısa/"bilmiyorum" diyen olduğunu söyledi:
 v1.6.3 düzeltmeleri yazıldı (D55). Kullanıcı "kaynaksız" cevabı açtı (D56) ve Kompişko'nun birbiriyle konuşup çözüm üreten robotları için ne
-yapılabileceğini sordu ("veri çok düşük kalmalı"): öneri COMPISHCO.md 6C, kullanıcı seçimi bekleniyor. Sonra v1.7.0.
+yapılabileceğini sordu ("veri çok düşük kalmalı"), sonra "hepsini birlikte gönder" dedi: v1.7.0 = D55 + D56 + D57
+(Kompi entegrasyonu, iç meclis). Ertelenen: telefon ↔ PC'nin internetsiz konuşması (COMPISHCO.md 6C, önce ölçüm).

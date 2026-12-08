@@ -373,7 +373,7 @@ taraflar arasında gidip gelen mesajların küçük tutulması.
 3. **Büyümeyen hafıza (v1.7.0, onaylı).** Rick'in hafızası ne kadar bilgi eklenirse eklensin sabit 256 KB'ta kalır.
    1 ve 2'nin "düşük veri" temeli budur.
 
-**Öneri sırası:** önce 3 (zaten onaylı), sonra 1 (en çok fayda, en az risk; PC'de varsayılan açık, telefonda
+**Durum (2026-12-08):** 1 ve 3 v1.7.0'da yapıldı (D57). **Öneri sırası (ilk hâli):** önce 3 (zaten onaylı), sonra 1 (en çok fayda, en az risk; PC'de varsayılan açık, telefonda
 isteğe bağlı), sonra 2. 2 için önce ses modemi testlerde gürültülü odada ölçülecek (bayt/sn, hata oranı). Ancak ondan
 sonra kullanıcıya söz verilecek.
 

@@ -269,6 +269,7 @@ fun SettingsScreen(
         Toggle("Sohbet modu (cevaptan sonra adını söylemeden yeniden dinler)", s.conversationMode) { v -> settings.update { it.copy(conversationMode = v) } }
         Text("Konuşma hızı: ${(s.speechRate * 100).toInt()}%")
         Slider(value = s.speechRate, onValueChange = { v -> settings.update { it.copy(speechRate = v) } }, valueRange = 0.6f..1.6f)
+        Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap, birkaç saniye daha uzun)", s.council ?: (bridge.platform != io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID)) { v -> settings.update { it.copy(council = v) } }
         Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
         Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
         Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }

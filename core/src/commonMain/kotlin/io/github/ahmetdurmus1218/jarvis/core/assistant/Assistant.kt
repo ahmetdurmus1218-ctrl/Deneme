@@ -54,6 +54,8 @@ sealed interface AssistantEvent {
     data class NewsRequested(val scene: VerifiedScene) : AssistantEvent
     /** The user asked for an online lookup in so many words: go straight to the approval. */
     data class WebRequested(val lookup: Offer.WebLookup, val scene: VerifiedScene) : AssistantEvent
+    /** A hard question is talked over first (the inner council, D57): [step] is shown while it runs. */
+    data class Deliberating(val step: String) : AssistantEvent
 }
 
 /**
@@ -86,6 +88,10 @@ class Assistant(
      * model's own knowledge, labelled "kaynaksız" (the user's choice, D56). False: say it is not there.
      */
     private val generalKnowledge: () -> Boolean = { false },
+    /** Kompi inside Rick: instant memory answers, people facts without the model, mood, chat without a model (D57). */
+    private val kompi: io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi? = null,
+    /** True when hard questions are first talked over by the inner council (proposer, sceptic) (D57). */
+    private val council: () -> Boolean = { false },
 ) {
     companion object {
         const val MAX_TOOL_ROUNDS = 5
@@ -100,6 +106,11 @@ class Assistant(
         fun lastQuestion(history: List<ChatMessage>): String? = history.lastOrNull {
             it.role == Role.USER && WebCommand.parse(it.content) == null && OfferReply.parse(it.content) == null && it.content.isNotBlank()
         }?.content
+        const val COUNCIL_PROPOSE =
+            "(İÇ MECLİS — Öneren: Bu soruya en iyi çözümü ya da cevabı 3-5 kısa cümleyle, düz metin olarak öner. JSON yazma, araç çağırma.)"
+        const val COUNCIL_DOUBT =
+            "(İÇ MECLİS — Şüpheci: Yukarıdaki öneride hata, eksik ya da risk var mı? En çok 3 kısa maddeyle yaz. Sorun yoksa yalnızca \"Sorun yok\" yaz. JSON yazma, araç çağırma.)"
+        const val COUNCIL_MAX_TOKENS = 220
         const val NO_VISION_TEXT = "Görmek için gerçek bir model gerekiyor. Telefonda Gemma 4'ü, bilgisayarda modelin görme eklentisini Modeller ekranından indirin."
         private const val REPAIR_PROMPT =
             "Önceki cevabın geçerli JSON değildi. Aynı cevabı yalnızca belirtilen JSON biçiminde, başka hiçbir metin olmadan yeniden yaz."
@@ -191,6 +202,34 @@ class Assistant(
                 return@flow
             }
         }
+        // Kompi hears every message first (well under a millisecond): it learns people facts, keeps the
+        // mood and may already know the answer.
+        val memoryOn = memory.enabled()
+        val heard = kompi?.let { k ->
+            if (memoryOn && memory.list().isEmpty()) k.forgetAll()
+            k.hear(userText, now.now().epochMillis, learn = memoryOn)
+        }
+        if (heard != null && memoryOn) {
+            heard.learned?.takeIf { !it.aboutUser }?.let { f ->
+                f.replaced?.let { memory.removeMatching(it) }
+                memory.add(f.text)
+            }
+            io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi.instantAnswer(heard, memory.list())?.let { said ->
+                val scene = VerifiedScene(Sahne(said, Gorsel(GorselTip.BASLIK, baslik = "Hafızamdan")))
+                emit(AssistantEvent.SceneReady(0, scene))
+                val kaynak = listOf(Kaynak("Hafızam", "arac", "hafıza"))
+                emit(AssistantEvent.Completed(VerifiedReply(listOf(scene), null, kaynak), SceneJson.encodeToString(Reply.serializer(), Reply(listOf(scene.sahne)))))
+                return@flow
+            }
+        }
+        // No language model: Kompi chats (its own memory, mood and improvisation) instead of canned lines.
+        if (heard != null && engine.id == "mock" && route is Route.Chat && heard.text.isNotBlank()) {
+            val scene = VerifiedScene(Sahne(heard.text))
+            emit(AssistantEvent.SceneReady(0, scene))
+            emit(AssistantEvent.Completed(VerifiedReply(listOf(scene), null, emptyList()), SceneJson.encodeToString(Reply.serializer(), Reply(listOf(scene.sahne)))))
+            return@flow
+        }
+        val moodLine = heard?.let { io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi.moodLine(it.mood) }
         val budget: Budget
         val knowledge: Boolean
         when (route) {
@@ -198,7 +237,7 @@ class Assistant(
             is Route.Chat -> { budget = route.budget; knowledge = false }
             is Route.Quick -> error("unreachable")
         }
-        val facts = if (memory.enabled()) {
+        val facts = if (memoryOn) {
             io.github.ahmetdurmus1218.jarvis.core.memory.MemoryPick.select(memory.list(), userText, SystemPrompt.MEMORY_IN_PROMPT)
         } else {
             emptyList()
@@ -216,7 +255,7 @@ class Assistant(
         }
         val lessons = learned?.relevantLessons(userText).orEmpty()
         val notes = learned?.relevantNotes(userText).orEmpty()
-        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge)))
+        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = moodLine)))
         messages += history.filter { it.role != Role.SYSTEM }
         messages += ChatMessage(Role.USER, userText)
         // The user's own corrections and the verbatim research notes may be quoted (section 5.4).
@@ -234,7 +273,7 @@ class Assistant(
             // knowledge. Every scene carries the "kaynaksız" badge (no evidence), numbers and quotes are not shown as facts.
             if (nothing && engine.id != "mock" && generalKnowledge()) {
                 val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
-                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode))
+                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine))
                 generate(turn, config, knowledge)
                 return@flow
             }
@@ -253,7 +292,39 @@ class Assistant(
                 return@flow
             }
         }
+        // A hard question: the inner council talks it over first, and the answer weighs both.
+        if (budget.selfCheck && engine.id != "mock" && council()) deliberate(turn, userText)
         generate(turn, config, knowledge)
+    }
+
+    /**
+     * The inner council (D57, the user asked for agents that talk a problem over together): the same
+     * model speaks twice in short turns, first as the proposer, then as the sceptic who looks for the
+     * holes, and the real answer is written with both notes in front of it. Notes are short (a few
+     * hundred tokens), no extra model or memory is needed, and a failing step is simply skipped.
+     */
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AssistantEvent>.deliberate(turn: TurnState, question: String) {
+        val base = turn.messages.dropLast(1)
+        suspend fun speak(text: String): String? = runCatching {
+            val out = StringBuilder()
+            val stripper = ThinkStripper()
+            engine.stream(base + ChatMessage(Role.USER, text), GenerationConfig(maxTokens = COUNCIL_MAX_TOKENS, thinking = false))
+                .collect { out.append(stripper.feed(it)) }
+            out.toString().trim().take(1_200).ifBlank { null }
+        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
+        emit(AssistantEvent.Deliberating("iç meclis: öneri"))
+        val proposal = speak("$question\n\n$COUNCIL_PROPOSE") ?: return
+        emit(AssistantEvent.Deliberating("iç meclis: eleştiri"))
+        val doubt = speak("$question\n\nÖnerilen cevap:\n$proposal\n\n$COUNCIL_DOUBT")
+        val notes = buildString {
+            append(question)
+            append("\n\n[İç meclis notları: kendi taslağın, kaynak değildir]\nÖneri: ").append(proposal)
+            doubt?.let { append("\nEleştiri: ").append(it) }
+            append("\nBu notları tartıp en iyi cevabı ver; eleştiri haklıysa düzelt.")
+        }
+        val last = turn.messages.removeAt(turn.messages.lastIndex)
+        turn.messages += last.copy(content = notes)
     }
 
     /**

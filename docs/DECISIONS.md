@@ -771,7 +771,7 @@ Ad ve yaşanan yer tek değerli sayılıyor. İki eşit değer ("çay ve kahve")
 oturumda ölçülemedi: Hugging Face'e ağ izni verilmedi.
 
 
-## D55 — Rick'in yavaşlığı, duymaması ve kısa/"bilmiyorum" cevapları (v1.6.3)
+## D55 — Rick'in yavaşlığı, duymaması ve kısa/"bilmiyorum" cevapları (v1.7.0; önce v1.6.3 olarak planlandı)
 
 **Şikâyet (kullanıcı, telefon + PC):** Rick'in konuşmaya başlaması 15-60 sn sürüyor. Sesi yanlış yazıyor ya da hiç duymuyor.
 Cevaplar çok kısa ve yüzeysel, sık sık "bilmiyorum" diyor.
@@ -815,7 +815,7 @@ Cevaplar çok kısa ve yüzeysel, sık sık "bilmiyorum" diyor.
 - Kütüphanede kaynak yokken modelin kendi bilgisiyle ("kaynaksız" etiketiyle) cevap vermesi. Bu, "uydurma yok"
   ilkesini gevşetir, bu yüzden kullanıcının kararına bırakıldı.
 
-## D56 — Kaynak yoksa modelin kendi bilgisiyle "kaynaksız" cevap (v1.6.3, kullanıcı kararı)
+## D56 — Kaynak yoksa modelin kendi bilgisiyle "kaynaksız" cevap (v1.7.0, kullanıcı kararı)
 
 **Karar (kullanıcı, 2026-12-08: "Açın"):** Çevrimdışı kütüphanede (Wikipedia, belgeler, notlar, düzeltmeler) hiçbir şey
 bulunamayan bilgi sorusunda Rick artık yalnızca "kütüphanemde yok" demiyor. Gerçek bir model varsa onun kendi
@@ -829,4 +829,29 @@ Koruma için:
   diyebilirsiniz" eklenir (`SOURCELESS_WEB_HINT`). "internette bak" komutu son soruyu zaten kullanıyor.
 - Model yoksa (mock) eski davranış sürer. Ayarlar'daki "Kütüphanede yoksa kendi bilgimle cevap ver" anahtarı
   varsayılan olarak açıktır; kapatılırsa eski internet teklifi geri gelir.
+
+## D57 — Kompi Rick'in içinde ve iç meclis (v1.7.0)
+
+**İstek (kullanıcı, 2026-12-08):** Onaylanan v1.7.0 (hafıza, ruh hâli, modelsiz yedek sohbet) ve Kompişko'nun "kendi
+aralarında konuşup çözüm üreten robotları" gibi bir şey eklensin. Veri çok düşük kalsın. Kullanıcı sürümlerin tek tek
+değil, hepsi birlikte gönderilmesini istedi: v1.6.3 yayımlanmadı, her şey v1.7.0'da çıkıyor.
+
+**Kararlar**
+- `RickKompi`, Kompi'yi (D54) Rick'e bağlar. Her mesajı yönlendiriciden sonra, modelden önce duyar (< 1 ms).
+  - *Kişi bilgileri:* Kompi'nin anladığı aile ve tanıdık bilgileri üçüncü şahısla ("Kullanıcının kızının adı Elif.")
+    `MemoryStore`'a yazılır. Kullanıcının kendisiyle ilgili olanları Rick'in kuralları zaten yakalıyor (6B); çift
+    kayıt olmasın diye onlar yazılmaz. Düzeltmede eski cümle silinir.
+  - *Anında cevap:* Kompi hafızadan emin bir cevap verirse (`HAFIZA_CEVAP`, güç ≥ 0,45) model çağrılmaz. Kullanıcının
+    gördüğü ve silebildiği hafıza listesi aynı değeri hâlâ içermelidir; yoksa soru modele gider. Kullanıcı hafızayı
+    tamamen boşaltırsa Kompi'nin hafızası da silinir. Hafıza kapalıyken Kompi hiçbir şey öğrenmez.
+  - *Ruh hâli:* `Duygu`'nun ruh hâli sistem metninin değişen kısmına tek satır olarak girer (yalnızca ton).
+  - *Model yokken:* sohbet yolundaki mesajlara Kompi cevap verir. Bilgi soruları eski yoldan gider.
+  - *Boyut:* durum dosyası (`kompi.json`, şifreli dosyalarla birlikte) sabit ~350 KB. Hafıza kısmı hiç büyümez,
+    yalnızca en çok 4096 adlık liste büyüyebilir.
+- **İç meclis:** zor sorularda (`selfCheck`) aynı model önce "Öneren", sonra "Şüpheci" olarak kısa düz metin yazar
+  (her biri ≤ 220 token). Asıl cevap bu notlar son mesaja eklenerek üretilir. Notlar kanıt sayılmaz; doğrulama
+  (5.4) değişmez. Ek model ya da bellek gerekmez. Bir adım hata verirse atlanır. Varsayılan: PC'de açık, telefonda
+  kapalı (telefonda her adım ayrı bir model çağrısı ve canlı konuşmayı yeniden açtırır).
+- **Telefon ↔ PC konuşması (ertelendi):** Kale'nin internet izni yok, yerel ağ da bu izni ister. Ses (FSK) ya da
+  QR ile izinsiz yollar var (COMPISHCO.md 6C). Ancak gerçek odada bayt/sn ve hata oranı ölçülmeden söz verilmeyecek.
 
