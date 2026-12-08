@@ -175,6 +175,26 @@ Sohbet ekranında yazı kutusunun altındaki **🆘** düğmesine basın ya da "
 Bu ekran uygulamanın içindedir: dil modeli, kitap ya da internet olmadan hemen açılır. Bilgiler AFAD ve Türk
 Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin yerini tutmaz.
 
+## 4b-3. 📱 ↔ 💻 Telefonu bilgisayara bağlamak (internetsiz)
+
+Telefon ile PC birbirine **internet, Wi-Fi ya da kablo olmadan** bağlanır: PC ekranda karekod gösterir, telefon
+kamerasıyla okur; telefon kısa bip sesleri çalar, PC mikrofonla dinler.
+
+**Bir kez eşleştirin**
+1. PC'de Rick → sağ üstteki ☰ → **📱 Telefon bağlantısı** → **Telefonu bağla**. Ekranda bir karekod çıkar.
+2. Telefonda Rick → ☰ → **💻 PC bağlantısı**. Kamera açılır; PC ekranındaki karekodu gösterin.
+3. Telefonun sesi açık olsun ve telefonu PC'nin mikrofonuna yakın tutun. Telefon bip çalar, PC "bağlandı" yazar.
+
+**Kullanmak**
+- **PC'ye sor:** Telefondaki bağlantı ekranında soruyu yazıp "PC'ye sor"a basın ya da sohbette "PC'ye sor: …" deyin.
+  Telefon soruyu bip sesleriyle söyler; ardından kamerayı PC ekranına tutun. Cevap telefonun sohbetine eklenir.
+  PC'de bağlantı ekranı açık olmalı.
+- **Eşitle:** Hafıza ve yapılacaklar iki cihazda aynı olur. Sildikleriniz geri gelmez.
+- **Bağlantıyı kes:** İki tarafta da aynı adlı düğme. Telefon PC'ye de haber verir; PC duymadıysa orada da basın.
+
+PC'nin bir mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon → masaüstü uygulamalarına izin).
+Gürültülü odada PC birkaç parçayı duyamazsa telefon onları kendiliğinden tekrar çalar.
+
 ## 4c. Eğlenceli özellikler
 
 - **El kontrolü:** 📷 → "Kamera · el kontrolü" (bilgisayarda "El kontrolü (demo)"). İlk seferde küçük el/yüz takibi
