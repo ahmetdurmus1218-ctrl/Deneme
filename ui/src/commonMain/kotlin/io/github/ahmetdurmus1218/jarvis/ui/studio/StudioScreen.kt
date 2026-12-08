@@ -91,7 +91,12 @@ private fun Color.hex(): String {
  * diagram or a chart, drawn by the Three.js page (or the plain sketch where there is no WebView).
  */
 @Composable
-fun StudioScreen(controller: JarvisController, bridge: PlatformBridge, micAvailable: Boolean, initial: StudioSection? = null) {
+fun StudioScreen(
+    controller: JarvisController, bridge: PlatformBridge, micAvailable: Boolean, initial: StudioSection? = null,
+    /** Downloads the depth model (D65) when the phone has none yet. */
+    installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller? = null,
+    depthItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
+) {
     val model = controller.studio ?: return
     val scene by model.scene.collectAsState()
     val busy by model.busy.collectAsState()
@@ -203,7 +208,7 @@ fun StudioScreen(controller: JarvisController, bridge: PlatformBridge, micAvaila
         }
         // Rick's last word on the drawing, or a message.
         val last = history.lastOrNull()
-        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
+        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
             Text(it, color = if (message != null) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
         // Ideas: what to draw, or what to change in this drawing.
@@ -230,6 +235,7 @@ fun StudioScreen(controller: JarvisController, bridge: PlatformBridge, micAvaila
                     }) { Text("🖥 Ekrandan") }
                 }
             }
+            bridge.depth?.let { depth -> if (installer != null) DepthOffer(depth, installer, depthItems) }
         }
         // The box: type, or press the microphone and say it.
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,6 +256,26 @@ fun StudioScreen(controller: JarvisController, bridge: PlatformBridge, micAvaila
             }
             if (section != StudioSection.IMAGE) Button(enabled = !busy && input.isNotBlank(), onClick = { send(input) }) { Text("Çiz") }
         }
+    }
+}
+
+/** Photo → real 3D needs the depth model (D65): offered once, downloaded in the background through the Kapı. */
+@Composable
+private fun DepthOffer(depth: io.github.ahmetdurmus1218.jarvis.ui.DepthEstimator, installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller, items: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem>) {
+    if (items.isEmpty()) return
+    val queued by installer.queued.collectAsState()
+    val busy = items.any { it.id in queued }
+    // Checked again whenever a download starts or ends.
+    val ready = remember(queued) { depth.ready() }
+    if (ready) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+        Text(
+            "Fotoğraflar için en iyisi: derinlik modeli (Depth Anything 3). Fotoğraftaki her noktanın uzaklığını bulur; fotoğraf gerçek 3D olur, öndeki şey arka plandan ayrılır. Telefonda çalışır, fotoğraf dışarı çıkmaz.",
+            color = JarvisColors.TextDim, fontSize = 12.sp,
+        )
+        OutlinedButton(enabled = !busy, onClick = {
+            installer.installInBackground(items, "Stüdyo: fotoğraftan 3D için derinlik modeli (Depth Anything 3 Small). Fotoğraflar telefondan çıkmaz.")
+        }) { Text(if (busy) "İndiriliyor…" else "Derinlik modelini indir (${io.github.ahmetdurmus1218.jarvis.core.models.formatBytes(items.sumOf { it.size })})", color = JarvisColors.Cyan) }
     }
 }
 

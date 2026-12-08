@@ -1095,3 +1095,47 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Kabartma derinlik ölçmez; aydınlığı yüksekliğe çevirir.
   - Gerçek kâğıt fotoğraflarıyla telefonda denenmedi; testler çizilmiş görsellerle yapıldı.
 
+
+## D65 — Telefonda derinlik modeli: fotoğraf gerçek 3D olur (v1.10.0)
+- **İstek:** "İyi yapacak, gerekirse model indirelim, telefonda en iyisi olmalı." D64'teki kabartma derinlik
+  ölçmüyordu, aydınlığı yüksekliğe çeviriyordu.
+- **Seçim: Depth Anything 3 Small (LiteRT), `litert-community/Depth-Anything-3-Small`, apache-2.0, 55 MB.**
+  - `probe.yml` ile CI'da indirilip çalıştırıldı. Giriş `[1, 3, 896, 504]` (NCHW, dikey, ImageNet normalleştirme),
+    çıkış `[1, 1, 896, 504]` derinlik. Yapay bir sahnede gökyüzü uzak, zemin yakın çıktı: büyük değer = uzak.
+  - CI'ın CPU'sunda 2,4 s; kartına göre Pixel 8a GPU'sunda 0,9 s. Model kartı grafiğin tamamının GPU'da çalıştığını
+    ve resmî PyTorch sonucuyla korelasyonun 0,9995 olduğunu yazıyor.
+  - Karşılaştırılan: MiDaS small (`litert-community/MiDaS-small`, MIT, 33 MB, 256×256, CI CPU'sunda 95 ms). Çok daha
+    hızlı ama ayrıntısı belirgin şekilde az ve kare girişte fotoğrafı sıkıştırıyor. İstek "en iyisi" olduğu için DA3.
+  - Hash ve revizyon `lock-models` ile Hugging Face API'sinden kilitlendi (SHA-256 `e170369a…`, probe'un ölçtüğüyle
+    aynı). Kurulum sihirbazının önerdiği pakete girmez; Stüdyo → Görselden'de tek düğmeyle Kapı üzerinden indirilir.
+- **Çalıştırma:** `com.google.ai.edge.litert:litert` 2.4.1 ve `litert-gpu` 2.4.1 (Google Maven'de son sürüm).
+  `CompiledModel` önce GPU+CPU ile açılır, GPU modeli reddederse yalnız CPU ile. Model ilk kullanımda yüklenir ve
+  uygulama açıkken bellekte kalır.
+  - LiteRT, Google Play'in model dağıtım kütüphanesini (`com.google.android.play:ai-delivery`) de getiriyor. Bu
+    kütüphane yalnızca `AiPackModelProvider` sınıfında kullanılıyor (Play üzerinden indirme); Rick bu sınıfı
+    kullanmıyor. Bu yüzden tüm yapılandırmalardan çıkarıldı. Kale'nin internet izni yine yok
+    (`check-no-internet.sh`).
+- **Fotoğrafın hazırlanması (`DepthInput`, çekirdekte, testli):**
+  - Fotoğraf 504×896'ya sığdırılır, uzatılmaz. Kalan bantlar ortalama renktir (normalleştirmeden sonra 0). Kart,
+    kare doldurmanın korelasyonu 0,977'ye düşürdüğünü yazıyor; döndürmek ise "yukarı"yı bozar.
+  - Çıkış bantlardan kırpılır, `1/derinlik` ile yakınlığa çevrilir ve 0…1'e ölçeklenir.
+- **Sahne:** 128 hücrelik bir `relief`, dik durur (`rot [90, 0, 0]`): yakın yerler izleyiciye doğru gelir. Renkler
+  fotoğraftan gelir.
+  - Yakınlık iki gruba net ayrılıyorsa (Otsu oranı > 0,8; ayrım çizgisine yakın hücreler < %10; ön kısım %8–85),
+    arka plan kesilir (`cut`). Böylece konu tek başına durur. Eşit skorlu boş aralıkta ayrım çizgisi ortaya konur.
+    Düz bir eğim (oran 0,75) kesilmez.
+  - Sayfa, `cut` kabartmada 0. seviyedeki hücrelere değen üçgenleri ve derinliğin sıçradığı dik duvarları (aralığın
+    %30'undan fazla) çizmez. Böylece lastik gibi uzayan yüzler oluşmaz. Kullanılmayan noktalar geometriden atılır:
+    görünüm konuyu çerçeveler, GLB'de gizli hücre kalmaz. Yedek Compose çizimi de dik ve kesik kabartmayı çizer.
+  - Konunun kenarındaki bir sıra hücre atılır (rengi arka planla karışık olur). Kamera gösterilen kısma, kesikse
+    yalnız konuya bakar. En yakın %0,5 dışarıda bırakılarak ölçeklenir (küçük bir konunun tepesi düzleşmesin).
+  - Sayfa 62 basamaklı yükseklikleri iki hafif geçişle yumuşatır (kesik kenarın üstünden karıştırmadan); yoksa
+    halkalar görünüyordu. Fotoğraf renginin bir kısmı kendi ışığıyla parlar; böylece renkler fotoğraftaki gibi kalır,
+    ışık yalnızca şekli gösterir.
+  - Yapay bir sahneyle (duvar önünde bir top) Three.js sayfasında önden ve yandan bakılarak kontrol edildi.
+- **Sıra:** Kâğıttaki çizim her zaman izlenir (derinlik sorulmaz). Fotoğrafta derinlik modeli varsa ilk o
+  kullanılır, sonra görebilen dil modeli, sonra aydınlık kabartması. "kabartma" ya da "çizimimi" sözleri derinliği
+  atlatır. Model hata verirse sıradaki yol denenir.
+- **PC:** Masaüstünde LiteRT'nin JVM sürümü olmadığı için derinlik yok; PC'de görebilen model ve D64 yolları kalır.
+- **Sınırlar:** Gerçek bir telefonda henüz denenmedi. Doğruluk model kartına ve CI'daki deneme çalıştırmasına
+  dayanıyor. GPU'su olmayan telefonlarda birkaç saniye sürebilir.

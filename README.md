@@ -226,6 +226,8 @@ Altta (PC'de solda) beş sekme var: **Rick** (sohbet) · **Stüdyo** (çizim) ·
   kuruluysa fotoğraftaki nesneleri tanıyıp ayrı ayrı çizer. Kendi çizginizi istiyorsanız "çizimimi kaldır",
   kabartma istiyorsanız "kabartma yap" yazın. En iyi sonuç için beyaz kâğıda koyu ya da renkli kalemle çizin ve
   yukarıdan, gölgesiz çekin.
+- **Telefonda fotoğraf için en iyisi:** Görselden bölümündeki "Derinlik modelini indir (55 MB)" düğmesine bir kez
+  basın. Sonra seçtiğiniz fotoğraf gerçek 3D olur: yakın yerler öne çıkar, öndeki şey arka plandan ayrılır.
 - **PNG** (resim) ya da **GLB** (3D model) olarak kaydedin: telefonda İndirilenler/Rick, PC'de Belgeler\Rick.
 - Rick sekmesinde "… çiz" demeniz de yeter; Stüdyo kendiliğinden açılır.
 - Her şey internetsiz çalışır (Three.js uygulamanın içinde). PC'de Windows'un WebView2 bileşeni kullanılır; o yoksa

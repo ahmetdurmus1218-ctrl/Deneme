@@ -189,6 +189,8 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.10.0 (kod): fotoğraftan modelsiz 3D (D64): kâğıttaki çizimin şekillerini kaldırma (iç içe olanlar öne,
   içteki çizgiler sırt olarak), fotoğrafı renkli kabartmaya çevirme; görebilen model varsa önce o. Three.js sayfasında
   ve Compose yedek çizimde görsel olarak kontrol edildi.
+- [x] v1.10.0 (kod): telefonda derinlik modeli (D65): Depth Anything 3 Small (LiteRT, GPU→CPU), Stüdyo'dan tek düğmeyle
+  indirilir; fotoğraf dik duran gerçek 3D olur, konu arka plandan ayrılır. Gerçek telefonda denenmedi.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer

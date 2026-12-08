@@ -3,6 +3,7 @@ package io.github.ahmetdurmus1218.jarvis.core
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm
+import io.github.ahmetdurmus1218.jarvis.core.studio.DepthInput
 import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
 import io.github.ahmetdurmus1218.jarvis.core.studio.Studio
 import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene
@@ -14,6 +15,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -148,6 +150,102 @@ class ImageTo3DTest {
         assertEquals(listOf("relief", "sphere"), s.objects.map { it.shape })
         assertNull(s.objects[0].tints)
         assertNull(s.objects[1].points)
+    }
+
+    /** A depth model's answer for a photo, as nearness: a near disc in the middle of a far wall. */
+    private fun subjectDepth(w: Int, h: Int) = ImageTo3D.DepthMap(w, h, FloatArray(w * h) { i ->
+        val x = i % w; val y = i / w
+        val near = hypot((x - w / 2.0) / w, (y - h / 2.0) / h) < 0.25
+        if (near) 0.8f + 0.2f * (1 - abs(x - w / 2f) / w) else 0.15f
+    })
+
+    @Test
+    fun aPhotoWithItsDepthStandsUpAndItsSubjectIsCutOut() {
+        val p = photo()
+        val made = assertNotNull(ImageTo3D.make(p, "", subjectDepth(p.width, p.height)))
+        assertEquals(ImageTo3D.Kind.DEPTH, made.kind)
+        val o = made.scene.objects.single()
+        assertEquals("relief", o.shape)
+        assertEquals(listOf(90.0, 0.0, 0.0), o.rot)
+        assertTrue(o.cut, "a clear subject in front of a wall is cut out")
+        assertEquals(ImageTo3D.DEPTH_SIDE, o.cols)
+        val hs = assertNotNull(o.heights)
+        // The wall is left out (level 0), the disc stands forward.
+        assertEquals(ImageTo3D.LEVELS[0], hs[0])
+        val mid = (hs.length / o.cols / 2) * o.cols + o.cols / 2
+        assertTrue(ImageTo3D.LEVELS.indexOf(hs[mid]) > 20)
+        assertEquals(hs.length * 6, o.tints?.length)
+        // It survives the trip through JSON (what the page receives).
+        assertEquals(o, StudioScene.fromJson(made.scene.toJson())!!.objects.single())
+        // A smooth slope with no clear subject: nothing is cut.
+        val slope = ImageTo3D.DepthMap(p.width, p.height, FloatArray(p.width * p.height) { i -> (i / p.width).toFloat() / p.height })
+        val o2 = assertNotNull(ImageTo3D.make(p, "", slope)).scene.objects.single()
+        assertFalse(o2.cut)
+        assertTrue(o2.heights!!.none { it == ImageTo3D.LEVELS[0] })
+    }
+
+    @Test
+    fun aDrawingIsTracedEvenWhenThereIsADepthModel() {
+        val page = Page().apply { ring(150, 110, 50) }
+        val made = assertNotNull(ImageTo3D.make(page.pixels(), "", subjectDepth(page.w, page.h)))
+        assertEquals(ImageTo3D.Kind.DRAWING, made.kind)
+    }
+
+    @Test
+    fun thePhotoIsFittedIntoTheModelWithoutStretching() {
+        // Landscape 4:3 into the portrait 504×896: full width, bars above and below.
+        val box = DepthInput.fit(400, 300)
+        assertEquals(DepthInput.Box(0, 259, 504, 378), box)
+        assertEquals(DepthInput.Box(0, 0, 504, 896), DepthInput.fit(9, 16))
+        val red = ImageTo3D.Pixels(4, 3, IntArray(12) { rgb(255, 0, 0) })
+        val x = DepthInput.chw(red, box)
+        val plane = DepthInput.WIDTH * DepthInput.HEIGHT
+        assertEquals(3 * plane, x.size)
+        val inside = (box.y + 10) * DepthInput.WIDTH + 10
+        assertEquals((1f - 0.485f) / 0.229f, x[inside], 1e-4f)
+        assertEquals((0f - 0.456f) / 0.224f, x[plane + inside], 1e-4f)
+        assertEquals(0f, x[5 * DepthInput.WIDTH + 10], "the bars are the mean colour")
+    }
+
+    @Test
+    fun theModelsAnswerIsCroppedAndTurnedIntoNearness() {
+        val box = DepthInput.Box(1, 2, 3, 2)
+        val inW = 5; val inH = 6
+        // Depth: 2 near, 8 far; the bars hold junk that must not count.
+        val out = FloatArray(inW * inH) { 999f }
+        val depth = floatArrayOf(2f, 4f, 8f, 8f, 8f, 2f)
+        for (y in 0 until 2) for (x in 0 until 3) out[(2 + y) * inW + 1 + x] = depth[y * 3 + x]
+        val d = assertNotNull(DepthInput.toDepthMap(out, box, largerIsFarther = true, inW = inW, inH = inH))
+        assertEquals(3, d.width); assertEquals(2, d.height)
+        assertEquals(1f, d.near[0], 1e-5f)
+        assertEquals(0f, d.near[2], 1e-5f)
+        assertTrue(d.near[1] in 0.2f..0.5f, "1/depth: 4 is a third of the way from 8 to 2")
+        // Inverse depth (MiDaS): larger is already nearer.
+        val inv = assertNotNull(DepthInput.toDepthMap(out, box, largerIsFarther = false, inW = inW, inH = inH))
+        assertEquals(0f, inv.near[0], 1e-5f)
+        // A flat answer says nothing.
+        assertNull(DepthInput.toDepthMap(FloatArray(inW * inH) { 3f }, box, true, inW, inH))
+        assertNull(DepthInput.toDepthMap(FloatArray(4), box, true, inW, inH))
+    }
+
+    @Test
+    fun aPhotoGoesToTheDepthModelFirstAndADrawingDoesNot() = runTest {
+        val p = photo()
+        val eyes = Eyes("""{"say":"Bir top çizdim.","title":"Top","objects":[{"shape":"sphere"}]}""")
+        var asked = 0
+        val studio = Studio(model = { null }, eyes = { eyes }, clock = { 0L }, decode = { p }, depth = { asked++; subjectDepth(50, 40) })
+        assertEquals(Studio.How.DEPTH, studio.fromImage(byteArrayOf(1), "", null).how)
+        assertEquals(0, eyes.calls)
+        // "kabartma": the brightness relief the user asked for, not the depth model.
+        assertEquals(Studio.How.TRACE, Studio(model = { null }, clock = { 0L }, decode = { p }, depth = { asked++; subjectDepth(50, 40) }).fromImage(byteArrayOf(1), "kabartma yap", null).how)
+        assertEquals(1, asked)
+        // A depth model that fails: the next way is used.
+        val broken = Studio(model = { null }, eyes = { eyes }, clock = { 0L }, decode = { p }, depth = { error("GPU") })
+        assertEquals(Studio.How.MODEL, broken.fromImage(byteArrayOf(1), "", null).how)
+        // A drawing never asks for depth.
+        val page = Page().apply { ring(150, 110, 50) }
+        Studio(model = { null }, clock = { 0L }, decode = { page.pixels() }, depth = { asked++; null }).fromImage(byteArrayOf(1), "", null)
+        assertEquals(1, asked)
     }
 
     private class Eyes(val reply: String) : VisionLlm {

@@ -31,6 +31,9 @@ interface PlatformBridge {
     /** Live camera with hand and face tracking (the phone); null where there is none. */
     val camera: VisionCamera? get() = null
 
+    /** The Studio's depth model, photo → real 3D (D65): the phone; null where there is none. */
+    val depth: DepthEstimator? get() = null
+
     /** Encrypts the app's files at rest (Android Keystore / Windows DPAPI-protected key); null = plain. */
     val cipher: FileCipher? get() = null
 
@@ -393,6 +396,16 @@ data class VisionFrame(
     val width: Int,
     val height: Int,
 )
+
+/** How far each pixel of a photo is, from a depth model on the device (D65). */
+interface DepthEstimator {
+    /** Lock-file group to download for it. */
+    val group: String
+    /** True when its model is installed and verified. */
+    fun ready(): Boolean
+    /** The photo's depth; null when the model is missing or fails. Slow (about a second): call off the UI. */
+    suspend fun estimate(jpeg: ByteArray): io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.DepthMap?
+}
 
 /** The phone camera: live preview plus on-device hand/face tracking (MediaPipe models from the lock). */
 interface VisionCamera {

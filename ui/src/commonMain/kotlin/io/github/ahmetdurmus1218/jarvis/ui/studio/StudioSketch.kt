@@ -145,10 +145,17 @@ private fun DrawScope.threeD(sc: StudioScene, yaw: Float, pitch: Float, t: Float
                 val cols = o.cols.coerceAtLeast(2); val hs = o.heights.orEmpty(); val rows = hs.length / cols
                 val w = o.size.first(); val top = o.size.getOrElse(1) { 1.5 }; val d = w * (rows - 1) / (cols - 1)
                 val cell = max(1.5f, (w / cols * k * scale).toFloat() * 0.75f)
-                for (row in 0 until rows) for (cx in 0 until cols) {
-                    val idx = row * cols + cx
-                    val h = io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.LEVELS.indexOf(hs[idx]).coerceAtLeast(0) / 61.0 * top
-                    val q = project(P(pts[i].x - w / 2 + w * cx / (cols - 1), pts[i].y + h, pts[i].z - d / 2 + d * row / (rows - 1))).first
+                val levels = io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.LEVELS
+                // Stood up facing the viewer (a photo with its depth, D65): the heights come forward.
+                val upright = (o.rot?.firstOrNull() ?: 0.0) in 45.0..135.0
+                val cells = (0 until rows * cols).filter { !o.cut || levels.indexOf(hs[it]) > 0 }
+                    .let { c -> if (upright) c.sortedBy { levels.indexOf(hs[it]) } else c }
+                for (idx in cells) {
+                    val row = idx / cols; val cx = idx % cols
+                    val h = levels.indexOf(hs[idx]).coerceAtLeast(0) / 61.0 * top
+                    val along = -d / 2 + d * row / (rows - 1)
+                    val q = (if (upright) project(P(pts[i].x - w / 2 + w * cx / (cols - 1), pts[i].y - along, pts[i].z + h))
+                        else project(P(pts[i].x - w / 2 + w * cx / (cols - 1), pts[i].y + h, pts[i].z + along))).first
                     val tint = o.tints?.substring(idx * 6, idx * 6 + 6)?.let { hexColor("#$it", col) } ?: col
                     drawRect(tint, Offset(q.x - cell / 2, q.y - cell / 2), Size(cell, cell))
                 }

@@ -120,6 +120,10 @@ android {
     }
 }
 
+// D65: LiteRT pulls in Play's AI-pack delivery, which only serves AiPackModelProvider (downloads
+// through Google Play). Rick never uses it: models come through the Kapı with their hash checked.
+configurations.configureEach { exclude(group = "com.google.android.play", module = "ai-delivery") }
+
 dependencies {
     implementation(project(":ui"))
     implementation(libs.androidx.core.ktx)
@@ -135,6 +139,9 @@ dependencies {
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
     implementation(libs.mediapipe.tasks.vision)
+    // The Studio's depth model (D65).
+    implementation(libs.litert)
+    implementation(libs.litert.gpu)
     implementation(libs.commons.compress)
     implementation(libs.pdfbox.android) {
         // Only needed for password-protected PDFs, which are refused; saves ~7 MB.

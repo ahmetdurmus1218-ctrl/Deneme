@@ -118,11 +118,61 @@ function reliefGeometry(o) {
   const pos = g.attributes.position;
   const colors = o.tints ? new Float32Array(pos.count * 3) : null;
   const c = new THREE.Color();
+  // The 62 steps of the height alphabet would show as rings: two light passes of smoothing, never
+  // across a cut edge (a cut cell keeps 0 and is not mixed into its neighbours).
+  let lift = Array.from(hs, ch => Math.max(0, LEVELS.indexOf(ch)) / (LEVELS.length - 1));
+  for (let pass = 0; pass < 2; pass++) {
+    const next = lift.slice();
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const i = y * cols + x;
+      if (o.cut && lift[i] === 0) continue;
+      let sum = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) continue;
+        const v = lift[yy * cols + xx];
+        if (o.cut && v === 0) continue;
+        sum += v; n++;
+      }
+      next[i] = sum / n;
+    }
+    lift = next;
+  }
   for (let i = 0; i < pos.count; i++) {
-    pos.setY(i, Math.max(0, LEVELS.indexOf(hs[i])) / (LEVELS.length - 1) * top);
+    pos.setY(i, lift[i] * top);
     if (colors) { c.set('#' + o.tints.substr(i * 6, 6)); colors.set([c.r, c.g, c.b], i * 3); }
   }
   if (colors) g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (o.cut) {
+    // D65: a photo's subject on its own: cells of level 0 (the background) are left out, and so are
+    // the steep walls where the depth jumps, which would otherwise stretch like a rubber sheet.
+    const lv = Array.from(hs, ch => Math.max(0, LEVELS.indexOf(ch)));
+    const steep = (LEVELS.length - 1) * 0.3;
+    const src = g.index.array, keep = [];
+    for (let t = 0; t < src.length; t += 3) {
+      const a = lv[src[t]], b = lv[src[t + 1]], d = lv[src[t + 2]];
+      if (!a || !b || !d) continue;
+      if (Math.max(a, b, d) - Math.min(a, b, d) > steep) continue;
+      keep.push(src[t], src[t + 1], src[t + 2]);
+    }
+    // Only the points still in use: the view frames the subject, and an exported GLB carries no hidden cells.
+    const map = new Map(), at = [], col = [];
+    const index = keep.map(v => {
+      if (!map.has(v)) {
+        map.set(v, map.size);
+        at.push(pos.getX(v), pos.getY(v), pos.getZ(v));
+        if (colors) col.push(colors[v * 3], colors[v * 3 + 1], colors[v * 3 + 2]);
+      }
+      return map.get(v);
+    });
+    const cut = new THREE.BufferGeometry();
+    cut.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    if (colors) cut.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    cut.setIndex(index);
+    g.dispose();
+    cut.computeVertexNormals();
+    return cut;
+  }
   g.computeVertexNormals();
   return g;
 }
@@ -152,7 +202,12 @@ function material(o) {
   const opacity = o.opacity ?? 1;
   if (glow >= 0.9) return new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
   if (o.shape === 'relief') {
-    return new THREE.MeshStandardMaterial({ color: o.tints ? 0xffffff : color, vertexColors: !!o.tints, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
+    const m = new THREE.MeshStandardMaterial({ color: o.tints ? 0xffffff : color, vertexColors: !!o.tints, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
+    // A photo keeps its own colours (D65): part of each cell's colour shines by itself, the light adds the shape.
+    if (o.tints) m.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * 0.45;');
+    };
+    return m;
   }
   return new THREE.MeshStandardMaterial({
     color, roughness: o.flat ? 0.85 : 0.5, metalness: o.metal || 0, flatShading: !!o.flat,

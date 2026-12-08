@@ -101,6 +101,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         ensurePermission = { activity?.ensurePermission(android.Manifest.permission.CAMERA) ?: false },
         lifecycleOwner = { activity },
     )
+    override val depth = AndroidDepth(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     // Phone ↔ PC link (D58): tones out of the loudspeaker, the PC's tones in through the microphone.
     override val linkSpeaker = AndroidLinkSpeaker()
     override val deviceName: String get() = deviceLabel(app)

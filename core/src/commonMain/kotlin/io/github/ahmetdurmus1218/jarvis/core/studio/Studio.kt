@@ -27,9 +27,11 @@ class Studio(
     private val clock: () -> Long = ::nowMs,
     /** The platform's image decoder (JPEG → small pixel copy), for drawing from a photo without a model (D64). */
     private val decode: (ByteArray) -> ImageTo3D.Pixels? = { null },
+    /** The phone's depth model (D65): how far every pixel of the photo is; null when not installed. */
+    private val depth: suspend (ByteArray) -> ImageTo3D.DepthMap? = { null },
 ) {
-    /** TRACE: from a photo without any model (the drawing's own lines, or a relief). */
-    enum class How { EDIT, TEMPLATE, MODEL, TRACE, NONE }
+    /** TRACE: from a photo without any model (the drawing's own lines, or a relief); DEPTH: with the depth model. */
+    enum class How { EDIT, TEMPLATE, MODEL, TRACE, DEPTH, NONE }
 
     data class Result(val scene: StudioScene?, val said: String, val how: How, val ms: Long)
 
@@ -45,14 +47,24 @@ class Studio(
     }
 
     /**
-     * A photo or a drawing on paper → a scene. A model that can see names what is in it and draws
-     * that; without one (or when the user asks for their own lines or a relief) the picture itself
-     * becomes 3D (D64): a drawing's shapes are raised, a photo becomes a relief.
+     * A photo or a drawing on paper → a scene. A photo goes to the depth model first, when the phone
+     * has it (D65): the photo itself in real 3D. Otherwise a model that can see names what is in it
+     * and draws that; without one (or when the user asks for their own lines or a relief) the picture
+     * itself becomes 3D (D64): a drawing's shapes are raised, a photo becomes a relief.
      */
     suspend fun fromImage(jpeg: ByteArray, hint: String, current: StudioScene?): Result {
         val start = clock()
+        val norm = Turkish.normalize(hint)
+        val pixels = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { decode(jpeg) }.getOrNull() }
+        val drawing = pixels != null && ImageTo3D.isDrawing(pixels, hint)
+        // A photo with the depth model (D65): the photo itself in real 3D, truer than any guess of its shapes.
+        if (pixels != null && !drawing && !ImageTo3D.asksForTracing(norm)) {
+            val d = runCatching { depth(jpeg) }.getOrNull()
+            val made = d?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { ImageTo3D.make(pixels, hint, it) }.getOrNull() } }
+            if (made != null) return Result(made.scene, made.said, How.DEPTH, clock() - start)
+        }
         val v = eyes()?.takeIf { it.canSee() }
-        if (v != null && !ImageTo3D.asksForTracing(Turkish.normalize(hint))) {
+        if (v != null && !ImageTo3D.asksForTracing(norm)) {
             val messages = listOf(
                 ChatMessage(Role.SYSTEM, SYSTEM),
                 ChatMessage(Role.USER, "Bu görseldeki şeyi basit bir 3D sahne olarak çiz. Nesneleri tanı, oranlarını görselden al. ${hint.trim()}".trim()),
@@ -60,8 +72,8 @@ class Studio(
             val text = runCatching { collect(v.streamWithImage(messages, jpeg, CONFIG)) }.getOrDefault("")
             parse(text, hint)?.let { return Result(it.first, it.second, How.MODEL, clock() - start) }
         }
-        val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching { decode(jpeg)?.let { ImageTo3D.make(it, hint) } }.getOrNull()
+        val made = pixels?.let { p ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { ImageTo3D.make(p, hint) }.getOrNull() }
         } ?: return Result(null, NO_PICTURE, How.NONE, clock() - start)
         return Result(made.scene, made.said, How.TRACE, clock() - start)
     }

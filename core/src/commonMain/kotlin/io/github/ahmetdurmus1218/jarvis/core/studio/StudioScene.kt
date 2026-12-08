@@ -76,6 +76,8 @@ data class StudioScene(
         val heights: String? = null,
         /** "relief": the colour of every cell, six hex digits each, in the order of [heights]. */
         val tints: String? = null,
+        /** "relief": cells of height 0 are left out (the background behind a photo's subject). */
+        val cut: Boolean = false,
     )
 
     /** A box of a diagram. x and y run 0…100 across and down the canvas. */
@@ -126,7 +128,7 @@ data class StudioScene(
                     val tints = o.tints?.takeIf { t -> t.length == hs.length * 6 && t.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' } }
                     o.copy(tints = tints, points = null, holes = null)
                 }
-                else -> o.copy(points = null, holes = null, cols = 0, heights = null, tints = null)
+                else -> o.copy(points = null, holes = null, cols = 0, heights = null, tints = null, cut = false)
             }
         }
 

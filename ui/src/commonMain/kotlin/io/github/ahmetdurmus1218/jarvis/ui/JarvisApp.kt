@@ -125,6 +125,7 @@ class AppGraph(
                 model = { engine.current.takeIf { it.id != "mock" } },
                 eyes = { engine.vision },
                 decode = { bridge.decodeImage(it, IMAGE_SIDE) },
+                depth = { jpeg -> bridge.depth?.takeIf { it.ready() }?.estimate(jpeg) },
             ),
         )
     }
@@ -628,7 +629,11 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                             }
                             if (settings.hudMark == 2) Mark2(graph, settings.city, chat) else chat()
                         }
-                        Tab.STUDIO -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioScreen(controller, graph.bridge, graph.bridge.speechInput != null, studioSection)
+                        Tab.STUDIO -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioScreen(
+                            controller, graph.bridge, graph.bridge.speechInput != null, studioSection,
+                            installer = graph.installer,
+                            depthItems = graph.bridge.depth?.let { d -> graph.registry.forPlatform(graph.bridge.platform).filter { it.group == d.group } }.orEmpty(),
+                        )
                         Tab.TOOLS -> io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsScreen(toolCards, toolsHighlight)
                         Tab.MEMORY -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
                             MemoryHeader(graph)

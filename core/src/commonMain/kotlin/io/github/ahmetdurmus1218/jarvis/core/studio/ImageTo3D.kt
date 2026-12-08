@@ -28,12 +28,23 @@ object ImageTo3D {
         init { require(width > 0 && height > 0 && argb.size == width * height) { "bad pixels" } }
     }
 
-    enum class Kind { DRAWING, RELIEF }
+    /**
+     * How far each pixel is, from a depth model (D65): [near] 0…1, 1 the nearest, row by row. The
+     * platform turns the model's own output (inverse depth, any scale) into this.
+     */
+    class DepthMap(val width: Int, val height: Int, val near: FloatArray) {
+        init { require(width > 0 && height > 0 && near.size == width * height) { "bad depth" } }
+    }
+
+    /** DEPTH: a photo with a depth model (D65); RELIEF: a photo by its brightness. */
+    enum class Kind { DRAWING, RELIEF, DEPTH }
 
     data class Made(val scene: StudioScene, val said: String, val kind: Kind, val shapes: Int)
 
     const val TRACE_SIDE = 200
     const val RELIEF_SIDE = 72
+    /** Cells across a depth picture (the model sees more than brightness does). */
+    const val DEPTH_SIDE = 128
     /** Scene units across the longer side of the picture. */
     private const val SPAN = 8.0
     private const val MAX_SHAPES = 40
@@ -48,16 +59,21 @@ object ImageTo3D {
     /** Whether the user's words ask for this way rather than the model's (their own lines, a relief). */
     fun asksForTracing(norm: String): Boolean = reliefWords.any { it in norm } || drawingWords.any { it in norm }
 
-    fun make(p: Pixels, hint: String = ""): Made? {
-        if (p.width < 8 || p.height < 8) return null
+    /** A drawing on paper (its lines are raised) or a photo (relief / depth). */
+    fun isDrawing(p: Pixels, hint: String = ""): Boolean {
         val norm = Turkish.normalize(hint)
-        val kind = when {
-            reliefWords.any { it in norm } -> Kind.RELIEF
-            drawingWords.any { it in norm } -> Kind.DRAWING
-            looksLikeDrawing(shrink(p, 100)) -> Kind.DRAWING
-            else -> Kind.RELIEF
+        return when {
+            reliefWords.any { it in norm } -> false
+            drawingWords.any { it in norm } -> true
+            else -> looksLikeDrawing(shrink(p, 100))
         }
-        return if (kind == Kind.DRAWING) drawing(p, norm) ?: relief(p) else relief(p)
+    }
+
+    /** [depth]: the picture's depth from a model, when there is one; a photo then becomes real 3D. */
+    fun make(p: Pixels, hint: String = "", depth: DepthMap? = null): Made? {
+        if (p.width < 8 || p.height < 8) return null
+        val photo = { depth?.let { photo3d(p, it) } ?: relief(p) }
+        return if (isDrawing(p, hint)) drawing(p, Turkish.normalize(hint)) ?: photo() else photo()
     }
 
     // ── pixels ─────────────────────────────────────────────────────────────────────────────────
@@ -370,6 +386,83 @@ object ImageTo3D {
     }
 
     // ── a photo ────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * A photo with its depth: stood up facing the viewer, near things forward. When the depth splits
+     * clearly into a subject and what is behind it, the background is cut away and the subject stands
+     * on its own (D65).
+     */
+    private fun photo3d(src: Pixels, d: DepthMap): Made {
+        val p = shrink(src, DEPTH_SIDE)
+        val w = p.width; val h = p.height
+        // The depth at the picture's cells (nearest sample; the model's map has its own size).
+        val raw = DoubleArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            d.near[min(d.height - 1, y * d.height / h) * d.width + min(d.width - 1, x * d.width / w)].toDouble()
+        }
+        val sorted = raw.sorted()
+        // The nearest 0.5 % may be noise; more than that would flatten the top of a small subject.
+        val lo = sorted[(sorted.size * 0.02).toInt()]; val hi = sorted[min(sorted.size - 1, (sorted.size * 0.995).toInt())]
+        val span = (hi - lo).coerceAtLeast(1e-6)
+        val v = DoubleArray(w * h) { ((raw[it] - lo) / span).coerceIn(0.0, 1.0) }
+        // Otsu on the nearness: a clear gap between the subject and the background.
+        val bins = IntArray(64); for (x in v) bins[min(63, (x * 64).toInt())]++
+        var best = -1.0; var cutAt = 0; var cutEnd = 0; var between = 0.0
+        val total = v.size.toDouble(); val mAll = bins.indices.sumOf { it * bins[it].toDouble() } / total
+        var wB = 0.0; var mB = 0.0
+        var all = 0.0
+        for (t in 0 until 63) {
+            wB += bins[t]; mB += t * bins[t].toDouble()
+            if (wB == 0.0 || wB == total) continue
+            val wF = total - wB
+            val m0 = mB / wB; val m1 = (mAll * total - mB) / wF
+            val b = wB * wF * (m0 - m1) * (m0 - m1)
+            if (b > best * (1 + 1e-9)) { best = b; cutAt = t; cutEnd = t } else if (b >= best * (1 - 1e-9)) cutEnd = t
+        }
+        for (i in bins.indices) all += bins[i] * (i - mAll) * (i - mAll)
+        between = if (all > 0) best / (total * all) else 0.0
+        // Empty bins between the two groups score the same: the split goes in the middle of that gap.
+        val threshold = ((cutAt + cutEnd) / 2.0 + 1) / 64.0
+        val front = v.count { it >= threshold } / total
+        // A real gap, not just a slope (an even spread scores 0.75): few cells near the split.
+        val gap = v.count { abs(it - threshold) < 0.08 } / total
+        val cut = between > 0.8 && gap < 0.1 && front in 0.08..0.85
+        // The subject, one cell in from its edge: the rim mixes the subject's colour with the background's.
+        fun front(x: Int, y: Int) = x !in 0 until w || y !in 0 until h || v[y * w + x] >= threshold
+        val keep = BooleanArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            !cut || (front(x, y) && front(x - 1, y) && front(x + 1, y) && front(x, y - 1) && front(x, y + 1))
+        }
+        val heights = buildString {
+            for (i in v.indices) append(
+                if (!keep[i]) LEVELS[0]
+                else LEVELS[1 + ((if (cut) (v[i] - threshold) / (1 - threshold).coerceAtLeast(1e-6) else v[i]).coerceIn(0.0, 1.0) * (LEVELS.length - 2)).roundToInt()],
+            )
+        }
+        val tints = buildString { for (c in p.argb) for (ch in listOf(r(c), g(c), b(c))) append(ch.toString(16).padStart(2, '0')) }.uppercase()
+        val width = 10.0
+        val obj = Obj(
+            id = "derinlik", shape = "relief", size = listOf(width, if (cut) 2.6 else 3.2), rot = listOf(90.0, 0.0, 0.0),
+            color = "#C8D0D8", group = "Fotoğraf", cols = w, heights = heights, tints = tints, cut = cut,
+        )
+        val tall = width * (h - 1) / max(1, w - 1)
+        val top = obj.size[1]
+        // Framed on what is shown: the whole photo, or only the subject when the rest is cut away.
+        val shown = keep.indices.filter { keep[it] }.ifEmpty { keep.indices.toList() }
+        val x0 = shown.minOf { it % w }; val x1 = shown.maxOf { it % w }; val y0 = shown.minOf { it / w }; val y1 = shown.maxOf { it / w }
+        fun wx(c: Double) = -width / 2 + width * c / max(1, w - 1)
+        fun wy(r: Double) = tall / 2 - tall * r / max(1, h - 1)
+        val cx = wx((x0 + x1) / 2.0); val cy = wy((y0 + y1) / 2.0)
+        val extent = max(width * (x1 - x0) / max(1, w - 1), tall * (y1 - y0) / max(1, h - 1)).coerceAtLeast(2.0)
+        val scene = StudioScene(
+            title = "Fotoğraftan 3D", light = "studio", animate = false, labels = false, objects = listOf(obj),
+            camera = listOf(cx.round3(), (cy + extent * 0.15).round3(), (top + extent * 1.35).round3()), target = listOf(cx.round3(), cy.round3(), (top * 0.4).round3()),
+            source = "fotoğrafınız · derinlik modeli",
+        )
+        val said = if (cut) "Fotoğrafı derinlik modeliyle 3D'ye çevirdim: öndekini arka plandan ayırdım, yakın yerler öne çıkıyor. Döndürüp yandan bakabilirsiniz."
+            else "Fotoğrafı derinlik modeliyle 3D'ye çevirdim: yakın yerler öne çıkıyor. Döndürüp yandan bakabilirsiniz."
+        return Made(StudioScene.sanitize(scene), said, Kind.DEPTH, 1)
+    }
 
     private fun relief(src: Pixels): Made {
         val p = shrink(src, RELIEF_SIDE)
