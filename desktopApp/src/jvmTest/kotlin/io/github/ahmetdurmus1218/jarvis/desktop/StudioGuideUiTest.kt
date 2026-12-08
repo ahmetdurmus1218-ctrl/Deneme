@@ -64,8 +64,8 @@ class StudioGuideUiTest {
         }
     }
 
-    private fun graph(): AppGraph {
-        val g = AppGraph(AppUiTest.UiTestBridge(), MockLlmEngine(tokenDelayMs = 0))
+    private fun graph(bridge: AppUiTest.UiTestBridge = AppUiTest.UiTestBridge()): AppGraph {
+        val g = AppGraph(bridge, MockLlmEngine(tokenDelayMs = 0))
         g.settings.update { it.copy(wizardDone = true, handsFree = false) }
         return g
     }
@@ -152,5 +152,36 @@ class StudioGuideUiTest {
         }
         shot("28b-ayarlar")
         kotlin.test.assertTrue(light > 20, "the heading \"Model\" has $light light pixels: dark text on the dark page")
+    }
+
+    /** A drawing on paper, photographed (here: drawn) and picked in "Görselden": drawn in 3D with no model at all (D64). */
+    @Test
+    fun aPhotoOfADrawingBecomes3dWithoutAModel() {
+        val w = 600; val h = 420
+        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+        img.createGraphics().apply {
+            setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+            color = java.awt.Color(236, 236, 230); fillRect(0, 0, w, h)
+            stroke = java.awt.BasicStroke(6f)
+            color = java.awt.Color(30, 30, 40)
+            drawRect(320, 180, 200, 170); drawPolygon(intArrayOf(300, 420, 540), intArrayOf(180, 80, 180), 3)
+            color = java.awt.Color(230, 150, 20); drawOval(70, 60, 120, 120)
+            dispose()
+        }
+        val bytes = java.io.ByteArrayOutputStream().also { ImageIO.write(img, "jpg", it) }.toByteArray()
+        val bridge = AppUiTest.UiTestBridge().apply { picked = bytes }
+        val graph = graph(bridge)
+        rule.setContent { Box(Modifier.size(420.dp, 760.dp).testTag("app")) { JarvisApp(graph) { "" } } }
+        waitForText("Gönder")
+        rule.onNodeWithText("Stüdyo").performClick()
+        waitForText("Görselden")
+        rule.onNodeWithText("Görselden").performClick()
+        waitForText("🖼 Fotoğraf seç")
+        rule.onNodeWithText("🖼 Fotoğraf seç").performClick()
+        rule.waitUntil(10_000) { graph.studio.scene.value?.objects?.any { it.shape == "extrude" } == true }
+        waitForText("modelsiz", substring = true)
+        val scene = graph.studio.scene.value!!
+        assertEquals(2, scene.objects.count { it.shape == "extrude" && it.group == "Çizim" })
+        shot("25b-studyo-cizimden-3d")
     }
 }

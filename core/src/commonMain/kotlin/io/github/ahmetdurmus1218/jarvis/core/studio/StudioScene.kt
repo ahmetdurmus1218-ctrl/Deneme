@@ -66,6 +66,16 @@ data class StudioScene(
         /** Faceted, low-poly look. */
         val flat: Boolean = false,
         val metal: Double = 0.0,
+        /** "extrude": the outline [x0, y0, x1, y1, …] in the x-y plane, raised by size[0] along z (D64). */
+        val points: List<Double>? = null,
+        /** "extrude": holes in the outline, each written like [points]. */
+        val holes: List<List<Double>>? = null,
+        /** "relief": cells across; size is [width, height of the highest cell]. */
+        val cols: Int = 0,
+        /** "relief": one letter of [ImageTo3D.LEVELS] per cell, row by row from the far edge. */
+        val heights: String? = null,
+        /** "relief": the colour of every cell, six hex digits each, in the order of [heights]. */
+        val tints: String? = null,
     )
 
     /** A box of a diagram. x and y run 0…100 across and down the canvas. */
@@ -88,13 +98,37 @@ data class StudioScene(
         const val MODE_3D = "3d"
         const val MODE_DIAGRAM = "diagram"
         const val MODE_CHART = "chart"
-        val SHAPES = setOf("sphere", "box", "cylinder", "cone", "pyramid", "torus", "ring", "plane", "tube", "line", "circle", "text", "stars", "capsule", "gem")
+        val SHAPES = setOf("sphere", "box", "cylinder", "cone", "pyramid", "torus", "ring", "plane", "tube", "line", "circle", "text", "stars", "capsule", "gem", "extrude", "relief")
         const val MAX_OBJECTS = 400
         const val MAX_NODES = 30
         const val MAX_BARS = 24
         internal val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = false; explicitNulls = false }
 
         fun fromJson(text: String): StudioScene? = runCatching { json.decodeFromString<StudioScene>(text) }.getOrNull()?.let(::sanitize)
+
+        const val MAX_OUTLINE = 2_400
+        const val MAX_RELIEF_COLS = 128
+
+        /** The outline of an "extrude" and the cells of a "relief" kept drawable; null drops a broken one. */
+        private fun shapeData(o: Obj): Obj? {
+            fun outline(l: List<Double>?): List<Double>? = l?.take(MAX_OUTLINE)?.let { it.take(it.size / 2 * 2) }
+                ?.takeIf { pts -> pts.size >= 6 && pts.all { it.isFinite() } }?.map { it.coerceIn(-100.0, 100.0) }
+            return when (o.shape.lowercase()) {
+                "extrude" -> {
+                    val pts = outline(o.points) ?: return null
+                    o.copy(points = pts, holes = o.holes?.take(30)?.mapNotNull(::outline)?.ifEmpty { null }, cols = 0, heights = null, tints = null)
+                }
+                "relief" -> {
+                    val hs = o.heights ?: return null
+                    val cols = o.cols
+                    if (cols !in 2..MAX_RELIEF_COLS || hs.length > MAX_RELIEF_COLS * MAX_RELIEF_COLS || hs.length % cols != 0 || hs.length / cols < 2) return null
+                    if (hs.any { it !in ImageTo3D.LEVELS }) return null
+                    val tints = o.tints?.takeIf { t -> t.length == hs.length * 6 && t.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' } }
+                    o.copy(tints = tints, points = null, holes = null)
+                }
+                else -> o.copy(points = null, holes = null, cols = 0, heights = null, tints = null)
+            }
+        }
 
         /** Keeps whatever came from a model inside safe, drawable limits. */
         fun sanitize(s: StudioScene): StudioScene {
@@ -111,7 +145,7 @@ data class StudioScene(
                 camera = s.camera?.let { v(it, 3, -200.0, 200.0, 10.0) },
                 target = s.target?.let { v(it, 3, -200.0, 200.0, 0.0) },
                 spin = s.spin.takeIf { it.isFinite() }?.coerceIn(-10.0, 10.0) ?: 0.0,
-                objects = s.objects.take(MAX_OBJECTS).map { o ->
+                objects = s.objects.take(MAX_OBJECTS).mapNotNull(::shapeData).map { o ->
                     o.copy(
                         id = o.id.take(40),
                         shape = o.shape.lowercase().takeIf { it in SHAPES } ?: "sphere",

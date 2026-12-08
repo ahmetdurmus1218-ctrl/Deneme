@@ -80,6 +80,10 @@ class AppUiTest {
         override val appVersion = "ui-test"
         override fun bundledImage(path: String) = testImage(path)
         override fun bundledText(path: String) = testText(path)
+        override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)
+        /** What "🖼 Fotoğraf seç" picks in a test; null: cancelled. */
+        var picked: ByteArray? = null
+        override suspend fun pickImageJpeg(): ByteArray? = picked
         override fun deviceInfo() = DeviceInfo("Test PC · Windows 11", 16.0, 500_000_000_000L, listOf("Önerilen model: Qwen 3.5 9B"))
         override val files: AppFiles = MemFiles()
         override val speechInput: SpeechInput? get() = mic

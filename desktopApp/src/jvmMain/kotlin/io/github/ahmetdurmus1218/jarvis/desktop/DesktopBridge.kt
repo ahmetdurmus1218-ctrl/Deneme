@@ -103,6 +103,7 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         else DesktopStudioSurface.pageFile(root, bundledText(io.github.ahmetdurmus1218.jarvis.ui.studio.WebStudioSurface.PAGE))?.let(::DesktopStudioSurface)
 
     override suspend fun saveExport(name: String, mime: String, bytes: ByteArray): String? = DesktopStudioSurface.save(name, bytes)
+    override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)
     override val files: AppFiles = DesktopFiles(File(root, "app"))
     override val models: ModelStorage = DesktopModelStorage(File(root, "models"), partial)
     /** The installed launcher (jpackage sets this); null when run from Gradle or in tests. */

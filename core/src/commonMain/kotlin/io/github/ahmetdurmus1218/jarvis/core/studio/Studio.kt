@@ -25,8 +25,11 @@ class Studio(
     /** The model's eyes, when it can see. */
     private val eyes: () -> VisionLlm? = { null },
     private val clock: () -> Long = ::nowMs,
+    /** The platform's image decoder (JPEG → small pixel copy), for drawing from a photo without a model (D64). */
+    private val decode: (ByteArray) -> ImageTo3D.Pixels? = { null },
 ) {
-    enum class How { EDIT, TEMPLATE, MODEL, NONE }
+    /** TRACE: from a photo without any model (the drawing's own lines, or a relief). */
+    enum class How { EDIT, TEMPLATE, MODEL, TRACE, NONE }
 
     data class Result(val scene: StudioScene?, val said: String, val how: How, val ms: Long)
 
@@ -41,17 +44,26 @@ class Studio(
         return done(made.first, made.second, How.MODEL)
     }
 
-    /** A photo or a drawing on paper → a simple scene of what is in it. */
+    /**
+     * A photo or a drawing on paper → a scene. A model that can see names what is in it and draws
+     * that; without one (or when the user asks for their own lines or a relief) the picture itself
+     * becomes 3D (D64): a drawing's shapes are raised, a photo becomes a relief.
+     */
     suspend fun fromImage(jpeg: ByteArray, hint: String, current: StudioScene?): Result {
         val start = clock()
-        val v = eyes()?.takeIf { it.canSee() } ?: return Result(null, NO_EYES, How.NONE, clock() - start)
-        val messages = listOf(
-            ChatMessage(Role.SYSTEM, SYSTEM),
-            ChatMessage(Role.USER, "Bu görseldeki şeyi basit bir 3D sahne olarak çiz. Nesneleri tanı, oranlarını görselden al. ${hint.trim()}".trim()),
-        )
-        val text = collect(v.streamWithImage(messages, jpeg, CONFIG))
-        val made = parse(text, hint) ?: return Result(null, "Görseldekini çizemedim. Daha net bir fotoğraf deneyebilir misiniz?", How.NONE, clock() - start)
-        return Result(made.first, made.second, How.MODEL, clock() - start)
+        val v = eyes()?.takeIf { it.canSee() }
+        if (v != null && !ImageTo3D.asksForTracing(Turkish.normalize(hint))) {
+            val messages = listOf(
+                ChatMessage(Role.SYSTEM, SYSTEM),
+                ChatMessage(Role.USER, "Bu görseldeki şeyi basit bir 3D sahne olarak çiz. Nesneleri tanı, oranlarını görselden al. ${hint.trim()}".trim()),
+            )
+            val text = runCatching { collect(v.streamWithImage(messages, jpeg, CONFIG)) }.getOrDefault("")
+            parse(text, hint)?.let { return Result(it.first, it.second, How.MODEL, clock() - start) }
+        }
+        val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { decode(jpeg)?.let { ImageTo3D.make(it, hint) } }.getOrNull()
+        } ?: return Result(null, NO_PICTURE, How.NONE, clock() - start)
+        return Result(made.scene, made.said, How.TRACE, clock() - start)
     }
 
     private suspend fun ask(llm: LlmEngine, request: String, current: StudioScene?): Pair<StudioScene, String>? {
@@ -74,7 +86,7 @@ class Studio(
 
     companion object {
         const val NO_MODEL = "Hazır çizimlerimde bu yok; yenisini çizmek için dil modeli gerekiyor (Sistem → Modeller). Hazır olanlar: güneş sistemi, DNA, atom, molekül, ev, ağaç, küp, küre, şema ve grafik."
-        const val NO_EYES = "Görselden çizmek için görebilen bir model gerekiyor (Sistem → Modeller). O zamana kadar ne çizmemi istediğinizi söyleyebilirsiniz."
+        const val NO_PICTURE = "Bu görseli açamadım ya da içinde 3D'ye çevrilecek bir şey bulamadım. Beyaz kâğıda koyu kalemle çizip, gölgesiz ve yukarıdan çekilmiş bir fotoğraf deneyebilir misiniz?"
         private val CONFIG = GenerationConfig(maxTokens = 1800, temperature = 0.4f)
         private val lenient = Json { ignoreUnknownKeys = true; isLenient = true }
 

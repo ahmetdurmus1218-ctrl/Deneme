@@ -90,6 +90,9 @@ private val Tab.icon: io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon
 private val MEMORY_SECTIONS = listOf(io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_FACTS, io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_LEARNED, io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_DOCS)
 private val SYSTEM_SECTIONS = listOf("Modeller", "Ağ kaydı", "Ayarlar")
 
+/** The photo a drawing is made from is decoded this small (the tracer works at 200 pixels). */
+private const val IMAGE_SIDE = 480
+
 /** Long-lived objects for one app process. */
 /**
  * Long-lived objects for one app process.
@@ -121,6 +124,7 @@ class AppGraph(
             io.github.ahmetdurmus1218.jarvis.core.studio.Studio(
                 model = { engine.current.takeIf { it.id != "mock" } },
                 eyes = { engine.vision },
+                decode = { bridge.decodeImage(it, IMAGE_SIDE) },
             ),
         )
     }

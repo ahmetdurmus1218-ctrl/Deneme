@@ -90,6 +90,43 @@ function labelSprite(text, size = 28, scale = 1) {
   return s;
 }
 
+// D64: a drawing's traced outline raised as a solid, and a photo as a relief.
+const LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+function outlinePath(p, path) {
+  for (let i = 0; i + 1 < p.length; i += 2) i ? path.lineTo(p[i], p[i + 1]) : path.moveTo(p[i], p[i + 1]);
+  return path;
+}
+
+function extrudeGeometry(o) {
+  const shape = outlinePath(o.points || [], new THREE.Shape());
+  for (const h of o.holes || []) shape.holes.push(outlinePath(h, new THREE.Path()));
+  const depth = o.size?.[0] ?? 0.5;
+  const bevel = Math.min(depth * 0.2, 0.05);
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4 });
+  g.translate(0, 0, -depth / 2);
+  return g;
+}
+
+function reliefGeometry(o) {
+  const cols = o.cols, hs = o.heights || '', rows = Math.floor(hs.length / cols);
+  const W = o.size?.[0] ?? 10, top = o.size?.[1] ?? 1.5;
+  const D = W * (rows - 1) / Math.max(1, cols - 1);
+  // Row 0 of the picture (its top) is the far edge.
+  const g = new THREE.PlaneGeometry(W, D, cols - 1, rows - 1);
+  g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position;
+  const colors = o.tints ? new Float32Array(pos.count * 3) : null;
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    pos.setY(i, Math.max(0, LEVELS.indexOf(hs[i])) / (LEVELS.length - 1) * top);
+    if (colors) { c.set('#' + o.tints.substr(i * 6, 6)); colors.set([c.r, c.g, c.b], i * 3); }
+  }
+  if (colors) g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 function geometry(o) {
   const s = o.size || [1];
   const a = s[0] ?? 1, b = s[1] ?? a, c = s[2] ?? a;
@@ -103,6 +140,8 @@ function geometry(o) {
     case 'ring': return new THREE.RingGeometry(s[1] ?? a * 0.6, a, 96);
     case 'plane': return new THREE.PlaneGeometry(a, s[1] ?? a);
     case 'gem': return new THREE.OctahedronGeometry(a, 0);
+    case 'extrude': return extrudeGeometry(o);
+    case 'relief': return reliefGeometry(o);
     default: return new THREE.SphereGeometry(a, o.flat ? 10 : 48, o.flat ? 8 : 32);
   }
 }
@@ -112,6 +151,9 @@ function material(o) {
   const glow = o.glow || 0;
   const opacity = o.opacity ?? 1;
   if (glow >= 0.9) return new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
+  if (o.shape === 'relief') {
+    return new THREE.MeshStandardMaterial({ color: o.tints ? 0xffffff : color, vertexColors: !!o.tints, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
+  }
   return new THREE.MeshStandardMaterial({
     color, roughness: o.flat ? 0.85 : 0.5, metalness: o.metal || 0, flatShading: !!o.flat,
     emissive: color, emissiveIntensity: glow * 0.9, transparent: opacity < 1, opacity,
@@ -119,7 +161,12 @@ function material(o) {
   });
 }
 
-function radiusOf(o) { const s = o.size || [1]; return o.shape === 'box' && s.length >= 3 ? Math.max(s[1], s[0]) / 2 : (s[0] ?? 1); }
+function radiusOf(o) {
+  const s = o.size || [1];
+  if (o.shape === 'extrude') { let m = 0; const p = o.points || []; for (let i = 0; i + 1 < p.length; i += 2) m = Math.max(m, Math.hypot(p[i], p[i + 1])); return m; }
+  if (o.shape === 'relief') return (s[0] ?? 10) / 2;
+  return o.shape === 'box' && s.length >= 3 ? Math.max(s[1], s[0]) / 2 : (s[0] ?? 1);
+}
 
 function build3d(sc) {
   const L = sc.light || 'studio';

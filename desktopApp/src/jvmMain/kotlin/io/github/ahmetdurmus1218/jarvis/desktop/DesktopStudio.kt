@@ -51,6 +51,21 @@ class DesktopStudioSurface(private val page: File) : WebStudioSurface() {
     companion object {
         const val NO_WEBVIEW = "no-webview"
 
+        /** A JPEG / PNG as a small pixel copy for the Studio's photo to 3D (D64). */
+        fun decode(bytes: ByteArray, maxSide: Int): io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels? = runCatching {
+            val img = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes)) ?: return null
+            val k = minOf(1.0, maxSide.toDouble() / maxOf(img.width, img.height))
+            val w = maxOf(1, (img.width * k).toInt()); val h = maxOf(1, (img.height * k).toInt())
+            val small = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            small.createGraphics().apply {
+                setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY)
+                color = java.awt.Color.WHITE; fillRect(0, 0, w, h)
+                drawImage(img, 0, 0, w, h, null); dispose()
+            }
+            io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels(w, h, small.getRGB(0, 0, w, h, null, 0, w))
+        }.getOrNull()
+
         fun local(url: String?): Boolean =
             url == null || url.startsWith("file:") || url.startsWith("about:") || url.startsWith("data:")
 

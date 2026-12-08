@@ -92,7 +92,13 @@ private fun DrawScope.threeD(sc: StudioScene, yaw: Float, pitch: Float, t: Float
     val items = sc.objects.filter { it.shape != "stars" && it.shape != "text" && it.opacity > 0.05 }
     if (items.isEmpty()) return
     val pts = items.map { place(it) }
-    val radius = items.indices.maxOf { i -> sqrt(pts[i].x * pts[i].x + pts[i].y * pts[i].y + pts[i].z * pts[i].z) + items[i].size.first() }.coerceAtLeast(1.0)
+    // How far a shape reaches from its position (a traced outline, a relief's width).
+    fun reach(o: StudioScene.Obj): Double = when (o.shape) {
+        "extrude" -> o.points.orEmpty().chunked(2).maxOfOrNull { (x, y) -> sqrt(x * x + y * y) } ?: 1.0
+        "relief" -> o.size.first() * 0.7
+        else -> o.size.first()
+    }
+    val radius = items.indices.maxOf { i -> sqrt(pts[i].x * pts[i].x + pts[i].y * pts[i].y + pts[i].z * pts[i].z) + reach(items[i]) }.coerceAtLeast(1.0)
     val cy = cos(yaw.toDouble()); val sy = sin(yaw.toDouble()); val cp = cos(pitch.toDouble()); val sp = sin(pitch.toDouble())
     val camD = radius * 3.2
     val scale = min(size.width, size.height) * 0.42f
@@ -109,15 +115,62 @@ private fun DrawScope.threeD(sc: StudioScene, yaw: Float, pitch: Float, t: Float
             drawCircle(Color.White.copy(alpha = 0.25f + 0.5f * v), 1.2f, Offset(h * size.width, v * size.height))
         }
     }
-    val order = items.indices.sortedByDescending { project(pts[it]).second }
+    // Far to near; a backdrop (the paper under a traced drawing) always first.
+    val order = items.indices.sortedWith(compareBy<Int> { if (items[it].group == "Kâğıt") 0 else 1 }.thenByDescending { project(pts[it]).second })
     for (i in order) {
         val o = items[i]; val (c, _, k) = project(pts[i])
         val col = hexColor(o.color, text).copy(alpha = o.opacity.toFloat().coerceIn(0.1f, 1f))
         val r = max(2f, (o.size.first() * k * scale).toFloat())
         when (o.shape) {
+            "extrude" -> {
+                // The back face a little darker, then the front: enough to read the shape and its depth.
+                val half = o.size.first() / 2
+                fun outline(flat: List<Double>, dz: Double) = androidx.compose.ui.graphics.Path().apply {
+                    flat.chunked(2).forEachIndexed { j, (x, y) ->
+                        val q = project(P(pts[i].x + x, pts[i].y + y, pts[i].z + dz)).first
+                        if (j == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
+                    }
+                    close()
+                }
+                fun face(dz: Double) = androidx.compose.ui.graphics.Path().apply {
+                    fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                    addPath(outline(o.points.orEmpty(), dz))
+                    o.holes.orEmpty().forEach { addPath(outline(it, dz)) }
+                }
+                drawPath(face(-half), col.copy(red = col.red * 0.5f, green = col.green * 0.5f, blue = col.blue * 0.5f))
+                drawPath(face(half), col)
+                drawPath(face(half), col.copy(alpha = 0.9f).let { Color(it.red * 0.6f, it.green * 0.6f, it.blue * 0.6f) }, style = Stroke(1.2f))
+            }
+            "relief" -> {
+                val cols = o.cols.coerceAtLeast(2); val hs = o.heights.orEmpty(); val rows = hs.length / cols
+                val w = o.size.first(); val top = o.size.getOrElse(1) { 1.5 }; val d = w * (rows - 1) / (cols - 1)
+                val cell = max(1.5f, (w / cols * k * scale).toFloat() * 0.75f)
+                for (row in 0 until rows) for (cx in 0 until cols) {
+                    val idx = row * cols + cx
+                    val h = io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.LEVELS.indexOf(hs[idx]).coerceAtLeast(0) / 61.0 * top
+                    val q = project(P(pts[i].x - w / 2 + w * cx / (cols - 1), pts[i].y + h, pts[i].z - d / 2 + d * row / (rows - 1))).first
+                    val tint = o.tints?.substring(idx * 6, idx * 6 + 6)?.let { hexColor("#$it", col) } ?: col
+                    drawRect(tint, Offset(q.x - cell / 2, q.y - cell / 2), Size(cell, cell))
+                }
+            }
             "ring", "torus", "circle" -> drawOval(col, Offset(c.x - r, c.y - r * 0.35f), Size(2 * r, 0.7f * r), style = Stroke(max(1.5f, r * 0.12f)))
             "plane" -> {}
-            "box", "pyramid", "cylinder", "cone", "capsule" -> {
+            "box" -> if (o.size.size >= 3) {
+                // Its front face in perspective (the size of a box is its edges).
+                val (a, b2, c2) = Triple(o.size[0] / 2, o.size[1] / 2, o.size[2] / 2)
+                val face = androidx.compose.ui.graphics.Path().apply {
+                    listOf(-a to -b2, a to -b2, a to b2, -a to b2).forEachIndexed { j, (x, y) ->
+                        val q = project(P(pts[i].x + x, pts[i].y + y, pts[i].z + c2)).first
+                        if (j == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
+                    }
+                    close()
+                }
+                drawPath(face, col)
+            } else {
+                val h = max(2f, (o.size.first() * k * scale).toFloat())
+                drawRoundRect(Brush.verticalGradient(listOf(col, col.copy(alpha = col.alpha * 0.6f)), c.y - h / 2, c.y + h / 2), Offset(c.x - r, c.y - h / 2), Size(2 * r, h), CornerRadius(r * 0.15f))
+            }
+            "pyramid", "cylinder", "cone", "capsule" -> {
                 val h = max(2f, ((o.size.getOrElse(1) { o.size.first() }) * k * scale).toFloat())
                 drawRoundRect(Brush.verticalGradient(listOf(col, col.copy(alpha = col.alpha * 0.6f)), c.y - h / 2, c.y + h / 2), Offset(c.x - r, c.y - h / 2), Size(2 * r, h), CornerRadius(r * 0.15f))
             }

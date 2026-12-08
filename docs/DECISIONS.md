@@ -1008,7 +1008,7 @@ her ihtimali yapsın; görsel atarak ve söyleyerek çizsin, en hızlı şekilde
 - **Yedek çizim:** WebView yoksa ya da 10 saniyede açılmazsa Stüdyo aynı sahneyi Compose ile basit çizer (diskler,
   kutular, çubuklar; sürükleyerek döndürülür). Linux CI testleri de bunu kullanır.
 - Sınırlar: Model yokken yalnızca hazır çizimler ve düzenlemeler çalışır. Görselden çizim, görebilen bir modelin
-  kalitesine bağlıdır. Gerçek cihazda ölçülmedi.
+  kalitesine bağlıdır. Gerçek cihazda ölçülmedi. (v1.10.0'da görselden çizim modelsiz de çalışır: D64.)
 
 ## D62 — Rehber: "Bunu nerede yaparım?" sorusuna yer gösterme (v1.9.0)
 
@@ -1057,3 +1057,41 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   aşağı kayar. Öncesinde rehber kartı küçük telefonda yazı alanının altında kalıyordu.
 - PC düzeni testleri gerçek 1280 piksellik bir test penceresinde çalışır (`WideUiTest`). Varsayılan test penceresi
   1024 piksel olduğu için kenar menüsüyle Mark 2'ye yer kalmıyordu.
+
+## D64 — Fotoğraftan modelsiz 3D (v1.10.0)
+
+**İstek (kullanıcı, 2026-12-08):** "Fotoğraftan çizim için görebilen bir model kurulu olmalı. Ee, bunu yapamaz mıyız?"
+
+**Karar:** Görselden çizim artık hiçbir model olmadan da çalışır. Ortak çekirdekte (`ImageTo3D`) iki yol var:
+- **Kâğıttaki çizim → katı şekiller:**
+  - Mürekkep, kâğıdın çevresine göre bulunur (yerel ortalama eşiği). Böylece sayfadaki gölge mürekkep sayılmaz; renkli
+    kalem de yakalanır.
+  - Kopuk çizgiler bir piksel kalınlaştırılıp birleştirilir. Her parçanın kapalı alanları doldurulur.
+  - Dış çizgi, piksel kenarlarından çıkarılıp Douglas–Peucker ile birkaç düz kenara indirilir. Şekil Three.js
+    `ExtrudeGeometry` ile kaldırılır (yeni şekil türü `extrude`: düz bir nokta listesi ve delikler).
+  - Başka bir şeklin içinde kalan şekil (evin penceresi) öne çıkar.
+  - Dolu bir şeklin içine çizilmiş çizgiler (kapı, çatı çizgisi) yüzünde alçak bir sırt olarak kalır.
+  - Sayfanın etrafındaki çerçeve dolu bir levhaya dönüşmez, çerçeve olarak kalır.
+  - Renk: renkli kalem kendi rengini korur (çizginin en doygun kısmından alınır). Kurşun kalem ve siyah mürekkep
+    Stüdyo'nun renklerini alır. İstekteki renk sözcüğü ("mavi") her şeyi o renge boyar.
+- **Fotoğraf → renkli kabartma:**
+  - 72 hücrelik bir ızgarada aydınlık yükseklik olur. Fotoğrafın kenarları ortasından aydınlıksa ters çevrilir,
+    böylece konu zeminden yükselir.
+  - Her hücre fotoğrafın rengini taşır. Yeni şekil türü `relief`: yükseklikler 62 harflik bir alfabeyle, renkler
+    altı onaltılık hane olarak tek bir metinde.
+- **Hangisi:** Kâğıt gibi görünen bir sayfa (çoğu düz, açık ve renksiz; az mürekkep; dokusuz) çizim sayılır, gerisi
+  fotoğraf. "çizimimi / kâğıttaki / karalama" sözleri çizimi, "kabartma" sözü kabartmayı seçtirir.
+- **Model varsa:** Görebilen model önce denenir ve nesneleri tanıyıp çizer. Kullanıcı kendi çizgisini ya da
+  kabartmayı istediyse model atlanır. Modelin cevabı bozuksa görselin kendisi kullanılır.
+- **Platform:** Telefonda `ImageDecoder` (fotoğrafın yönü uygulanır), PC'de `ImageIO` görseli 480 piksele küçültür.
+  İzleme 200 pikselde yapılır; testte 10–110 ms sürdü.
+- **Güvenlik:** Modelin yazdığı `extrude` ve `relief` verileri de sınırlanır: en fazla 1.200 nokta ve 30 delik,
+  128×128 hücre. Alfabe dışı harf ya da yanlış uzunlukta renk verisi gelirse şekil düşürülür.
+- **Yedek çizim:** WebView olmadan Compose çizimi bu şekillerin ön ve arka yüzünü, kabartmanın hücrelerini çizer.
+  Kâğıt her zaman önce çizilir.
+- **Sınırlar:**
+  - Model olmadan neyin çizildiği bilinmez ("ev" demez), yalnızca şekli kaldırır.
+  - Birbirine değen çizimler tek parça olur (ağacın gövdesi ile tepesi).
+  - Kabartma derinlik ölçmez; aydınlığı yüksekliğe çevirir.
+  - Gerçek kâğıt fotoğraflarıyla telefonda denenmedi; testler çizilmiş görsellerle yapıldı.
+

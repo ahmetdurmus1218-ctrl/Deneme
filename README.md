@@ -221,7 +221,11 @@ Altta (PC'de solda) beş sekme var: **Rick** (sohbet) · **Stüdyo** (çizim) ·
 - **Değiştirme:** "Mars'ı mavi yap", "Dünya'yı büyüt", "bahçeye havuz ekle", "gece yap", "durdur". ↶ geri alır.
 - **Şema:** "Fotosentezi şemayla anlat" ya da "fikir -> taslak -> test".
 - **Grafik:** "Elma 3, armut 5, muz 2 grafiği". Söylemediğiniz bir sayı "?" ile işaretlenir.
-- **Görselden:** Kâğıda çizdiğiniz şeyin fotoğrafını seçin (görebilen model gerekir).
+- **Görselden:** Kâğıda çizdiğiniz şeyin fotoğrafını seçin; çizimdeki şekiller 3D'ye kalkar, iç içe olanlar öne
+  çıkar. Bir fotoğraf seçerseniz renkli bir 3D kabartmaya dönüşür. İkisi de modelsiz çalışır. Görebilen bir model
+  kuruluysa fotoğraftaki nesneleri tanıyıp ayrı ayrı çizer. Kendi çizginizi istiyorsanız "çizimimi kaldır",
+  kabartma istiyorsanız "kabartma yap" yazın. En iyi sonuç için beyaz kâğıda koyu ya da renkli kalemle çizin ve
+  yukarıdan, gölgesiz çekin.
 - **PNG** (resim) ya da **GLB** (3D model) olarak kaydedin: telefonda İndirilenler/Rick, PC'de Belgeler\Rick.
 - Rick sekmesinde "… çiz" demeniz de yeter; Stüdyo kendiliğinden açılır.
 - Her şey internetsiz çalışır (Three.js uygulamanın içinde). PC'de Windows'un WebView2 bileşeni kullanılır; o yoksa

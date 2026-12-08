@@ -203,7 +203,7 @@ fun StudioScreen(controller: JarvisController, bridge: PlatformBridge, micAvaila
         }
         // Rick's last word on the drawing, or a message.
         val last = history.lastOrNull()
-        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
+        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
             Text(it, color = if (message != null) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
         // Ideas: what to draw, or what to change in this drawing.

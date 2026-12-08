@@ -79,6 +79,9 @@ interface PlatformBridge {
     /** An image file picked by the user, as JPEG; null if cancelled or unsupported. */
     suspend fun pickImageJpeg(): ByteArray? = null
 
+    /** A JPEG / PNG as pixels, its longer side at most [maxSide] (the Studio's photo to 3D, D64); null if unreadable. */
+    fun decodeImage(bytes: ByteArray, maxSide: Int): io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels? = null
+
     /** Opens the file picker and returns the text of a PDF / TXT / MD file (read on the device). */
     suspend fun pickDocument(): DocumentPick = DocumentPick.Failed("Bu cihazda belge ekleme desteklenmiyor")
     val platform: Platform

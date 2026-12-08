@@ -77,6 +77,20 @@ class AndroidStudioSurface : WebStudioSurface() {
     companion object {
         const val PAGE_URL = "file:///android_asset/${WebStudioSurface.PAGE}"
 
+        /** A JPEG / PNG as a small pixel copy for the Studio's photo to 3D (D64); the photo's own rotation is applied. */
+        fun decode(bytes: ByteArray, maxSide: Int): io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels? = runCatching {
+            val src = android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))
+            val bmp = android.graphics.ImageDecoder.decodeBitmap(src) { d, info, _ ->
+                val k = minOf(1.0, maxSide.toDouble() / maxOf(info.size.width, info.size.height))
+                d.setTargetSize(maxOf(1, (info.size.width * k).toInt()), maxOf(1, (info.size.height * k).toInt()))
+                d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            val px = IntArray(bmp.width * bmp.height)
+            bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+            bmp.recycle()
+            io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels(bmp.width, bmp.height, px)
+        }.getOrNull()
+
         /** Saves into Downloads/Rick (no storage permission needed on Android 10+). */
         suspend fun save(context: Context, name: String, mime: String, bytes: ByteArray): String? = withContext(Dispatchers.IO) {
             runCatching {

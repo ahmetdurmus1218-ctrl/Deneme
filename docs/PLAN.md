@@ -186,8 +186,9 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.9.1: 1.9.0'da sekmeli çerçeve (Scaffold'un yerine geçen) rengi verilmemiş yazılara temanın yazı rengini
   vermiyordu; Ayarlar'daki yazılar koyu zeminde siyahtı (kullanıcı ekran görüntüsüyle bildirdi). Düzeltildi, piksel
   kontrolü yapan test eklendi. Kullanıcının isteğiyle hemen yayımlandı.
-- [ ] Sürüyor: fotoğraftan modelsiz 3D (D64): kâğıttaki çizimin şekillerini kaldırma, fotoğrafı renkli kabartmaya
-  çevirme. Kod yazıldı, çekirdek testleri geçiyor; Compose yedek çizimi, sayfada görsel kontrol ve arayüz testi kaldı.
+- [x] v1.10.0 (kod): fotoğraftan modelsiz 3D (D64): kâğıttaki çizimin şekillerini kaldırma (iç içe olanlar öne,
+  içteki çizgiler sırt olarak), fotoğrafı renkli kabartmaya çevirme; görebilen model varsa önce o. Three.js sayfasında
+  ve Compose yedek çizimde görsel olarak kontrol edildi.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
