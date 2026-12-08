@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T21:50:51Z",
+  "generatedAt": "2026-12-08T14:30:58Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -336,6 +336,23 @@
       "sha256": "f77995e4b6a569ab8f0d1bfdb7e8da4a0fa5b9e6f309b9bf3bdb76164d75e29f",
       "revision": "a69f018d7678a2b9f5e705f8903d6fb29b9b25dc",
       "origin": "hf:ggml-org/gemma-4-E4B-it-GGUF@a69f018d7678a2b9f5e705f8903d6fb29b9b25dc/mmproj-gemma-4-E4B-it-BF16.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "vision-depth-da3-small",
+      "kind": "vision",
+      "platforms": [
+        "android"
+      ],
+      "title": "Derinlik (Depth Anything 3 Small, LiteRT)",
+      "group": "vision-depth",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/litert-community/Depth-Anything-3-Small/resolve/5cd25d936e3fde2edef68f53b4123401454ac9c8/da3_small_gpu_fp16.tflite",
+      "fileName": "da3_small_gpu_fp16.tflite",
+      "size": 55035456,
+      "sha256": "e170369a72ba1bba7486a4d2de555639fccd0595a9bb5b5349f7733ed4aebd1f",
+      "revision": "5cd25d936e3fde2edef68f53b4123401454ac9c8",
+      "origin": "hf:litert-community/Depth-Anything-3-Small@5cd25d936e3fde2edef68f53b4123401454ac9c8/da3_small_gpu_fp16.tflite",
       "host": "huggingface.co"
     }
   ]
