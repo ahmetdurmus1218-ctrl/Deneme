@@ -42,9 +42,13 @@ object ComplexityScorer {
         return when {
             s >= 4 -> Budget(Complexity.HARD, maxTokens = 2048, thinking = true, selfCheck = true)
             s >= 2 -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
-            else -> Budget(Complexity.EASY, maxTokens = 256, thinking = false, selfCheck = false)
+            // The JSON frame alone takes ~40 tokens: 256 cut answers off mid-sentence.
+            else -> Budget(Complexity.EASY, maxTokens = 384, thinking = false, selfCheck = false)
         }
     }
+
+    /** A knowledge question is answered from sources at some length, however short the question ("Atatürk kimdir?"). */
+    fun forKnowledge(b: Budget): Budget = if (b.complexity == Complexity.EASY) b.copy(complexity = Complexity.MEDIUM, maxTokens = 768) else b
 }
 
 sealed interface Route {
@@ -62,12 +66,25 @@ object Router {
     )
     private val CHITCHAT = Regex("^(merhaba|selam|gunaydin|iyi aksamlar|iyi geceler|nasilsin|tesekkurler|tesekkur ederim|sagol|eyvallah)\\b")
 
+    /**
+     * Questions about the user, their people and things, or Rick itself ("Sen kimsin?", "Annem nerede
+     * yaşıyor?", "Anahtarım nerede?"): they carry "kim" or "nerede" but no encyclopedia knows them.
+     * They go to the conversation, where memory answers, instead of a Wikipedia search that must fail.
+     */
+    private val PERSONAL = Regex(
+        "\\b(ben|benim|bana|beni|bende|sen|senin|sana|seni|sende|siz|sizin|size|sizi|biz|bizim|kendim|kendin|" +
+            "kimim|kimsin|nasilsin|adim|adin|ismim|ismin|yasim|yasin|" +
+            "(annem|babam|esim|kizim|oglum|kardesim|ablam|abim|dedem|ninem|anneannem|babaannem|teyzem|halam|dayim|amcam|" +
+            "kuzenim|arkadasim|sevgilim|kocam|karim|cocugum|cocuklarim|torunum|patronum|komsum|kopegim|kedim|" +
+            "telefonum|anahtarim|arabam|evim|cuzdanim|gozlugum|kitabim|dogum gunum|randevum|toplantim|ilacim|ilaclarim)\\w*)\\b",
+    )
+
     fun route(text: String): Route {
         QuickCommandRouter.route(text)?.let { return Route.Quick(it) }
         val n = Turkish.normalize(text)
         val budget = ComplexityScorer.budget(text)
         if (CHITCHAT.containsMatchIn(n)) return Route.Chat(budget)
-        if (KNOWLEDGE.containsMatchIn(n)) return Route.Knowledge(budget)
+        if (KNOWLEDGE.containsMatchIn(n) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         return Route.Chat(budget)
     }
 }

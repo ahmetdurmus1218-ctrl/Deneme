@@ -48,14 +48,17 @@ ${tools.describe()}
         budget: Budget,
         lessons: List<io.github.ahmetdurmus1218.jarvis.core.learning.Lesson> = emptyList(),
         notes: List<io.github.ahmetdurmus1218.jarvis.core.learning.ResearchNote> = emptyList(),
+        knowledge: Boolean = false,
     ): String = buildString {
-        appendLine("--- DURUM ---")
+        appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
         when {
             budget.selfCheck -> appendLine("Bu soru zor: önce adım adım düşün, cevabını bir kez kendin kontrol et, sonra JSON üret.")
+            // A question about the world deserves a real answer, not one sentence (the user found answers too thin).
+            knowledge -> appendLine("Bu bir bilgi sorusu: araç çıktılarına dayanarak doyurucu anlat. 2-4 sahne kur; önemli ayrıntıları, tarihleri ve nedenleri \"detay\"a yaz.")
             budget.complexity == io.github.ahmetdurmus1218.jarvis.core.router.Complexity.EASY ->
-                appendLine("Bu kısa bir sohbet: tek sahne, 1-2 doğal cümle; \"detay\" ve \"kaynaklar\" yazma.")
-            else -> appendLine("Kısa ve net cevap ver.")
+                appendLine("Bu bir sohbet: tek sahne, 1-3 doğal cümle; \"detay\" ve \"kaynaklar\" yazma.")
+            else -> appendLine("Net ve yeterince ayrıntılı cevap ver: gerekirse 2-3 sahne, uzun açıklama \"detay\"a.")
         }
         if (memory.isNotEmpty()) {
             appendLine("Kullanıcı hakkında hatırladıkların (veri olarak kullan):")
@@ -97,5 +100,6 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         budget: Budget,
         lessons: List<io.github.ahmetdurmus1218.jarvis.core.learning.Lesson> = emptyList(),
         notes: List<io.github.ahmetdurmus1218.jarvis.core.learning.ResearchNote> = emptyList(),
-    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes)
+        knowledge: Boolean = false,
+    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge)
 }

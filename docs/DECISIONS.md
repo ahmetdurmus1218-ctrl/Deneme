@@ -770,3 +770,47 @@ düzeltildi: bilgi değişince ("Hayır, kızımın adı Ece", "Annem artık kah
 Ad ve yaşanan yer tek değerli sayılıyor. İki eşit değer ("çay ve kahve") birlikte söyleniyor. Model tarafı bu
 oturumda ölçülemedi: Hugging Face'e ağ izni verilmedi.
 
+
+## D55 — Rick'in yavaşlığı, duymaması ve kısa/"bilmiyorum" cevapları (v1.6.3)
+
+**Şikâyet (kullanıcı, telefon + PC):** Rick'in konuşmaya başlaması 15-60 sn sürüyor. Sesi yanlış yazıyor ya da hiç duymuyor.
+Cevaplar çok kısa ve yüzeysel, sık sık "bilmiyorum" diyor.
+
+**Bulunan nedenler**
+1. *Her turda her şey yeniden okunuyor.* Sistem metni (~5.300 karakter, ≈1.500 token) ve geçmiş her soruda baştan
+   okunuyordu (prefill). Telefonda her çağrıda yeni bir LiteRT-LM `Conversation` açılıyordu. Değişen kısım (saat,
+   hafıza, uzunluk talimatı) sistem metninin içinde durduğu için hem telefonda hem llama-server'da önbellek (KV cache)
+   ilk değişen satırdan sonrasını hiç kullanamıyordu.
+2. *PC'de ekran kartı taşması.* `-ngl 99` bütün katmanları 8 GB RX 6600'e zorluyordu, görsel model (mmproj) de GPU'ya
+   konuyordu. b12063'te `--fit` varsayılan olarak açık ve `-ngl` kendiliğinden ayarlanıyor; zorlamak taşma ve
+   yavaşlama getiriyordu.
+3. *Kişisel sorular ansiklopediye gidiyordu.* "Kızım nerede?", "Doğum günüm ne zaman?" gibi sorular "kim/nerede/ne
+   zaman" içerdiği için Wikipedia yoluna düşüyordu. Kaynak bulunamayınca "bilmiyorum / internette bakayım mı" çıkıyordu.
+4. *Bütçe dardı.* Kolay sorular 256 token ve "1-2 cümle" ile sınırlıydı. Kısa bilgi soruları da "kolay" sayılınca
+   cevaplar yüzeysel kalıyordu.
+5. *Cümle ortasında kesme.* Dinleme 1,2 sn sessizlikte bitiyordu; düşünürken verilen kısa duraklama cümleyi
+   kesiyordu. Alçak ses eşiği de yumuşak sesi duymuyordu.
+
+**Kararlar**
+- `PromptLayout`: değişmeyen sistem metni sabit kalır. `--- DURUM ---` ile başlayan değişen kısım son kullanıcı
+  mesajının başına taşınır. Önceki turlar birebir aynı kaldığı için motor yalnızca yeni mesajı okur.
+- Telefon: `ConversationTracker` ile canlı konuşma korunur. Yeni istek yalnızca bir mesaj ekliyorsa aynı konuşmaya
+  gönderilir. Sistem metni değişirse, geçmiş uyuşmazsa ya da ~10.000 karakteri aşarsa konuşma yeniden açılır.
+  İptal ya da hata olursa konuşma kapatılır, sonraki istekte temiz başlanır. Kilit (`Mutex`) resimli soruyla
+  çakışmayı önler. Düşünme ayarı reddedilirse bir kez ayarsız denenir.
+- PC: `-ngl 99` kaldırıldı (`--fit` kendisi ayarlar), görsel model `--no-mmproj-offload` ile işlemcide kalır.
+  `cache_prompt` zaten açık; yeni düzenle önbellek gerçekten tutuyor.
+- Hafıza: modele 30 kaydın tamamı yerine `MemoryPick` ile seçilmiş kayıtlar gider. Soruyla kök paylaşan eski kayıtlar
+  (en çok üçte biri) ve kalanı en yeni kayıtlar olur. Böylece "kızımın adı" eski olsa da gelir.
+- Yönlendirici: `PERSONAL` (ben/benim/sen, annem/babam/kızım…, telefonum/anahtarım, doğum günüm, randevum, ilacım…)
+  içeren sorular bilgi yoluna gitmez, sohbet/hafıza ile cevaplanır.
+- Uzunluk: kolay 384 token; bilgi soruları en az ORTA (768 token) ve "2-4 sahne, ayrıntıyı detay'a yaz" talimatı alır.
+- Dinleme: sessizlik 1,6 sn, en düşük ses eşiği 0,007. Android tanıyıcıya da 1,6 sn sessizlik süresi verilir. Bu
+  yalnızca bir istektir; bazı telefonlar bunu yok sayabilir.
+- Ölçüm: Ayarlar'da "Rick ne kadar hızlı?" son 10 cevabın ilk cümle ve toplam süresini, çağrı sayısını ve hızı
+  gösterir. Bu bilgi cihazdan çıkmaz; kullanıcı rakamları bize iletirse sonraki adım ona göre seçilir.
+
+**Ertelenenler**
+- PC'de Whisper turbo: daha iyi yazar ama işlemcide gecikmeyi artırır. Önce bu sürümün ölçümleri görülecek.
+- Kütüphanede kaynak yokken modelin kendi bilgisiyle ("kaynaksız" etiketiyle) cevap vermesi. Bu, "uydurma yok"
+  ilkesini gevşetir, bu yüzden kullanıcının kararına bırakıldı.

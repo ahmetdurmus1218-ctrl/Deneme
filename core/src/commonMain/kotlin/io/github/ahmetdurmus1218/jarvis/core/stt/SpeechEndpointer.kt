@@ -10,10 +10,12 @@ import kotlin.math.min
  */
 class SpeechEndpointer(
     private val chunkMs: Int,
-    private val endSilenceMs: Int = 1_200,
+    /** 1.2 s cut people off while they paused to think mid-sentence ("beni yarıda kesiyor"). */
+    private val endSilenceMs: Int = 1_600,
     private val noSpeechMs: Int = 8_000,
     private val maxMs: Int = 30_000,
-    private val minSpeechRms: Float = 0.012f,
+    /** A soft voice a little away from the phone stays near 0.01: the old 0.012 did not hear it. Noise is still kept out by the 3× noise floor. */
+    private val minSpeechRms: Float = 0.007f,
     /** Consecutive loud chunks needed before it counts as speech (ignores clicks and taps). */
     private val minSpeechChunks: Int = 2,
 ) {

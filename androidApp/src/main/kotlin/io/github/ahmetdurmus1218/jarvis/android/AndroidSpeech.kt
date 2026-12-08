@@ -51,6 +51,9 @@ class AndroidSpeechInput(
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        // Wait for a thinking pause before deciding the sentence is over (the service may ignore these).
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_600L)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_600L)
     }
 
     /** Must run on the main thread. */

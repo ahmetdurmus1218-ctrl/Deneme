@@ -1,5 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.core.assistant
 
+import io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer
+
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
@@ -97,7 +99,14 @@ class Assistant(
             "Önceki cevabın geçerli JSON değildi. Aynı cevabı yalnızca belirtilen JSON biçiminde, başka hiçbir metin olmadan yeniden yaz."
     }
 
+    /** Timings of the last answers (Settings → "Rick ne kadar hızlı?"). */
+    val speed = SpeedLog()
+
+    /** When the question being answered was asked (for [speed]). */
+    private var askedAt: kotlin.time.TimeMark? = null
+
     fun ask(userText: String, history: List<ChatMessage> = emptyList()): Flow<AssistantEvent> = flow {
+        askedAt = kotlin.time.TimeSource.Monotonic.markNow()
         // "Günün haberleri", "gündemde ne var": the headlines, after the approval.
         if (OnlineNews.matches(userText)) {
             emit(AssistantEvent.NewsRequested(VerifiedScene(Sahne("Günün haberlerine bakıyorum."))))
@@ -183,7 +192,11 @@ class Assistant(
             is Route.Chat -> { budget = route.budget; knowledge = false }
             is Route.Quick -> error("unreachable")
         }
-        val facts = if (memory.enabled()) memory.list() else emptyList()
+        val facts = if (memory.enabled()) {
+            io.github.ahmetdurmus1218.jarvis.core.memory.MemoryPick.select(memory.list(), userText, SystemPrompt.MEMORY_IN_PROMPT)
+        } else {
+            emptyList()
+        }
         val learned = learning?.invoke()
         // Without a language model, a question the user already corrected is answered from that correction.
         if (engine.id == "mock") {
@@ -197,7 +210,7 @@ class Assistant(
         }
         val lessons = learned?.relevantLessons(userText).orEmpty()
         val notes = learned?.relevantNotes(userText).orEmpty()
-        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes)))
+        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge)))
         messages += history.filter { it.role != Role.SYSTEM }
         messages += ChatMessage(Role.USER, userText)
         // The user's own corrections and the verbatim research notes may be quoted (section 5.4).
@@ -276,9 +289,9 @@ class Assistant(
             emit(AssistantEvent.Completed(VerifiedReply(listOf(scene), top.text.takeIf { it.length > lead.length }, kaynaklar), ""))
             return@flow
         }
-        val budget = io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(question)
+        val budget = ComplexityScorer.forKnowledge(ComplexityScorer.budget(question))
         val facts = if (memory.enabled()) memory.list() else emptyList()
-        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget)))
+        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, ComplexityScorer.forKnowledge(budget), knowledge = true)))
         messages += history.filter { it.role != Role.SYSTEM }
         messages += ChatMessage(Role.USER, question)
         val turn = TurnState(messages, mutableListOf())
@@ -312,16 +325,26 @@ class Assistant(
         val evidence = turn.evidence
         var repaired = false
         var round = 0
+        val start = askedAt ?: kotlin.time.TimeSource.Monotonic.markNow()
+        var firstToken: Long? = null
+        var firstScene: Long? = null
+        var chars = 0
+        var calls = 0
+        try {
         while (true) {
             val pending = mutableListOf<Sahne>()
             val emittedScenes = mutableListOf<VerifiedScene>()
             val parser = SceneStreamParser { pending += it }
             val stripper = ThinkStripper()
+            calls++
             engine.stream(messages, config).collect { token ->
+                if (firstToken == null && token.isNotEmpty()) firstToken = start.elapsedNow().inWholeMilliseconds
+                chars += token.length
                 parser.feed(stripper.feed(token))
                 while (pending.isNotEmpty()) {
                     val verified = Verifier.verifyScene(pending.removeAt(0), evidence, knowledge)
                     emittedScenes += verified
+                    if (firstScene == null) firstScene = start.elapsedNow().inWholeMilliseconds
                     emit(AssistantEvent.SceneReady(emittedScenes.size - 1, verified))
                 }
             }
@@ -364,6 +387,12 @@ class Assistant(
                     emit(finish(listOf(SceneStreamParser.plainTextScene(raw)), null, emptyList(), evidence, knowledge, raw))
                     return
                 }
+            }
+        }
+        } finally {
+            // Only answers the model really started count; a cancelled question is not a measurement.
+            firstToken?.let { ft ->
+                speed.record(SpeedSample(engine.id, firstScene, ft, start.elapsedNow().inWholeMilliseconds, chars, calls))
             }
         }
     }

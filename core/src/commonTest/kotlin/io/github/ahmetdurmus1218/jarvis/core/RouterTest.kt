@@ -81,6 +81,18 @@ class RouterTest {
     }
 
     @Test
+    fun personalQuestionsAreConversationNotEncyclopedia() {
+        // These carry "kim", "nerede" or "ne zaman" but only memory or Rick itself can answer them.
+        for (q in listOf(
+            "Sen kimsin?", "Ben kimim?", "Annem nerede yaşıyor?", "Anahtarım nerede?", "Kızımın adı ne, kimdi?",
+            "Doğum günüm ne zaman?", "Senin adın ne zaman konuldu?", "Toplantım ne zaman?", "Bana Atatürk hakkında ne düşündüğünü söyle",
+        )) assertIs<Route.Chat>(Router.route(q), q)
+        // Real encyclopedia questions still search the library.
+        for (q in listOf("Atatürk kimdir?", "İstanbul nerede?", "Kurtuluş Savaşı ne zaman bitti?", "Everest'in yüksekliği ne kadar?", "Bilim nedir?"))
+            assertIs<Route.Knowledge>(Router.route(q), q)
+    }
+
+    @Test
     fun complexityBudgets() {
         assertEquals(Complexity.EASY, ComplexityScorer.budget("Merhaba").complexity)
         val hard = ComplexityScorer.budget("Bu Kotlin kodunu adım adım açıkla ve neden çalışmadığını analiz et: fun f() {}")

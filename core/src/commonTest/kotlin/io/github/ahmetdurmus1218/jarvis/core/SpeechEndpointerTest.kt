@@ -25,7 +25,7 @@ class SpeechEndpointerTest {
         val (d, at) = run(e, quiet(5) + loud(15) + quiet(30))
         assertEquals(Decision.END, d)
         assertTrue(e.heardSpeech)
-        assertEquals(5 + 15 + 12 - 1, at, "1.2 s of silence after speech")
+        assertEquals(5 + 15 + 16 - 1, at, "1.6 s of silence after speech")
     }
 
     @Test
@@ -42,6 +42,22 @@ class SpeechEndpointerTest {
         val (d, at) = run(e, loud(10) + quiet(6) + loud(10) + quiet(20))
         assertEquals(Decision.END, d)
         assertTrue(at > 26, "the 0.6 s pause did not end it")
+    }
+
+    @Test
+    fun aThinkingPauseOfOneSecondDoesNotCutTheSentence() {
+        val e = SpeechEndpointer(chunkMs = 100)
+        val (d, at) = run(e, loud(10) + quiet(12) + loud(10) + quiet(30))
+        assertEquals(Decision.END, d)
+        assertTrue(at > 32, "the 1.2 s pause did not end it")
+    }
+
+    @Test
+    fun aSoftVoiceIsHeard() {
+        val e = SpeechEndpointer(chunkMs = 100)
+        val (d, _) = run(e, quiet(5, 0.002f) + loud(10, 0.009f) + quiet(30, 0.002f))
+        assertEquals(Decision.END, d)
+        assertTrue(e.heardSpeech)
     }
 
     @Test

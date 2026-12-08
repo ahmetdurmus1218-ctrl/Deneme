@@ -240,7 +240,14 @@ fun NetworkLogScreen(events: List<NetworkEvent>, formatTime: (Long) -> String) {
 }
 
 @Composable
-fun SettingsScreen(bridge: PlatformBridge, settings: SettingsStore, registry: ModelRegistry, installer: ModelInstaller, onRunWizard: () -> Unit) {
+fun SettingsScreen(
+    bridge: PlatformBridge,
+    settings: SettingsStore,
+    registry: ModelRegistry,
+    installer: ModelInstaller,
+    speed: io.github.ahmetdurmus1218.jarvis.core.assistant.SpeedLog? = null,
+    onRunWizard: () -> Unit,
+) {
     val s by settings.state.collectAsState()
     val scope = rememberCoroutineScope()
     var pack by remember { mutableStateOf<SpeechInput.LanguagePack?>(null) }
@@ -288,10 +295,26 @@ fun SettingsScreen(bridge: PlatformBridge, settings: SettingsStore, registry: Mo
         DisplaySettings(settings)
         WakeSettings(bridge, settings)
         FirewallSettings(bridge)
+        speed?.let { SpeedHistory(it) }
         ExitHistory(bridge)
         Button(onClick = onRunWizard) { Text("Kurulum sihirbazını aç") }
         Text("Rick ${bridge.appVersion}", color = JarvisColors.TextDim, fontSize = 12.sp)
     }
+}
+
+/** How long the last answers took on this device, to report slowness with real numbers. */
+@Composable
+private fun SpeedHistory(speed: io.github.ahmetdurmus1218.jarvis.core.assistant.SpeedLog) {
+    var lines by remember { mutableStateOf(speed.recent().map { it.line() }) }
+    Text("Rick ne kadar hızlı?", fontWeight = FontWeight.SemiBold)
+    Text(
+        "Son cevapların bu cihazdaki süresi: \"ilk cümle\" sorudan Rick'in konuşmaya başlamasına kadar geçen süredir. " +
+            "Yavaşlık bildirirken bu satırları paylaşabilirsiniz.",
+        color = JarvisColors.TextDim, fontSize = 12.sp,
+    )
+    if (lines.isEmpty()) Text("Henüz ölçüm yok: Rick'e bir soru sorun.", fontSize = 12.sp)
+    lines.take(5).forEach { Text(it, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+    OutlinedButton(onClick = { lines = speed.recent().map { it.line() } }) { Text("Yenile") }
 }
 
 /** Why Rick closed the last few times, from the phone's own record (nothing leaves the device). */

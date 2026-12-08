@@ -58,8 +58,8 @@ class UtteranceCaptureTest {
         assertEquals(Decision.END, whole.decision)
         assertEquals(Decision.END, odd.decision)
         assertEquals(whole.samples!!.size, odd.samples!!.size, "reassembly must not change when speech ends")
-        // Ends 1.2 s after the voice stops: 0.8 + 2.0 + 1.2 = 4.0 s, well before the recording ends.
-        assertEquals(4_000, odd.samples!!.size * 1000 / rate)
+        // Ends 1.6 s after the voice stops: 0.8 + 2.0 + 1.6 = 4.4 s, well before the recording ends.
+        assertEquals(4_400, odd.samples!!.size * 1000 / rate)
         // The samples are the recording itself, in order.
         assertEquals(pcm[20_000] / 32768f, odd.samples!![20_000])
     }

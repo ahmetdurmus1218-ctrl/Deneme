@@ -170,6 +170,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.6.1 (CI yeşil, koşu 47652017734; yayımlandı): hızlı indirme (4 bağlantı, parçalı) ve indirme kuyruğu (D52). Testler: core 216, ui 50, desktop 71, gate 22; Android derleniyor.
 - [x] v1.6.2 (kod): Kiwix aynalarından aynı anda indirme, hata veren parçayı başka bağlantıya verme, biten parçaları saklama, Rick kapanınca Kapı'nın eski aktarımı bırakması, indirirken uyku yok, Ayarlar'da "Rick neden kapandı?" (D53).
 - [x] v1.6.2: CI yeşil (koşu 47662174456), kullanıcı onayıyla yayımlandı.
+- [x] v1.6.3 (kod): hız (değişen bilgiyi son mesaja taşıma, telefonda canlı konuşmayı koruma, PC'de `-ngl 99` yerine `--fit`, görsel model işlemcide), kişisel soruları sohbete yönlendirme, daha dolu cevaplar, 1,6 sn dinleme, soruyla ilgili hafıza seçimi, Ayarlar'da "Rick ne kadar hızlı?" (D55).
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
@@ -199,4 +200,6 @@ isteğe bağlı modelsiz yedek sohbet. Oturum 6 (2026-12-08): Kullanıcı v1.7.0
 sohbet) onayladı ve Rick ile karşılaştırma istedi. `KompiVsRickBench` yazıldı (COMPISHCO.md 6B): Rick modele yalnızca
 son 30 kaydı veriyor; Kompi düzeltme hatası giderildi. Model tarafı ölçülemedi (Hugging Face izni yok). Sıradaki: v1.7.0
 uygulaması — soruyla ilgili eski bilgileri modele verme, aile bilgilerini modelsiz kaydetme, anında hafıza cevabı,
-ruh hâli, model yokken Kompi yedek sohbeti.
+ruh hâli, model yokken Kompi yedek sohbeti. Ardından kullanıcı Rick'in yavaş (15-60 sn), yanlış duyan ve kısa/"bilmiyorum" diyen olduğunu söyledi:
+v1.6.3 düzeltmeleri yazıldı (D55). Kararı bekleyen: kaynak yokken modelin kendi bilgisiyle "kaynaksız" etiketli cevap
+vermesi. Sonra v1.7.0 (Kompi entegrasyonu).

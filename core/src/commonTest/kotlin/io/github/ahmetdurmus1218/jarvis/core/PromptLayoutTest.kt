@@ -1,0 +1,83 @@
+package io.github.ahmetdurmus1218.jarvis.core
+
+import io.github.ahmetdurmus1218.jarvis.core.assistant.DefaultTools
+import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
+import io.github.ahmetdurmus1218.jarvis.core.llm.ConversationTracker
+import io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout
+import io.github.ahmetdurmus1218.jarvis.core.llm.Role
+import io.github.ahmetdurmus1218.jarvis.core.memory.Fact
+import io.github.ahmetdurmus1218.jarvis.core.memory.InMemoryMemoryStore
+import io.github.ahmetdurmus1218.jarvis.core.prompt.SystemPrompt
+import io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer
+import io.github.ahmetdurmus1218.jarvis.core.time.Now
+import io.github.ahmetdurmus1218.jarvis.core.time.NowProvider
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+class PromptLayoutTest {
+    private val tools = DefaultTools.create(InMemoryMemoryStore())
+
+    private fun system(now: Now, facts: List<Fact>) = SystemPrompt.build(tools, now, facts, ComplexityScorer.budget("Merhaba"))
+
+    @Test
+    fun theFixedPartStaysTheSameFromTurnToTurn() {
+        val a = PromptLayout.split(listOf(ChatMessage(Role.SYSTEM, system(NowProvider.System.now(), emptyList())), ChatMessage(Role.USER, "Merhaba")))
+        val later = Now(2030, 1, 2, 23, 59, 3, "UTC", 0L)
+        val b = PromptLayout.split(listOf(ChatMessage(Role.SYSTEM, system(later, listOf(Fact(1, "Kullanıcının adı Ahmet.", 0)))), ChatMessage(Role.USER, "Nasılsın?")))
+        assertEquals(a.system, b.system, "time and memory must not change the part a model keeps")
+        assertFalse(a.system!!.contains(PromptLayout.DYNAMIC_MARK))
+        // The changing part travels with the newest question, the question itself last.
+        assertTrue(b.send.startsWith(PromptLayout.DYNAMIC_MARK))
+        assertTrue(b.send.contains("Kullanıcının adı Ahmet."))
+        assertTrue(b.send.endsWith("Nasılsın?"))
+        assertNotEquals(a.send, b.send)
+    }
+
+    @Test
+    fun earlierTurnsAndToolResultsAreSentAsTheyWere() {
+        val msgs = listOf(
+            ChatMessage(Role.SYSTEM, "Sabit\n\n${PromptLayout.DYNAMIC_MARK}\nsaat 10:00"),
+            ChatMessage(Role.USER, "Atatürk kimdir?"),
+            ChatMessage(Role.ASSISTANT, "{\"arac_cagrilari\":[]}"),
+            ChatMessage(Role.TOOL, "<arac_ciktisi>…</arac_ciktisi>"),
+        )
+        val t = PromptLayout.split(msgs)
+        assertEquals("Sabit", t.system)
+        assertEquals(msgs.subList(1, 3), t.history)
+        assertEquals("<arac_ciktisi>…</arac_ciktisi>", t.send, "a tool result is not prefixed again")
+        val re = PromptLayout.relayout(msgs)
+        assertEquals(listOf(Role.SYSTEM, Role.USER, Role.ASSISTANT, Role.TOOL), re.map { it.role })
+        assertEquals("Sabit", re[0].content)
+    }
+
+    @Test
+    fun trackerContinuesOnlyWhenNothingWasMissed() {
+        val tr = ConversationTracker()
+        val sys = "Sabit"
+        assertFalse(tr.canContinue(sys, emptyList()))
+        tr.started(sys, emptyList())
+        tr.completed("Merhaba", "DURUM… Merhaba", "{\"sahneler\":[]}")
+        val h1 = listOf(ChatMessage(Role.USER, "Merhaba"), ChatMessage(Role.ASSISTANT, "Selam"))
+        assertTrue(tr.canContinue(sys, h1), "the next question only adds to the live conversation")
+        tr.completed("Nasılsın?", "…", "İyiyim")
+        // The app's history window moved on and dropped the first turn: still the same conversation.
+        assertTrue(tr.canContinue(sys, listOf(ChatMessage(Role.USER, "Nasılsın?"), ChatMessage(Role.ASSISTANT, "İyiyim"))))
+        // A turn the app left out (interrupted), another system prompt, or a cleared chat: start again.
+        assertFalse(tr.canContinue(sys, listOf(ChatMessage(Role.USER, "Başka bir şey"))))
+        assertFalse(tr.canContinue("Başka", h1))
+        assertFalse(tr.canContinue(sys, emptyList()))
+        tr.reset()
+        assertFalse(tr.canContinue(sys, h1))
+    }
+
+    @Test
+    fun trackerStartsAgainWhenTheConversationGetsLong() {
+        val tr = ConversationTracker(maxChars = 100)
+        tr.started("S", emptyList())
+        tr.completed("Soru", "x".repeat(80), "y".repeat(80))
+        assertFalse(tr.canContinue("S", listOf(ChatMessage(Role.USER, "Soru"))))
+    }
+}

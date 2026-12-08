@@ -11,7 +11,10 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
+import com.google.ai.edge.litertlm.Conversation
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
+import io.github.ahmetdurmus1218.jarvis.core.llm.ConversationTracker
+import io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout
 import io.github.ahmetdurmus1218.jarvis.core.llm.DeltaTracker
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
@@ -105,6 +108,7 @@ class LiteRtLmEngine(
             // Never close an engine a cancelled answer may still be generating with.
             val until = System.currentTimeMillis() + 10_000
             while (inUse.get() > 0 && System.currentTimeMillis() < until) kotlinx.coroutines.delay(50)
+            conversationLock.withLock { closeLive() }
             runCatching { engine?.close() }
             engine = null
             load(listOf(true to Backend.CPU()))
@@ -118,39 +122,73 @@ class LiteRtLmEngine(
     /** The vision part could not be loaded on this phone at all. */
     @Volatile private var visionNotPossible = false
 
+    /**
+     * The conversation kept open between questions, so the model does not read Rick's instructions and
+     * the whole chat again for every question (on a phone that was most of the 15–60 s wait). Only the
+     * new message is read; see PromptLayout and ConversationTracker in :core.
+     */
+    private var live: Conversation? = null
+    private val tracker = ConversationTracker()
+    private val conversationLock = Mutex()
+
+    /** Closes the kept conversation (before another one is made, or when its state is unknown). */
+    private fun closeLive() {
+        runCatching { live?.close() }
+        live = null
+        tracker.reset()
+    }
+
     override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
         val e = ensureLoaded()
-        val system = messages.firstOrNull { it.role == Role.SYSTEM }?.content
-        val rest = messages.filter { it.role != Role.SYSTEM }
-        val history = rest.dropLast(1).map { m ->
-            if (m.role == Role.ASSISTANT) Message.model(m.content) else Message.user(m.content)
-        }
-        val last = rest.lastOrNull()?.content.orEmpty()
-        fun conversationConfig(thinking: ThinkingConfig?) = ConversationConfig(
-            systemInstruction = system?.let { Contents.of(it) },
-            initialMessages = history,
-            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = config.temperature.toDouble()),
-            maxOutputToken = config.maxTokens,
-            thinkingConfig = thinking,
-        )
-        // Thinking mode is optional per model: retry without it if the model refuses.
-        inUse.incrementAndGet()
-        val conversation = try {
-            runCatching { e.createConversation(conversationConfig(ThinkingConfig(enableThinking = config.thinking))) }
-                .getOrElse { e.createConversation(conversationConfig(null)) }
-        } catch (t: Throwable) {
-            inUse.decrementAndGet()
-            throw t
-        }
-        try {
-            val tracker = DeltaTracker()
-            conversation.sendMessageAsync(Message.user(last)).collect { m ->
-                val delta = tracker.next(m.toString())
-                if (delta.isNotEmpty()) emit(delta)
+        val turn = PromptLayout.split(messages)
+        // The sampler is fixed when a conversation is made: a different temperature needs another one.
+        val key = (turn.system ?: "") + "\u0000" + config.temperature
+        conversationLock.withLock {
+            inUse.incrementAndGet()
+            var finished = false
+            try {
+                fun open(): Conversation {
+                    closeLive()
+                    return e.createConversation(
+                        ConversationConfig(
+                            systemInstruction = turn.system?.let { Contents.of(it) },
+                            initialMessages = turn.history.map { m -> if (m.role == Role.ASSISTANT) Message.model(m.content) else Message.user(m.content) },
+                            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = config.temperature.toDouble()),
+                            maxOutputToken = MAX_OUTPUT,
+                        ),
+                    ).also {
+                        live = it
+                        tracker.started(key, turn.history)
+                    }
+                }
+                val reply = StringBuilder()
+                suspend fun send(conversation: Conversation, thinking: ThinkingConfig?) {
+                    val deltas = DeltaTracker()
+                    conversation.sendMessageAsync(Message.user(turn.send), maxOutputToken = config.maxTokens, thinkingConfig = thinking).collect { m ->
+                        val delta = deltas.next(m.toString())
+                        if (delta.isNotEmpty()) {
+                            reply.append(delta)
+                            emit(delta)
+                        }
+                    }
+                }
+                val kept = live?.takeIf { it.isAlive && tracker.canContinue(key, turn.history) }
+                // Thinking is switched on or off explicitly (as before). A model that refuses the switch
+                // before saying a word is asked again without it, in a fresh conversation (the refused
+                // message may already be in the old one).
+                try {
+                    send(kept ?: open(), ThinkingConfig(enableThinking = config.thinking))
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException || reply.isNotEmpty()) throw t
+                    send(open(), null)
+                }
+                tracker.completed(turn.last?.content.orEmpty(), turn.send, reply.toString())
+                finished = true
+            } finally {
+                // Cancelled or failed half-way: what the conversation holds is unknown, so it is not reused.
+                if (!finished) closeLive()
+                inUse.decrementAndGet()
             }
-        } finally {
-            runCatching { conversation.close() }
-            inUse.decrementAndGet()
         }
     }.flowOn(Dispatchers.IO)
 
@@ -159,29 +197,39 @@ class LiteRtLmEngine(
     override fun streamWithImage(messages: List<ChatMessage>, jpeg: ByteArray, config: GenerationConfig): Flow<String> = flow {
         val e = ensureVision()
         if (visionLoaded != true) error("Bu model bu telefonda görüntüyle çalışamadı")
-        val system = messages.firstOrNull { it.role == Role.SYSTEM }?.content
-        val question = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
-        val conversation = e.createConversation(
-            ConversationConfig(
-                systemInstruction = system?.let { Contents.of(it) },
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
-                maxOutputToken = config.maxTokens,
-            ),
-        )
-        try {
-            val tracker = DeltaTracker()
-            conversation.sendMessageAsync(Message.user(Contents.of(Content.ImageBytes(jpeg), Content.Text(question)))).collect { m ->
-                val delta = tracker.next(m.toString())
-                if (delta.isNotEmpty()) emit(delta)
+        // One conversation at a time: the kept chat conversation is closed and stays closed until this ends.
+        conversationLock.withLock {
+            closeLive()
+            val system = messages.firstOrNull { it.role == Role.SYSTEM }?.content
+            val question = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
+            val conversation = e.createConversation(
+                ConversationConfig(
+                    systemInstruction = system?.let { Contents.of(it) },
+                    samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
+                    maxOutputToken = config.maxTokens,
+                ),
+            )
+            try {
+                val deltas = DeltaTracker()
+                conversation.sendMessageAsync(Message.user(Contents.of(Content.ImageBytes(jpeg), Content.Text(question)))).collect { m ->
+                    val delta = deltas.next(m.toString())
+                    if (delta.isNotEmpty()) emit(delta)
+                }
+            } finally {
+                runCatching { conversation.close() }
             }
-        } finally {
-            runCatching { conversation.close() }
         }
     }.flowOn(Dispatchers.IO)
 
     fun close() {
+        closeLive()
         runCatching { engine?.close() }
         engine = null
+    }
+
+    private companion object {
+        /** Upper limit for the kept conversation; each question passes its own, smaller limit. */
+        const val MAX_OUTPUT = 2048
     }
 }
 

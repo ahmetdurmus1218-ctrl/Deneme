@@ -214,3 +214,13 @@ class LlamaServerTest {
         llm.close()
     }
 }
+
+class LlamaServerArgsTest {
+    @Test
+    fun letsLlamaCppFitTheCardAndKeepsPicturesOffIt() {
+        val args = LlamaServerEngine.serverArgs("llama-server.exe", "m.gguf", 1234, "mmproj.gguf")
+        kotlin.test.assertFalse("-ngl" in args, "an 8 GB card must not be forced to hold every layer")
+        kotlin.test.assertTrue(args.containsAll(listOf("--host", "127.0.0.1", "--no-mmproj-offload", "--jinja")))
+        kotlin.test.assertFalse("--no-mmproj-offload" in LlamaServerEngine.serverArgs("x", "m.gguf", 1, null))
+    }
+}

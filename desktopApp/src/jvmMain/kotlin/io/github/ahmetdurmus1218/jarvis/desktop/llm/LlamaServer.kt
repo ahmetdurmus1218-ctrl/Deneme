@@ -42,7 +42,9 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
         put("max_tokens", config.maxTokens)
         put("temperature", config.temperature.toDouble())
         put("messages", buildJsonArray {
-            for (m in messages) {
+            // The changing part (time, memory) goes with the newest message, so cache_prompt can keep
+            // the fixed instructions and the earlier turns instead of reading them all again (PromptLayout).
+            for (m in io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.relayout(messages)) {
                 add(buildJsonObject {
                     put("role", when (m.role) {
                         Role.SYSTEM -> "system"
@@ -161,12 +163,7 @@ class LlamaServerEngine(
         client?.let { if (running != null && running.isAlive) return it }
         val exe = serverExecutable()
         val port = ServerSocket(0).use { it.localPort }
-        val p = ProcessBuilder(
-            exe.absolutePath, "-m", modelPath,
-            "--host", "127.0.0.1", "--port", port.toString(),
-            "-ngl", "99", "-c", "8192", "--jinja",
-            *(mmprojPath?.let { arrayOf("--mmproj", it) } ?: emptyArray()),
-        ).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start()
+        val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start()
         process = p
         val c = LlamaServerClient("http://127.0.0.1:$port")
         val deadline = System.currentTimeMillis() + 180_000
@@ -211,6 +208,19 @@ class LlamaServerEngine(
     private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.emitAll(f: Flow<String>) = f.collect { emit(it) }
 
     companion object {
+        /**
+         * llama-server's command line. No "-ngl": the pinned build (b12063) fits the layers into the free
+         * video memory itself (--fit is on by default), while "-ngl 99" forced every layer onto an 8 GB card
+         * that the 9B model, the picture part and Windows share; the overflow went to shared system memory
+         * and answers took tens of seconds. The picture part (mmproj) stays on the CPU: it is used rarely
+         * and would take ~0.9 GB of the card from every ordinary answer.
+         */
+        fun serverArgs(exe: String, modelPath: String, port: Int, mmprojPath: String?): List<String> = listOf(
+            exe, "-m", modelPath,
+            "--host", "127.0.0.1", "--port", port.toString(),
+            "-c", "8192", "--jinja",
+        ) + (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList())
+
         /** Unpacks a verified program zip into binDir/<zip name> once; returns that folder. */
         fun unpackOnce(zip: File, binDir: File): File {
             val target = File(binDir, zip.nameWithoutExtension).apply { mkdirs() }
