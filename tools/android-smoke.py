@@ -224,9 +224,37 @@ def tab(name):
 
 TAB_MARKERS = {
     "Modeller": "Her dosyanın SHA-256",
-    "Ağ": "Ağ kayıt defteri",
+    "Ağ": "Rick'in yaptığı her internet isteği",
     "Sohbet": "R.I.C.K",
 }
+
+# v1.9: five tabs (Rick · Stüdyo · Araçlar · Hafıza · Sistem); Models, the network log and Settings are
+# sections of Sistem. The old names stay in the steps below and are mapped here.
+NAV = {
+    "Modeller": ("Sistem", "Modeller"),
+    "Ağ": ("Sistem", "Ağ kaydı"),
+    "Ayarlar": ("Sistem", "Ayarlar"),
+    "Sohbet": ("Rick", None),
+}
+NAV_BAR = "Sistem"
+
+
+def nav_item(name):
+    """The bottom bar's item (the lowest match: a chat chip can carry the same word)."""
+    def pick(root):
+        hits = [n for n in nodes(root) if tab(name)(n)]
+        return max(hits, key=lambda n: bounds(n)[1]) if hits else None
+    end = time.time() + 30
+    root = None
+    while time.time() < end:
+        root = dump()
+        if dismiss_system_anr(root) or dismiss_youtube_update(root) or answer_mic_prompt(root):
+            continue
+        n = pick(root)
+        if n is not None:
+            return n
+        time.sleep(1.5)
+    raise SystemExit(f"timeout waiting for the {name} tab; screen shows: {screen_texts(root)[:80]}")
 
 
 def wake_if_asleep():
@@ -245,7 +273,11 @@ def open_tab(name):
     marker = TAB_MARKERS.get(name)
     for attempt in range(3):
         wake_if_asleep()
-        tap(wait_for(tab(name), f"{name} tab"))
+        bar, section = NAV.get(name, (name, None))
+        tap(nav_item(bar))
+        if section is not None:
+            time.sleep(1)
+            tap(wait_for(text_is(section), f"{section} section"))
         if marker is None:
             return
         end = time.time() + 10
@@ -369,7 +401,7 @@ def scroll_find(pred, what, tries=12):
     for start, end in (("1600", "900"), ("900", "1600")):
         for _ in range(tries):
             root = dump()
-            nav = find(tab("Ayarlar"), root)
+            nav = find(tab(NAV_BAR), root)
             nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
             for n in nodes(root):
                 if pred(n) and bounds(n)[3] < nav_top:
@@ -475,7 +507,7 @@ def main():
             idx = next((i for i, n in enumerate(ns) if label(n).startswith("Piper Türkçe ses")), None)
             if idx is not None:
                 after = [n for n in ns[idx + 1:] if label(n) == "İndir"]
-                nav = find(tab("Ayarlar"), root)
+                nav = find(tab(NAV_BAR), root)
                 nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
                 if after and bounds(after[0])[3] < nav_top:
                     target = after[0]
@@ -709,10 +741,9 @@ def main():
         wait_for(text_has("Günün haberleri (BBC Türkçe)"), "news read in the network log")
         check_no_crash()
 
-        step("hand navigation: ☰ → 'El ile yönet' → full-screen camera behind Rick + cursor layer, small window, no crash, then off")
-        open_tab("Sohbet")
-        tap(wait_for(text_is("Menü"), "menu"))
-        tap(wait_for(text_has("El ile yönet"), "hand navigation menu item"))
+        step("hand navigation: Araçlar → 'El ile yönet' → full-screen camera behind Rick + cursor layer, small window, no crash, then off")
+        tap(nav_item("Araçlar"))
+        tap(scroll_find(text_has("El ile yönet"), "hand navigation card"))
         wait_for(text_has("El ile yönetim · kapat"), "hand navigation layer", timeout=20)
         time.sleep(3)
         shot("18c-el-ile-yonet")
@@ -779,7 +810,7 @@ def main():
         time.sleep(1)
         # Hold: Rick's window comes back.
         adb("shell", "input", "swipe", str(fx), str(fy), str(fx), str(fy), "1200")
-        wait_for(tab("Sohbet"), "Rick opened from the floating face", timeout=20)
+        wait_for(tab("Rick"), "Rick opened from the floating face", timeout=20)
         check_no_crash()
 
         step("hand control of other apps: the accessibility service binds (gestures only, it reads no screen content)")
