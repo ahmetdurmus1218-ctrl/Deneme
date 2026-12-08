@@ -46,6 +46,18 @@ interface PlatformBridge {
     /** Keeps the screen from turning off (sleep mode waits for claps). */
     fun keepScreenOn(on: Boolean) {}
 
+    /** Plays the phone–PC link's sound (the phone's speaker, D58); null where there is none. */
+    val linkSpeaker: LinkSpeaker? get() = null
+
+    /** Reads QR codes with the camera (the phone, D58); null where there is no camera. */
+    val qrScanner: QrScanner? get() = null
+
+    /** The modules of a QR code for [text] (the PC shows the link's codes, D58); null where it cannot. */
+    fun qrMatrix(text: String): List<BooleanArray>? = null
+
+    /** This device's name as the other side shows it ("Pixel 8", "MASAUSTU-PC"). */
+    val deviceName: String get() = if (platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) "Telefon" else "PC"
+
     /** Raw 16 kHz microphone samples for the clap wake-up (sleep mode); null if the device has none. */
     val micStream: MicStream? get() = null
 
@@ -389,4 +401,19 @@ interface VisionCamera {
 
     /** The latest frame as JPEG (what the user sees), for "bu ne?" / "oku". */
     suspend fun snapshotJpeg(): ByteArray?
+}
+
+/** The phone's speaker for the link's tones (D58). */
+interface LinkSpeaker {
+    /** The rate the sound is made at. */
+    val rate: Int get() = 48_000
+
+    /** Plays [pcm] (mono, 16-bit) and returns when it has finished. */
+    suspend fun play(pcm: ShortArray)
+}
+
+/** Live camera that reads QR codes (D58). */
+interface QrScanner {
+    @androidx.compose.runtime.Composable
+    fun Scanner(modifier: androidx.compose.ui.Modifier, onText: (String) -> Unit)
 }

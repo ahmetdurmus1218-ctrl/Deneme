@@ -226,3 +226,22 @@ class LinkTest {
         assertNull(LinkQr.readPairing("RK1:abc"))
     }
 }
+
+class LinkCommandTest {
+    private fun parse(t: String) = io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.parse(t)
+    private fun ask(q: String) = io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Ask(q)
+
+    @Test
+    fun linkCommands() {
+        assertEquals(ask("Kara delikler neden kara"), parse("PC'ye sor: Kara delikler neden kara?"))
+        assertEquals(ask("kara delikler neden kara"), parse("Rick, bilgisayara sor kara delikler neden kara"))
+        assertEquals(ask("Uzay neden siyah"), parse("Uzay neden siyah, PC'ye sor"))
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Sync, parse("PC ile eşitle"))
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Sync, parse("Rick eşitle"))
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Open, parse("PC bağlantısı"))
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Open, parse("Telefon bağlantısı"))
+        assertNull(parse("Annem ne sever?"))
+        assertNull(parse("Saat kaç"))
+        assertNull(parse("Bunu bir de annene sor"))
+    }
+}

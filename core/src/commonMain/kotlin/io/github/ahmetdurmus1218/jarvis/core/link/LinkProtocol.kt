@@ -78,7 +78,7 @@ class LinkCodec(private val key: ByteArray) {
 object LinkFrames {
     const val HEADER = 4
     const val SOUND_DATA = SoundModem.MAX_FRAME - HEADER
-    const val QR_DATA = 600
+    const val QR_DATA = 400
 
     fun split(msgId: Int, bytes: ByteArray, maxData: Int): List<ByteArray> {
         val count = maxOf(1, (bytes.size + maxData - 1) / maxData)
@@ -92,15 +92,20 @@ object LinkFrames {
     fun msgId(frame: ByteArray): Int = ((frame[0].toInt() and 0xff) shl 8) or (frame[1].toInt() and 0xff)
 }
 
-/** Collects frames until a message is whole. */
+/**
+ * Collects frames until a message is whole. A message is handed over once: a code still on the other
+ * screen, or a burst heard twice, is not taken again.
+ */
 class FrameAssembler {
     private val parts = HashMap<Int, Array<ByteArray?>>()
     private val order = ArrayDeque<Int>()
+    private val done = ArrayDeque<Int>()
 
     /** The whole message (id to bytes) once its last missing frame arrives; null otherwise. */
     fun feed(frame: ByteArray): Pair<Int, ByteArray>? {
         if (frame.size < LinkFrames.HEADER) return null
         val id = LinkFrames.msgId(frame)
+        if (id in done) return null
         val idx = frame[2].toInt() and 0xff
         val count = frame[3].toInt() and 0xff
         if (count == 0 || idx >= count) return null
@@ -113,6 +118,8 @@ class FrameAssembler {
         slots[idx] = frame.copyOfRange(LinkFrames.HEADER, frame.size)
         if (slots.any { it == null }) return null
         parts.remove(id); order.remove(id)
+        done.addLast(id)
+        if (done.size > 32) done.removeFirst()
         return id to slots.fold(ByteArray(0)) { acc, b -> acc + b!! }
     }
 

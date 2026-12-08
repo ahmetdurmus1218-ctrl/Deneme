@@ -67,6 +67,23 @@ class JarvisController(
     /** Commands for the app itself (hand control, planets), handled by the screens. */
     val appCommands: kotlinx.coroutines.flow.SharedFlow<QuickCommand> = _appCommands
 
+    private val _linkRequests = kotlinx.coroutines.flow.MutableSharedFlow<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand>(extraBufferCapacity = 4)
+    /** "PC'ye sor …", "PC ile eşitle", "PC bağlantısı": the app opens the link panel (D58). */
+    val linkRequests: kotlinx.coroutines.flow.SharedFlow<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand> = _linkRequests
+
+    /** The PC's answer to a question the phone asked over the link, shown and spoken like Rick's own. */
+    fun addLinkAnswer(question: String, text: String, detail: String?, from: String) {
+        val id = nextId++
+        val scene = io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(
+            io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(text, io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK, baslik = "$from cevapladı")),
+        )
+        _turns.value = _turns.value + Turn(
+            id, "💻 $question", scenes = listOf(scene), detay = detail, done = true,
+            kaynaklar = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.Kaynak(from, "arac", "bağlantı")),
+        )
+        say(text)
+    }
+
     private val _turns = MutableStateFlow<List<Turn>>(emptyList())
     val turns: StateFlow<List<Turn>> = _turns.asStateFlow()
 
@@ -619,6 +636,21 @@ class JarvisController(
                 return
             }
             else -> {}
+        }
+        // Phone ↔ PC link commands open the link panel; the question goes over it (D58).
+        io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.parse(clean)?.let { cmd ->
+            val phone = bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID
+            val said = when (cmd) {
+                is io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Ask ->
+                    if (phone) "PC'ye soruyorum. Telefonu PC'nin yanına tutun; sonra kamerayı PC ekranındaki karekoda çevirin." else "Bu komut telefondan verilir: telefondaki Rick sorar, ben cevaplarım."
+                io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Sync ->
+                    if (phone) "Eşitliyorum. Telefonu PC'nin yanına tutun." else "Eşitlemeyi telefondan başlatın; ben dinliyorum."
+                io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Open -> "Bağlantı ekranını açıyorum."
+            }
+            val id = nextId++
+            _turns.value = _turns.value + Turn(id, clean, scenes = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(said))), done = true)
+            _linkRequests.tryEmit(cmd)
+            return
         }
         stopSpeaking()
         askJob?.cancel()

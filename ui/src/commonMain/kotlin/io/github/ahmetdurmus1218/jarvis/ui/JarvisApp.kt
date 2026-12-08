@@ -102,11 +102,22 @@ class AppGraph(
     val files: AppFiles = bridge.cipher?.let { EncryptedFiles(bridge.files, it) } ?: bridge.files
     val settings = SettingsStore(files)
     val netLog = NetworkLogStore(files)
-    val memory: MemoryStore = PersistentMemoryStore(
+    /** The phone–PC link's key and sync bookkeeping (D58), with the other encrypted files. */
+    val linkState = io.github.ahmetdurmus1218.jarvis.core.link.LinkStateStore(
         object : TextStore {
             override fun read(name: String) = files.read(name)
             override fun write(name: String, text: String) = files.write(name, text)
         },
+    )
+    // Deletions are noted so a sync with the other device does not bring them back.
+    val memory: MemoryStore = io.github.ahmetdurmus1218.jarvis.core.link.SyncedMemoryStore(
+        PersistentMemoryStore(
+            object : TextStore {
+                override fun read(name: String) = files.read(name)
+                override fun write(name: String, text: String) = files.write(name, text)
+            },
+        ) { NowProvider.System.now().epochMillis },
+        linkState,
     ) { NowProvider.System.now().epochMillis }
     val engine = EngineSelector(fallback) { realEngine?.invoke(this) }
     private val textStore = object : TextStore {
@@ -117,6 +128,11 @@ class AppGraph(
     val library = io.github.ahmetdurmus1218.jarvis.core.library.Library(textStore) { NowProvider.System.now().epochMillis }
     /** The user's to-do list ("not al: …", "yapılacaklarım neler"). */
     val todos = io.github.ahmetdurmus1218.jarvis.core.todo.TodoList(textStore) { NowProvider.System.now().epochMillis }
+
+    /** Phone ↔ PC without a network (D58): the PC shows QR codes and listens, the phone reads and plays tones. */
+    val linkSync = io.github.ahmetdurmus1218.jarvis.core.link.LinkSync(memory, todos, linkState) { NowProvider.System.now().epochMillis }
+    val pcLink = io.github.ahmetdurmus1218.jarvis.core.link.PcLink(linkState, linkSync)
+    val phoneLink = io.github.ahmetdurmus1218.jarvis.core.link.PhoneLink(linkState, linkSync)
     /** Self-improvement: lessons from corrections / likes and the idle research notebook (sealed). */
     val learning = io.github.ahmetdurmus1218.jarvis.core.learning.Learning(textStore) { NowProvider.System.now().epochMillis }
     /** The offline Wikipedia, when its package is installed. */
@@ -269,6 +285,9 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         var homeOpen by remember { mutableStateOf(false) }
         var libraryOpen by remember { mutableStateOf(false) }
         var todoOpen by remember { mutableStateOf(false) }
+        // Phone ↔ PC link (D58), with what the chat asked for ("PC'ye sor …", "eşitle").
+        var linkOpen by remember { mutableStateOf(false) }
+        var linkRequest by remember { mutableStateOf<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand?>(null) }
         var emergencyOpen by remember { mutableStateOf(false) }
         var notice by remember { mutableStateOf<String?>(null) }
         var sleeping by remember { mutableStateOf(false) }
@@ -281,6 +300,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             homeOpen -> { homeOpen = false; true }
             libraryOpen -> { libraryOpen = false; true }
             todoOpen -> { todoOpen = false; true }
+            linkOpen -> { linkOpen = false; true }
             sleeping -> { sleeping = false; true }
             controller.mode.value == CoreMode.LISTENING || controller.mode.value == CoreMode.SPEAKING -> { controller.stopEverything(); true }
             tab != Tab.CHAT -> { tab = Tab.CHAT; true }
@@ -293,6 +313,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             homeOpen = false
             libraryOpen = false
             todoOpen = false
+            linkOpen = false
             emergencyOpen = false
             sleeping = false
             tab = Tab.CHAT
@@ -307,10 +328,10 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         // Sleep after a while without use (any question, answer, tab or panel restarts the wait). Never
         // while a download runs: the progress stays in view, and the microphone and speech models the
         // sleep screen loads would only compete with it for memory.
-        LaunchedEffect(turnsNow.size, modeNow, tab, cameraOpen, homeOpen, sleeping, waking, wizard, settings.sleepAfterMin, downloading) {
+        LaunchedEffect(turnsNow.size, modeNow, tab, cameraOpen, homeOpen, linkOpen, sleeping, waking, wizard, settings.sleepAfterMin, downloading) {
             if (sleeping || waking || wizard || downloading || settings.sleepAfterMin <= 0) return@LaunchedEffect
             kotlinx.coroutines.delay(settings.sleepAfterMin * 60_000L)
-            if (controller.mode.value == CoreMode.IDLE && !cameraOpen && approval == null && !graph.installer.busy.value) sleeping = true
+            if (controller.mode.value == CoreMode.IDLE && !cameraOpen && !linkOpen && approval == null && !graph.installer.busy.value) sleeping = true
         }
         LaunchedEffect(sleeping) { graph.bridge.keepScreenOn(sleeping) }
         // Hands-free standby only in normal use: not asleep (the sleep screen listens itself), waking or in the wizard.
@@ -318,6 +339,9 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         androidx.compose.runtime.DisposableEffect(awake) {
             controller.setAppAwake(awake)
             onDispose {}
+        }
+        LaunchedEffect(controller) {
+            controller.linkRequests.collect { r -> linkRequest = r; linkOpen = true }
         }
         LaunchedEffect(controller) {
             controller.appCommands.collect { c ->
@@ -486,6 +510,10 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                             "🆘 Acil durum" to { emergencyOpen = true },
                                             "☀ Günlük brifing" to { controller.send("Rick, brifing ver") },
                                             "✅ Yapılacaklar" to { todoOpen = true },
+                                            (if (graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) "💻 PC bağlantısı" else "📱 Telefon bağlantısı") to {
+                                                linkRequest = null
+                                                linkOpen = true
+                                            },
                                             "🏠 Ev" to { homeOpen = true },
                                             "📚 Kitaplık" to { libraryOpen = true },
                                             (if (settings.handNav) "🖐 El ile yönetimi kapat" else "🖐 El ile yönet (kamera)") to {
@@ -518,6 +546,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             }
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
             if (todoOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TodoPanel(graph.todos) { todoOpen = false }
+            if (linkOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.LinkPanel(graph, controller, linkRequest) { linkOpen = false; linkRequest = null }
             if (libraryOpen) LibraryPanel(graph.library, graph.assistant, pickPhoto = { graph.bridge.pickImageJpeg() }) { libraryOpen = false }
             if (emergencyOpen) {
                 // The phone opens its dialer with the number (the user presses call); the PC cannot call.

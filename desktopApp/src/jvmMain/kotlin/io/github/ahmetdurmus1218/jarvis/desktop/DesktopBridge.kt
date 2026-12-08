@@ -82,6 +82,20 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     private val partial = File(root, "models/.partial")
     override val platform = Platform.DESKTOP
 
+    // Phone ↔ PC link (D58): the PC shows QR codes and listens with its microphone (micStream).
+    override fun qrMatrix(text: String): List<BooleanArray>? = runCatching {
+        val hints = mapOf(
+            com.google.zxing.EncodeHintType.MARGIN to 0,
+            com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L,
+        )
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, hints)
+        List(m.height) { y -> BooleanArray(m.width) { x -> m.get(x, y) } }
+    }.getOrNull()
+
+    override val deviceName: String =
+        System.getenv("COMPUTERNAME")?.takeIf { it.isNotBlank() }
+            ?: runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrNull()?.takeIf { it.isNotBlank() } ?: "PC"
+
     override fun bundledImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
         DesktopBridge::class.java.classLoader.getResourceAsStream(path)?.use {
             org.jetbrains.skia.Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()

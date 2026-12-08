@@ -29,7 +29,7 @@ class PcLink(private val state: LinkStateStore, private val sync: LinkSync) {
         val key = LinkCrypto.randomBytes(LinkQr.KEY_BYTES)
         state.setKey(key, peer = "", confirmed = false)
         val qr = LinkQr.pairing(key, name)
-        screen = Screen(listOf(qr), "Telefonda Rick → PC bağlantısı → \"PC'ye bağlan\" ile bu karekodu okutun.")
+        screen = Screen(listOf(qr), "Telefonda Rick → ☰ → 💻 PC bağlantısı ekranını açıp bu karekodu kameraya gösterin.")
         return qr
     }
 
