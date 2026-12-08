@@ -2,17 +2,30 @@ package io.github.ahmetdurmus1218.jarvis.core.todo
 
 import io.github.ahmetdurmus1218.jarvis.core.AssistantName
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.TextStore
+import io.github.ahmetdurmus1218.jarvis.core.link.SyncTodo
 import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class Todo(val id: Long, val text: String, val done: Boolean = false, val addedAt: Long = 0)
+data class Todo(
+    val id: Long,
+    val text: String,
+    val done: Boolean = false,
+    val addedAt: Long = 0,
+    /** Last added / ticked / unticked (for syncing with the other device; 0 in lists saved before 1.8). */
+    val changedAt: Long = 0,
+)
 
 /** The user's to-do list (kept in the app's encrypted files). */
 class TodoList(private val store: TextStore, private val clock: () -> Long = { 0L }) {
     @Serializable
-    private data class Saved(val nextId: Long = 1, val items: List<Todo> = emptyList())
+    private data class Saved(
+        val nextId: Long = 1,
+        val items: List<Todo> = emptyList(),
+        /** Items deleted here (normalized text → when), so syncing with the other device does not bring them back. */
+        val gone: Map<String, Long> = emptyMap(),
+    )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private var state = store.read(FILE)?.let { runCatching { json.decodeFromString(Saved.serializer(), it) }.getOrNull() } ?: Saved()
@@ -27,7 +40,8 @@ class TodoList(private val store: TextStore, private val clock: () -> Long = { 0
         val t = text.trim().trimEnd('.').replaceFirstChar { it.uppercase() }
         if (t.isEmpty()) return null
         state.items.firstOrNull { !it.done && key(it.text) == key(t) }?.let { return it }
-        val item = Todo(state.nextId, t, addedAt = clock())
+        val now = clock()
+        val item = Todo(state.nextId, t, addedAt = now, changedAt = now)
         state = state.copy(nextId = state.nextId + 1, items = state.items + item)
         save()
         return item
@@ -42,23 +56,76 @@ class TodoList(private val store: TextStore, private val clock: () -> Long = { 0
     }
 
     fun setDone(id: Long, done: Boolean = true) {
-        state = state.copy(items = state.items.map { if (it.id == id) it.copy(done = done) else it })
+        val now = clock()
+        state = state.copy(items = state.items.map { if (it.id == id) it.copy(done = done, changedAt = now) else it })
         save()
     }
 
     fun remove(id: Long) {
-        state = state.copy(items = state.items.filter { it.id != id })
+        val gone = state.items.filter { it.id == id }
+        state = state.copy(items = state.items.filter { it.id != id }, gone = withGone(gone))
         save()
     }
 
     fun clearDone(): Int {
-        val n = state.items.count { it.done }
-        state = state.copy(items = state.items.filter { !it.done })
+        val done = state.items.filter { it.done }
+        state = state.copy(items = state.items.filter { !it.done }, gone = withGone(done))
         save()
-        return n
+        return done.size
     }
 
-    private companion object { const val FILE = "todos.json" }
+    private fun withGone(items: List<Todo>): Map<String, Long> {
+        val now = clock()
+        return (state.gone + items.map { key(it.text) to now }).entries.sortedByDescending { it.value }.take(MAX_GONE).associate { it.key to it.value }
+    }
+
+    // ---- Syncing with the other device (D58) ---------------------------------------------------
+
+    /** Items added or ticked after [t] (this device's clock). */
+    fun changedSince(t: Long): List<Todo> = state.items.filter { maxOf(it.changedAt, it.addedAt) > t }
+
+    /** Normalized texts of items deleted after [t]. */
+    fun goneSince(t: Long): List<String> = state.gone.filter { it.value > t }.keys.toList()
+
+    fun syncKey(text: String) = key(text)
+
+    /**
+     * Takes the other device's changes: new items are added, a later tick wins, deleted items go
+     * (unless changed here afterwards). Returns how many items changed here.
+     */
+    fun merge(items: List<SyncTodo>, gone: List<String>): Int {
+        var list = state.items
+        var nextId = state.nextId
+        var changed = 0
+        for (g in gone) {
+            val before = list.size
+            list = list.filter { key(it.text) != g }
+            changed += before - list.size
+        }
+        for (t in items) {
+            val k = key(t.text)
+            if (k.isEmpty()) continue
+            val local = list.firstOrNull { key(it.text) == k }
+            if (local == null) {
+                if ((state.gone[k] ?: Long.MIN_VALUE) >= t.changedAt) continue
+                list = list + Todo(nextId++, t.text, t.done, addedAt = t.changedAt, changedAt = t.changedAt)
+                changed++
+            } else if (t.changedAt > maxOf(local.changedAt, local.addedAt) && t.done != local.done) {
+                list = list.map { if (it.id == local.id) it.copy(done = t.done, changedAt = t.changedAt) else it }
+                changed++
+            }
+        }
+        if (changed > 0) {
+            state = state.copy(nextId = nextId, items = list)
+            save()
+        }
+        return changed
+    }
+
+    private companion object {
+        const val FILE = "todos.json"
+        const val MAX_GONE = 300
+    }
 }
 
 sealed interface TodoAction {
