@@ -212,11 +212,14 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
      * How far Rick has come by itself: grows with what it was taught, what it read and how often that
      * helped. The notebook never grows past its limits; the level grows with use.
      */
-    fun level(): Int {
-        val points = state.lessons.count { !it.liked } * 4 + state.lessons.count { it.liked } * 2 + state.notes.size +
+    fun level(): Int = 1 + kotlin.math.sqrt(points().toDouble()).toInt()
+
+    /** How far toward the next level, 0…1 (the ring in the Hafıza tab). */
+    fun levelProgress(): Float = kotlin.math.sqrt(points().toDouble()).let { (it - it.toInt()).toFloat() }
+
+    private fun points(): Int =
+        state.lessons.count { !it.liked } * 4 + state.lessons.count { it.liked } * 2 + state.notes.size +
             (state.lessons.sumOf { it.uses } + state.notes.sumOf { it.uses }) / 3 + state.done.size / 5
-        return 1 + kotlin.math.sqrt(points.toDouble()).toInt()
-    }
 
     /** Lessons made or changed after [since], for the other device. */
     fun lessonsSince(since: Long): List<Lesson> = state.lessons.filter { it.at > since }

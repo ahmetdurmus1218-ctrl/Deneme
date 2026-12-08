@@ -1,0 +1,144 @@
+package io.github.ahmetdurmus1218.jarvis.core.router
+
+import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
+
+/**
+ * Where to do something in the app (D62). When the user is unsure ("evimin planını çizmek
+ * istiyorum ama nerede yapacağımı bilmiyorum", "yapılacaklar nerede?", "ne yapabilirim?") Rick
+ * names the right tab and section, can show where it is, or open it. Rules only: instant, offline.
+ */
+object Guide {
+
+    /** The five tabs, in the order of the bottom bar (index = position, 0-based). */
+    enum class Tab(val label: String, val dative: String) { RICK("Rick", "Rick'e"), STUDIO("Stüdyo", "Stüdyo'ya"), TOOLS("Araçlar", "Araçlar'a"), MEMORY("Hafıza", "Hafıza'ya"), SYSTEM("Sistem", "Sistem'e") }
+
+    /** A place in the app: the tab, the section inside it, and how to say what it is for. */
+    enum class Place(val tab: Tab, val section: String?, val use: String, val tip: String) {
+        STUDIO_3D(Tab.STUDIO, "3D", "3D çizim", "\"Güneş sistemini çiz\" gibi söyleyin ya da yazın; sonra \"Mars'ı kırmızı yap\" diyerek değiştirin."),
+        STUDIO_DIAGRAM(Tab.STUDIO, "Şema", "şema ve akış çizimi", "Adımları söyleyin: \"fikir -> taslak -> test\" ya da \"fotosentezi şemayla anlat\"."),
+        STUDIO_CHART(Tab.STUDIO, "Grafik", "grafik", "Sayıları söyleyin: \"elma 3, armut 5, muz 2 grafiği\"."),
+        STUDIO_IMAGE(Tab.STUDIO, "Görselden", "görselden çizim", "Kâğıda çizip fotoğrafını atın ya da bir nesnenin fotoğrafını seçin, ben 3D'ye çeviririm."),
+        TODO(Tab.TOOLS, "Yapılacaklar", "yapılacaklar listesi", "\"Not al, yarın dişçi\" demeniz de yeter."),
+        BRIEFING(Tab.TOOLS, "Günlük brifing", "günün özeti", "\"Rick, brifing ver\" deyin."),
+        LIBRARY(Tab.TOOLS, "Kitaplık", "kitaplarınız ve notlarınız", "\"Kitaplığıma Dune ekle\" diyebilir ya da raf fotoğrafı çekebilirsiniz."),
+        HOME(Tab.TOOLS, "Ev", "ışıklar ve kahve makinesi", "\"Salon ışığını kapat\" demeniz de yeter."),
+        LINK(Tab.TOOLS, "Bağlantı", "telefon ile PC arasında bağlantı", "İki cihazda da bağlantı ekranını açın; bip sesleriyle eşleşirler."),
+        CAMERA(Tab.TOOLS, "Kamera", "Rick'e bir şey göstermek", "Kamerayı açıp gösterin ya da bir fotoğraf seçin."),
+        HAND(Tab.TOOLS, "El kontrolü", "elle yönetim ve efektler", "Kamera elinizi görür; işaret parmağı imleç, tutam tıklama."),
+        SLEEP(Tab.TOOLS, "Uyku modu", "uyku modu", "İki alkış ve \"uyan Rick\" ile uyanır."),
+        EMERGENCY(Tab.TOOLS, "Acil durum", "acil numaralar ve ilk yardım", "İnternetsiz çalışır; 112'yi tek dokunuşla arar."),
+        MEMORY_FACTS(Tab.MEMORY, "Hakkımda", "Rick'in sizin hakkınızda hatırladıkları", "Yanlış olanı silebilir, hafızayı tamamen kapatabilirsiniz."),
+        MEMORY_LEARNED(Tab.MEMORY, "Öğrendikleri", "Rick'in öğrendikleri ve seviyesi", "Teşekkür etmeniz ya da düzeltmeniz Rick'i geliştirir."),
+        MEMORY_DOCS(Tab.MEMORY, "Belgeler", "belgeleriniz (PDF, TXT, MD)", "Belge ekleyin; Rick sorularınızı onlara dayanarak cevaplar."),
+        MODELS(Tab.SYSTEM, "Modeller", "model, ses ve Wikipedia indirme", "Her indirme sizin onayınızla olur ve özetle doğrulanır."),
+        NETLOG(Tab.SYSTEM, "Ağ kaydı", "internet kayıtları", "Rick'in yaptığı her internet isteği burada; normalde boştur."),
+        SETTINGS(Tab.SYSTEM, "Ayarlar", "ayarlar", "Gizlilik, görünüm, ses ve uyanış ayarları burada."),
+        THEME(Tab.SYSTEM, "Ayarlar → Görünüm", "tema ve görünüm", "Renk temasını ve Rick'in görünüşünü buradan seçin."),
+        VOICE(Tab.SYSTEM, "Ayarlar → Ses", "Rick'in sesi ve konuşma hızı", "Erkek ya da kadın sesi ve hızı buradan seçin."),
+        WAKE(Tab.SYSTEM, "Ayarlar → Uyanış", "uyku ve uyanma ayarları", "Alkış, gizli ritim ve ne zaman uyuyacağı burada."),
+        CHAT(Tab.RICK, null, "sohbet ve sorular", "Yazın ya da mikrofona dokunup konuşun."),
+        ;
+
+        /** "Stüdyo → Görselden", "Araçlar → Yapılacaklar". */
+        val path: String get() = if (section == null) tab.label else "${tab.label} → $section"
+
+        /** Spoken steps to get there by hand ("Alttaki 2. sekmeye dokunun…"). */
+        fun steps(): List<String> = buildList {
+            add("Alttaki ${tab.ordinal + 1}. sekmeye, ${tab.dative} dokunun.")
+            section?.let { sec -> add(if (tab == Tab.TOOLS) "Sonra \"$sec\" kartını seçin." else "Sonra üstten \"${sec.substringBefore(" →")}\" bölümünü seçin.") }
+        }
+    }
+
+    /** Rick's answer: the best place, a sentence to say, and up to two more ideas. */
+    data class Suggestion(val place: Place, val said: String, val more: List<Place>)
+
+    private class Rule(val place: Place, val keys: List<String>, val weight: Int = 1)
+
+    private val rules = listOf(
+        Rule(Place.STUDIO_IMAGE, listOf("fotografindan ciz", "fotografini ciz", "resimden ciz", "gorselden", "fotograftan 3d", "cizimimi", "kagida cizdi", "karalama", "taslagimi 3d", "fotografini atsam"), 3),
+        Rule(Place.STUDIO_DIAGRAM, listOf("sema", "diyagram", "akis semas", "zihin harita", "organizasyon"), 2),
+        Rule(Place.STUDIO_CHART, listOf("grafik", "grafig", "cubuk grafi", "pasta grafi"), 2),
+        Rule(Place.STUDIO_3D, listOf("ciz", "cizim", "3d", "uc boyut", "modelle", "tasarla", "planini", "maket", "canlandir"), 2),
+        Rule(Place.TODO, listOf("yapilacak", "gorev", "not al", "notlarim", "listem", "is listesi"), 2),
+        Rule(Place.BRIEFING, listOf("brifing", "gunluk ozet", "gunun ozeti"), 3),
+        Rule(Place.LIBRARY, listOf("kitap", "kitaplik", "okudugum", "alinti"), 2),
+        Rule(Place.HOME, listOf("isik", "lamba", "kahve makine", "akilli ev", "evdeki"), 2),
+        Rule(Place.LINK, listOf("pc ye", "pcye", "bilgisayara", "bilgisayarla", "telefonla bagla", "telefona bagla", "esitle", "eslestir", "baglanti"), 2),
+        Rule(Place.CAMERA, listOf("kamera", "fotograf goster", "bu ne", "goruntu"), 1),
+        Rule(Place.HAND, listOf("el kontrol", "el ile", "elle yonet", "efekt"), 3),
+        Rule(Place.SLEEP, listOf("uyku mod", "uyut"), 3),
+        Rule(Place.EMERGENCY, listOf("acil", "ambulans", "ilk yardim", "112"), 3),
+        Rule(Place.MEMORY_FACTS, listOf("hafiza", "hatirladik", "benim hakkimda", "unut", "hakkimda ne"), 2),
+        Rule(Place.MEMORY_LEARNED, listOf("ogrendik", "seviye", "kendini gelistir", "ne ogrendin"), 2),
+        Rule(Place.MEMORY_DOCS, listOf("belge", "pdf", "dokuman", "dosyami yukle", "dosya ekle"), 2),
+        Rule(Place.MODELS, listOf("model indir", "modeli indir", "modeller", "wikipedia kur", "vikipedi kur", "ses paketi", "indirme", "beyin kur"), 2),
+        Rule(Place.NETLOG, listOf("ag kayd", "internet kayd", "veri sizi", "internete ciktin", "gizlilik"), 2),
+        Rule(Place.THEME, listOf("tema", "gorunum", "renkleri degis", "karanlik mod", "acik mod"), 2),
+        Rule(Place.VOICE, listOf("sesini degis", "ses degis", "konusma hiz", "erkek ses", "kadin ses", "sesi kalin"), 2),
+        Rule(Place.WAKE, listOf("uyandir", "alkis", "uyanis"), 2),
+        Rule(Place.SETTINGS, listOf("ayar"), 1),
+    )
+
+    /** "Where / how / I want … but don't know": the user is asking for a place, not an answer. */
+    private val lost = listOf(
+        "nerede", "nereden", "nereye", "nasil yap", "nasil ac", "nasil kullan", "hangi sekme", "hangi ekran", "hangi bolum",
+        "bilmiyorum", "bulamiyorum", "bulamadim", "karisik", "nerden", "nerde", "yerini goster", "neresi",
+    )
+    /** "nasıl bağlanırım", "nasıl eklerim", "nasıl değiştirebilirim": the user asks how to do it here. */
+    private val howDoI = Regex(" nasil \\S*(irim|irim|urim|urim|arim|erim|ebilirim|abilirim|ilir miyim|riz) ")
+    private val want = listOf("istiyorum", "isterim", "yapmak ist", "yapabilir miyim", "mumkun mu", "yapsam")
+
+    private val overview = listOf("ne yapabilirim", "neler yapabilirim", "neler yapabiliyorsun", "neler yapabilirsin", "ne ise yarar", "nelerin var", "ozelliklerin", "bana yol goster", "nereden baslay")
+
+    /** True for "ne yapabilirim?" and the like: show the map of the app. */
+    fun isOverview(text: String): Boolean {
+        val n = " ${Turkish.normalize(text)} "
+        return overview.any { n.contains(it) }
+    }
+
+    /** The best place for [text], when the user is looking for one; null for ordinary questions. */
+    fun suggest(text: String): Suggestion? {
+        val n = " ${Turkish.normalize(text)} "
+        val asking = lost.any { n.contains(it) } || howDoI.containsMatchIn(n) || (want.any { n.contains(it) } && (n.contains(" ama ") || n.contains(" nasil")))
+        if (!asking) return null
+        val scored = score(n)
+        val best = scored.firstOrNull() ?: return null
+        val more = scored.drop(1).take(2) + related(best).filter { r -> scored.none { it == r } }
+        return Suggestion(best, "Bunun yeri: ${best.path}. ${best.tip}", more.distinct().filter { it != best }.take(2))
+    }
+
+    /** The places [text] is about, best first (also used to pick the "Bunlar da işinize yarayabilir" ideas). */
+    fun score(n: String): List<Place> {
+        val points = HashMap<Place, Int>()
+        for (r in rules) for (k in r.keys) if (n.contains(k)) points[r.place] = (points[r.place] ?: 0) + r.weight * (1 + k.length / 8)
+        // A drawing request mentioning a photo goes to "Görselden" rather than plain 3D.
+        if ((points[Place.STUDIO_3D] ?: 0) > 0 && Regex("fotograf|resim|gorsel|kagit").containsMatchIn(n)) points[Place.STUDIO_IMAGE] = (points[Place.STUDIO_IMAGE] ?: 0) + 4
+        return points.entries.sortedWith(compareByDescending<Map.Entry<Place, Int>> { it.value }.thenBy { it.key.ordinal }).map { it.key }
+    }
+
+    private fun related(p: Place): List<Place> = when (p) {
+        Place.STUDIO_IMAGE -> listOf(Place.STUDIO_3D, Place.TODO)
+        Place.STUDIO_3D -> listOf(Place.STUDIO_IMAGE, Place.STUDIO_DIAGRAM)
+        Place.STUDIO_DIAGRAM -> listOf(Place.STUDIO_CHART, Place.STUDIO_3D)
+        Place.STUDIO_CHART -> listOf(Place.STUDIO_DIAGRAM)
+        Place.TODO -> listOf(Place.BRIEFING)
+        Place.MEMORY_FACTS -> listOf(Place.MEMORY_LEARNED, Place.MEMORY_DOCS)
+        Place.MODELS -> listOf(Place.NETLOG)
+        Place.LINK -> listOf(Place.MEMORY_LEARNED)
+        else -> emptyList()
+    }
+
+    /**
+     * A plain drawing request ("güneş sistemini çiz", "DNA'yı 3D göster", "elma 3, armut 5 grafiği"):
+     * the chat opens the Studio and draws it there at once.
+     */
+    fun isDrawRequest(text: String): Boolean {
+        val n = " ${Turkish.normalize(text)} "
+        if (lost.any { n.contains(it) }) return false
+        if (Regex(" (ciz|cizer misin|cizsene|ciziver|cizin|cizebilir misin)( |$)| 3d | uc boyutlu | modelle| semasini| semayla| grafigini| grafigi | diyagram").containsMatchIn(n)) return true
+        return n.contains(" ciz") && !n.contains(" cizgi")
+    }
+
+    /** The places shown for "ne yapabilirim?": one per tab and the most used tools. */
+    val tour = listOf(Place.CHAT, Place.STUDIO_3D, Place.STUDIO_IMAGE, Place.TODO, Place.LINK, Place.MEMORY_FACTS, Place.MODELS)
+}

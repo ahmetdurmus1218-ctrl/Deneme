@@ -65,6 +65,13 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override fun bundledText(path: String): String? =
         runCatching { app.assets.open(path).use { it.readBytes().decodeToString() } }.getOrNull()
 
+    override fun studioSurface(): io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSurface? =
+        runCatching { app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW) }.getOrDefault(false)
+            .takeIf { it }?.let { AndroidStudioSurface() }
+
+    override suspend fun saveExport(name: String, mime: String, bytes: ByteArray): String? =
+        AndroidStudioSurface.save(app, name, mime, bytes)
+
     // The light sensor (Rick's pupils follow the room's light). Listened to only while Rick is on screen.
     private val lux = kotlinx.coroutines.flow.MutableStateFlow<Float?>(null)
     override val ambientLux: kotlinx.coroutines.flow.StateFlow<Float?> get() = lux

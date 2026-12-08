@@ -69,6 +69,8 @@ fun RickFace(
     lookAt: Offset? = null,
     /** One of [LOOKS] (glass, hud, wave, robot, spark, …); by default the one chosen in Settings. */
     look: String = JarvisUi.look,
+    /** A small sample (Settings → Görünüm): it turns, but does not glance around or blink. */
+    preview: Boolean = false,
 ) {
     // The real eyes (video frames of a man's eyes) and the single photographed eye: their own components,
     // once their images are loaded.
@@ -98,7 +100,8 @@ fun RickFace(
     val calm = JarvisUi.reduceMotion
 
     // Where the eyes look and how the head tilts, by mood.
-    LaunchedEffect(mood, calm) {
+    LaunchedEffect(mood, calm, preview) {
+        if (preview) return@LaunchedEffect
         while (true) {
             fun r(a: Float, b: Float) = a + Random.nextFloat() * (b - a)
             when (mood) {
@@ -116,8 +119,9 @@ fun RickFace(
         }
     }
     // Blinking: every few seconds, sometimes twice.
-    LaunchedEffect(sleeping) {
+    LaunchedEffect(sleeping, preview) {
         if (sleeping) { blink = 1f; return@LaunchedEffect }
+        if (preview) { blink = 0f; return@LaunchedEffect }
         blink = 0f
         while (true) {
             delay(Random.nextLong(2_200, 5_500))
@@ -154,6 +158,7 @@ fun RickFace(
             "wave" -> { drawWave(st); return@Canvas }
             "robot" -> { drawRobot(st); return@Canvas }
             "orb" -> { drawOrb(st); return@Canvas }
+            "core3d" -> { drawCore3d(st); return@Canvas }
             "ring" -> { drawRing(st); return@Canvas }
             "particles" -> { drawParticles(st); return@Canvas }
         }
@@ -234,6 +239,7 @@ private val EYE_DARK = Color(0xFF1A0E0A)
 
 /** The looks to choose from (Settings → Görünüm): id to name. */
 val LOOKS = listOf(
+    "core3d" to "3D çekirdek",
     "eye" to "Gerçek gözler",
     "eye1" to "Tek göz (fotoğraf)",
     "glass" to "Cam küre",
@@ -588,4 +594,88 @@ internal fun mouthWave(t: Float): Float {
     val phrase = 0.55f + 0.45f * sin(t * tau * 0.45f)
     val pause = if (sin(t * tau * 0.8f + 0.4f) > 0.93f) 0.15f else 1f
     return (syllable * phrase * pause).coerceIn(0f, 1f)
+}
+
+/**
+ * The 3D core (v1.9 default): a turning wire globe around a glowing nucleus, two tilted orbits with a
+ * spark each, and points of light. It turns faster while thinking, swells with the voice while
+ * listening, pulses with the syllables while speaking and dims asleep.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCore3d(s: LookState) {
+    val w = size.minDimension
+    val c = center
+    val tau = 2f * PI.toFloat()
+    val accent = s.accent
+    val r = w * 0.30f * (1f + 0.08f * s.listen * (0.5f + s.mic) + 0.03f * s.speak * mouthWave(s.t)) * (1f - 0.15f * s.asleep)
+    val yaw = s.t * (0.35f + 1.6f * s.think) + s.gaze.x * 0.5f
+    val pitch = 0.42f + s.gaze.y * 0.3f
+    val cy = cos(yaw); val sy = sin(yaw); val cp = cos(pitch); val sp = sin(pitch)
+    val dim = 1f - 0.6f * s.asleep
+    // (x, y, z) on the unit sphere → screen point and depth (1 front … -1 back).
+    fun proj(x: Float, y: Float, z: Float, rr: Float = r): Pair<Offset, Float> {
+        val x1 = x * cy - z * sy; val z1 = x * sy + z * cy
+        val y2 = y * cp - z1 * sp; val z2 = y * sp + z1 * cp
+        val k = 1f / (1f + 0.25f * -z2 + 0.25f)
+        return Offset(c.x + x1 * rr * k * 1.25f, c.y - y2 * rr * k * 1.25f) to z2
+    }
+    // Glow behind.
+    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = (0.28f + 0.2f * s.listen * s.mic + 0.1f * s.speak) * dim), Color.Transparent), c, r * 2.1f), r * 2.1f, c)
+    // Wire globe: latitudes and longitudes, the back half fainter.
+    val stroke = w * 0.0035f
+    for (i in 1..5) {
+        val lat = -PI.toFloat() / 2 + i * PI.toFloat() / 6
+        var prev: Pair<Offset, Float>? = null
+        for (j in 0..48) {
+            val lon = j / 48f * tau
+            val p = proj(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
+            prev?.let { q -> drawLine(accent.copy(alpha = (0.18f + 0.42f * ((p.second + q.second) / 4f + 0.5f)) * dim), q.first, p.first, stroke) }
+            prev = p
+        }
+    }
+    for (i in 0 until 8) {
+        val lon = i / 8f * tau
+        var prev: Pair<Offset, Float>? = null
+        for (j in 0..32) {
+            val lat = -PI.toFloat() / 2 + j / 32f * PI.toFloat()
+            val p = proj(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
+            prev?.let { q -> drawLine(accent.copy(alpha = (0.14f + 0.38f * ((p.second + q.second) / 4f + 0.5f)) * dim), q.first, p.first, stroke) }
+            prev = p
+        }
+    }
+    // Nucleus.
+    val pulse = 1f + 0.12f * s.speak * mouthWave(s.t * 1.3f) + 0.05f * sin(s.t * tau / 3.6f)
+    val nucleus = r * 0.34f * pulse
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f * dim), accent.copy(alpha = 0.9f * dim), accent.copy(alpha = 0f)), c, nucleus * 1.6f), nucleus * 1.6f, c)
+    // Two tilted orbits, each with a spark running round.
+    for ((k, tilt) in listOf(0.55f, -0.9f).withIndex()) {
+        val ct = cos(tilt); val st = sin(tilt)
+        var prev: Pair<Offset, Float>? = null
+        val rr = r * (1.28f + 0.1f * k)
+        for (j in 0..64) {
+            val a = j / 64f * tau
+            val x = cos(a); val z = sin(a)
+            val p = proj(x, -z * st, z * ct, rr)
+            prev?.let { q -> drawLine(accent.copy(alpha = (0.25f + 0.35f * ((p.second + q.second) / 4f + 0.5f)) * dim), q.first, p.first, stroke * 1.2f) }
+            prev = p
+        }
+        val a = s.t * (1.1f + 0.7f * k + 2f * s.think) + k * 2f
+        val (sp2, depth) = proj(cos(a), -sin(a) * st, sin(a) * ct, rr)
+        val big = w * (0.012f + 0.006f * depth)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = dim), accent.copy(alpha = 0f)), sp2, big * 3f), big * 3f, sp2)
+    }
+    // Points of light that drift round.
+    for (i in 0 until 14) {
+        val a = i * 2.39996f + s.t * 0.15f
+        val y = ((i * 0.618f) % 1f) * 2f - 1f
+        val rad = kotlin.math.sqrt(1f - y * y)
+        val (p, depth) = proj(cos(a) * rad * 1.55f, y * 1.2f, sin(a) * rad * 1.55f)
+        drawCircle(accent.copy(alpha = (0.25f + 0.45f * (depth / 2f + 0.5f)) * dim), w * 0.004f, p)
+    }
+    // Listening: rings going out with the voice.
+    if (s.listen > 0.01f) {
+        for (k in 0..1) {
+            val ripple = ((s.t * 0.9f + k * 0.5f) % 1f)
+            drawCircle(accent.copy(alpha = s.listen * (1f - ripple) * (0.25f + 0.45f * s.mic)), r * (1.3f + 0.5f * ripple), c, style = Stroke(w * 0.006f))
+        }
+    }
 }

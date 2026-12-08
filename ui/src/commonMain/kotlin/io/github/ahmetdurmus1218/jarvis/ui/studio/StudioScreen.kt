@@ -1,0 +1,271 @@
+package io.github.ahmetdurmus1218.jarvis.ui.studio
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.ahmetdurmus1218.jarvis.core.studio.Studio
+import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene
+import io.github.ahmetdurmus1218.jarvis.ui.CoreMode
+import io.github.ahmetdurmus1218.jarvis.ui.JarvisController
+import io.github.ahmetdurmus1218.jarvis.ui.PlatformBridge
+import io.github.ahmetdurmus1218.jarvis.ui.components.Segments
+import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
+import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The Studio's four sections (D61). */
+enum class StudioSection(val label: String, val placeholder: String, val examples: List<String>) {
+    THREE_D("3D", "Ne çizeyim? (ör. güneş sistemi, DNA, ev…)", listOf("Güneş sistemini çiz", "DNA'yı 3D çiz", "Oksijen atomu çiz", "Su molekülünü göster", "Bir ev çiz", "3 kırmızı küp çiz")),
+    DIAGRAM("Şema", "Adımları yazın: fikir -> taslak -> test", listOf("Fotosentezi şemayla anlat", "Su döngüsünü şemayla çiz", "fikir -> taslak -> test -> yayın")),
+    CHART("Grafik", "Sayıları yazın: elma 3, armut 5 grafiği", listOf("elma 3, armut 5, muz 2,5 grafiği", "Pazartesi 12, Salı 18, Çarşamba 9 grafiği")),
+    IMAGE("Görselden", "Ne olduğunu yazın (isteğe bağlı)", emptyList()),
+    ;
+
+    companion object {
+        fun of(mode: String?): StudioSection = when (mode) {
+            StudioScene.MODE_DIAGRAM -> DIAGRAM
+            StudioScene.MODE_CHART -> CHART
+            else -> THREE_D
+        }
+    }
+}
+
+/** What to tweak once something is drawn. */
+private fun editsFor(scene: StudioScene?): List<String> = when {
+    scene == null -> emptyList()
+    scene.mode != StudioScene.MODE_3D -> listOf("Arka planı beyaz yap")
+    scene.objects.any { it.label == "Mars" } -> listOf("Mars'ı kırmızı yap", "Dünya'yı büyüt", "Ölçekli yap", "Etiketleri gizle", "Durdur")
+    scene.objects.any { it.id == "cati" } -> listOf("Bahçeye havuz ekle", "Çatıyı mavi yap", "Gece yap", "Ağaç ekle")
+    else -> listOf("Döndür", "Durdur", "Etiketleri gizle", "Gece yap", "Arka planı beyaz yap")
+}
+
+private fun Color.hex(): String {
+    fun c(v: Float) = (v * 255).toInt().coerceIn(0, 255).toString(16).padStart(2, '0')
+    return "#" + c(red) + c(green) + c(blue)
+}
+
+/**
+ * The Studio tab (D61): say or type what to draw, or give a photo; the drawing is a 3D scene, a
+ * diagram or a chart, drawn by the Three.js page (or the plain sketch where there is no WebView).
+ */
+@Composable
+fun StudioScreen(controller: JarvisController, bridge: PlatformBridge, micAvailable: Boolean, initial: StudioSection? = null) {
+    val model = controller.studio ?: return
+    val scene by model.scene.collectAsState()
+    val busy by model.busy.collectAsState()
+    val history by model.history.collectAsState()
+    val mode by controller.mode.collectAsState()
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    var section by remember { mutableStateOf(initial ?: StudioSection.of(scene?.mode)) }
+    LaunchedEffect(initial) { if (initial != null) section = initial }
+    // A new drawing shows its own section (a chart switches to "Grafik").
+    LaunchedEffect(scene?.mode) { if (scene != null && section != StudioSection.IMAGE) section = StudioSection.of(scene?.mode) }
+    var input by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var fps by remember { mutableStateOf<Int?>(null) }
+
+    // What is said while the Studio is open goes to the drawing ("Mars'ı mavi yap").
+    DisposableEffect(Unit) {
+        controller.studioFocus = true
+        onDispose { controller.studioFocus = false }
+    }
+
+    val surface = remember { bridge.studioSurface() }
+    var sketch by remember { mutableStateOf(surface == null) }
+    DisposableEffect(surface) { onDispose { surface?.dispose() } }
+    val accent = JarvisColors.Cyan
+    val theme = """{"accent":"${accent.hex()}","bg":"${JarvisColors.Background.hex()}","text":"${JarvisColors.Text.hex()}","dim":"${JarvisColors.TextDim.hex()}","surface":"${JarvisColors.SurfaceHigh.hex()}"}"""
+    LaunchedEffect(surface, theme) { surface?.theme(theme) }
+    LaunchedEffect(surface, scene) { surface?.load((scene ?: StudioScene()).toJson()) }
+    LaunchedEffect(surface) {
+        val s = surface ?: return@LaunchedEffect
+        var ready = false
+        launch {
+            s.events.collect { e ->
+                when (e) {
+                    is StudioEvent.Ready -> ready = true
+                    is StudioEvent.Stats -> fps = e.fps
+                    is StudioEvent.Png -> message = bridge.saveExport("rick-cizim-${stamp()}.png", "image/png", e.bytes)?.let { "Kaydedildi: $it" } ?: "Kaydedilemedi."
+                    is StudioEvent.Glb -> message = bridge.saveExport("rick-model-${stamp()}.glb", "model/gltf-binary", e.bytes)?.let { "3D model kaydedildi: $it" } ?: "Kaydedilemedi."
+                    is StudioEvent.Error -> when (e.message) {
+                        "no-webview" -> sketch = true
+                        "glb-2d" -> message = "GLB yalnızca 3D çizimler için; şema ve grafik PNG olarak kaydedilir."
+                        else -> message = "Çizimde hata: ${e.message.take(120)}"
+                    }
+                    is StudioEvent.Loaded -> {}
+                }
+            }
+        }
+        // The page did not answer: draw with the plain sketch instead of an empty box.
+        delay(10_000)
+        if (!ready) sketch = true
+    }
+    LaunchedEffect(message) { if (message != null) { delay(6_000); message = null } }
+
+    fun send(text: String) {
+        val t = text.trim()
+        if (t.isEmpty() || busy) return
+        controller.studioDraw(t, openStudio = false)
+        input = ""
+        focus.clearFocus()
+    }
+
+    Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
+        Segments(StudioSection.entries.map { it.label }, section.ordinal, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { section = StudioSection.entries[it] }
+        // The canvas.
+        Box(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
+                .background(JarvisColors.Background, RoundedCornerShape(16.dp))
+                .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(16.dp)),
+        ) {
+            if (sketch || surface == null) {
+                StudioSketch(scene, accent, JarvisColors.Text, JarvisColors.TextDim, JarvisColors.Background, Modifier.fillMaxSize())
+            } else {
+                surface.Content(Modifier.fillMaxSize())
+            }
+            if (scene == null && !busy) {
+                Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Ne çizelim?", color = JarvisColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (section == StudioSection.IMAGE) "Kâğıda çizdiğiniz bir şeyin ya da bir nesnenin fotoğrafını verin." else "Söyleyin ya da yazın; aşağıdaki örneklerden birine de dokunabilirsiniz.",
+                        color = JarvisColors.TextDim, fontSize = 13.sp,
+                    )
+                }
+            }
+            // Title, source and the tools over the canvas.
+            scene?.let { sc ->
+                Column(Modifier.align(Alignment.TopStart).padding(10.dp)) {
+                    if (sc.title.isNotBlank()) Text(sc.title, color = JarvisColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    sc.source?.let { Text(it, color = if (it.contains("doğrulanmadı")) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 11.sp) }
+                    if (sketch) Text("basit görünüm", color = JarvisColors.TextDim, fontSize = 10.sp)
+                }
+            }
+            Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ToolChip("↶", "Geri al", enabled = model.canUndo()) { model.undo() }
+                if (!sketch && surface != null) {
+                    ToolChip("⟲", "Görünümü sıfırla") { surface.resetView() }
+                    ToolChip("PNG", "Resim olarak kaydet", enabled = scene != null) { surface.exportPng() }
+                    ToolChip("GLB", "3D model olarak kaydet", enabled = scene?.mode == StudioScene.MODE_3D) { surface.exportGlb() }
+                }
+                ToolChip("✕", "Temizle", enabled = scene != null) { model.clear() }
+            }
+            if (busy) {
+                Row(Modifier.align(Alignment.BottomCenter).padding(10.dp).background(JarvisColors.Surface.copy(alpha = 0.9f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = accent)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Çiziyorum…", color = JarvisColors.Text, fontSize = 12.sp)
+                }
+            }
+            fps?.takeIf { !sketch }?.let { Text("$it fps", color = JarvisColors.TextDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
+        }
+        // Rick's last word on the drawing, or a message.
+        val last = history.lastOrNull()
+        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
+            Text(it, color = if (message != null) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
+        // Ideas: what to draw, or what to change in this drawing.
+        val ideas = if (section == StudioSection.IMAGE) emptyList() else (editsFor(scene).takeIf { scene != null && StudioSection.of(scene?.mode) == section } ?: section.examples)
+        if (ideas.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ideas.forEach { idea ->
+                    Text(
+                        idea, color = JarvisColors.Text, fontSize = 12.sp,
+                        modifier = Modifier.background(JarvisColors.SurfaceHigh, RoundedCornerShape(50)).border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(50))
+                            .clickable(enabled = !busy) { send(idea) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+        if (section == StudioSection.IMAGE) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy, onClick = {
+                    scope.launch { bridge.pickImageJpeg()?.let { controller.studioFromImage(it, input.trim()); input = "" } }
+                }) { Text("🖼 Fotoğraf seç") }
+                if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) {
+                    OutlinedButton(enabled = !busy, onClick = {
+                        scope.launch { bridge.screenshotJpeg()?.let { controller.studioFromImage(it, input.trim()); input = "" } }
+                    }) { Text("🖥 Ekrandan") }
+                }
+            }
+        }
+        // The box: type, or press the microphone and say it.
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = input, onValueChange = { input = it }, singleLine = true,
+                placeholder = { Text(section.placeholder, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (section != StudioSection.IMAGE) send(input) }),
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Stüdyo isteği" },
+            )
+            if (micAvailable) {
+                val listening = mode == CoreMode.LISTENING
+                Box(
+                    Modifier.size(48.dp).background(if (listening) accent else JarvisColors.SurfaceHigh, RoundedCornerShape(50))
+                        .clickable { controller.toggleListening() }.semantics { contentDescription = "Stüdyo mikrofonu" },
+                    contentAlignment = Alignment.Center,
+                ) { Text("🎙", fontSize = 18.sp) }
+            }
+            if (section != StudioSection.IMAGE) Button(enabled = !busy && input.isNotBlank(), onClick = { send(input) }) { Text("Çiz") }
+        }
+    }
+}
+
+@Composable
+private fun ToolChip(label: String, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Text(
+        label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        color = if (enabled) JarvisColors.Text else JarvisColors.TextDim.copy(alpha = 0.5f),
+        modifier = Modifier.background(JarvisColors.Surface.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = description }
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+    )
+}
+
+private fun stamp(): String {
+    val n = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now()
+    return n.epochMillis.toString()
+}

@@ -66,6 +66,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
@@ -164,6 +165,7 @@ fun ChatScreen(
                     onFeedback = controller::feedback,
                     onOffer = controller::answerOffer,
                     standby = standbyOn,
+                    onGuide = controller::guide,
                 )
             }
         }
@@ -365,8 +367,11 @@ private fun StatusBar(
         val compact = maxWidth < (520 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(AssistantName.DOTTED, color = JarvisColors.Cyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, fontSize = 15.sp, maxLines = 1, softWrap = false)
-                Text(if (compact) "● OFFLINE" else "● ÇEVRİMDIŞI", color = JarvisColors.Green, fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.sp, maxLines = 1)
+                // With the sidebar (a wide window) the name and the offline pill are already at its top.
+                if (!io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar.current) {
+                    Text(AssistantName.DOTTED, color = JarvisColors.Cyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                    io.github.ahmetdurmus1218.jarvis.ui.components.OfflinePill(Modifier.padding(top = 3.dp))
+                }
             }
             if (handsFree != null) {
                 // Continuous listening's own switch: green while the microphone really is open; a tap turns it off or on.
@@ -508,12 +513,16 @@ private fun Stage(
     onFeedback: ((Long, Boolean) -> Unit)? = null,
     onOffer: ((Long, Boolean) -> Unit)? = null,
     standby: Boolean = false,
+    onGuide: ((io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit)? = null,
 ) {
     val scroll = rememberScrollState()
     PageScrollOf(scroll)
     // Keep the newest answer in view (the keyboard or a small screen can push it below the fold).
+    // Cards grow in (Appear, the guide card): follow the growth for a moment, then leave the scroll to the user.
     LaunchedEffect(last?.id, last?.scenes?.size, last?.done) {
-        if (last != null) scroll.animateScrollTo(scroll.maxValue)
+        if (last != null) kotlinx.coroutines.withTimeoutOrNull(1_500) {
+            androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) }
+        }
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp),
@@ -564,6 +573,7 @@ private fun Stage(
                 Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
             }
             SourceChips(last.kaynaklar)
+            if (onGuide != null && last.done && (last.guide != null || last.guideMore.isNotEmpty())) GuideCard(last.guide, last.guideMore, onGuide)
             last.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
             // "Hangisini açayım?" is answered with a name, not with yes / no buttons.
             if (last.offer != null && last.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat && onOffer != null) {
@@ -768,6 +778,43 @@ private fun FeedbackRow(given: Int, onGive: (Boolean) -> Unit) {
             else -> {
                 TextButton(onClick = { onGive(true) }) { Text("👍", fontSize = 16.sp) }
                 TextButton(onClick = { onGive(false) }) { Text("👎", fontSize = 16.sp) }
+            }
+        }
+    }
+}
+
+/** Where to do it (D62): the place, the way there, and "Aç ve başlat" / "Yerini göster". */
+@Composable
+private fun GuideCard(
+    place: io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place?,
+    more: List<io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place>,
+    onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().background(JarvisColors.Surface, RoundedCornerShape(16.dp))
+            .border(1.dp, JarvisColors.Cyan.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (place != null) {
+            Text("🧭 ${place.path}", color = JarvisColors.Cyan, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(place.tip, color = JarvisColors.Text, fontSize = 13.sp)
+            place.steps().forEachIndexed { i, step -> Text("${i + 1}. $step", color = JarvisColors.TextDim, fontSize = 12.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onGuide(io.github.ahmetdurmus1218.jarvis.ui.GuideNav.Open(place)) }) { Text("Aç ve başlat") }
+                OutlinedButton(onClick = { onGuide(io.github.ahmetdurmus1218.jarvis.ui.GuideNav.Show(place)) }) { Text("Yerini göster") }
+            }
+        }
+        if (more.isNotEmpty()) {
+            Text(if (place == null) "Nereden başlamak istersiniz?" else "Şunlar da olabilir:", color = JarvisColors.TextDim, fontSize = 12.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                more.forEach { p ->
+                    Text(
+                        p.path, color = JarvisColors.Text, fontSize = 12.sp,
+                        modifier = Modifier.background(JarvisColors.SurfaceHigh, RoundedCornerShape(50))
+                            .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(50))
+                            .clickable { onGuide(io.github.ahmetdurmus1218.jarvis.ui.GuideNav.Open(p)) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
             }
         }
     }

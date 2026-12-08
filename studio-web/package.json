@@ -1,0 +1,16 @@
+{
+  "name": "rick-studio-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Rick Stüdyo renderer: one offline HTML page built from Three.js (D61).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

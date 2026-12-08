@@ -66,8 +66,8 @@ data class Settings(
     val handNavFull: Boolean = true,
     /** Apps the hands may drive while Rick is in the background (never banks, payment, messengers: see HandApps). */
     val handApps: Set<String> = io.github.ahmetdurmus1218.jarvis.core.device.HandApps.DEFAULT,
-    /** Rick's look (Settings → Görünüm): eye, glass, hud, wave, robot, spark, eyes, orb, ring, particles. */
-    val look: String = "eye",
+    /** Rick's look (Settings → Görünüm): core3d, eye, glass, hud, wave, robot, spark, eyes, orb, ring, particles. */
+    val look: String = "core3d",
     /** Which design generation these settings have seen; older ones are moved to the new default look once. */
     val design: Int = 0,
     /** The floating Rick also watches the hands: swipe for the next song, ✋ to pause, 🤏 turn for volume. */
@@ -96,8 +96,8 @@ class SettingsStore(private val files: AppFiles) {
 
     private fun load(): Settings {
         val saved = files.read(FILE)?.let { runCatching { json.decodeFromString(Settings.serializer(), it) }.getOrNull() } ?: Settings()
-        // 1.5: the real eye is the new look. Everybody starts on it once; the other looks stay selectable.
-        return if (saved.design < DESIGN) saved.copy(look = "eye", design = DESIGN) else saved
+        // 1.9: the 3D core is the new look. Everybody starts on it once; the other looks stay selectable.
+        return if (saved.design < DESIGN) saved.copy(look = "core3d", design = DESIGN) else saved
     }
 
     fun update(transform: (Settings) -> Settings) {
@@ -108,7 +108,7 @@ class SettingsStore(private val files: AppFiles) {
 
     private companion object {
         const val FILE = "settings.json"
-        const val DESIGN = 3
+        const val DESIGN = 4
     }
 }
 

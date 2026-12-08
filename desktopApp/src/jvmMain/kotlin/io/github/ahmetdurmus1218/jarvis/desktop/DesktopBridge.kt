@@ -97,6 +97,12 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
 
     override fun bundledText(path: String): String? =
         runCatching { DesktopBridge::class.java.classLoader.getResourceAsStream(path)?.use { it.readBytes().decodeToString() } }.getOrNull()
+
+    override fun studioSurface(): io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSurface? =
+        if (!DesktopStudioSurface.supported()) null
+        else DesktopStudioSurface.pageFile(root, bundledText(io.github.ahmetdurmus1218.jarvis.ui.studio.WebStudioSurface.PAGE))?.let(::DesktopStudioSurface)
+
+    override suspend fun saveExport(name: String, mime: String, bytes: ByteArray): String? = DesktopStudioSurface.save(name, bytes)
     override val files: AppFiles = DesktopFiles(File(root, "app"))
     override val models: ModelStorage = DesktopModelStorage(File(root, "models"), partial)
     /** The installed launcher (jpackage sets this); null when run from Gradle or in tests. */

@@ -977,3 +977,83 @@ Model her soruda bunları kullanır.
 - **Eksik sorudan okunan not** bir kullanım puanıyla başlar, kolay unutulmaz.
 - Sınır: dil modelinin ağırlıkları değişmez (D59). Okuma için internetsiz Wikipedia kurulu olmalıdır. Rick yalnızca
   uygulama açıkken ve boştayken okur.
+
+## D61 — Stüdyo: sesle, yazıyla ve fotoğraftan 3D çizim, şema ve grafik (v1.9.0)
+
+**İstek (kullanıcı, 2026-12-08):** "Three.js eklenebilir mi?" ve ardından: "Profesyonel olsun, en az şeyle en güçlü,
+her ihtimali yapsın; görsel atarak ve söyleyerek çizsin, en hızlı şekilde."
+
+**Kararlar**
+- **Çizim veridir, kod değildir (`StudioScene`):** Rick (hazır çizim, hızlı düzenleme ya da dil modeli) küçük bir JSON
+  yazar: 3D nesneler (19 şekil), şema kutuları ve okları ya da grafik çubukları. Modelin yazdığı hiçbir şey
+  çalıştırılmaz. Her alan sınırlanır: en çok 400 nesne, 30 kutu, 24 çubuk, ±100 birim konum; renkler yalnızca
+  `#RRGGBB` ya da bilinen renk adları; tanınmayan şekil küre olur.
+- **Hız sırası:** önce hızlı düzenleme (modelsiz, milisaniyeler: "Mars'ı mavi yap", "durdur", "bahçeye havuz ekle"),
+  sonra hazır çizimler (güneş sistemi, Dünya-Ay, DNA, 20 elementin atomu, 5 molekül, ev, ağaç, şekiller, fotosentez,
+  su döngüsü; kullanıcının kendi sayılarından grafik, "a -> b -> c" akışından şema). Hiçbiri uymazsa dil modeli
+  çizer; bozuk JSON'da bir kez daha istenir.
+- **Doğrulama (bölüm 5.4):** Grafikteki bir sayı kullanıcının isteğinde birebir geçmiyorsa çubuk soluk çizilir,
+  yanına "?" konur ve kaynak "kaynak yok · doğrulanmadı" olur.
+- **Görüntüleyici:** Three.js r187, esbuild ile tek bir HTML dosyasına gömülür (`studio-web/` →
+  `assets/studio/studio.html`, ~640 KB). Bloom ışıması, yörünge kamerası, PNG ve GLB dışa aktarma içerir. Şema ve
+  grafik SVG ile çizilir.
+  - **Ağ yok:** Sayfanın CSP'si her isteği yasaklar (`default-src 'none'; connect-src 'none'`). Android'de
+    WebView ağ yüklemeyi engeller, her yönlendirmeyi reddeder, paket dışı her isteğe boş cevap verir. Kale'nin
+    zaten internet izni yok.
+  - CI `tools/check-studio-offline.sh` ile CSP'yi ve dış kaynak olmadığını denetler.
+- **Ortak durum (`StudioModel`):** Sohbetten "güneş sistemini çiz" denince Stüdyo sekmesi açılır ve çizim hazır olur.
+  Stüdyo açıkken söylenen düzenlemeler ("Dünya'yı büyüt") çizime gider. 20 adım geri alma vardır.
+- **Görselden:** Kâğıda çizilmiş bir şeyin ya da bir nesnenin fotoğrafı görebilen modele (Gemma 4 / PC'de görüntü
+  projektörü) verilir, model aynı JSON'u yazar. Görebilen model yoksa bu söylenir ve Sistem → Modeller gösterilir.
+- **Yedek çizim:** WebView yoksa ya da 10 saniyede açılmazsa Stüdyo aynı sahneyi Compose ile basit çizer (diskler,
+  kutular, çubuklar; sürükleyerek döndürülür). Linux CI testleri de bunu kullanır.
+- Sınırlar: Model yokken yalnızca hazır çizimler ve düzenlemeler çalışır. Görselden çizim, görebilen bir modelin
+  kalitesine bağlıdır. Gerçek cihazda ölçülmedi.
+
+## D62 — Rehber: "Bunu nerede yaparım?" sorusuna yer gösterme (v1.9.0)
+
+**İstek (kullanıcı, 2026-12-08):** "Konuşurken benim ne istediğimi, hangi sekmede yapmam gerektiğini önerebilsin.
+Karışık olunca neyi nerede yapacağımı seçemeyebilirim."
+
+**Kararlar**
+- **Kurallı, modelsiz (`Guide`):** Uygulamadaki 23 yer (sekme + bölüm) için anahtar sözcükler tutulur. Rehber yalnızca
+  kullanıcı yolunu kaybetmiş gibi konuştuğunda devreye girer: "nerede", "nasıl yaparım", "… istiyorum ama…".
+  "Everest kaç metre?" gibi sıradan sorular rehbere gitmez. Cevap anında gelir, model gerekmez.
+- **Rehber kartı:** Kartta yer ("🧭 Stüdyo → Görselden"), ipucu, adım adım yol ("Alttaki 2. sekmeye, Stüdyo'ya
+  dokunun."), **Aç ve başlat** ve **Yerini göster** düğmeleri ve olası iki yer daha bulunur. Sesle de çalışır:
+  "aç" / "evet" açar, "göster" yeri gösterir.
+- **Yerini göster:** Ekran kararır, basılacak sekme parlar ve adımlar okunur. Parlayan sekmeye ya da "Oraya git"e
+  basınca oraya gidilir. Amaç kullanıcının yolu bir dahaki sefere kendisinin bulmasıdır.
+- **Çizim istekleri rehbere uğramaz:** "Güneş sistemini çiz" doğrudan Stüdyo'yu açar ve çizer.
+- **"Ne yapabilirim?":** Kısa bir tur açılır; her sekmeden bir yer çip olarak gösterilir.
+
+## D63 — Yeni arayüz: beş sekme, Araçlar ızgarası, 3D çekirdek (v1.9.0)
+
+**İstek (kullanıcı, 2026-12-08):** "Arayüzü daha profesyonel yap, önce örnek görseller at, onaylarsam yaparız; tüm
+sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
+
+**Kararlar**
+- **Beş sekme:** Rick · Stüdyo · Araçlar · Hafıza · Sistem (rehberin "2. sekme" demesi bu sıraya bağlıdır).
+  - ☰ menüsü kaldırıldı. İçindekiler Araçlar sekmesinde kart olarak duruyor: acil durum, brifing, yapılacaklar,
+    kitaplık, bağlantı, ev, kamera, el kontrolü, el ile yönet, uyku.
+  - Hafıza: üstte seviye halkası, altında üç bölüm (Hakkımda / Öğrendikleri / Belgeler).
+  - Sistem: üç bölüm (Modeller / Ağ kaydı / Ayarlar).
+- **Geniş pencere (PC):** 840 dp'den genişse alt çubuk yerine sol kenar menüsü kullanılır. 1180 dp'den genişse sohbetin
+  yanında bir panel açılır: son çizim ve açık yapılacaklar.
+- **3D çekirdek:** Yeni varsayılan görünüm. Dönen tel küre, parlayan çekirdek, iki eğik yörünge ve kıvılcımlardan
+  oluşur. Dinlerken sesle büyür, düşünürken hızlanır, konuşurken heceyle atar. Herkes bir kez bu görünüme geçer;
+  eski görünümler Ayarlar → Görünüm'de seçilebilir.
+- "Çevrimdışı" rozeti hep görünür.
+- **PC'de Stüdyo görüntüleyicisi:** `ca.weblite:webview` 1.14.1 kullanılır (Maven Central, MIT). Bu kütüphane
+  Windows'un kendi WebView2'sini Swing bileşeni olarak gömer ve Compose'a `SwingPanel` ile eklenir. Sayfa yerel bir
+  dosyadan açılır. `file:`, `about:` ve `data:` dışındaki her yönlendirme reddedilir.
+  - WebView2 yoksa (eski Windows 10) yedek çizime geçilir.
+  - Bu yerel (heavyweight) bir pencere olduğu için Compose'un açılır pencereleri Stüdyo tuvalinin altında kalabilir.
+    Paneller tam ekran açıldığından bu sorun olmaz.
+  - JavaFX WebView seçilmedi: 50 MB'tan büyük, Three.js'te WebGL desteği zayıf. JCEF seçilmedi: 150 MB'tan büyük.
+- Geniş pencerede adı ve "Çevrimdışı" rozetini yalnızca kenar menüsü gösterir; sohbet başlığı tekrar etmez.
+  Mark 2 açıksa yan panel açılmaz, çünkü Mark 2'nin kendi panelleri var.
+- Cevap kartları büyüyerek açıldığı için sohbet, yeni cevaptan sonra 1,5 saniye boyunca kartların büyümesini izleyip
+  aşağı kayar. Öncesinde rehber kartı küçük telefonda yazı alanının altında kalıyordu.
+- PC düzeni testleri gerçek 1280 piksellik bir test penceresinde çalışır (`WideUiTest`). Varsayılan test penceresi
+  1024 piksel olduğu için kenar menüsüyle Mark 2'ye yer kalmıyordu.

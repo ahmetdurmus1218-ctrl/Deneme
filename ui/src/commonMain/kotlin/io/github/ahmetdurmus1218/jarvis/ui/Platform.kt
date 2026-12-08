@@ -13,6 +13,15 @@ interface PlatformBridge {
     /** Reads a bundled text file (assets/<path>); null if missing. */
     fun bundledText(path: String): String? = null
 
+    /**
+     * A new Studio drawing surface (the Three.js page in a WebView, network blocked); null where there
+     * is none, and the Studio then draws with [io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSketch].
+     */
+    fun studioSurface(): io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSurface? = null
+
+    /** Saves an exported drawing (PNG, GLB) where the user can find it; returns where it went, or null. */
+    suspend fun saveExport(name: String, mime: String, bytes: ByteArray): String? = null
+
     /** The light around the device in lux, from its light sensor; null where there is none (the PC). */
     val ambientLux: kotlinx.coroutines.flow.StateFlow<Float?> get() = kotlinx.coroutines.flow.MutableStateFlow(null)
 

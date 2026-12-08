@@ -174,6 +174,12 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.7.0: testler core 283, ui 50, desktop 73; CI yeşil (koşu 48003521691; emülatör GitHub'ın yavaş sanal telefonu yüzünden bir kez takıldı, yeniden çalıştırınca geçti). Kullanıcının "hepsini gönder" isteğiyle yayımlandı.
 - [x] v1.8.0 (kod): telefon ↔ PC bağlantısı — iki yönde de ses modemi (karekod kullanıcı isteğiyle kaldırıldı); eşleşmede ECDH ve 4 haneli kod; AES-GCM; PC'ye sor, hafıza ve yapılacakları kısa turlarla eşitleme, eksik parçayı yeniden isteme, bağlantıyı kesme; iki cihaz konuşmayı Rick'in sesiyle, kendi ruh hâlleriyle ve birbirlerinin moralini fark ederek söylüyor (D58). Gerçek odada denenmedi. Kendini geliştirme: büyümeyen defter (işe yarayan kalır), eksiklerden ve merakla öğrenme, dersler ve okunanlar bağlantıyla paylaşılır, gelişim seviyesi, iç meclis telefonda da açık (D59). Kullanıcı uğraşmadan öğrenme: teşekkürden ve "anlamadım"/tekrar sorudan örtük geri bildirim, konusu bitmeyen genel kültür okuması (D60).
 - [x] v1.8.0: testler core 304, ui 50, desktop 73; CI yeşil (koşu 48032981491; emülatör GitHub'ın yavaş sanal telefonu yüzünden bir kez takıldı, yeniden çalıştırınca geçti). Kullanıcının "hepsi birlikte" isteğiyle tek sürüm olarak yayımlandı.
+- [x] v1.9.0 (kod): Stüdyo (D61). Sesle, yazıyla ya da fotoğraftan 3D çizim, şema ve grafik. Çizim JSON verisidir,
+  modelin yazdığı kod çalıştırılmaz. Hazır çizimler ve sözle düzenleme modelsiz çalışır. Three.js r187 tek bir
+  çevrimdışı sayfaya gömülü; CSP ağı yasaklar. PNG ve GLB dışa aktarma; WebView yoksa basit Compose çizimi.
+  Rehber (D62): "nerede yaparım?" sorusuna kart, "Aç ve başlat" ve "Yerini göster" (sekmeyi parlatma). Yeni arayüz
+  (D63): beş sekme, Araçlar ızgarası, Hafıza'da seviye halkası, Sistem bölümleri, 3D çekirdek, PC'de kenar menüsü
+  ve yan panel.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer

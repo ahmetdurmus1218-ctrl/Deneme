@@ -29,6 +29,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import io.github.ahmetdurmus1218.jarvis.core.assistant.Assistant
 import io.github.ahmetdurmus1218.jarvis.core.assistant.DefaultTools
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.DocumentIndex
@@ -62,13 +74,21 @@ import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisTheme
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
 
-private enum class Tab(val label: String, val icon: io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon) {
-    CHAT("Sohbet", io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.CHAT),
-    MODELS("Modeller", io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.CUBE),
-    MEMORY("Hafıza", io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.MEMORY),
-    NETLOG("Ağ", io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.SHIELD),
-    SETTINGS("Ayarlar", io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.GEAR),
-}
+/** The five tabs (D62's order, so the guide's "2. sekme" is right). */
+private typealias Tab = io.github.ahmetdurmus1218.jarvis.core.router.Guide.Tab
+private typealias Place = io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place
+
+private val Tab.icon: io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon
+    get() = when (this) {
+        Tab.RICK -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.CORE
+        Tab.STUDIO -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.PEN
+        Tab.TOOLS -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.GRID
+        Tab.MEMORY -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.MEMORY
+        Tab.SYSTEM -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.GEAR
+    }
+
+private val MEMORY_SECTIONS = listOf(io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_FACTS, io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_LEARNED, io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_DOCS)
+private val SYSTEM_SECTIONS = listOf("Modeller", "Ağ kaydı", "Ayarlar")
 
 /** Long-lived objects for one app process. */
 /**
@@ -92,7 +112,18 @@ class AppGraph(
         learning = learning,
         research = { recent -> researchOnce(recent) },
         netLog = netLog,
+        studio = studio,
     )
+
+    /** The Studio (D61): ready drawings without a model; anything else with the real model, never the mock. */
+    val studio: io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel by lazy {
+        io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel(
+            io.github.ahmetdurmus1218.jarvis.core.studio.Studio(
+                model = { engine.current.takeIf { it.id != "mock" } },
+                eyes = { engine.vision },
+            ),
+        )
+    }
 
     /** The one conversation of the app, when [appScope] is given. */
     val sharedController: JarvisController? by lazy { appScope?.let { newController(it) } }
@@ -300,7 +331,14 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         val settings by graph.settings.state.collectAsState()
         val approval by graph.installer.approval.collectAsState()
         val netEvents by graph.netLog.events.collectAsState()
-        var tab by remember { mutableStateOf(Tab.CHAT) }
+        var tab by remember { mutableStateOf(Tab.RICK) }
+        // The section inside a tab, set by the user or by the guide ("Aç ve başlat").
+        var studioSection by remember { mutableStateOf<io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection?>(null) }
+        var memorySection by remember { mutableStateOf(0) }
+        var systemSection by remember { mutableStateOf(0) }
+        var toolsHighlight by remember { mutableStateOf<String?>(null) }
+        // "Yerini göster": the tab to press is lit, the rest of the screen dimmed (D62).
+        var spotlight by remember { mutableStateOf<Place?>(null) }
         var wizard by remember { mutableStateOf(!settings.wizardDone) }
         var cameraOpen by remember { mutableStateOf(false) }
         // "Rick, el kontrolünü aç" (closing is handled by the camera screen itself).
@@ -317,6 +355,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         // Never stuck: one step back (voice "geri", ✌️ held, the phone's back button) …
         fun goBack(): Boolean = when {
             approval != null -> { graph.installer.answerApproval(false); true }
+            spotlight != null -> { spotlight = null; true }
             emergencyOpen -> { emergencyOpen = false; true }
             cameraOpen -> { cameraOpen = false; true }
             homeOpen -> { homeOpen = false; true }
@@ -325,7 +364,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             linkOpen -> { linkOpen = false; true }
             sleeping -> { sleeping = false; true }
             controller.mode.value == CoreMode.LISTENING || controller.mode.value == CoreMode.SPEAKING -> { controller.stopEverything(); true }
-            tab != Tab.CHAT -> { tab = Tab.CHAT; true }
+            tab != Tab.RICK -> { tab = Tab.RICK; true }
             else -> false
         }
         // … or out of everything at once ("ana ekran", 👋 a wave, ✋✋).
@@ -338,7 +377,8 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             linkOpen = false
             emergencyOpen = false
             sleeping = false
-            tab = Tab.CHAT
+            spotlight = null
+            tab = Tab.RICK
         }
         androidx.compose.runtime.DisposableEffect(Unit) {
             io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.backHandler = { goBack() }
@@ -443,6 +483,76 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         val handFull = handNavOn && settings.handNavFull
         val handState = remember { io.github.ahmetdurmus1218.jarvis.ui.screens.HandNavState() }
         SideEffect { JarvisUi.seeThrough = handFull }
+        val tabBounds = remember { androidx.compose.runtime.mutableStateMapOf<Tab, androidx.compose.ui.geometry.Rect>() }
+        val phone = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID
+        fun handNavToggle() {
+            val cam = graph.bridge.camera
+            when {
+                settings.handNav -> graph.settings.update { it.copy(handNav = false) }
+                cam == null -> controller.showNotice("Bu cihazda kamera yok.")
+                !cam.trackingReady() -> {
+                    controller.showNotice("Önce el takibini indirin (8 MB); sonra Araçlar → El ile yönet.")
+                    cameraOpen = true
+                }
+                else -> graph.settings.update { it.copy(handNav = true) }
+            }
+        }
+        // The Araçlar tab: titles are the guide's section names (Guide.Place.section).
+        val toolCards = listOf(
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🆘", "Acil durum", "112 ve ilk yardım, internetsiz", urgent = true) { emergencyOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☀", "Günlük brifing", "Günün özeti, yapılacaklar") { tab = Tab.RICK; controller.send("Rick, brifing ver") },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✅", "Yapılacaklar", "Listeniz; \"not al\" demeniz yeter") { todoOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📚", "Kitaplık", "Kitaplarınız ve notlarınız") { libraryOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard(if (phone) "💻" else "📱", "Bağlantı", if (phone) "PC ile ses üzerinden" else "Telefon ile ses üzerinden") { linkRequest = null; linkOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🏠", "Ev", "Işıklar ve kahve (simülasyon)") { homeOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📷", "Kamera", if (phone) "Rick'e bir şey gösterin" else "Bir resim seçin, Rick anlatsın") {
+                if (phone) cameraOpen = true
+                else scope.launch { graph.bridge.pickImageJpeg()?.let { tab = Tab.RICK; controller.askAboutImage(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, it) } }
+            },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler") { cameraOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖐", if (settings.handNav) "El ile yönetimi kapat" else "El ile yönet", "Uygulamayı elinizle gezin") { handNavToggle() },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🌙", "Uyku modu", "İki alkışla uyanır") { sleeping = true },
+        )
+        // Go to a place and start there ("Aç ve başlat", a chip of the tour, a drawing from the chat).
+        fun open(place: Place) {
+            spotlight = null
+            toolsHighlight = null
+            when (place.tab) {
+                Tab.RICK -> tab = Tab.RICK
+                Tab.STUDIO -> {
+                    tab = Tab.STUDIO
+                    studioSection = when (place) {
+                        Place.STUDIO_DIAGRAM -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection.DIAGRAM
+                        Place.STUDIO_CHART -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection.CHART
+                        Place.STUDIO_IMAGE -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection.IMAGE
+                        else -> null
+                    }
+                }
+                Tab.TOOLS -> {
+                    tab = Tab.TOOLS
+                    val card = toolCards.firstOrNull { it.title == place.section || (place == Place.HAND && it.title == "El kontrolü") }
+                    toolsHighlight = card?.title
+                    card?.onClick?.invoke()
+                }
+                Tab.MEMORY -> {
+                    tab = Tab.MEMORY
+                    memorySection = when (place) { Place.MEMORY_LEARNED -> 1; Place.MEMORY_DOCS -> 2; else -> 0 }
+                }
+                Tab.SYSTEM -> {
+                    tab = Tab.SYSTEM
+                    systemSection = when (place) { Place.MODELS -> 0; Place.NETLOG -> 1; else -> 2 }
+                }
+            }
+        }
+        LaunchedEffect(controller) {
+            controller.guideNav.collect { nav ->
+                when (nav) {
+                    // A drawing from the chat: the Studio shows it in its own section (a chart in "Grafik").
+                    is GuideNav.Open -> if (nav.place == Place.STUDIO_3D) { studioSection = null; tab = Tab.STUDIO; spotlight = null } else open(nav.place)
+                    is GuideNav.Show -> spotlight = nav.place
+                }
+            }
+        }
         Box(Modifier.fillMaxSize().background(JarvisColors.Background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             if (handFull && handCam != null) io.github.ahmetdurmus1218.jarvis.ui.screens.HandNavBackdrop(handCam, handState)
             val camera = graph.bridge.camera
@@ -459,109 +569,79 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     wizard = false
                 }
             } else {
-                Scaffold(
-                    containerColor = JarvisUi.page,
-                    bottomBar = {
-                        NavigationBar(containerColor = JarvisColors.Surface) {
-                            Tab.entries.forEach { t ->
-                                NavigationBarItem(
-                                    selected = tab == t,
-                                    onClick = { tab = t },
-                                    icon = {
-                                        io.github.ahmetdurmus1218.jarvis.ui.components.RickIconView(
-                                            t.icon, if (tab == t) JarvisColors.Cyan else JarvisColors.TextDim, size = 24.dp,
-                                        )
-                                    },
-                                    label = { Text(t.label) },
-                                    colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                        indicatorColor = JarvisColors.Cyan.copy(alpha = 0.14f),
-                                        selectedTextColor = JarvisColors.Text,
-                                        unselectedTextColor = JarvisColors.TextDim,
-                                    ),
-                                )
+                RickShell(
+                    tab = tab,
+                    onTab = { t -> tab = t; spotlight = null; toolsHighlight = null },
+                    spotlight = spotlight?.tab,
+                    onTabBounds = { t, r -> tabBounds[t] = r },
+                    // Mark 2 has panels of its own.
+                    side = if (tab == Tab.RICK && settings.hudMark != 2) ({ SidePanel(graph) { tab = Tab.STUDIO } }) else null,
+                ) {
+                    when (tab) {
+                        Tab.RICK -> {
+                            // Re-read after every install, so the offer disappears once Whisper is in place.
+                            val installed by graph.installer.installedVersion.collectAsState()
+                            val stt = graph.bridge.speechInput
+                            val offer = remember(installed, stt) {
+                                stt?.ownModelGroup?.let { g ->
+                                    graph.registry.forPlatform(graph.bridge.platform).filter { it.group == g }
+                                        .takeIf { it.isNotEmpty() }?.let { SpeechModelOffer(it, graph.installer) }
+                                }
                             }
-                        }
-                    },
-                ) { padding ->
-                    Column(Modifier.padding(padding)) {
-                        when (tab) {
-                            Tab.CHAT -> {
-                                // Re-read after every install, so the offer disappears once Whisper is in place.
-                                val installed by graph.installer.installedVersion.collectAsState()
-                                val stt = graph.bridge.speechInput
-                                val offer = remember(installed, stt) {
-                                    stt?.ownModelGroup?.let { g ->
-                                        graph.registry.forPlatform(graph.bridge.platform).filter { it.group == g }
-                                            .takeIf { it.isNotEmpty() }?.let { SpeechModelOffer(it, graph.installer) }
-                                    }
+                            val tts = graph.bridge.speechOutput
+                            val voiceOffer = remember(installed, tts) {
+                                tts?.ownModelGroup?.let { g ->
+                                    graph.registry.forPlatform(graph.bridge.platform).filter { it.group == g }
+                                        .takeIf { it.isNotEmpty() }?.let {
+                                            SpeechModelOffer(
+                                                it, graph.installer, what = "Ses",
+                                                reason = "Ses: ${AssistantName.SHORT}'in kendi Türkçe sesi (Piper). Kurulduktan sonra cevaplar internetsiz, sesli okunur.",
+                                                button = "🔊 ${AssistantName.SHORT}'in sesini indir",
+                                            )
+                                        }
                                 }
-                                val tts = graph.bridge.speechOutput
-                                val voiceOffer = remember(installed, tts) {
-                                    tts?.ownModelGroup?.let { g ->
-                                        graph.registry.forPlatform(graph.bridge.platform).filter { it.group == g }
-                                            .takeIf { it.isNotEmpty() }?.let {
-                                                SpeechModelOffer(
-                                                    it, graph.installer, what = "Ses",
-                                                    reason = "Ses: ${AssistantName.SHORT}'in kendi Türkçe sesi (Piper). Kurulduktan sonra cevaplar internetsiz, sesli okunur.",
-                                                    button = "🔊 ${AssistantName.SHORT}'in sesini indir",
-                                                )
-                                            }
-                                    }
-                                }
-                                val brainOffer = remember(installed) {
-                                    graph.brainItems()?.let {
-                                        SpeechModelOffer(
-                                            it, graph.installer, what = "Dil modeli",
-                                            reason = "Dil modeli: ${AssistantName.SHORT}'in düşünen beyni (${it.first().title}). Kurulduktan sonra her soruya internetsiz cevap verir.",
-                                            button = "🧠 ${AssistantName.SHORT}'in beynini kur",
-                                        )
-                                    }
-                                }
-                                val vision = VisionActions(
-                                    // The phone opens its camera; the PC opens hand control as a demo.
-                                    openCamera = { cameraOpen = true },
-                                    screenshot = { graph.bridge.screenshotJpeg() },
-                                    pickImage = { graph.bridge.pickImageJpeg() },
-                                    // The PC has no live camera: it shows the screen or an image instead.
-                                    desktop = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP,
-                                )
-                                val chat: @Composable () -> Unit = {
-                                    ChatScreen(
-                                        controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer,
-                                        menu = listOf(
-                                            "🆘 Acil durum" to { emergencyOpen = true },
-                                            "☀ Günlük brifing" to { controller.send("Rick, brifing ver") },
-                                            "✅ Yapılacaklar" to { todoOpen = true },
-                                            (if (graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) "💻 PC bağlantısı" else "📱 Telefon bağlantısı") to {
-                                                linkRequest = null
-                                                linkOpen = true
-                                            },
-                                            "🏠 Ev" to { homeOpen = true },
-                                            "📚 Kitaplık" to { libraryOpen = true },
-                                            (if (settings.handNav) "🖐 El ile yönetimi kapat" else "🖐 El ile yönet (kamera)") to {
-                                                val cam = graph.bridge.camera
-                                                when {
-                                                    settings.handNav -> graph.settings.update { it.copy(handNav = false) }
-                                                    cam == null -> controller.showNotice("Bu cihazda kamera yok.")
-                                                    !cam.trackingReady() -> {
-                                                        controller.showNotice("Önce el takibini indirin (8 MB); sonra ☰ → El ile yönet.")
-                                                        cameraOpen = true
-                                                    }
-                                                    else -> graph.settings.update { it.copy(handNav = true) }
-                                                }
-                                            },
-                                            "✋ El kontrolü (efektler)" to { cameraOpen = true },
-                                            "🌙 Uyku modu" to { sleeping = true },
-                                        ),
-                                        onEmergency = { emergencyOpen = true },
+                            }
+                            val brainOffer = remember(installed) {
+                                graph.brainItems()?.let {
+                                    SpeechModelOffer(
+                                        it, graph.installer, what = "Dil modeli",
+                                        reason = "Dil modeli: ${AssistantName.SHORT}'in düşünen beyni (${it.first().title}). Kurulduktan sonra her soruya internetsiz cevap verir.",
+                                        button = "🧠 ${AssistantName.SHORT}'in beynini kur",
                                     )
                                 }
-                                if (settings.hudMark == 2) Mark2(graph, settings.city, chat) else chat()
                             }
-                            Tab.MODELS -> ModelsScreen(graph.bridge, graph.registry, graph.installer)
-                            Tab.MEMORY -> MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning)
-                            Tab.NETLOG -> NetworkLogScreen(netEvents, formatTime)
-                            Tab.SETTINGS -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed) { wizard = true }
+                            val vision = VisionActions(
+                                // The phone opens its camera; the PC opens hand control as a demo.
+                                openCamera = { cameraOpen = true },
+                                screenshot = { graph.bridge.screenshotJpeg() },
+                                pickImage = { graph.bridge.pickImageJpeg() },
+                                // The PC has no live camera: it shows the screen or an image instead.
+                                desktop = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP,
+                            )
+                            val chat: @Composable () -> Unit = {
+                                // The ☰ menu became the Araçlar tab (v1.9).
+                                ChatScreen(controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer, onEmergency = { emergencyOpen = true })
+                            }
+                            if (settings.hudMark == 2) Mark2(graph, settings.city, chat) else chat()
+                        }
+                        Tab.STUDIO -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioScreen(controller, graph.bridge, graph.bridge.speechInput != null, studioSection)
+                        Tab.TOOLS -> io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsScreen(toolCards, toolsHighlight)
+                        Tab.MEMORY -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
+                            MemoryHeader(graph)
+                            io.github.ahmetdurmus1218.jarvis.ui.components.Segments(MEMORY_SECTIONS, memorySection, Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { memorySection = it }
+                            Box(Modifier.weight(1f)) {
+                                MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = MEMORY_SECTIONS[memorySection])
+                            }
+                        }
+                        Tab.SYSTEM -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
+                            io.github.ahmetdurmus1218.jarvis.ui.components.Segments(SYSTEM_SECTIONS, systemSection, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { systemSection = it }
+                            Box(Modifier.weight(1f)) {
+                                when (systemSection) {
+                                    0 -> ModelsScreen(graph.bridge, graph.registry, graph.installer, titled = false)
+                                    1 -> NetworkLogScreen(netEvents, formatTime, titled = false)
+                                    else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false) { wizard = true }
+                                }
+                            }
                         }
                     }
                 }
@@ -607,6 +687,9 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
             }
+            spotlight?.let { place ->
+                Spotlight(place, tabBounds[place.tab], onGo = { open(place) }, onClose = { spotlight = null })
+            }
             approval?.let { req ->
                 val authLabel = when (graph.bridge.platform) {
                     io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID -> "parmak izi / yüz ya da ekran kilidi PIN'i"
@@ -623,6 +706,168 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     graph.settings.update { it.copy(handNav = false) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The frame of every tab: a bottom bar on a phone, a sidebar on a wide window (the PC), and on a
+ * very wide window a side panel next to the chat. [onTabBounds] tells where each tab button is,
+ * for the guide's spotlight.
+ */
+@Composable
+private fun RickShell(
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    spotlight: Tab?,
+    onTabBounds: (Tab, androidx.compose.ui.geometry.Rect) -> Unit,
+    side: (@Composable () -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    val glow = androidx.compose.animation.core.rememberInfiniteTransition()
+    val pulse by glow.animateFloat(0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse))
+    fun Modifier.lit(t: Tab) = if (spotlight == t) border(2.dp, JarvisColors.Amber.copy(alpha = pulse), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else this
+    fun Modifier.measured(t: Tab) = onGloballyPositioned { onTabBounds(t, it.boundsInRoot()) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(JarvisUi.page)) {
+        val wide = maxWidth >= 840.dp
+        val roomForSide = maxWidth >= 1180.dp
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.width(196.dp).fillMaxHeight().background(JarvisColors.Surface).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(AssistantName.DOTTED, color = JarvisColors.Cyan, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 3.sp, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 4.dp))
+                    io.github.ahmetdurmus1218.jarvis.ui.components.OfflinePill(Modifier.padding(start = 6.dp, bottom = 14.dp))
+                    Tab.entries.forEach { t ->
+                        val on = t == tab
+                        Row(
+                            Modifier.fillMaxWidth().measured(t).lit(t)
+                                .background(if (on) JarvisColors.Cyan.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                .clickable { onTab(t) }.padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            io.github.ahmetdurmus1218.jarvis.ui.components.RickIconView(t.icon, if (on) JarvisColors.Cyan else JarvisColors.TextDim, size = 22.dp)
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                            Text(t.label, color = if (on) JarvisColors.Text else JarvisColors.TextDim, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    androidx.compose.runtime.CompositionLocalProvider(io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar provides true) { content() }
+                }
+                if (side != null && roomForSide) {
+                    Box(Modifier.width(300.dp).fillMaxHeight().background(JarvisColors.Surface)) { side() }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                NavigationBar(containerColor = JarvisColors.Surface) {
+                    Tab.entries.forEach { t ->
+                        NavigationBarItem(
+                            selected = tab == t,
+                            onClick = { onTab(t) },
+                            modifier = Modifier.measured(t).lit(t),
+                            icon = { io.github.ahmetdurmus1218.jarvis.ui.components.RickIconView(t.icon, if (tab == t) JarvisColors.Cyan else JarvisColors.TextDim, size = 24.dp) },
+                            label = { Text(t.label, maxLines = 1) },
+                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                indicatorColor = JarvisColors.Cyan.copy(alpha = 0.14f),
+                                selectedTextColor = JarvisColors.Text,
+                                unselectedTextColor = JarvisColors.TextDim,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "Yerini göster" (D62): everything dimmed but the tab to press, with the steps in words. */
+@Composable
+private fun Spotlight(place: Place, target: androidx.compose.ui.geometry.Rect?, onGo: () -> Unit, onClose: () -> Unit) {
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Box(
+        Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }
+            .clickable(interactionSource = null, indication = null) { onClose() },
+    ) {
+        val hole = target?.translate(-origin)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val dim = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f)
+            if (hole == null) { drawRect(dim); return@Canvas }
+            val path = androidx.compose.ui.graphics.Path().apply {
+                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                addRect(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size))
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(hole.inflate(6f), androidx.compose.ui.geometry.CornerRadius(18f)))
+            }
+            drawPath(path, dim)
+            drawRoundRect(JarvisColors.Amber, hole.inflate(6f).topLeft, hole.inflate(6f).size, androidx.compose.ui.geometry.CornerRadius(18f), style = androidx.compose.ui.graphics.drawscope.Stroke(4f))
+        }
+        // Pressing the lit tab goes there.
+        if (hole != null) {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            Box(
+                Modifier.offset { androidx.compose.ui.unit.IntOffset(hole.left.toInt(), hole.top.toInt()) }
+                    .size(with(d) { hole.width.toDp() }, with(d) { hole.height.toDp() })
+                    .clickable(onClick = onGo),
+            )
+        }
+        Column(
+            Modifier.align(if (hole != null && hole.center.y < 400f) Alignment.BottomCenter else Alignment.Center).padding(24.dp)
+                .background(JarvisColors.Surface, androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                .border(1.dp, JarvisColors.Amber.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("🧭 ${place.path}", color = JarvisColors.Amber, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 16.sp)
+            place.steps().forEachIndexed { i, step -> Text("${i + 1}. $step", color = JarvisColors.Text, fontSize = 14.sp) }
+            Text(place.tip, color = JarvisColors.TextDim, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(onClick = onGo) { Text("Oraya git") }
+                androidx.compose.material3.OutlinedButton(onClick = onClose) { Text("Tamam") }
+            }
+        }
+    }
+}
+
+/** The PC's side panel next to the chat: the latest drawing and what is still to do. */
+@Composable
+private fun SidePanel(graph: AppGraph, openStudio: () -> Unit) {
+    val scene by graph.studio.scene.collectAsState()
+    val turns = remember { mutableStateOf(graph.todos.open().take(6)) }
+    LaunchedEffect(Unit) { while (true) { turns.value = graph.todos.open().take(6); kotlinx.coroutines.delay(3_000) } }
+    Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("SON ÇİZİM", color = JarvisColors.TextDim, fontSize = 11.sp, letterSpacing = 2.sp)
+        Box(
+            Modifier.fillMaxWidth().height(190.dp).background(JarvisColors.Background, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                .border(1.dp, JarvisColors.GlassBorder, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).clickable(onClick = openStudio),
+        ) {
+            if (scene == null) Text("Henüz çizim yok.\n\"Güneş sistemini çiz\" deyin.", color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(12.dp))
+            else io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSketch(scene, JarvisColors.Cyan, JarvisColors.Text, JarvisColors.TextDim, JarvisColors.Background, Modifier.fillMaxSize())
+            scene?.title?.takeIf { it.isNotBlank() }?.let { Text(it, color = JarvisColors.Text, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) }
+        }
+        Text("YAPILACAKLAR", color = JarvisColors.TextDim, fontSize = 11.sp, letterSpacing = 2.sp, modifier = Modifier.padding(top = 6.dp))
+        if (turns.value.isEmpty()) Text("Liste boş.", color = JarvisColors.TextDim, fontSize = 12.sp)
+        turns.value.forEach { Text("○ ${it.text}", color = JarvisColors.Text, fontSize = 13.sp) }
+    }
+}
+
+/** The top of the Hafıza tab: Rick's level ring and what it knows. */
+@Composable
+private fun MemoryHeader(graph: AppGraph) {
+    var info by remember { mutableStateOf(Triple(1, 0f, "")) }
+    LaunchedEffect(Unit) {
+        val l = graph.learning
+        info = Triple(l.level(), l.levelProgress(), "${graph.memory.list().size} bilgi · ${l.lessons().size} ders · ${graph.documents.list().size} belge")
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        io.github.ahmetdurmus1218.jarvis.ui.components.LevelRing(info.first, info.second, size = 58.dp)
+        androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+        Column {
+            Text("Seviye ${info.first}", color = JarvisColors.Text, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Text(info.third, color = JarvisColors.TextDim, fontSize = 12.sp)
+            Text("Hepsi bu cihazda, şifreli.", color = JarvisColors.Green, fontSize = 11.sp)
         }
     }
 }

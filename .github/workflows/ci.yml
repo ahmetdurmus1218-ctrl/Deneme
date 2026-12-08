@@ -21,6 +21,8 @@ jobs:
           if [ -f models.lock.json ]; then python3 tools/check-lock-schema.py models.lock.json; else echo "models.lock.json not generated yet"; fi
       - name: No network code in :core
         run: bash tools/check-core-no-network.sh
+      - name: Studio page is offline
+        run: bash tools/check-studio-offline.sh
 
   build:
     name: Build, test, lint (Android + JVM)

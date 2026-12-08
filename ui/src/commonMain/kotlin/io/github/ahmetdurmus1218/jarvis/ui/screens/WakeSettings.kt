@@ -223,7 +223,7 @@ fun DisplaySettings(settings: SettingsStore) {
                                 .padding(6.dp),
                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                         ) {
-                            io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(io.github.ahmetdurmus1218.jarvis.ui.CoreMode.IDLE, 0f, size = 64.dp, look = id)
+                            io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(io.github.ahmetdurmus1218.jarvis.ui.CoreMode.IDLE, 0f, size = 64.dp, look = id, preview = true)
                             Text(label, fontSize = 11.sp, color = if (s.look == id) JarvisColors.Cyan else JarvisColors.TextDim)
                         }
                     }

@@ -193,7 +193,8 @@ class AppUiTest {
         click("KAPAT")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("🆘 ACİL DURUM").fetchSemanticsNodes().isEmpty() }
 
-        // 3. Models → approval screen → reject
+        // 3. Sistem → Modeller → approval screen → reject
+        rule.onNodeWithText("Sistem").performClick()
         rule.onNodeWithText("Modeller").performClick()
         waitForText("İndirme yolu: rick-kapi (test)")
         shot("05-modeller")
@@ -205,39 +206,42 @@ class AppUiTest {
         waitForText("Onay verilmedi: Onay ekranında reddedildi")
 
         // 4. Network log shows the refused request; nothing was downloaded
-        rule.onNodeWithText("Ağ").performClick()
+        rule.onNodeWithText("Ağ kaydı").performClick()
         waitForText("Sonuç: reddedildi", substring = true)
         shot("07-ag-kayit-defteri")
 
         // 5. Smart home by voice: the coffee machine starts, a notice appears; the Ev panel shows it.
-        rule.onNodeWithText("Sohbet").performClick()
+        rule.onNodeWithText("Rick").performClick()
         waitForText("Gönder")
         ask("Rick, bana bol köpüklü bir Türk kahvesi yap")
         waitForText("Hemen efendim.", substring = true)
         waitForText("TÜRK KAHVESİ · PİŞİYOR", substring = true)
         shot("08a-ev-kahve")
-        click(rule.onNodeWithContentDescription("Menü"))
-        click("🏠 Ev")
+        rule.onNodeWithText("Araçlar").performClick()
+        click("Ev")
         waitForText("SİMÜLASYON")
         waitForText("Hazırlanıyor…", substring = true)
         shot("08b-ev-paneli")
         click("KAPAT")
 
         // Library by voice, then the panel.
+        rule.onNodeWithText("Rick").performClick()
         ask("Rick, kitaplığıma Davranış'ı ekle")
         waitForText("Tamamdır efendim, Davranış kitaplığınıza eklendi.")
-        click(rule.onNodeWithContentDescription("Menü"))
-        click("📚 Kitaplık")
+        rule.onNodeWithText("Araçlar").performClick()
+        click("Kitaplık")
         waitForText("📚 KİTAPLIK")
         waitForText("okunacak", substring = true)
         shot("08c-kitaplik")
         click("KAPAT")
 
-        // To-do by voice and the offline daily briefing.
+        // To-do by voice and the offline daily briefing (its card goes back to Rick and asks).
+        rule.onNodeWithText("Rick").performClick()
         ask("Rick, not al: süt al")
         waitForText("Listeye ekledim: Süt al.")
-        click(rule.onNodeWithContentDescription("Menü"))
-        click("☀ Günlük brifing")
+        rule.onNodeWithText("Araçlar").performClick()
+        shot("08c2-araclar")
+        click("Günlük brifing")
         waitForText("Hepsi bu kadar. İyi bir gün dilerim.", substring = true)
         shot("08d-brifing")
 
@@ -263,7 +267,8 @@ class AppUiTest {
         click("← GERİ")
         waitForText("Gönder")
 
-        // 7. Settings
+        // 7. Sistem → Ayarlar
+        rule.onNodeWithText("Sistem").performClick()
         rule.onNodeWithText("Ayarlar").performClick()
         waitForText("Tam offline mod (tüm indirmeler kapalı)")
         shot("08-ayarlar")

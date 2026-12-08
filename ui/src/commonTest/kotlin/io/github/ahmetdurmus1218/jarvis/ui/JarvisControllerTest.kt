@@ -187,6 +187,62 @@ class JarvisControllerTest {
         return JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files), learning = learning, research = research) to learning
     }
 
+    private fun studioSetup(scope: CoroutineScope): JarvisController {
+        val bridge = Bridge(Tts(), null)
+        val memory = InMemoryMemoryStore()
+        val assistant = Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, now), memory, now)
+        val studio = io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel(io.github.ahmetdurmus1218.jarvis.core.studio.Studio(model = { null }, clock = { 0L }))
+        return JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files), studio = studio)
+    }
+
+    @Test
+    fun aDrawingAskedInTheChatOpensTheStudio() = runTest {
+        val scope = controllerScope()
+        val c = studioSetup(scope)
+        val navs = mutableListOf<GuideNav>()
+        val job = launch { c.guideNav.collect { navs += it } }
+        runCurrent()
+        c.send("Güneş sistemini çiz")
+        advanceUntilIdle()
+        assertEquals(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D), navs.single())
+        assertEquals("Güneş sistemi", c.studio!!.scene.value?.title)
+        assertTrue(c.turns.value.last().done)
+        // In the Studio, an edit goes to the drawing; outside it, "Mars'ı mavi yap" is a question like any other.
+        c.studioFocus = true
+        c.send("Mars'ı mavi yap")
+        advanceUntilIdle()
+        assertEquals(2, c.studio!!.history.value.size)
+        assertEquals(1, navs.size) // already in the Studio: nothing to open
+        job.cancel()
+        scope.cancel()
+    }
+
+    @Test
+    fun aLostUserGetsAGuideCardAndCanOpenItByVoice() = runTest {
+        val scope = controllerScope()
+        val c = studioSetup(scope)
+        val navs = mutableListOf<GuideNav>()
+        val job = launch { c.guideNav.collect { navs += it } }
+        runCurrent()
+        c.send("Model indirmeyi nereden yaparım")
+        advanceUntilIdle()
+        val card = c.turns.value.last()
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS, card.guide)
+        assertTrue(card.scenes.single().sahne.ses.startsWith("Bunun yeri: Sistem → Modeller"))
+        c.send("göster")
+        advanceUntilIdle()
+        assertEquals(GuideNav.Show(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS), navs.last())
+        c.send("aç")
+        advanceUntilIdle()
+        assertEquals(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS), navs.last())
+        // A new request is not mistaken for an answer to the card.
+        c.send("Ne yapabilirim burada?")
+        advanceUntilIdle()
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.router.Guide.tour, c.turns.value.last().guideMore)
+        job.cancel()
+        scope.cancel()
+    }
+
     @Test
     fun aCorrectionIsLearnedInsteadOfAskedAsANewQuestion() = runTest {
         val scope = controllerScope()

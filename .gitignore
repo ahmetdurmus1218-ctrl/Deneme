@@ -8,3 +8,5 @@ captures/
 .DS_Store
 /release-keystore.jks
 __pycache__/
+studio-web/node_modules/
+studio-web/dist/

@@ -20,7 +20,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Rick's own thin-line icons (drawn, not emoji: they look the same on every phone and in every theme). */
-enum class RickIcon { CHAT, CUBE, MEMORY, SHIELD, GEAR, MIC, STOP, CAMERA, MENU, HISTORY }
+enum class RickIcon { CHAT, CUBE, MEMORY, SHIELD, GEAR, MIC, STOP, CAMERA, MENU, HISTORY, CORE, PEN, GRID }
 
 @Composable
 fun RickIconView(icon: RickIcon, tint: Color, modifier: Modifier = Modifier, size: Dp = 22.dp, stroke: Float = 1.7f) {
@@ -81,6 +81,18 @@ fun DrawScope.drawRickIcon(icon: RickIcon, tint: Color, strokeUnits: Float = 1.7
             drawCircle(tint, 3.3f * u, p(12f, 13f), style = st)
         }
         RickIcon.MENU -> { line(5f, 7f, 19f, 7f); line(5f, 12f, 19f, 12f); line(5f, 17f, 14f, 17f) }
+        RickIcon.CORE -> {
+            drawCircle(tint, 3f * u, p(12f, 12f))
+            drawOval(tint, p(2.5f, 8.5f), Size(19f * u, 7f * u), style = st)
+            drawCircle(tint, 7.5f * u, p(12f, 12f), style = Stroke(strokeUnits * 0.7f * u))
+        }
+        RickIcon.PEN -> {
+            path { m(4f, 20f); l(5f, 15.5f); l(15.5f, 5f); l(19f, 8.5f); l(8.5f, 19f); close() }
+            line(13f, 7.5f, 16.5f, 11f)
+        }
+        RickIcon.GRID -> for (x in floatArrayOf(4f, 13.5f)) for (y in floatArrayOf(4f, 13.5f)) {
+            drawRoundRect(tint, p(x, y), Size(6.5f * u, 6.5f * u), CornerRadius(1.8f * u), style = st)
+        }
         RickIcon.HISTORY -> {
             drawArc(tint, -60f, 320f, false, p(4f, 4f), Size(16f * u, 16f * u), style = st)
             path { m(12f, 8f); l(12f, 12.3f); l(15f, 14f) }

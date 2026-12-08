@@ -45,7 +45,19 @@ data class Turn(
     val offerAnswer: Boolean? = null,
     /** False for Rick's own notes (a correction acknowledged, the PC's answer): nothing to learn from them (D60). */
     val learnable: Boolean = true,
+    /** Where in the app this is done (D62): the card offers "Aç" and "Yerini göster". */
+    val guide: io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place? = null,
+    /** Other places that may be meant, or the tour for "ne yapabilirim?". */
+    val guideMore: List<io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place> = emptyList(),
 )
+
+/** What a guide card asks the app to do (D62). */
+sealed interface GuideNav {
+    /** Go there (and start: open the panel, pick the section). */
+    data class Open(val place: io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place) : GuideNav
+    /** Point at it on the screen and say the steps, so the user learns the way. */
+    data class Show(val place: io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place) : GuideNav
+}
 
 enum class CoreMode { IDLE, LISTENING, THINKING, SPEAKING }
 
@@ -64,7 +76,81 @@ class JarvisController(
     private val research: (suspend (List<String>) -> io.github.ahmetdurmus1218.jarvis.core.learning.ResearchNote?)? = null,
     /** Where approved web searches are written down (the "Ağ" screen). */
     private val netLog: NetworkLogStore? = null,
+    /** The Studio (D61): drawing requests in the chat are drawn there. Null: no Studio (tests). */
+    val studio: io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel? = null,
 ) {
+    private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
+    /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
+    val guideNav: kotlinx.coroutines.flow.SharedFlow<GuideNav> = _guideNav
+
+    /** The Studio tab is on screen: what is said there (edits like "Mars'ı kırmızı yap") goes to the drawing. */
+    @kotlin.concurrent.Volatile var studioFocus: Boolean = false
+
+    fun guide(nav: GuideNav) {
+        noteActivity()
+        _guideNav.tryEmit(nav)
+        if (nav is GuideNav.Show) say(nav.place.steps().joinToString(" "))
+    }
+
+    /** Draws [text] in the Studio and says what was done; from the chat the Studio tab opens too. */
+    fun studioDraw(text: String, openStudio: Boolean = true) {
+        val st = studio ?: return
+        noteActivity()
+        stopSpeaking()
+        val id = nextId++
+        _turns.value = _turns.value + Turn(id, "🎨 $text", learnable = false)
+        if (openStudio) _guideNav.tryEmit(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D))
+        scope.launch {
+            val r = runCatching { st.draw(text) }.getOrElse { io.github.ahmetdurmus1218.jarvis.core.studio.Studio.Result(null, "Çizemedim: ${it.message}", io.github.ahmetdurmus1218.jarvis.core.studio.Studio.How.NONE, 0) }
+            studioReply(id, r)
+        }
+    }
+
+    /** A photo or screenshot turned into a drawing (the Studio's "Görselden"). */
+    fun studioFromImage(jpeg: ByteArray, hint: String) {
+        val st = studio ?: return
+        noteActivity()
+        stopSpeaking()
+        val id = nextId++
+        _turns.value = _turns.value + Turn(id, "🖼 ${hint.ifBlank { "Görselden çiz" }}", learnable = false)
+        scope.launch {
+            val r = runCatching { st.fromImage(jpeg, hint) }.getOrElse { io.github.ahmetdurmus1218.jarvis.core.studio.Studio.Result(null, "Çizemedim: ${it.message}", io.github.ahmetdurmus1218.jarvis.core.studio.Studio.How.NONE, 0) }
+            studioReply(id, r)
+        }
+    }
+
+    private fun studioReply(id: Long, r: io.github.ahmetdurmus1218.jarvis.core.studio.Studio.Result) {
+        val title = r.scene?.title?.takeIf { it.isNotBlank() } ?: "Stüdyo"
+        val scene = VerifiedScene(Sahne(r.said, io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK, baslik = "🎨 $title")))
+        updateTurn(id) {
+            it.copy(
+                scenes = listOf(scene), done = true,
+                // Nothing drawn without a model: show where models are installed.
+                guide = if (r.how == io.github.ahmetdurmus1218.jarvis.core.studio.Studio.How.NONE) io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS else null,
+            )
+        }
+        say(r.said)
+    }
+
+    /** Is [text] for the drawing, given that the Studio is on screen? */
+    private fun forStudio(text: String): Boolean {
+        val st = studio ?: return false
+        if (io.github.ahmetdurmus1218.jarvis.core.router.Guide.isDrawRequest(text)) return true
+        if (!studioFocus) return false
+        val now = st.scene.value ?: return false
+        return io.github.ahmetdurmus1218.jarvis.core.studio.StudioEdits.apply(now, text) != null
+    }
+
+    /** "Nerede yaparım?" (D62): a card with the place, its use, and the way there. */
+    private fun showGuide(text: String, place: io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place?, more: List<io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place>, said: String) {
+        stopSpeaking()
+        val id = nextId++
+        val scene = VerifiedScene(
+            Sahne(said, io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK, baslik = place?.let { "🧭 ${it.path}" } ?: "🧭 Kısa tur")),
+        )
+        _turns.value = _turns.value + Turn(id, text, scenes = listOf(scene), done = true, learnable = false, guide = place, guideMore = more)
+        say(said)
+    }
     private val _appCommands = kotlinx.coroutines.flow.MutableSharedFlow<QuickCommand>(extraBufferCapacity = 8)
     /** Commands for the app itself (hand control, planets), handled by the screens. */
     val appCommands: kotlinx.coroutines.flow.SharedFlow<QuickCommand> = _appCommands
@@ -682,6 +768,32 @@ class JarvisController(
             val id = nextId++
             _turns.value = _turns.value + Turn(id, clean, scenes = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(said))), done = true)
             _linkRequests.tryEmit(cmd)
+            return
+        }
+        // A guide card waiting: "aç" / "evet" opens it, "göster" points at it.
+        // Only short answers ("aç", "evet", "yerini göster"); "DNA'yı 3D göster" is a new request.
+        _turns.value.lastOrNull()?.takeIf { it.done && it.guide != null && clean.split(' ').count { w -> w.isNotBlank() } <= 3 }?.let { t ->
+            val n = " ${io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(clean)} "
+            when {
+                n.contains(" goster") || n.contains(" nerede ") -> { guide(GuideNav.Show(t.guide!!)); return }
+                n.trim() == "ac" || n.contains(" ac ") || n.contains(" acin") || n.contains(" acar ") || io.github.ahmetdurmus1218.jarvis.core.assistant.OfferReply.parse(clean) == true -> {
+                    guide(GuideNav.Open(t.guide!!)); return
+                }
+                else -> {}
+            }
+        }
+        // "… çizmek istiyorum ama nerede?": where in the app to do it (D62). Before drawing: the user asks
+        // for the way, not for a drawing.
+        io.github.ahmetdurmus1218.jarvis.core.router.Guide.suggest(clean)?.let { g -> showGuide(clean, g.place, g.more, g.said); return }
+        // "Güneş sistemini çiz": drawn in the Studio, which opens (D61); in the Studio, edits too.
+        if (forStudio(clean)) { studioDraw(clean, openStudio = !studioFocus); return }
+        if (io.github.ahmetdurmus1218.jarvis.core.router.Guide.isOverview(clean)) {
+            val tour = io.github.ahmetdurmus1218.jarvis.core.router.Guide.tour
+            showGuide(
+                clean, null, tour,
+                "Kısaca: Rick sekmesinde konuşursunuz, Stüdyo'da sesle ya da fotoğraftan 3D çizim, şema ve grafik yaparım, " +
+                    "Araçlar'da yapılacaklar, kitaplık ve bağlantı var, Hafıza'da bildiklerim, Sistem'de modeller ve ayarlar. Birine dokunun, açayım.",
+            )
             return
         }
         stopSpeaking()

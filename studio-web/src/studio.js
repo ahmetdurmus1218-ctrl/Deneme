@@ -1,0 +1,384 @@
+// Rick Stüdyo renderer (D61). Draws a StudioScene (plain data from :core) with Three.js: 3D scenes,
+// diagrams and charts. Runs fully offline inside the app's web view; it never fetches anything.
+// Host API: window.Studio.load(json), .theme(json), .exportPng(), .exportGlb(), .resetView().
+// Messages back to the app: post(type, data) → Android RickHost.post / desktop window.rickPost.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+function post(type, data) {
+  const d = typeof data === 'string' ? data : JSON.stringify(data ?? null);
+  try {
+    if (window.RickHost && window.RickHost.post) window.RickHost.post(type, d);
+    else if (window.rickPost) window.rickPost(JSON.stringify({ type, data: d }));
+  } catch (e) { /* the host went away */ }
+}
+
+const theme = { accent: '#38D6FF', bg: '#06090E', text: '#E9F1F8', dim: '#A2B3C3', surface: '#101820' };
+const canvas = document.getElementById('c');
+const svgHost = document.getElementById('svg');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 500);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+const composer = new EffectComposer(renderer);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.45, 0.6);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+let root = new THREE.Group();
+scene.add(root);
+let lights = new THREE.Group();
+scene.add(lights);
+let current = null;
+let movers = [];      // { obj, orbit, around, turn, label, offset }
+let labelSprites = [];
+let spin = 0;
+let animate = true;
+let dirty = true;
+let frames = 0, fpsT = performance.now(), fps = 60;
+
+controls.addEventListener('change', () => { dirty = true; });
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  camera.aspect = w / Math.max(1, h);
+  camera.updateProjectionMatrix();
+  dirty = true;
+  if (current && current.mode !== '3d') draw2d(current);
+}
+window.addEventListener('resize', resize);
+
+function v3(a, d = 0) { return new THREE.Vector3(a?.[0] ?? d, a?.[1] ?? d, a?.[2] ?? d); }
+const DEG = Math.PI / 180;
+
+function glowTexture(color) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  const col = new THREE.Color(color);
+  const rgb = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
+  grd.addColorStop(0, `rgba(${rgb},1)`); grd.addColorStop(0.3, `rgba(${rgb},.45)`); grd.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function labelSprite(text, size = 28, scale = 1) {
+  const c = document.createElement('canvas'); const g = c.getContext('2d');
+  const font = `600 ${size}px Inter, Roboto, "Segoe UI", sans-serif`;
+  g.font = font; const w = Math.ceil(g.measureText(text).width) + size;
+  c.width = w; c.height = Math.ceil(size * 1.7);
+  g.font = font;
+  g.fillStyle = 'rgba(8,14,22,.74)'; g.beginPath(); g.roundRect(0, 0, c.width, c.height, c.height / 2); g.fill();
+  g.fillStyle = '#E3F2FA'; g.textBaseline = 'middle'; g.fillText(text, size / 2, c.height / 2 + 1);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  const k = 0.0075 * scale; s.scale.set(c.width * k, c.height * k, 1); s.renderOrder = 10;
+  return s;
+}
+
+function geometry(o) {
+  const s = o.size || [1];
+  const a = s[0] ?? 1, b = s[1] ?? a, c = s[2] ?? a;
+  switch (o.shape) {
+    case 'box': return s.length >= 3 ? new THREE.BoxGeometry(a, b, c) : new THREE.BoxGeometry(a, a, a);
+    case 'cylinder': return new THREE.CylinderGeometry(a, a, s[1] ?? a * 2, o.flat ? 10 : 40);
+    case 'cone': return new THREE.ConeGeometry(a, s[1] ?? a * 2, o.flat ? 8 : 40);
+    case 'pyramid': return new THREE.ConeGeometry(a, s[1] ?? a, 4);
+    case 'capsule': return new THREE.CapsuleGeometry(a, Math.max(0.01, (s[1] ?? a * 3) - 2 * a), 8, 24);
+    case 'torus': return new THREE.TorusGeometry(a, s[1] ?? a * 0.3, 24, 64);
+    case 'ring': return new THREE.RingGeometry(s[1] ?? a * 0.6, a, 96);
+    case 'plane': return new THREE.PlaneGeometry(a, s[1] ?? a);
+    case 'gem': return new THREE.OctahedronGeometry(a, 0);
+    default: return new THREE.SphereGeometry(a, o.flat ? 10 : 48, o.flat ? 8 : 32);
+  }
+}
+
+function material(o) {
+  const color = new THREE.Color(o.color || theme.accent);
+  const glow = o.glow || 0;
+  const opacity = o.opacity ?? 1;
+  if (glow >= 0.9) return new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
+  return new THREE.MeshStandardMaterial({
+    color, roughness: o.flat ? 0.85 : 0.5, metalness: o.metal || 0, flatShading: !!o.flat,
+    emissive: color, emissiveIntensity: glow * 0.9, transparent: opacity < 1, opacity,
+    side: (o.shape === 'ring' || o.shape === 'plane') ? THREE.DoubleSide : THREE.FrontSide,
+  });
+}
+
+function radiusOf(o) { const s = o.size || [1]; return o.shape === 'box' && s.length >= 3 ? Math.max(s[1], s[0]) / 2 : (s[0] ?? 1); }
+
+function build3d(sc) {
+  const L = sc.light || 'studio';
+  const bg = sc.bg || (L === 'space' ? theme.bg : L === 'day' ? '#0E1822' : '#0B1118');
+  scene.background = new THREE.Color(bg);
+  bloom.strength = L === 'space' ? 0.85 : 0.28;
+  bloom.threshold = L === 'space' ? 0.5 : 0.85;
+  bloom.radius = 0.45;
+
+  const glowSun = (sc.objects || []).find(o => (o.glow || 0) >= 0.9 && o.shape === 'sphere' && radiusOf(o) > 0.5);
+  if (L === 'space') {
+    lights.add(new THREE.AmbientLight(0x6f86a6, 0.45));
+    const key = glowSun ? new THREE.PointLight(0xfff1d6, 60, 0, 1.2) : new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.copy(glowSun ? v3(glowSun.pos) : new THREE.Vector3(4, 6, 8));
+    lights.add(key);
+    const rim = new THREE.DirectionalLight(0x9d7cff, 1.0); rim.position.set(-6, -2, -4); lights.add(rim);
+  } else {
+    lights.add(new THREE.HemisphereLight(L === 'day' ? 0xbfe3ff : 0xcfe0f0, 0x1b2430, L === 'day' ? 1.1 : 0.9));
+    const sun = new THREE.DirectionalLight(0xfff0dc, L === 'day' ? 2.6 : 2.0);
+    sun.position.set(6, 10, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.5, far: 60 });
+    sun.shadow.bias = -0.0005;
+    lights.add(sun);
+  }
+
+  for (const o of sc.objects || []) {
+    let mesh;
+    const pos = v3(o.pos);
+    if (o.shape === 'stars') {
+      const n = Math.min(4000, Math.round(o.size?.[0] ?? 1000)), R = o.size?.[1] ?? 60;
+      const p = new Float32Array(n * 3);
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < n; i++) { const v = new THREE.Vector3(rnd() - .5, rnd() - .5, rnd() - .5).normalize().multiplyScalar(R * (0.7 + rnd() * 0.5)); p.set([v.x, v.y, v.z], i * 3); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      mesh = new THREE.Points(g, new THREE.PointsMaterial({ color: o.color || '#ffffff', size: R / 650, transparent: true, opacity: 0.75 }));
+    } else if (o.shape === 'circle') {
+      const r = o.size?.[0] ?? 1;
+      const w = Math.max(0.005, r * 0.0022);
+      mesh = new THREE.Mesh(new THREE.RingGeometry(r - w, r + w, 256), new THREE.MeshBasicMaterial({ color: o.color || theme.accent, transparent: true, opacity: o.opacity ?? 0.3, side: THREE.DoubleSide }));
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.copy(pos);
+    } else if (o.shape === 'line') {
+      const g = new THREE.BufferGeometry().setFromPoints([pos, v3(o.to)]);
+      mesh = new THREE.Line(g, new THREE.LineBasicMaterial({ color: o.color || theme.accent, transparent: true, opacity: o.opacity ?? 1 }));
+    } else if (o.shape === 'tube') {
+      const a = pos, b = v3(o.to);
+      const len = a.distanceTo(b);
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(o.size?.[0] ?? 0.05, o.size?.[0] ?? 0.05, Math.max(len, 0.001), 16), material(o));
+      mesh.position.copy(a.clone().add(b).multiplyScalar(0.5));
+      if (len > 0) mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    } else if (o.shape === 'text') {
+      if (sc.labels !== false && o.label) {
+        const l = labelSprite(o.label, 30, (o.size?.[0] ?? 0.5) * 2.2); l.position.copy(pos); root.add(l); labelSprites.push(l);
+      }
+      continue;
+    } else {
+      mesh = new THREE.Mesh(geometry(o), material(o));
+      mesh.position.copy(pos);
+      if (o.shape === 'plane') mesh.rotation.x = -Math.PI / 2;
+      if (o.rot) mesh.rotation.set((o.rot[0] || 0) * DEG + (o.shape === 'plane' ? -Math.PI / 2 : 0), (o.rot[1] || 0) * DEG, (o.rot[2] || 0) * DEG);
+      if (o.shape === 'ring' && !o.rot) mesh.rotation.x = -Math.PI / 2;
+      mesh.castShadow = L !== 'space' && o.shape !== 'plane';
+      mesh.receiveShadow = L !== 'space';
+      if ((o.glow || 0) >= 0.9 && o.shape === 'sphere') {
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(o.color), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
+        const r = radiusOf(o) * 5.2; halo.scale.set(r, r, 1); mesh.add(halo);
+      }
+    }
+    mesh.name = o.id || '';
+    mesh.userData.guide = o.shape === 'plane' || o.shape === 'circle';
+    mesh.userData.group = o.group || 'Nesneler';
+    root.add(mesh);
+    let label = null;
+    if (sc.labels !== false && o.label) {
+      label = labelSprite(o.label);
+      label.position.copy(mesh.position).add(new THREE.Vector3(0, radiusOf(o) + 0.3, 0));
+      root.add(label); labelSprites.push(label);
+    }
+    if ((o.orbit || 0) !== 0 || (o.turn || 0) !== 0) {
+      movers.push({ obj: mesh, orbit: (o.orbit || 0) * DEG, around: v3(o.orbitAround), turn: (o.turn || 0) * DEG, label, lift: radiusOf(o) + 0.3 });
+    }
+  }
+
+  // Camera: as given, or framed around everything; never so close that something is cut off.
+  const box = new THREE.Box3();
+  root.updateMatrixWorld(true);
+  root.traverse(o => { if (o.isMesh && o.geometry && !o.userData.guide) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+  const sphere = box.isEmpty() ? new THREE.Sphere(new THREE.Vector3(), 3) : box.getBoundingSphere(new THREE.Sphere());
+  const target = sc.target ? v3(sc.target) : sphere.center.clone();
+  const r = Math.max(sphere.radius + sphere.center.distanceTo(target) * 0.5, 0.5);
+  if (sc.camera) camera.position.copy(v3(sc.camera));
+  else camera.position.copy(target).add(new THREE.Vector3(0, r * 0.65, r * 2.4));
+  const vf = camera.fov * DEG / 2, hf = Math.atan(Math.tan(vf) * camera.aspect);
+  const need = r / Math.tan(Math.min(vf, hf)) * 1.02;
+  const off = camera.position.clone().sub(target);
+  if (off.length() < need) camera.position.copy(target).add(off.setLength(need));
+  controls.target.copy(target);
+  controls.maxDistance = r * 12 + 20;
+  controls.minDistance = 0.2;
+  controls.update();
+  spin = (sc.spin || 0) * Math.PI * 2 / 60;
+  animate = sc.animate !== false;
+}
+
+function clear() {
+  scene.remove(root); scene.remove(lights);
+  root.traverse(o => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { x.map?.dispose?.(); x.dispose?.(); }); });
+  root = new THREE.Group(); lights = new THREE.Group();
+  scene.add(root); scene.add(lights);
+  movers = []; labelSprites = [];
+}
+
+// ── 2D: diagrams and charts as SVG ──────────────────────────────────────────────────────────────
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function draw2d(sc) {
+  // Laid out on a virtual canvas and scaled to fit; on a tall phone screen a diagram is turned so
+  // that it reads top to bottom.
+  const portrait = window.innerHeight > window.innerWidth * 1.1;
+  const W = portrait ? 620 : 1000, H = portrait ? 1000 : 620;
+  let svg = '';
+  if (sc.mode === 'diagram') {
+    const nodes = sc.nodes || [];
+    const pad = 80, bh = 54;
+    const at = n => {
+      const x = portrait ? n.y : n.x, y = portrait ? n.x : n.y;
+      return { x: pad + 30 + (x / 100) * (W - 2 * pad - 60), y: pad + (y / 100) * (H - 2 * pad) };
+    };
+    // Boxes as wide as the closest neighbours on the same row allow.
+    let gap = 1e9;
+    for (const a of nodes) for (const b of nodes) if (a !== b) { const p = at(a), q = at(b); if (Math.abs(p.y - q.y) < bh * 1.4) gap = Math.min(gap, Math.abs(p.x - q.x)); }
+    const bw = Math.max(110, Math.min(220, gap - 16));
+    const lines = (t) => {
+      const max = Math.floor(bw / 9.5);
+      if (t.length <= max) return [t];
+      const words = t.split(' '); let a = '';
+      while (words.length && (a + ' ' + words[0]).trim().length <= max) a = (a + ' ' + words.shift()).trim();
+      if (!a) a = words.shift();
+      const rest = words.join(' ');
+      return [a, rest.length > max ? rest.slice(0, max - 1) + '…' : rest].filter(Boolean);
+    };
+    const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const edges = (sc.edges || []).map(e => {
+      const a = byId[e.from], b = byId[e.to]; if (!a || !b) return '';
+      const p = at(a), q = at(b);
+      const dx = q.x - p.x, dy = q.y - p.y;
+      const horiz = Math.abs(dx) * bh > Math.abs(dy) * bw;
+      const sx = p.x + (horiz ? Math.sign(dx) * bw / 2 : 0), sy = p.y + (horiz ? 0 : Math.sign(dy) * bh / 2);
+      const ex = q.x - (horiz ? Math.sign(dx) * (bw / 2 + 4) : 0), ey = q.y - (horiz ? 0 : Math.sign(dy) * (bh / 2 + 4));
+      const mx = (sx + ex) / 2, my = (sy + ey) / 2;
+      const d = horiz ? `M${sx} ${sy} C ${mx} ${sy} ${mx} ${ey} ${ex} ${ey}` : `M${sx} ${sy} C ${sx} ${my} ${ex} ${my} ${ex} ${ey}`;
+      const t = e.text ? `<text x="${mx + (horiz ? 0 : 10)}" y="${my + (horiz ? -10 : 4)}" fill="${theme.dim}" font-size="14" text-anchor="${horiz ? 'middle' : 'start'}">${esc(e.text)}</text>` : '';
+      return `<path d="${d}" stroke="${theme.accent}" stroke-width="2.2" fill="none" marker-end="url(#ar)"/>${t}`;
+    }).join('');
+    const boxes = nodes.map(n => {
+      const p = at(n); const c = n.color || (n.main ? '#3DDC97' : null);
+      const fill = c ? hexA(c, 0.14) : theme.surface, stroke = c || 'rgba(150,185,215,.32)';
+      const ls = lines(n.text), fs = ls.length > 1 ? 14 : 16;
+      const y0 = p.y + fs * 0.36 - (ls.length - 1) * fs * 0.6;
+      return `<g><rect x="${p.x - bw / 2}" y="${p.y - bh / 2}" width="${bw}" height="${bh}" rx="13" fill="${fill}" stroke="${stroke}" stroke-width="${c ? 1.8 : 1.2}"/>` +
+        `<text fill="${c || theme.text}" font-size="${fs}" font-weight="${c ? 650 : 500}" text-anchor="middle">${ls.map((l, i) => `<tspan x="${p.x}" y="${y0 + i * fs * 1.2}">${esc(l)}</tspan>`).join('')}</text></g>`;
+    }).join('');
+    svg = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="${theme.accent}"/></marker></defs>${edges}${boxes}`;
+  } else {
+    const bars = sc.bars || [];
+    const max = Math.max(...bars.map(b => Math.abs(b.value)), 1e-9);
+    const left = portrait ? 170 : 220, right = 130, top = 60;
+    const row = Math.min(portrait ? 80 : 64, (H - top - 90) / Math.max(1, bars.length));
+    const unit = sc.unit ? ' ' + esc(sc.unit) : '';
+    svg = `<defs><linearGradient id="gb" x1="0" x2="1"><stop offset="0" stop-color="${hexA(theme.accent, 0.45)}"/><stop offset="1" stop-color="${theme.accent}"/></linearGradient></defs>` +
+      bars.map((b, i) => {
+        const y = top + i * row, w = Math.max(6, Math.abs(b.value) / max * (W - left - right));
+        const txt = (b.text || fmt(b.value)) + unit + (b.verified === false ? ' ?' : '');
+        return `<text x="${left - 14}" y="${y + row * 0.56}" fill="${theme.dim}" font-size="20" text-anchor="end">${esc(b.label)}</text>` +
+          `<rect x="${left}" y="${y + row * 0.16}" width="${w}" height="${row * 0.64}" rx="9" fill="url(#gb)" opacity="${b.verified === false ? 0.45 : 1}"/>` +
+          `<text x="${left + w + 10}" y="${y + row * 0.58}" fill="${b.verified === false ? '#FFB547' : theme.text}" font-size="19" font-family="JetBrains Mono, monospace">${esc(txt)}</text>`;
+      }).join('') +
+      (sc.source ? `<text x="${left}" y="${top + bars.length * row + 40}" fill="${theme.dim}" font-size="16">Kaynak: ${esc(sc.source)}</text>` : '');
+  }
+  svgHost.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" font-family="Inter, Roboto, 'Segoe UI', sans-serif" style="background:${sc.bg || theme.bg}">${svg}</svg>`;
+}
+
+function hexA(hex, a) { const c = new THREE.Color(hex); return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`; }
+function fmt(v) { return Number.isInteger(v) ? v.toLocaleString('tr-TR') : v.toLocaleString('tr-TR', { maximumFractionDigits: 2 }); }
+
+// ── Loop ────────────────────────────────────────────────────────────────────────────────────────
+let last = performance.now();
+const tmp = new THREE.Vector3();
+function loop() {
+  requestAnimationFrame(loop);
+  const t = performance.now();
+  const dt = Math.min((t - last) / 1000, 0.1);
+  last = t;
+  if (!current || current.mode !== '3d' || document.hidden) return;
+  const moving = animate && (movers.length > 0 || spin !== 0);
+  if (moving) {
+    for (const m of movers) {
+      if (m.orbit) { tmp.copy(m.obj.position).sub(m.around).applyAxisAngle(THREE.Object3D.DEFAULT_UP, m.orbit * dt); m.obj.position.copy(m.around).add(tmp); }
+      if (m.turn) m.obj.rotation.y += m.turn * dt;
+      if (m.label) m.label.position.set(m.obj.position.x, m.obj.position.y + m.lift, m.obj.position.z);
+    }
+    if (spin) root.rotation.y += spin * dt;
+    dirty = true;
+  }
+  if (controls.update()) dirty = true;
+  if (!dirty) return;
+  dirty = false;
+  composer.render();
+  frames++;
+  const now = performance.now();
+  if (now - fpsT > 2000) { fps = Math.round(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; post('stats', { fps, objects: (current.objects || []).length }); }
+}
+
+window.Studio = {
+  load(json) {
+    try {
+      const sc = typeof json === 'string' ? JSON.parse(json) : json;
+      sc.mode = sc.mode || '3d';
+      current = sc;
+      clear();
+      const is3d = (sc.mode || '3d') === '3d';
+      canvas.style.display = is3d ? 'block' : 'none';
+      svgHost.style.display = is3d ? 'none' : 'block';
+      if (is3d) build3d(sc); else draw2d(sc);
+      dirty = true;
+      post('loaded', { objects: (sc.objects || []).length, mode: sc.mode || '3d' });
+    } catch (e) { post('error', String(e && e.message || e)); }
+  },
+  theme(json) {
+    const t = typeof json === 'string' ? JSON.parse(json) : json;
+    Object.assign(theme, t || {});
+    document.body.style.background = theme.bg;
+    if (current) this.load(current);
+  },
+  resetView() { if (current) this.load(current); },
+  exportPng() {
+    try {
+      if (!current || current.mode === '3d') { composer.render(); post('png', canvas.toDataURL('image/png').split(',')[1]); return; }
+      const svg = svgHost.innerHTML.replace('width="100%" height="100%"', `width="${window.innerWidth}" height="${window.innerHeight}"`);
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = img.width * 2; c.height = img.height * 2;
+        const g = c.getContext('2d'); g.fillStyle = (current && current.bg) || theme.bg; g.fillRect(0, 0, c.width, c.height); g.scale(2, 2); g.drawImage(img, 0, 0);
+        post('png', c.toDataURL('image/png').split(',')[1]);
+      };
+      img.onerror = () => post('error', 'png');
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    } catch (e) { post('error', String(e)); }
+  },
+  exportGlb() {
+    if (!current || current.mode !== '3d') { post('error', 'glb-2d'); return; }
+    new GLTFExporter().parse(root, (buf) => {
+      const bytes = new Uint8Array(buf); let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      post('glb', btoa(s));
+    }, (e) => post('error', String(e)), { binary: true, onlyVisible: true });
+  },
+};
+
+resize();
+loop();
+post('ready', { three: THREE.REVISION });

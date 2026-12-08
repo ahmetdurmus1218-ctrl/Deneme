@@ -112,7 +112,7 @@ süre konuşmazsanız uyur, **iki alkışla** uyanır ve günün haberlerini oku
 BBC Türkçe başlıklarını okur (Kapı gerekir, her seferinde onay ister). Başka uygulamaların içinde işlem yapmaz:
 WhatsApp'tan mesaj göndermez, bankaya girmez.
 
-**Rick'i elinizle yönetin:** ☰ → **El ile yönet** (köşede küçük kamera). Açık elinizi savurunca sayfa kayar; müzik
+**Rick'i elinizle yönetin:** Araçlar → **El ile yönet** (köşede küçük kamera). Açık elinizi savurunca sayfa kayar; müzik
 çalarken sonraki/önceki şarkıya geçer; elinizi açık bekletince durur/devam eder; 🤏 dokundurup bileği çevirince ses
 değişir; 👍 bekletince Rick dinler; ✌️ bekletince geri gider; el sallayınca (👋) her şeyi kapatıp ana ekrana döner.
 Sesle de "geri", "kapat", "ana ekran", "aşağı kaydır" diyebilirsiniz; Rick hiçbir yerde takılı kalmaz. Ayarlar → Ekranda Rick → "El hareketleri" ile başka uygulamadayken de çalışır.
@@ -188,8 +188,8 @@ Telefon ile PC birbirine **internet, Wi-Fi, kablo ya da karekod olmadan** bağla
 sesleri çalar, öbürü mikrofonla dinler.
 
 **Bir kez eşleştirin**
-1. Telefonda Rick → ☰ → **💻 PC bağlantısı** ekranını açın.
-2. PC'de Rick → sağ üstteki ☰ → **📱 Telefon bağlantısı** → **Telefonu bağla**.
+1. Telefonda Rick → **Araçlar** → **Bağlantı** kartını açın.
+2. PC'de Rick → **Araçlar** → **Bağlantı** → **Telefonu bağla**.
 3. Telefonu PC'nin yanına koyun (bir karış), iki cihazın da sesi açık olsun. Birkaç saniye bip sesi duyulur.
    Ardından iki ekranda da **aynı 4 haneli kod** ve "Bağlandı" çıkar. Kodlar farklıysa "Bağlantıyı kes"e basıp
    tekrar deneyin.
@@ -210,13 +210,35 @@ PC'nin hoparlörü ve mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenl
 izin). Gürültülü odada bir parça duyulmazsa cihaz onu kendiliğinden tekrar ister. Ses yavaştır: bir cevap 15–25
 saniye sürebilir.
 
+## 4b2. Sekmeler, Stüdyo ve rehber (v1.9)
+
+Altta (PC'de solda) beş sekme var: **Rick** (sohbet) · **Stüdyo** (çizim) · **Araçlar** · **Hafıza** · **Sistem**
+(Modeller, Ağ kaydı, Ayarlar). Eski "Modeller ekranı" Sistem → Modeller, "Ayarlar" Sistem → Ayarlar oldu.
+
+**Stüdyo:** Söyleyin, yazın ya da fotoğraf verin; Rick çizsin.
+- **3D:** "Güneş sistemini çiz", "DNA'yı 3D çiz", "oksijen atomu çiz", "bir ev çiz". Parmağınızla (PC'de fareyle)
+  döndürün ve yakınlaştırın. Hazır çizimler modelsiz, anında gelir.
+- **Değiştirme:** "Mars'ı mavi yap", "Dünya'yı büyüt", "bahçeye havuz ekle", "gece yap", "durdur". ↶ geri alır.
+- **Şema:** "Fotosentezi şemayla anlat" ya da "fikir -> taslak -> test".
+- **Grafik:** "Elma 3, armut 5, muz 2 grafiği". Söylemediğiniz bir sayı "?" ile işaretlenir.
+- **Görselden:** Kâğıda çizdiğiniz şeyin fotoğrafını seçin (görebilen model gerekir).
+- **PNG** (resim) ya da **GLB** (3D model) olarak kaydedin: telefonda İndirilenler/Rick, PC'de Belgeler\Rick.
+- Rick sekmesinde "… çiz" demeniz de yeter; Stüdyo kendiliğinden açılır.
+- Her şey internetsiz çalışır (Three.js uygulamanın içinde). PC'de Windows'un WebView2 bileşeni kullanılır; o yoksa
+  basit görünümle çizilir.
+
+**Rehber:** "Evimin planını çizmek istiyorum ama nerede yapacağımı bilmiyorum" ya da "Model indirmeyi nereden
+yaparım?" deyin. Rick yeri, ipucunu ve yolu gösterir. **Aç ve başlat** sizi oraya götürür. **Yerini göster**
+basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" derseniz kısa bir tur açılır.
+
 ## 4c. Eğlenceli özellikler
 
 - **El kontrolü:** 📷 → "Kamera · el kontrolü" (bilgisayarda "El kontrolü (demo)"). İlk seferde küçük el/yüz takibi
   paketini indirin. ✋ ateş, ✋✋ mühür halkaları, 🤏 gezegen ("Rick, Mars yap"), ✊→✋ patlatma, ☝️☝️ şimşek, ☝️ ışık izi.
   Basılı tutun: 👍 dinle, ✌️ "bu ne?", ✊ sus. ⚙ ile efektleri tek tek kapatın, adınızı yazın (yüz kilidi).
 - **Kahve falı:** 📷 → "☕ Kahve falı" ile fincan fotoğrafını seçin (görebilen model gerekir).
-- **☰ menüsü** (sohbet ekranı): acil durum, günlük brifing, yapılacaklar, ev, kitaplık, el kontrolü, uyku modu.
+- **Araçlar sekmesi:** acil durum, günlük brifing, yapılacaklar, kitaplık, bağlantı, ev, kamera, el kontrolü, uyku
+  modu (eskiden ☰ menüsündeydi).
 - **Günlük brifing:** "Rick, brifing ver" ya da "aydınlat beni": tarih, gün ışığı, yapılacaklar, okuduğunuz kitap, ev.
 - **Yapılacaklar (✅):** "not al: süt al", "yapılacaklarım neler?", "fatura tamam".
 - **Temalar:** Ayarlar → Görünüm: yedi tema, yazı boyutu, "Hareketi azalt".
@@ -264,7 +286,7 @@ saniye sürebilir.
   sabitlemeli HTTPS'tir. Kapı'yı kaldırırsanız Rick tamamen çevrimdışı çalışmaya devam eder.
 - **Her indirilen dosya doğrulanır:** SHA-256 özeti, uygulamanın içine gömülü `models.lock.json` ile karşılaştırılır
   (Kapı bir kez, Rick bir kez daha). Uyuşmazsa dosya silinir ve kırmızı uyarı gösterilir.
-- **Her ağ olayı kayıt altındadır:** Rick → **Ağ** sekmesi: zaman, alan adı, bayt, onay şekli.
+- **Her ağ olayı kayıt altındadır:** Rick → **Sistem → Ağ kaydı**: zaman, alan adı, bayt, onay şekli.
 - **Telemetri, analitik, reklam ve çökme raporu yoktur.** Yedekleme/cihazlar arası aktarım da kapalıdır.
 - **Hafıza, belgeler, kitaplık, ayarlar ve ağ kaydı şifrelidir** (AES-256-GCM). Telefonda anahtar Android Keystore'da
   üretilir ve dışarı çıkamaz; bilgisayarda anahtar Windows hesabınıza bağlı (DPAPI). Kamera görüntüleri hiçbir yere

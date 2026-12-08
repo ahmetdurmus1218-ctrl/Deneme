@@ -49,20 +49,21 @@ import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
 import kotlinx.coroutines.launch
 
 @Composable
-private fun ScreenColumn(title: String, content: @Composable () -> Unit) {
+private fun ScreenColumn(title: String?, content: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     PageScrollOf(scroll)
     Column(
         Modifier.fillMaxSize().background(JarvisUi.page).verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = JarvisColors.Cyan)
+        // Inside a tab with sections the section bar names the page; no second title.
+        if (title != null) Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = JarvisColors.Cyan)
         content()
     }
 }
 
 @Composable
-fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: ModelInstaller) {
+fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: ModelInstaller, titled: Boolean = true) {
     val scope = rememberCoroutineScope()
     val status by installer.status.collectAsState()
     val version by installer.installedVersion.collectAsState()
@@ -71,7 +72,7 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
     val gate by bridge.downloader.state.collectAsState()
     // Free space, read again after every install or delete.
     val free = remember(version, status.size) { runCatching { bridge.freeStorageBytes() }.getOrDefault(0L) }
-    ScreenColumn("Modeller") {
+    ScreenColumn("Modeller".takeIf { titled }) {
         Text("Her dosyanın SHA-256 özeti models.lock.json ile karşılaştırılır. Kilit: ${registry.lock.generatedAt ?: "boş"}", color = JarvisColors.TextDim, fontSize = 12.sp)
         if (free > 0) {
             val low = StorageCheck.lowWarning(free)
@@ -149,6 +150,8 @@ fun MemoryScreen(
     documents: DocumentIndex,
     bridge: PlatformBridge,
     learning: io.github.ahmetdurmus1218.jarvis.core.learning.Learning? = null,
+    /** One section of the Hafıza tab: [MEMORY_FACTS], [MEMORY_LEARNED] or [MEMORY_DOCS]; null: all, titled. */
+    section: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     var docs by remember { mutableStateOf(documents.list()) }
@@ -161,7 +164,8 @@ fun MemoryScreen(
         facts = memory.list()
         enabled = memory.enabled()
     }
-    ScreenColumn("Hafıza") {
+    ScreenColumn("Hafıza".takeIf { section == null }) {
+      if (section == null || section == MEMORY_FACTS) {
         Text("Rick'in sizin hakkınızda hatırladıkları. Cihazda şifreli tutulur; istediğinizi silebilir ya da hafızayı kapatabilirsiniz.", color = JarvisColors.TextDim, fontSize = 12.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Hafıza açık", modifier = Modifier.weight(1f))
@@ -184,9 +188,14 @@ fun MemoryScreen(
             }
         }
         if (facts.isNotEmpty()) OutlinedButton(onClick = { scope.launch { memory.clear(); refresh++ } }) { Text("Tümünü sil") }
+      }
 
+      if (section == null || section == MEMORY_LEARNED) {
         learning?.let { LearningSection(it, settings) }
+            ?: Text("Kendini geliştirme bu cihazda yok.", color = JarvisColors.TextDim)
+      }
 
+      if (section == null || section == MEMORY_DOCS) {
         Text("Belgelerim", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
         Text(
             "PDF, TXT ve MD dosyalarınızı ekleyin; Rick sorularınızı bunlardan kaynak göstererek cevaplar. Belgeler cihazdan çıkmaz.",
@@ -221,12 +230,17 @@ fun MemoryScreen(
                 TextButton(onClick = { scope.launch { documents.remove(d.id); docs = documents.list() } }) { Text("Sil") }
             }
         }
+      }
     }
 }
 
+const val MEMORY_FACTS = "Hakkımda"
+const val MEMORY_LEARNED = "Öğrendikleri"
+const val MEMORY_DOCS = "Belgeler"
+
 @Composable
-fun NetworkLogScreen(events: List<NetworkEvent>, formatTime: (Long) -> String) {
-    ScreenColumn("Ağ kayıt defteri") {
+fun NetworkLogScreen(events: List<NetworkEvent>, formatTime: (Long) -> String, titled: Boolean = true) {
+    ScreenColumn("Ağ kayıt defteri".takeIf { titled }) {
         Text("Rick'in yaptığı her internet isteği burada listelenir: zaman, alan adı, bayt ve onay.", color = JarvisColors.TextDim, fontSize = 12.sp)
         if (events.isEmpty()) Text("Henüz hiçbir ağ isteği yapılmadı.", color = JarvisColors.Green)
         events.asReversed().forEach { e ->
@@ -246,6 +260,7 @@ fun SettingsScreen(
     registry: ModelRegistry,
     installer: ModelInstaller,
     speed: io.github.ahmetdurmus1218.jarvis.core.assistant.SpeedLog? = null,
+    titled: Boolean = true,
     onRunWizard: () -> Unit,
 ) {
     val s by settings.state.collectAsState()
@@ -253,7 +268,7 @@ fun SettingsScreen(
     var pack by remember { mutableStateOf<SpeechInput.LanguagePack?>(null) }
     var packNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { pack = bridge.speechInput?.languagePack() }
-    ScreenColumn("Ayarlar") {
+    ScreenColumn("Ayarlar".takeIf { titled }) {
         Text("Model", fontWeight = FontWeight.SemiBold)
         val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" }
         Text("Kurulu modellerden biri seçilmezse cihaza uygun olan kendiliğinden kullanılır. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)

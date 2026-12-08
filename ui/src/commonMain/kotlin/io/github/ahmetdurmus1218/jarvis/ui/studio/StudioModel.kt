@@ -1,0 +1,69 @@
+package io.github.ahmetdurmus1218.jarvis.ui.studio
+
+import io.github.ahmetdurmus1218.jarvis.core.studio.Studio
+import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * The Studio's state for the whole app (D61): the drawing on the canvas, what was asked so far and
+ * one step of undo. The chat ("güneş sistemini çiz") and the Studio's own box both draw through it,
+ * so a drawing asked for by voice is there when the Studio tab opens.
+ */
+class StudioModel(private val studio: Studio) {
+    /** One request and its result, newest last. */
+    data class Entry(val request: String, val said: String, val how: Studio.How, val ms: Long)
+
+    private val _scene = MutableStateFlow<StudioScene?>(null)
+    val scene: StateFlow<StudioScene?> = _scene.asStateFlow()
+    private val _history = MutableStateFlow<List<Entry>>(emptyList())
+    val history: StateFlow<List<Entry>> = _history.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    private val past = ArrayDeque<StudioScene?>()
+    private val lock = Mutex()
+
+    /** Draws or changes the drawing as [request] says; returns what to tell the user. */
+    suspend fun draw(request: String): Studio.Result = run(request) { studio.draw(request, _scene.value) }
+
+    /** Turns a photo (a sketch on paper, an object) into a drawing. */
+    suspend fun fromImage(jpeg: ByteArray, hint: String = ""): Studio.Result =
+        run(if (hint.isBlank()) "🖼 Görselden çiz" else "🖼 $hint") { studio.fromImage(jpeg, hint, _scene.value) }
+
+    private suspend fun run(label: String, work: suspend () -> Studio.Result): Studio.Result = lock.withLock {
+        _busy.value = true
+        try {
+            val r = work()
+            if (r.scene != null && r.scene != _scene.value) {
+                past.addLast(_scene.value)
+                if (past.size > UNDO) past.removeFirst()
+                _scene.value = r.scene
+            }
+            _history.value = (_history.value + Entry(label, r.said, r.how, r.ms)).takeLast(HISTORY)
+            r
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    fun canUndo(): Boolean = past.isNotEmpty()
+
+    fun undo(): Boolean {
+        if (past.isEmpty()) return false
+        _scene.value = past.removeLast()
+        return true
+    }
+
+    fun clear() {
+        if (_scene.value != null) past.addLast(_scene.value)
+        _scene.value = null
+    }
+
+    private companion object {
+        const val UNDO = 20
+        const val HISTORY = 30
+    }
+}

@@ -74,6 +74,7 @@ kotlin {
             implementation(sherpaJar("sherpa-onnx-native-lib-win-x64-$sherpaVersion.jar"))
             implementation(libs.pdfbox.desktop)
             implementation(libs.commons.compress)
+            implementation(libs.webview)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))
