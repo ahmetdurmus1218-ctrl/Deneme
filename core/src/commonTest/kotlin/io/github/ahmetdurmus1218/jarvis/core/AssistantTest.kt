@@ -145,4 +145,52 @@ class AssistantTest {
         assertTrue(system.trimEnd().endsWith("- Adım Ahmet"))
         assertTrue(system.contains("2 Kasım 2026 Pazartesi, saat 14:05"))
     }
+
+    private fun spy(reply: String, seen: MutableList<String>) = object : LlmEngine {
+        override val id = "spy"
+        override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> {
+            seen += messages.first { it.role == Role.SYSTEM }.content
+            return flowOf(reply)
+        }
+    }
+
+    private val sourcelessReply = "{\"sahneler\":[{\"ses\":\"Kuşlar göç ederken yıldızlardan ve manyetik alandan yön bulur.\",\"gorsel\":{\"tip\":\"sayi\",\"deger\":\"5000\",\"etiket\":\"km\"}}]}"
+
+    @Test
+    fun withNoSourceTheModelAnswersFromItsOwnKnowledgeMarkedSourceless() = runTest {
+        val seen = mutableListOf<String>()
+        val a = Assistant(spy(sourcelessReply, seen), DefaultTools.create(memory, fixedNow), memory, fixedNow, generalKnowledge = { true })
+        val events = a.ask("Göçmen kuşlar hakkında bilgi ver").toList()
+        val done = events.filterIsInstance<AssistantEvent.Completed>().single()
+        assertTrue(seen.single().contains(io.github.ahmetdurmus1218.jarvis.core.prompt.SystemPrompt.SOURCELESS_RULE))
+        assertTrue(done.reply.scenes.all { it.kaynakYok }, "every scene is labelled kaynaksız")
+        // A number with no source is not shown as a fact.
+        assertEquals(GorselTip.BASLIK, done.reply.scenes.single().sahne.gorsel?.tip)
+        assertTrue(events.none { it is AssistantEvent.Offered })
+    }
+
+    @Test
+    fun sourcelessAnswersAreOffWhenTheUserTurnsThemOff() = runTest {
+        val seen = mutableListOf<String>()
+        val a = Assistant(spy(sourcelessReply, seen), DefaultTools.create(memory, fixedNow), memory, fixedNow, webOffer = { true }, generalKnowledge = { false })
+        val events = a.ask("Göçmen kuşlar hakkında bilgi ver").toList()
+        assertTrue(events.any { it is AssistantEvent.Offered }, "the old web offer stays")
+        assertTrue(seen.isEmpty(), "the model is not asked")
+    }
+
+    @Test
+    fun sourcelessWithAGateTellsHowToCheckOnline() = runTest {
+        val seen = mutableListOf<String>()
+        val a = Assistant(spy(sourcelessReply, seen), DefaultTools.create(memory, fixedNow), memory, fixedNow, webOffer = { true }, generalKnowledge = { true })
+        a.ask("Göçmen kuşlar hakkında bilgi ver").toList()
+        assertTrue(seen.single().contains(io.github.ahmetdurmus1218.jarvis.core.prompt.SystemPrompt.SOURCELESS_WEB_HINT))
+    }
+
+    @Test
+    fun withoutAModelThereIsNoSourcelessAnswer() = runTest {
+        val a = Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, fixedNow), memory, fixedNow, generalKnowledge = { true })
+        val text = a.ask("Göçmen kuşlar hakkında bilgi ver").toList()
+            .filterIsInstance<AssistantEvent.Completed>().single().reply.scenes.joinToString { it.sahne.ses }
+        assertTrue(text.contains("kütüphanemde yok"), text)
+    }
 }

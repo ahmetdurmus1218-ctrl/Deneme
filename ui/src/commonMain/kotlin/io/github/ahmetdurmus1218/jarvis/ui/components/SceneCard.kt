@@ -82,7 +82,7 @@ fun SceneCard(scene: VerifiedScene, modifier: Modifier = Modifier) {
         }
         if (s.ses.isNotBlank()) Text(s.ses, style = MaterialTheme.typography.bodyLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (scene.kaynakYok) Badge("kaynak yok", JarvisColors.Amber)
+            if (scene.kaynakYok) Badge("kaynaksız", JarvisColors.Amber)
             if (scene.downgraded) Badge("doğrulanamayan değer kaldırıldı", JarvisColors.Red)
         }
     }

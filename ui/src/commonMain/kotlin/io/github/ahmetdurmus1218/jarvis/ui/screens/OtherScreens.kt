@@ -269,6 +269,7 @@ fun SettingsScreen(
         Toggle("Sohbet modu (cevaptan sonra adını söylemeden yeniden dinler)", s.conversationMode) { v -> settings.update { it.copy(conversationMode = v) } }
         Text("Konuşma hızı: ${(s.speechRate * 100).toInt()}%")
         Slider(value = s.speechRate, onValueChange = { v -> settings.update { it.copy(speechRate = v) } }, valueRange = 0.6f..1.6f)
+        Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
         Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
         Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }
         Text("Ses tanıma: ${bridge.speechInput?.engineName ?: "yok"}", color = JarvisColors.TextDim, fontSize = 12.sp)

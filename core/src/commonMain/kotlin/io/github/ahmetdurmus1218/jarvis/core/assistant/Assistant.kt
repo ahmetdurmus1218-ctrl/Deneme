@@ -8,6 +8,7 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkStripper
 import io.github.ahmetdurmus1218.jarvis.core.memory.MemoryStore
+import io.github.ahmetdurmus1218.jarvis.core.prompt.SourcelessMode
 import io.github.ahmetdurmus1218.jarvis.core.prompt.SystemPrompt
 import io.github.ahmetdurmus1218.jarvis.core.router.Budget
 import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand
@@ -80,6 +81,11 @@ class Assistant(
     private val canOffer: (QuickCommand) -> Boolean = { true },
     /** True when Rick may offer to open a search in the browser (not in full offline mode). */
     private val browserOffer: () -> Boolean = { false },
+    /**
+     * True when a knowledge question with nothing in the offline library may be answered from the
+     * model's own knowledge, labelled "kaynaksız" (the user's choice, D56). False: say it is not there.
+     */
+    private val generalKnowledge: () -> Boolean = { false },
 ) {
     companion object {
         const val MAX_TOOL_ROUNDS = 5
@@ -223,15 +229,24 @@ class Assistant(
             val calls = listOf("wiki_ara", "belge_ara").mapNotNull { name -> tools[name]?.let { name to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(userText))) } }
             val results = runTools(calls, turn)
             results.forEach { emit(it) }
+            val nothing = results.none { it is AssistantEvent.ToolCall && it.ok } && lessons.none { !it.liked } && notes.isEmpty()
+            // Nothing in the library, a real model, and the user allows it: answer from the model's own
+            // knowledge. Every scene carries the "kaynaksız" badge (no evidence), numbers and quotes are not shown as facts.
+            if (nothing && engine.id != "mock" && generalKnowledge()) {
+                val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
+                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode))
+                generate(turn, config, knowledge)
+                return@flow
+            }
             // Nothing in the offline library: rather than only saying so, offer to look it up online.
-            if (results.none { it is AssistantEvent.ToolCall && it.ok } && lessons.none { !it.liked } && notes.isEmpty() && webOffer()) {
+            if (nothing && webOffer()) {
                 val query = io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiQuery.clean(userText).take(OnlineWikipedia.MAX_QUERY)
                 val scene = VerifiedScene(Sahne(webOfferText(query), Gorsel(GorselTip.BASLIK, baslik = "İnternette bakayım mı?")))
                 emit(AssistantEvent.Offered(Offer.WebLookup(query, userText), scene))
                 return@flow
             }
             // No gate to read the web with: the browser can still look it up, if the user wants.
-            if (results.none { it is AssistantEvent.ToolCall && it.ok } && lessons.none { !it.liked } && notes.isEmpty() && browserOffer() && canOffer(googleSearch(""))) {
+            if (nothing && browserOffer() && canOffer(googleSearch(""))) {
                 val query = io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiQuery.clean(userText).take(OnlineWikipedia.MAX_QUERY)
                 val scene = VerifiedScene(Sahne(browserOfferText(query), Gorsel(GorselTip.BASLIK, baslik = "Tarayıcıda bakayım mı?")))
                 emit(AssistantEvent.Offered(Offer.Action(googleSearch(query)), scene))

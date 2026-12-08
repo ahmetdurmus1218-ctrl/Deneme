@@ -814,3 +814,19 @@ Cevaplar çok kısa ve yüzeysel, sık sık "bilmiyorum" diyor.
 - PC'de Whisper turbo: daha iyi yazar ama işlemcide gecikmeyi artırır. Önce bu sürümün ölçümleri görülecek.
 - Kütüphanede kaynak yokken modelin kendi bilgisiyle ("kaynaksız" etiketiyle) cevap vermesi. Bu, "uydurma yok"
   ilkesini gevşetir, bu yüzden kullanıcının kararına bırakıldı.
+
+## D56 — Kaynak yoksa modelin kendi bilgisiyle "kaynaksız" cevap (v1.6.3, kullanıcı kararı)
+
+**Karar (kullanıcı, 2026-12-08: "Açın"):** Çevrimdışı kütüphanede (Wikipedia, belgeler, notlar, düzeltmeler) hiçbir şey
+bulunamayan bilgi sorusunda Rick artık yalnızca "kütüphanemde yok" demiyor. Gerçek bir model varsa onun kendi
+bilgisiyle cevap veriyor. Bu, CLAUDE.md'deki "uydurma yok" ilkesinin kullanıcının isteğiyle gevşetilmesidir.
+Koruma için:
+- Her sahne "kaynaksız" rozetiyle gösterilir (`Verifier`: kanıt yok → `kaynakYok`). Rozetin adı "kaynak yok" yerine
+  "kaynaksız" oldu.
+- Sayı ve alıntı görselleri yine yalnızca kanıtta geçiyorsa gösterilir. Kaynaksız cevapta bunlar başlık kartına düşer.
+- Modele bu turda ayrı bir talimat verilir (`SystemPrompt.SOURCELESS_RULE`): "kaynaklar" boş kalır, emin olmadığı
+  tarih, sayı ya da adı söylemez, bilmiyorsa bilmediğini söyler. Kapı varsa sona "doğrulamak için 'internette bak'
+  diyebilirsiniz" eklenir (`SOURCELESS_WEB_HINT`). "internette bak" komutu son soruyu zaten kullanıyor.
+- Model yoksa (mock) eski davranış sürer. Ayarlar'daki "Kütüphanede yoksa kendi bilgimle cevap ver" anahtarı
+  varsayılan olarak açıktır; kapatılırsa eski internet teklifi geri gelir.
+

@@ -30,7 +30,7 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON, başka metin yok:
 - Görsel tipleri: yok | baslik {"baslik"} | sayi {"deger","birim","etiket"} | liste {"ogeler"} | adimlar {"ogeler"} | alinti {"metin","kaynak"} | kaynak_karti {"baslik","kaynak","konum"}.
 
 DOĞRULUK:
-- Bilgi sorularında yalnızca araç çıktılarına dayan, "kaynaklar"ı doldur. Kaynak yoksa uydurma; bulamadığını doğal bir dille söyle.
+- Bilgi sorularında araç çıktısı varsa yalnızca ona dayan, "kaynaklar"ı doldur. Araç çıktısı yoksa DURUM bölümündeki talimata uy; izin yoksa uydurma, bulamadığını doğal bir dille söyle.
 - "sayi" ve "alinti" değerleri araç çıktısında birebir geçmeli.
 
 GÜVENLİK:
@@ -49,11 +49,17 @@ ${tools.describe()}
         lessons: List<io.github.ahmetdurmus1218.jarvis.core.learning.Lesson> = emptyList(),
         notes: List<io.github.ahmetdurmus1218.jarvis.core.learning.ResearchNote> = emptyList(),
         knowledge: Boolean = false,
+        sourceless: SourcelessMode = SourcelessMode.OFF,
     ): String = buildString {
         appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
         when {
             budget.selfCheck -> appendLine("Bu soru zor: önce adım adım düşün, cevabını bir kez kendin kontrol et, sonra JSON üret.")
+            // Nothing in the library and the user allows answers from the model's own knowledge (D56).
+            knowledge && sourceless != SourcelessMode.OFF -> {
+                appendLine(SOURCELESS_RULE)
+                if (sourceless == SourcelessMode.WITH_WEB) appendLine(SOURCELESS_WEB_HINT)
+            }
             // A question about the world deserves a real answer, not one sentence (the user found answers too thin).
             knowledge -> appendLine("Bu bir bilgi sorusu: araç çıktılarına dayanarak doyurucu anlat. 2-4 sahne kur; önemli ayrıntıları, tarihleri ve nedenleri \"detay\"a yaz.")
             budget.complexity == io.github.ahmetdurmus1218.jarvis.core.router.Complexity.EASY ->
@@ -101,5 +107,17 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         lessons: List<io.github.ahmetdurmus1218.jarvis.core.learning.Lesson> = emptyList(),
         notes: List<io.github.ahmetdurmus1218.jarvis.core.learning.ResearchNote> = emptyList(),
         knowledge: Boolean = false,
-    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge)
+        sourceless: SourcelessMode = SourcelessMode.OFF,
+    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless)
+
+    /** The model answers from its own knowledge; every scene is shown with the "kaynaksız" badge. */
+    const val SOURCELESS_RULE =
+        "Kütüphanede bu soruya kaynak bulunamadı. Kendi genel bilginle cevap ver; cevabın ekranda \"kaynaksız\" diye işaretlenecek. " +
+            "\"kaynaklar\" boş kalsın, \"sayi\" ve \"alinti\" görseli kullanma. Emin olmadığın tarih, sayı ya da adı söyleme; " +
+            "emin değilsen bunu açıkça söyle. Hiç bilmiyorsan bilmediğini söyle, uydurma. 1-3 sahne yeter."
+    const val SOURCELESS_WEB_HINT =
+        "Son sahnenin sonunda kısaca, doğrulamak isterse \"internette bak\" diyebileceğini söyle."
 }
+
+/** Whether a knowledge question with no local source may be answered from the model's own knowledge. */
+enum class SourcelessMode { OFF, ON, WITH_WEB }

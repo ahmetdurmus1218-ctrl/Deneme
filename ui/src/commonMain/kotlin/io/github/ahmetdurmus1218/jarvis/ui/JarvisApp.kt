@@ -177,6 +177,7 @@ class AppGraph(
         canOffer = { cmd -> bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID || !phoneOnly(cmd) },
         // Opening a search in the browser is the browser going online, not Rick; still not in full offline mode.
         browserOffer = { !settings.state.value.fullOffline },
+        generalKnowledge = { settings.state.value.generalKnowledge },
     )
 
     /** A gate is there and the user allows Rick to offer online lookups (Wikipedia, the news). */

@@ -343,6 +343,40 @@ Kompi Rick'in **yerine** geçmez. Rick'e iki yerde eklenmeli:
 
 Bunlar v1.7.0'da uygulanacak.
 
+## 6C. "Kendi aralarında konuşup çözüm üreten robotlar": Rick'te ne yapılabilir? (öneri, 2026-12-08)
+
+**Kaynak:** 2026 röportajı (bölüm 5). Erkorkmaz, Compishco'dan sonra "kendi aralarında konuşup tartışan küçük
+robotlar" yaptığını anlatıyor ("kara delikleri tartışıyorlardı"). Bu konuşmaların kayıtları, nasıl çalıştıkları ya da
+bağımsız bir denemesi yayımlanmadı. Hazır senaryo mu, gerçek akıl yürütme mi, bilinmiyor.
+
+**Gerçekçi değerlendirme:** Modelsiz küçük motorlar (Kompi gibi) birbiriyle "konuşabilir", ama yalnızca şablon ve
+Markov doğaçlamasıyla (6A). Birlikte gerçek bir sorun çözemezler. Çözüm üretmek için en az birinde dil modeli
+gerekir. "Veri çok düşük" ilkesi ise iki yerde uygulanabilir: hafızanın hiç büyümemesi (holografik bellek, 6A) ve
+taraflar arasında gidip gelen mesajların küçük tutulması.
+
+**Seçenekler**
+
+1. **İç meclis (Rick'in kendi içinde).** Zor bir soruda aynı model sırayla üç kısa rolle konuşur: *Öneren*
+   (çözüm önerir), *Şüpheci* (açığını bulur), *Karar* (ikisini birleştirir). Her mesaj en çok 2 cümle, toplam ek bütçe
+   ~300 token. Ekranda küçük bir "Rick düşünüyor" akışı olarak görünür. Ek model ya da ek bellek yok. Bedeli zor
+   sorularda 1-2 kısa ek çağrı: PC'de birkaç saniye, telefonda daha fazla. Bu yüzden telefonda isteğe bağlı olmalı.
+   Bugünkü "kendini bir kez kontrol et" adımının görünür ve daha güçlü hâli.
+2. **Telefon Rick'i ile PC Rick'i birbiriyle konuşur (internetsiz).** Kale'nin internet izni yok. Android'de yerel ağ
+   bile bu izni istediği için ağ kullanılamaz. İzin gerektirmeyen iki yol var:
+   - *Ses:* iki cihaz aynı odada, kısa ton dizileriyle (FSK modem) birkaç düzine bayt/sn konuşur. Kanal çok dar,
+     dolayısıyla veri ister istemez çok düşük kalır. Mesaj sıkıştırılır (ortak sözlük indeksleri).
+   - *Ekran ve kamera:* biri QR gösterir, öteki okur. Saniyede birkaç KB taşır.
+   Kullanım: telefon zor bir soruyu PC'deki daha güçlü modele sorar ve PC'nin cevabını alır. Ya da iki Rick
+   öğrendikleri bilgileri (hafıza) eşitler. Holografik bellekte iki hafıza toplanarak birleşir. Tek bilgi ~40 bayt,
+   tüm hafıza her zaman sabit 256 KB.
+   Telefon PC'siz, PC telefonsuz tam çalışmaya devam eder (CLAUDE.md "bağımsız iki parça").
+3. **Büyümeyen hafıza (v1.7.0, onaylı).** Rick'in hafızası ne kadar bilgi eklenirse eklensin sabit 256 KB'ta kalır.
+   1 ve 2'nin "düşük veri" temeli budur.
+
+**Öneri sırası:** önce 3 (zaten onaylı), sonra 1 (en çok fayda, en az risk; PC'de varsayılan açık, telefonda
+isteğe bağlı), sonra 2. 2 için önce ses modemi testlerde gürültülü odada ölçülecek (bayt/sn, hata oranı). Ancak ondan
+sonra kullanıcıya söz verilecek.
+
 ## 7. Rick'te bugün ne var, ne eksik? (v1.6.2 koduna göre)
 
 | Compishco | Rick'teki karşılığı | Eksik |

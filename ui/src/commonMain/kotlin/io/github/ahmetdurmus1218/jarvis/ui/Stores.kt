@@ -24,6 +24,11 @@ data class Settings(
      * asks; each search still needs the user's yes plus the platform approval (D38).
      */
     val webOffer: Boolean = true,
+    /**
+     * When the offline library has nothing, Rick answers from the model's own knowledge with a
+     * "kaynaksız" badge instead of only saying it is not there (D56, the user turned this on).
+     */
+    val generalKnowledge: Boolean = true,
     /** Blocks every network path (gate/kapi), including model downloads. */
     val fullOffline: Boolean = false,
     val memoryEnabled: Boolean = true,
