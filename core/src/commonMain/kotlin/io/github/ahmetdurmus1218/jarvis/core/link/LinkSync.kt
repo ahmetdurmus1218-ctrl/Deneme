@@ -36,17 +36,21 @@ class SyncedMemoryStore(
 }
 
 /** What a sync brought in, for the screen. */
-data class SyncResult(val facts: Int, val todos: Int)
+data class SyncResult(val facts: Int, val todos: Int, val lessons: Int = 0, val read: Int = 0)
 
 /**
  * Syncs memory facts and the to-do list (D58). Only what changed since the other side last confirmed
  * is sent, and nothing it just sent us is sent back: after the first sync a message is a few hundred
  * bytes at most.
  */
+private const val LIKED_ANSWER = 300
+
 class LinkSync(
     private val memory: MemoryStore,
     private val todos: TodoList?,
     private val link: LinkStateStore,
+    /** Lessons and the research notebook (D59); null or returning null: not shared. */
+    private val learning: () -> io.github.ahmetdurmus1218.jarvis.core.learning.Learning? = { null },
     private val clock: () -> Long,
 ) {
     /** Keys that just came from the other side (not echoed back in our next message). */
@@ -76,6 +80,14 @@ class LinkSync(
             list.goneSince(since).filter { "todo:${it.key}" !in echo }
                 .forEach { changes += Change(it.value, it.key.length, todoGone = it.key) }
         }
+        learning()?.let { l ->
+            l.lessonsSince(since).filter { "lesson:" + l.syncKey(it.question) !in echo }.forEach {
+                val answer = if (it.liked) it.answer.take(LIKED_ANSWER) else ""
+                changes += Change(it.at, it.question.length + answer.length + (it.correction?.length ?: 0), lesson = SyncLesson(it.question, answer, it.correction, it.at))
+            }
+            l.notesSince(since + 1).filter { "read:" + l.syncKey(it.title) !in echo }
+                .forEach { changes += Change(it.at, it.title.length, read = it.title) }
+        }
         echo.clear()
         changes.sortBy { it.at }
         var taken = 0
@@ -96,6 +108,9 @@ class LinkSync(
             todos = send.mapNotNull { it.todo },
             todosGone = send.mapNotNull { it.todoGone },
             more = more,
+            lessons = send.mapNotNull { it.lesson },
+            read = send.mapNotNull { it.read },
+            level = learning()?.level(),
         )
     }
 
@@ -106,6 +121,8 @@ class LinkSync(
         val factGone: String? = null,
         val todo: SyncTodo? = null,
         val todoGone: String? = null,
+        val lesson: SyncLesson? = null,
+        val read: String? = null,
     )
 
     /** Takes the other side's changes; also notes how far it has ours. */
@@ -131,6 +148,18 @@ class LinkSync(
             m.todosGone.forEach { echo += "todo:$it" }
             todoCount = list.merge(m.todos, m.todosGone)
         }
-        return SyncResult(facts, todoCount)
+        var lessons = 0
+        var read = 0
+        learning()?.let { l ->
+            for (x in m.lessons) {
+                echo += "lesson:" + l.syncKey(x.question)
+                if (l.mergeLesson(x.question, x.answer, x.correction, x.at)) lessons++
+            }
+            m.read.forEach { echo += "read:" + l.syncKey(it) }
+            val before = l.wanted().size
+            l.want(m.read)
+            read = l.wanted().size - before
+        }
+        return SyncResult(facts, todoCount, lessons, read)
     }
 }

@@ -928,3 +928,32 @@ ise ayrı izin ve eşleştirme ister. Hoparlör ve mikrofon için yeni izin gere
 - **Bilinen sınırlar:** İki taraf da yalnızca bağlantı ekranı açıkken dinler. O sırada mikrofon eller serbest
   beklemeden alınır ve ekran uykuya geçmez. Cihazlar yakın olmalı (bir karış), iki cihazın sesi açık olmalı.
   Gürültülü odada eksik parçalar yeniden istenir; olmazsa ekran ne yapılacağını söyler.
+
+## D59 — Telefon ve PC aynı gelişmiş: büyümeden gelişen, paylaşılan öğrenme (v1.8.0)
+
+**İstek (kullanıcı, 2026-12-08):** "PC ve uygulama aynı gelişmiş olmalı. Kompişko gibi sürekli kendilerini
+geliştirebilmeli; zekâ seviyeleri ve bilgileri yer kaplamadan çok zekileşebilmeli."
+
+**Gerçekçi sınır:** Dil modelinin kendisi (ağırlıkları) cihazda eğitilmez. Telefonda ya da 8 GB'lık kartta güvenilir
+yerel eğitim yok ve her eğitim gigabaytlarca yer ister. Gelişen kısım, Rick'in öğrendikleri ve okuduklarıdır.
+Model her soruda bunları kullanır.
+
+**Kararlar**
+- **Büyümeyen defter, Kompişko'daki gibi unutma:** Dersler (en çok 200) ve okuma notları (en çok 300) eskiden
+  sırayla siliniyordu (ilk giren ilk çıkar). Artık her kaydın ne kadar işe yaradığı tutulur (`uses`, `lastUsed`).
+  Bir kayıt bir cevaba bağlam olarak verildiğinde değeri artar. Defter dolunca en değersiz kayıt unutulur:
+  değer = (1 + kullanım) × (kullanıcının düzeltmesiyse 3) × 2^(−yaş/30 gün). Sık kullanılan bilgi kalır, hiç
+  kullanılmayan söner. Boyut sabittir. Kompi'nin hafızası zaten sabit ~350 KB'dır (D54).
+- **Kendi eksiğinden öğrenme:** Kütüphanede cevabı bulunamayan bilgi sorusu "eksik" listesine yazılır (en çok 60).
+  Boşta okuma önce bunları araştırır.
+- **Merak zinciri:** Okunan bir makalenin girişindeki özel adlar (en çok 3) merak listesine girer. Diğer bir deyişle,
+  Rick okudukça yeni konular bulur. Sıra: eksikler → öbür cihazın okudukları → kullanıcının soruları, kitapları,
+  hafızası → merak.
+- **Aynı gelişmiş (bağlantı üzerinden):** Eşitleme, hafıza ve yapılacakların yanında şunları da taşır:
+  - *Dersler:* düzeltmeler ve beğenilen cevaplar (beğenilen cevabın ilk 300 harfi).
+  - *Okunan makalelerin yalnızca başlıkları:* Karşı taraf aynı makaleyi kendi internetsiz kütüphanesinden okur.
+    Böylece ses hattından makale metni geçmez, birkaç bayt yeter.
+  - Birinin öğrendiğini öbürü de öğrenir. Kendini geliştirme kapalıysa bunlar paylaşılmaz.
+- **İç meclis telefonda da varsayılan açık:** yalnızca zor sorularda çalışır; Ayarlar'dan kapatılabilir.
+- **Gelişim seviyesi:** 1 + √(düzeltme×4 + beğeni×2 + not + kullanım/3 + okunan konu/5). Hafıza ekranında görünür.
+  Bağlantıda iki taraf seviyelerini söyler ("Seviyem 6, seninki 9. Senden öğreneceğim çok şey var!").

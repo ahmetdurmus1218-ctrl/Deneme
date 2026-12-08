@@ -124,11 +124,14 @@ class LinkTalk(private val rnd: Random = Random.Default) {
     }
 
     /** After a sync: what came in, in words ("3 yeni bilgi ve 1 yapılacak"). */
-    fun synced(me: Mood, phone: Boolean, facts: Int, todos: Int, more: Boolean): String {
-        val what = listOfNotNull(
+    fun synced(me: Mood, phone: Boolean, facts: Int, todos: Int, more: Boolean, lessons: Int = 0, read: Int = 0): String {
+        val parts = listOfNotNull(
             facts.takeIf { it > 0 }?.let { "$it yeni bilgi" },
             todos.takeIf { it > 0 }?.let { "$it yapılacak" },
-        ).joinToString(" ve ")
+            lessons.takeIf { it > 0 }?.let { "$it ders" },
+            read.takeIf { it > 0 }?.let { "okunacak $it konu" },
+        )
+        val what = if (parts.size <= 1) parts.joinToString("") else parts.dropLast(1).joinToString(", ") + " ve " + parts.last()
         val main = when {
             phone && what.isEmpty() -> pick(listOf("Yeni bir şey yokmuş, ikimiz de aynı şeyleri biliyoruz.", "Aynı sayfadayız, değişen bir şey yok."))
             phone -> pick(listOf("PC'den $what geldi. Artık aynı şeyleri biliyoruz.", "Tamamdır, PC'den $what aldım."))
@@ -152,6 +155,17 @@ class LinkTalk(private val rnd: Random = Random.Default) {
     fun peerLeft(me: Mood, phone: Boolean): String = when (me) {
         Mood.UZGUN, Mood.KIRGIN -> pick(listOf("${otherCap(phone)} gitti… Biraz yalnız kaldım.", "${otherCap(phone)} bağlantıyı kesti. Peki."))
         else -> pick(listOf("${otherCap(phone)} bağlantıyı kesti. Görüşürüz dostum.", "${otherCap(phone)} gitti. Yine beklerim!"))
+    }
+
+    /** Comparing how far each has come (D59), once when they meet; null when both levels are not known. */
+    fun levels(mine: Int?, theirs: Int?, phone: Boolean): String? {
+        if (mine == null || theirs == null) return null
+        val o = other(phone)
+        return when {
+            theirs > mine + 1 -> pick(listOf("Seviyem $mine, seninki $theirs. Senden öğreneceğim çok şey var!", "Sen benden ileridesin $o, seviye $theirs! Biraz da bana öğret."))
+            mine > theirs + 1 -> pick(listOf("Seviyem $mine, seninki $theirs. Öğrendiklerimi seninle paylaşayım.", "Ben seviye $mine oldum! Eşitleyince sen de yetişirsin."))
+            else -> pick(listOf("İkimiz de aşağı yukarı aynı seviyedeyiz: $mine ve $theirs.", "Başa baş gidiyoruz: seviye $mine ve $theirs."))
+        }
     }
 
     /** (phone) The PC did not answer in time. */

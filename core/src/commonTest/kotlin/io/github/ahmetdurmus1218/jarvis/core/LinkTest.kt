@@ -379,3 +379,75 @@ class LinkTalkTest {
         assertEquals(io.github.ahmetdurmus1218.jarvis.core.kompi.Mood.NESELI, io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk.moodOf("NESELI"))
     }
 }
+
+class LearningGrowsWithoutGrowingTest {
+    private class Mem : TextStore {
+        val m = HashMap<String, String>()
+        override fun read(name: String) = m[name]
+        override fun write(name: String, text: String) { m[name] = text }
+    }
+
+    @Test
+    fun aFullNotebookForgetsWhatNeverHelped() {
+        var t = 0L
+        val l = io.github.ahmetdurmus1218.jarvis.core.learning.Learning(Mem()) { t }
+        val max = io.github.ahmetdurmus1218.jarvis.core.learning.Learning.MAX_NOTES
+        l.addNote("t", "Kapadokya peri bacaları", "A/Kapadokya", "Kapadokya peri bacaları ile bilinen bir bölgedir ve balon turları yapılır.")
+        // The note about Kapadokya keeps helping; hundreds of others are never used.
+        repeat(max + 50) { i ->
+            t += 3_600_000
+            l.addNote("t", "Konu $i", "A/K$i", "Bu, sayısı $i olan ve hiç sorulmayan sıradan bir konunun uzun açıklama metnidir.")
+            if (i % 20 == 0) l.relevantNotes("Kapadokya peri bacaları nerede")
+        }
+        assertEquals(max, l.notes().size, "the notebook never grows past its size")
+        assertTrue(l.notes().any { it.title.startsWith("Kapadokya") }, "what keeps helping stays")
+        assertTrue(l.level() > 1)
+    }
+
+    @Test
+    fun gapsComeFirstThenWhatTheOtherReadThenCuriosity() {
+        val l = io.github.ahmetdurmus1218.jarvis.core.learning.Learning(Mem()) { 1L }
+        l.noteGap("Kuantum dolanıklık")
+        l.want(listOf("Göbeklitepe"))
+        l.curious(listOf("Mezopotamya"))
+        val wiki = io.github.ahmetdurmus1218.jarvis.core.knowledge.Wikipedia(object : io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimBackend {
+            override fun isReady() = false
+            override suspend fun titleSearch(query: String, limit: Int) = emptyList<io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit>()
+            override suspend fun fullTextSearch(query: String, limit: Int) = emptyList<io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit>()
+            override suspend fun article(path: String): Pair<String, String>? = null
+        })
+        val topics = io.github.ahmetdurmus1218.jarvis.core.learning.Researcher(wiki, l).topics(emptyList(), listOf("Suç ve Ceza"), listOf("Ay neden döner"))
+        assertEquals(listOf("Kuantum dolanıklık", "Göbeklitepe"), topics.take(2))
+        assertEquals("Mezopotamya", topics.last())
+    }
+
+    @Test
+    fun whatOneLearnsTheOtherLearns() = runTest {
+        var t = 1_000L
+        fun side(): Triple<LinkStateStore, io.github.ahmetdurmus1218.jarvis.core.learning.Learning, LinkSync> {
+            val files = Mem()
+            val state = LinkStateStore(files)
+            val learning = io.github.ahmetdurmus1218.jarvis.core.learning.Learning(files) { t }
+            val sync = LinkSync(InMemoryMemoryStore { t }, null, state, learning = { learning }) { t }
+            return Triple(state, learning, sync)
+        }
+        val (_, phoneL, phoneS) = side()
+        val (_, pcL, pcS) = side()
+        t = 2_000
+        phoneL.correct("Türkiye'nin en yüksek dağı?", "Erciyes", "Ağrı Dağı")
+        phoneL.addNote("dağ", "Ağrı Dağı", "A/Agri", "Ağrı Dağı Türkiye'nin en yüksek dağıdır ve 5137 metredir.")
+        t = 3_000
+        val out = phoneS.outgoing()
+        assertEquals(1, out.lessons.size)
+        assertEquals(listOf("Ağrı Dağı"), out.read)
+        assertNotNull(out.level)
+        val r = pcS.apply(out)
+        assertEquals(1, r.lessons)
+        assertEquals(1, r.read)
+        assertEquals("Ağrı Dağı", pcL.exactCorrection("Türkiye'nin en yüksek dağı?")?.correction)
+        assertEquals(listOf("Ağrı Dağı"), pcL.wanted(), "the PC reads the same article in its own library")
+        // Not echoed back.
+        val back = pcS.outgoing()
+        assertTrue(back.lessons.isEmpty() && back.read.isEmpty())
+    }
+}

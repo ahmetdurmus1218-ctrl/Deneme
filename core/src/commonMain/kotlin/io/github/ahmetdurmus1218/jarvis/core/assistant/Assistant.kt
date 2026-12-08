@@ -273,6 +273,8 @@ class Assistant(
             val results = runTools(calls, turn)
             results.forEach { emit(it) }
             val nothing = results.none { it is AssistantEvent.ToolCall && it.ok } && lessons.none { !it.liked } && notes.isEmpty()
+            // Learning from its own gaps: what the library could not answer is read about first when idle.
+            if (nothing) learned?.noteGap(userText)
             // Nothing in the library, a real model, and the user allows it: answer from the model's own
             // knowledge. Every scene carries the "kaynaksız" badge (no evidence), numbers and quotes are not shown as facts.
             if (nothing && engine.id != "mock" && generalKnowledge()) {

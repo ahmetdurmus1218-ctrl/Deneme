@@ -11,12 +11,16 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 @Serializable
 data class SyncTodo(val text: String, val done: Boolean, val changedAt: Long)
 
+/** A lesson the user taught one device ("hayır, doğrusu …" or 👍), for the other (D59). */
+@Serializable
+data class SyncLesson(val question: String, val answer: String, val correction: String? = null, val at: Long)
+
 /** What the phone and the PC say to each other (D58). Always sealed with the pair's key. */
 @Serializable
 sealed class LinkMessage {
     /** The phone has read the pairing code: "it is me" (proves it holds the key). */
     @Serializable @SerialName("hello")
-    data class Hello(val name: String, val mood: String? = null) : LinkMessage()
+    data class Hello(val name: String, val mood: String? = null, val level: Int? = null) : LinkMessage()
 
     /** The other side cut the link. */
     @Serializable @SerialName("bye")
@@ -53,6 +57,12 @@ sealed class LinkMessage {
         val more: Boolean = false,
         /** The sender's mood (a word), so the other can feel with it (Kompişko's DUYGU, D58). */
         val mood: String? = null,
+        /** What the user taught the sender (D59). */
+        val lessons: List<SyncLesson> = emptyList(),
+        /** Titles the sender read by itself: the other reads the same in its own library (D59). */
+        val read: List<String> = emptyList(),
+        /** The sender's self-improvement level (D59). */
+        val level: Int? = null,
     ) : LinkMessage()
 }
 

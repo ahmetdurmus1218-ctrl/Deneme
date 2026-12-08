@@ -185,7 +185,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                 val (talks, since) = graph.linkState.noteTalk(nowMs())
                 feel(if (since != null && since > 86_400_000L) RickKompi.LinkFeel.REUNION else RickKompi.LinkFeel.MET)
                 val c = link.checkCode?.let { "Kodumuz ${digits(it)}." }
-                speak(listOfNotNull(talk.greet(me(), phone, talks, since), aboutPeer(), c).joinToString(" "))
+                speak(listOfNotNull(talk.greet(me(), phone, talks, since), aboutPeer(), talk.levels(graph.learning.level(), link.peerLevel, phone), c).joinToString(" "))
             }
             LinkEndpoint.Event.Unpaired -> {
                 feel(RickKompi.LinkFeel.PARTED)
@@ -207,7 +207,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             }
             is LinkEndpoint.Event.Synced -> {
                 if (ev.result.facts >= 5) feel(RickKompi.LinkFeel.HELPED)
-                speak(listOfNotNull(aboutPeer(), talk.synced(me(), phone, ev.result.facts, ev.result.todos, ev.more)).joinToString(" "))
+                speak(listOfNotNull(aboutPeer(), talk.synced(me(), phone, ev.result.facts, ev.result.todos, ev.more, ev.result.lessons, ev.result.read)).joinToString(" "))
             }
             else -> {}
         }
@@ -268,7 +268,8 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             is LinkEndpoint.Event.Received -> if (phone && busy && ev.busy) status = "PC soruyu aldı, düşünüyor… Telefonu PC'nin yanında tutun."
             is LinkEndpoint.Event.Synced -> {
                 val more = if (ev.more) " Daha var: bir kez daha \"Eşitle\"ye basın." else ""
-                val line = "✓ Eşitlendi: ${ev.result.facts} bilgi, ${ev.result.todos} yapılacak geldi.$more"
+                val line = "✓ Eşitlendi: ${ev.result.facts} bilgi, ${ev.result.todos} yapılacak, ${ev.result.lessons} ders geldi" +
+                    (if (ev.result.read > 0) "; ${ev.result.read} konuyu ben de okuyacağım" else "") + ".$more"
                 if (phone) finishWaiting(line) else status = "$line Değişiklikler telefona çalınıyor…"
             }
             is LinkEndpoint.Event.Progress -> status = "Duyuyorum: ${ev.have}/${ev.of}"
@@ -385,7 +386,8 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         val mine = me()
         val theirs = peer()
         Text(
-            "${LinkTalk.face(mine)} Ben: ${LinkTalk.word(mine)}" + if (paired && theirs != null) "   ·   ${LinkTalk.face(theirs)} ${if (phone) "PC" else "Telefon"}: ${LinkTalk.word(theirs)}" else "",
+            "${LinkTalk.face(mine)} Ben: ${LinkTalk.word(mine)}, seviye ${graph.learning.level()}" +
+                if (paired && theirs != null) "   ·   ${LinkTalk.face(theirs)} ${if (phone) "PC" else "Telefon"}: ${LinkTalk.word(theirs)}${link.peerLevel?.let { ", seviye $it" }.orEmpty()}" else "",
             color = JarvisColors.TextDim, fontSize = 13.sp,
         )
     }

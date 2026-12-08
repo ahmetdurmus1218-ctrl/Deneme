@@ -22,6 +22,9 @@ data class Lesson(
     /** The user's correction; null for a liked answer. */
     val correction: String? = null,
     val at: Long = 0,
+    /** How often it helped answer since (used knowledge stays, unused fades: Kompişko's forgetting). */
+    val uses: Int = 0,
+    val lastUsed: Long = 0,
 ) {
     val liked: Boolean get() = correction == null
 }
@@ -36,6 +39,8 @@ data class ResearchNote(
     val path: String,
     val text: String,
     val at: Long = 0,
+    val uses: Int = 0,
+    val lastUsed: Long = 0,
 )
 
 /**
@@ -51,12 +56,49 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
         val notes: List<ResearchNote> = emptyList(),
         /** Topics already researched (normalized), so idle time moves on to new ones. */
         val done: List<String> = emptyList(),
+        /** Questions the library could not answer: read about them first (learning from its own gaps). */
+        val gaps: List<String> = emptyList(),
+        /** What the other device read (phone ↔ PC link): read the same here, from this device's own library. */
+        val wanted: List<String> = emptyList(),
+        /** Names met in what was read: the next things to be curious about. */
+        val curious: List<String> = emptyList(),
     )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private var state: Saved = store.read(FILE)?.let { runCatching { json.decodeFromString(Saved.serializer(), it) }.getOrNull() } ?: Saved()
 
-    private fun save() = store.write(FILE, json.encodeToString(Saved.serializer(), state))
+    private var unsavedUses = 0
+
+    private fun save() {
+        unsavedUses = 0
+        store.write(FILE, json.encodeToString(Saved.serializer(), state))
+    }
+
+    /**
+     * How much an item is worth keeping when the notebook is full: what helped often and lately stays,
+     * what was never used fades (half-life [HALF_LIFE_DAYS] days). The user's own corrections weigh more.
+     */
+    private fun worth(uses: Int, lastUsed: Long, at: Long, taught: Boolean): Double {
+        val ageDays = ((clock() - maxOf(lastUsed, at)).coerceAtLeast(0)) / 86_400_000.0
+        return (1.0 + uses) * (if (taught) 3.0 else 1.0) * kotlin.math.exp(-ageDays * kotlin.math.ln(2.0) / HALF_LIFE_DAYS)
+    }
+
+    private fun keepLessons(list: List<Lesson>): List<Lesson> =
+        if (list.size <= MAX_LESSONS) list else (list - list.minBy { worth(it.uses, it.lastUsed, it.at, !it.liked) }).let(::keepLessons)
+
+    private fun keepNotes(list: List<ResearchNote>): List<ResearchNote> =
+        if (list.size <= MAX_NOTES) list else (list - list.minBy { worth(it.uses, it.lastUsed, it.at, false) }).let(::keepNotes)
+
+    /** Marks what was just given to the model as useful (saved now and then, not on every question). */
+    private fun used(lessonIds: Set<Long>, noteIds: Set<Long>) {
+        if (lessonIds.isEmpty() && noteIds.isEmpty()) return
+        val now = clock()
+        state = state.copy(
+            lessons = state.lessons.map { if (it.id in lessonIds) it.copy(uses = it.uses + 1, lastUsed = now) else it },
+            notes = state.notes.map { if (it.id in noteIds) it.copy(uses = it.uses + 1, lastUsed = now) else it },
+        )
+        if (++unsavedUses >= SAVE_EVERY) save()
+    }
 
     fun lessons(): List<Lesson> = state.lessons
     fun notes(): List<ResearchNote> = state.notes
@@ -71,7 +113,7 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
         val key = key(question)
         val lesson = Lesson(state.nextId, question.trim(), answer.trim().take(MAX_ANSWER), correction?.take(MAX_ANSWER), clock())
         val kept = state.lessons.filterNot { key(it.question) == key }
-        state = state.copy(nextId = state.nextId + 1, lessons = (kept + lesson).takeLast(MAX_LESSONS))
+        state = state.copy(nextId = state.nextId + 1, lessons = keepLessons(kept + lesson))
         save()
         return lesson
     }
@@ -93,11 +135,11 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
 
     /** Lessons about questions like [question], corrections first, best match first. */
     fun relevantLessons(question: String, limit: Int = 3): List<Lesson> =
-        ranked(question, state.lessons) { it.question }.sortedBy { it.liked }.take(limit)
+        ranked(question, state.lessons) { it.question }.sortedBy { it.liked }.take(limit).also { l -> used(l.map { it.id }.toSet(), emptySet()) }
 
     /** Notes whose title or text share enough words with [question]. */
     fun relevantNotes(question: String, limit: Int = 2): List<ResearchNote> =
-        ranked(question, state.notes) { it.title + " " + it.text.take(400) }.take(limit)
+        ranked(question, state.notes) { it.title + " " + it.text.take(400) }.take(limit).also { n -> used(emptySet(), n.map { it.id }.toSet()) }
 
     /** The lesson for this very question, if the user taught one (a near-identical question). */
     fun exactCorrection(question: String): Lesson? {
@@ -123,7 +165,7 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
     fun addNote(topic: String, title: String, path: String, text: String): ResearchNote? {
         if (state.notes.any { it.path == path } || text.isBlank()) return null
         val note = ResearchNote(state.nextId, topic, title, path, text, clock())
-        state = state.copy(nextId = state.nextId + 1, notes = (state.notes + note).takeLast(MAX_NOTES))
+        state = state.copy(nextId = state.nextId + 1, notes = keepNotes(state.notes + note))
         save()
         return note
     }
@@ -137,6 +179,60 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
 
     fun researched(topic: String): Boolean = key(topic) in state.done
 
+    /** A question the library could not answer: researched first in idle time. */
+    fun noteGap(question: String) {
+        val q = question.trim()
+        if (q.length < 3 || state.gaps.any { key(it) == key(q) }) return
+        state = state.copy(gaps = (state.gaps + q).takeLast(MAX_QUEUE))
+        save()
+    }
+
+    /** Titles the other device read: read here too (each device reads its own library). */
+    fun want(titles: List<String>) {
+        val have = state.notes.map { key(it.title) }.toSet()
+        val add = titles.map { it.trim() }.filter { it.length >= 3 && key(it) !in have && !researched(it) && state.wanted.none { w -> key(w) == key(it) } }
+        if (add.isEmpty()) return
+        state = state.copy(wanted = (state.wanted + add).takeLast(MAX_QUEUE))
+        save()
+    }
+
+    /** Names met while reading, for later curiosity. */
+    fun curious(names: List<String>) {
+        val add = names.map { it.trim() }.filter { it.length >= 3 && !researched(it) && state.curious.none { c -> key(c) == key(it) } }
+        if (add.isEmpty()) return
+        state = state.copy(curious = (state.curious + add).takeLast(MAX_QUEUE))
+        save()
+    }
+
+    fun gaps(): List<String> = state.gaps.filterNot(::researched)
+    fun wanted(): List<String> = state.wanted.filterNot(::researched)
+    fun curiosities(): List<String> = state.curious.filterNot(::researched)
+
+    /**
+     * How far Rick has come by itself: grows with what it was taught, what it read and how often that
+     * helped. The notebook never grows past its limits; the level grows with use.
+     */
+    fun level(): Int {
+        val points = state.lessons.count { !it.liked } * 4 + state.lessons.count { it.liked } * 2 + state.notes.size +
+            (state.lessons.sumOf { it.uses } + state.notes.sumOf { it.uses }) / 3 + state.done.size / 5
+        return 1 + kotlin.math.sqrt(points.toDouble()).toInt()
+    }
+
+    /** Lessons made or changed after [since], for the other device. */
+    fun lessonsSince(since: Long): List<Lesson> = state.lessons.filter { it.at > since }
+
+    /** A lesson the other device was taught; kept as if taught here (a newer one for the same question wins). */
+    fun mergeLesson(question: String, answer: String, correction: String?, at: Long): Boolean {
+        val old = state.lessons.firstOrNull { key(it.question) == key(question) }
+        if (old != null && old.at >= at) return false
+        val lesson = Lesson(state.nextId, question.trim(), answer.trim().take(MAX_ANSWER), correction?.take(MAX_ANSWER), at)
+        state = state.copy(nextId = state.nextId + 1, lessons = keepLessons(state.lessons.filterNot { key(it.question) == key(question) } + lesson))
+        save()
+        return true
+    }
+
+    fun syncKey(question: String) = key(question)
+
     /** Notes made since [since] (epoch ms), for the briefing. */
     fun notesSince(since: Long): List<ResearchNote> = state.notes.filter { it.at >= since }
 
@@ -148,6 +244,9 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
         const val MAX_NOTES = 300
         const val MAX_DONE = 1000
         const val MAX_ANSWER = 600
+        const val MAX_QUEUE = 60
+        const val HALF_LIFE_DAYS = 30.0
+        private const val SAVE_EVERY = 5
     }
 }
 
@@ -180,7 +279,10 @@ class Researcher(private val wiki: Wikipedia, private val learning: Learning) {
     fun topics(facts: List<String>, books: List<String>, recentQuestions: List<String>): List<String> {
         val fromQuestions = recentQuestions.asReversed().map { WikiQuery.clean(it) }.filter { it.split(' ').size in 1..4 }
         val fromFacts = facts.asReversed().flatMap(::properNouns)
-        return (fromQuestions + books + fromFacts)
+        // What it could not answer comes first, then what the other device read, then the user's interests,
+        // and last what it became curious about while reading.
+        val gaps = learning.gaps().map { WikiQuery.clean(it) }.filter { it.isNotBlank() }
+        return (gaps + learning.wanted() + fromQuestions + books + fromFacts + learning.curiosities())
             .map { it.trim() }
             .filter { it.length >= 3 && !learning.researched(it) }
             .distinctBy { Turkish.normalize(it) }
@@ -195,7 +297,10 @@ class Researcher(private val wiki: Wikipedia, private val learning: Learning) {
         val article = wiki.read(hit.path) ?: return null
         val lead = leadSentences(article.text)
         if (lead.length < 40) return null
-        return learning.addNote(topic, article.title, hit.path, lead)
+        val note = learning.addNote(topic, article.title, hit.path, lead) ?: return null
+        // Curiosity: names in what was just read become the next things to read about.
+        learning.curious(properNouns(lead).filter { Turkish.normalize(it) != Turkish.normalize(article.title) }.distinct().take(3))
+        return note
     }
 
     companion object {

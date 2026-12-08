@@ -85,6 +85,10 @@ Rick'in dosyaları: `%LOCALAPPDATA%\Rick` (Gezgin'in adres çubuğuna yazıp Ent
 - Rick birkaç dakika boşta kalınca ilgi alanlarınızı internetsiz Wikipedia'dan okuyup **kaynaklı not** alır
   (Wikipedia paketi kurulu olmalı). Brifingde ne okuduğunu söyler.
 - Hafıza ekranı → **Kendini geliştirme**: öğrendikleri ve okudukları listelenir; silebilir ya da kapatabilirsiniz.
+- Cevaplayamadığı soruları ve okurken merak ettiği adları sonra kendisi araştırır.
+- Defter büyümez: dolunca en az işe yarayan unutulur, sık kullanılan kalır. Hafıza ekranında **📈 Gelişim seviyesi**
+  görünür.
+- Telefon ile PC bağlıysa (4b-3) **Eşitle** ile birinin öğrendiğini öbürü de öğrenir.
 - Modelin kendisi değişmez (yerel model eğitimi henüz güvenilir değil); gelişen, Rick'in sizden ve kaynaklardan
   öğrendikleridir. Hiçbir şey internete gitmez.
 

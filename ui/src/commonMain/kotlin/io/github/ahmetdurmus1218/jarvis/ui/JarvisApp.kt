@@ -130,13 +130,18 @@ class AppGraph(
     val todos = io.github.ahmetdurmus1218.jarvis.core.todo.TodoList(textStore) { NowProvider.System.now().epochMillis }
 
     /** Phone ↔ PC without a network (D58): both play tones and listen with the microphone. */
-    val linkSync = io.github.ahmetdurmus1218.jarvis.core.link.LinkSync(memory, todos, linkState) { NowProvider.System.now().epochMillis }
+    val linkSync = io.github.ahmetdurmus1218.jarvis.core.link.LinkSync(
+        memory, todos, linkState,
+        // What one device learns, the other learns too (D59), unless self-improvement is off.
+        learning = { learning.takeIf { settings.state.value.selfLearning } },
+    ) { NowProvider.System.now().epochMillis }
     /** This device's end of the phone ↔ PC link (D58): sound both ways. */
     val link = io.github.ahmetdurmus1218.jarvis.core.link.LinkEndpoint(
         if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PHONE
         else io.github.ahmetdurmus1218.jarvis.core.link.LinkRole.PC,
         linkState, linkSync,
         myMood = { kompi.mood.name },
+        myLevel = { learning.level() },
     ) { bridge.deviceName }
     /** What the two say aloud to each other, in their moods (D58). */
     val linkTalk = io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk()
@@ -213,7 +218,8 @@ class AppGraph(
     )
 
     /** The inner council: on by default on the PC (fast graphics card), off on the phone (each step is a model call). */
-    fun councilOn(): Boolean = settings.state.value.council ?: (bridge.platform != io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID)
+    /** On by default on the phone too (D59): both are meant to be as capable; it only runs on hard questions. */
+    fun councilOn(): Boolean = settings.state.value.council ?: true
 
     /** A gate is there and the user allows Rick to offer online lookups (Wikipedia, the news). */
     fun webReady(): Boolean {

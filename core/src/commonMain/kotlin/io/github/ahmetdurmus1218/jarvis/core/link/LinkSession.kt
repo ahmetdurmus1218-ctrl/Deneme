@@ -16,6 +16,8 @@ class LinkEndpoint(
     private val sync: LinkSync,
     /** This device's mood as a word (Mood.name), sent with every message; null: none. */
     private val myMood: () -> String? = { null },
+    /** This device's self-improvement level, sent when greeting and syncing (D59). */
+    private val myLevel: () -> Int? = { null },
     private val myName: () -> String,
 ) {
     private val assembler = FrameAssembler()
@@ -65,6 +67,10 @@ class LinkEndpoint(
     var peerMood: String? = null
         private set
 
+    /** The other device's self-improvement level as it said last, or null. */
+    var peerLevel: Int? = null
+        private set
+
     /** True while the PC is offering to pair. */
     val pairing: Boolean get() = pairKeys != null
 
@@ -104,6 +110,11 @@ class LinkEndpoint(
             is LinkMessage.Sync -> m.mood
             else -> null
         }?.let { peerMood = it }
+        when (m) {
+            is LinkMessage.Hello -> m.level
+            is LinkMessage.Sync -> m.level
+            else -> null
+        }?.let { peerLevel = it }
         return when (m) {
             is LinkMessage.Hello -> if (role == LinkRole.PC) {
                 state.update { it.copy(confirmed = true, peerName = m.name.ifBlank { it.peerName }) }
@@ -199,7 +210,7 @@ class LinkEndpoint(
             val key = LinkPairing.key(secret, p.publicKey, mine.second)
             state.setKey(key, p.name, confirmed = false)
             val reply = LinkFrames.split(state.takeMsgId(), LinkPairing.reply(mine.second, myName()), LinkFrames.SOUND_DATA)
-            val hello = send(LinkMessage.Hello(myName(), myMood()), remember = false)?.frames.orEmpty()
+            val hello = send(LinkMessage.Hello(myName(), myMood(), myLevel()), remember = false)?.frames.orEmpty()
             return Reply(Event.Code(LinkPairing.checkCode(key), p.name), reply + hello)
         }
         val keys = pairKeys

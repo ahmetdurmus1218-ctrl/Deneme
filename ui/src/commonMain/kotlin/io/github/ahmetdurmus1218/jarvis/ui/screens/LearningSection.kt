@@ -43,6 +43,20 @@ fun LearningSection(learning: Learning, settings: SettingsStore) {
             "\"Hayır, doğrusu …\" deyin ya da cevabın altındaki 👎'ye basın.",
         color = JarvisColors.TextDim, fontSize = 12.sp,
     )
+    val level = remember(refresh) { learning.level() }
+    val gaps = remember(refresh) { learning.gaps().size }
+    val queued = remember(refresh) { learning.wanted().size + learning.curiosities().size }
+    Text(
+        "📈 Gelişim seviyesi $level · ${lessons.size} ders · ${notes.size} not" +
+            (if (gaps > 0) " · cevaplayamadığı $gaps soruyu araştıracak" else "") +
+            (if (queued > 0) " · merak listesinde $queued konu" else ""),
+        color = JarvisColors.Cyan, fontSize = 13.sp,
+    )
+    Text(
+        "Defter büyümez: dolunca en az işe yarayan unutulur, sık kullanılan kalır (Kompişko'daki gibi). Seviye, öğrendikleri " +
+            "ve bunların ne kadar işe yaradığıyla artar. Telefonla PC bağlıysa birinin öğrendiğini öbürü de öğrenir.",
+        color = JarvisColors.TextDim, fontSize = 12.sp,
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Kendini geliştirme açık", modifier = Modifier.weight(1f))
         Switch(checked = s.selfLearning, onCheckedChange = { v -> settings.update { it.copy(selfLearning = v) } })
