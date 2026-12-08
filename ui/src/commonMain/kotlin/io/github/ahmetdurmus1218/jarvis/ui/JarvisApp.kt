@@ -728,6 +728,9 @@ private fun RickShell(
     val pulse by glow.animateFloat(0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse))
     fun Modifier.lit(t: Tab) = if (spotlight == t) border(2.dp, JarvisColors.Amber.copy(alpha = pulse), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else this
     fun Modifier.measured(t: Tab) = onGloballyPositioned { onTabBounds(t, it.boundsInRoot()) }
+    // Text without its own colour takes the theme's text colour (the Scaffold this replaced did that;
+    // without it such text is black on the dark page).
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(JarvisUi.page)) {
         val wide = maxWidth >= 840.dp
         val roomForSide = maxWidth >= 1180.dp
@@ -782,6 +785,7 @@ private fun RickShell(
             }
         }
     }
+}
 }
 
 /** "Yerini göster" (D62): everything dimmed but the tab to press, with the steps in words. */

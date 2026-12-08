@@ -183,6 +183,11 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.9.0: testler core 318, ui 56, desktop 76; CI yeşil (koşu 48069873770). Emülatör testi yeni sekmelere
   göre güncellendi (Sistem → Modeller / Ağ kaydı / Ayarlar, Araçlar → El ile yönet). GitHub'ın yavaş sanal telefonu
   bir kez takıldı, yeniden çalıştırınca geçti. Kullanıcının "şimdi dene" onayıyla yayımlandı.
+- [x] v1.9.1: 1.9.0'da sekmeli çerçeve (Scaffold'un yerine geçen) rengi verilmemiş yazılara temanın yazı rengini
+  vermiyordu; Ayarlar'daki yazılar koyu zeminde siyahtı (kullanıcı ekran görüntüsüyle bildirdi). Düzeltildi, piksel
+  kontrolü yapan test eklendi. Kullanıcının isteğiyle hemen yayımlandı.
+- [ ] Sürüyor: fotoğraftan modelsiz 3D (D64): kâğıttaki çizimin şekillerini kaldırma, fotoğrafı renkli kabartmaya
+  çevirme. Kod yazıldı, çekirdek testleri geçiyor; Compose yedek çizimi, sayfada görsel kontrol ve arayüz testi kaldı.
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer

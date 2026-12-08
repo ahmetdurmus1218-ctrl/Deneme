@@ -130,4 +130,27 @@ class StudioGuideUiTest {
         waitForText("Ağ kaydı")
         shot("28-sistem")
     }
+
+    /** Text without a colour of its own (the Settings headings) must be readable on the dark page. */
+    @Test
+    fun settingsTextIsReadable() {
+        val graph = graph()
+        rule.setContent { Box(Modifier.size(420.dp, 760.dp).testTag("app")) { JarvisApp(graph) { "" } } }
+        waitForText("Gönder")
+        rule.onNodeWithText("Sistem").performClick()
+        waitForText("Ayarlar")
+        rule.onNodeWithText("Ayarlar").performClick()
+        waitForText("Model")
+        rule.waitForIdle()
+        val img = rule.onNodeWithText("Model").captureToImage().toAwtImage()
+        val rgb = BufferedImage(img.width, img.height, BufferedImage.TYPE_INT_RGB)
+        rgb.createGraphics().apply { drawImage(img, 0, 0, null); dispose() }
+        var light = 0
+        for (y in 0 until rgb.height) for (x in 0 until rgb.width) {
+            val c = rgb.getRGB(x, y)
+            if (((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF) > 450) light++
+        }
+        shot("28b-ayarlar")
+        kotlin.test.assertTrue(light > 20, "the heading \"Model\" has $light light pixels: dark text on the dark page")
+    }
 }
