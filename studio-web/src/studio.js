@@ -1,6 +1,6 @@
 // Rick Stüdyo renderer (D61). Draws a StudioScene (plain data from :core) with Three.js: 3D scenes,
 // diagrams and charts. Runs fully offline inside the app's web view; it never fetches anything.
-// Host API: window.Studio.load(json), .theme(json), .exportPng(), .exportGlb(), .resetView().
+// Host API: window.Studio.load(json), .theme(json), .exportPng(), .exportGlb(), .resetView(), .frame(w, h).
 // Messages back to the app: post(type, data) → Android RickHost.post / desktop window.rickPost.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -9,6 +9,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 function post(type, data) {
   const d = typeof data === 'string' ? data : JSON.stringify(data ?? null);
@@ -31,11 +32,18 @@ const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 500);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-const composer = new EffectComposer(renderer);
+// The glow's buffers get 4x antialiasing too (without it every edge is jagged); WebGL 1 has none.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.45, 0.6);
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+
+// Soft studio light reflected by every surface (generated here, nothing is loaded).
+const pmrem = new THREE.PMREMGenerator(renderer);
+const room = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+let wantGlow = false;
 
 let root = new THREE.Group();
 scene.add(root);
@@ -54,7 +62,7 @@ controls.addEventListener('change', () => { dirty = true; });
 // Some phones' WebViews draw nothing through the glow (its half-float buffers) or nothing at all, with no
 // error: the screen just stays empty. One look at a test picture tells: glow off, or the app's own sketch.
 let useComposer = true, checked = false;
-function renderFrame() { if (useComposer) composer.render(); else renderer.render(scene, camera); }
+function renderFrame() { if (useComposer && wantGlow) composer.render(); else renderer.render(scene, camera); }
 function selfTest() {
   const gl = renderer.getContext();
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -82,8 +90,13 @@ function selfTest() {
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); post('error', 'webgl-lost'); });
 canvas.addEventListener('webglcontextrestored', () => { if (current) window.Studio.load(current); });
 
+// D67: on Android the app shows the frames itself (some phones' WebViews never show WebGL on screen,
+// though the page draws). Then the page draws at the size the app asks for, whatever its own layout says.
+let mirror = false, mirrorW = 0, mirrorH = 0;
+function view() { return mirror ? [mirrorW, mirrorH] : [window.innerWidth, window.innerHeight]; }
+
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const [w, h] = view();
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   selfTest();
@@ -255,10 +268,35 @@ function radiusOf(o) {
   return o.shape === 'box' && s.length >= 3 ? Math.max(s[1], s[0]) / 2 : (s[0] ?? 1);
 }
 
+// A floor that fades out at its edge instead of ending in a hard square.
+let fadeTex = null;
+function fadeTexture() {
+  if (fadeTex) return fadeTex;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, '#fff'); grd.addColorStop(0.55, '#fff'); grd.addColorStop(1, '#000');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  return (fadeTex = new THREE.CanvasTexture(c));
+}
+
+// A gentle top-to-bottom gradient behind non-space scenes.
+function backdrop(bg) {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256;
+  const g = c.getContext('2d'), grd = g.createLinearGradient(0, 0, 0, 256);
+  const top = new THREE.Color(bg).lerp(new THREE.Color('#3A5066'), 0.22), bottom = new THREE.Color(bg).multiplyScalar(0.7);
+  grd.addColorStop(0, '#' + top.getHexString()); grd.addColorStop(1, '#' + bottom.getHexString());
+  g.fillStyle = grd; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 function build3d(sc) {
   const L = sc.light || 'studio';
   const bg = sc.bg || (L === 'space' ? theme.bg : L === 'day' ? '#0E1822' : '#0B1118');
-  scene.background = new THREE.Color(bg);
+  if (scene.background?.isTexture) scene.background.dispose();
+  scene.background = L === 'space' || sc.bg ? new THREE.Color(bg) : backdrop(bg);
+  scene.environment = room;
+  scene.environmentIntensity = L === 'space' ? 0.12 : 0.3;
+  wantGlow = L === 'space' || (sc.objects || []).some(o => (o.glow || 0) >= 0.5);
   bloom.strength = L === 'space' ? 0.85 : 0.28;
   bloom.threshold = L === 'space' ? 0.5 : 0.85;
   bloom.radius = 0.45;
@@ -271,7 +309,7 @@ function build3d(sc) {
     lights.add(key);
     const rim = new THREE.DirectionalLight(0x9d7cff, 1.0); rim.position.set(-6, -2, -4); lights.add(rim);
   } else {
-    lights.add(new THREE.HemisphereLight(L === 'day' ? 0xbfe3ff : 0xcfe0f0, 0x1b2430, L === 'day' ? 1.1 : 0.9));
+    lights.add(new THREE.HemisphereLight(L === 'day' ? 0xbfe3ff : 0xcfe0f0, 0x1b2430, L === 'day' ? 0.7 : 0.55));
     const sun = new THREE.DirectionalLight(0xfff0dc, L === 'day' ? 2.6 : 2.0);
     sun.position.set(6, 10, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.5, far: 60 });
@@ -312,7 +350,10 @@ function build3d(sc) {
     } else {
       mesh = new THREE.Mesh(geometry(o), material(o));
       mesh.position.copy(pos);
-      if (o.shape === 'plane') mesh.rotation.x = -Math.PI / 2;
+      if (o.shape === 'plane') {
+        mesh.rotation.x = -Math.PI / 2;
+        if (!o.opacity && (o.id === 'zemin' || o.group === 'Zemin')) { mesh.material.alphaMap = fadeTexture(); mesh.material.transparent = true; mesh.material.depthWrite = false; }
+      }
       if (o.rot) mesh.rotation.set((o.rot[0] || 0) * DEG + (o.shape === 'plane' ? -Math.PI / 2 : 0), (o.rot[1] || 0) * DEG, (o.rot[2] || 0) * DEG);
       if (o.shape === 'ring' && !o.rot) mesh.rotation.x = -Math.PI / 2;
       mesh.castShadow = L !== 'space' && o.shape !== 'plane';
@@ -346,16 +387,61 @@ function build3d(sc) {
   const r = Math.max(sphere.radius + sphere.center.distanceTo(target) * 0.5, 0.5);
   if (sc.camera) camera.position.copy(v3(sc.camera));
   else camera.position.copy(target).add(new THREE.Vector3(0, r * 0.65, r * 2.4));
-  const vf = camera.fov * DEG / 2, hf = Math.atan(Math.tan(vf) * camera.aspect);
-  const need = r / Math.tan(Math.min(vf, hf)) * 1.02;
+  // Then moved along its line of sight until the whole drawing just fits (with a margin): never cut off,
+  // never a small thing in a big empty frame.
   const off = camera.position.clone().sub(target);
-  if (off.length() < need) camera.position.copy(target).add(off.setLength(need));
+  if (off.lengthSq() < 1e-6) off.set(0, 0, 1);
+  frame3d(framePoints(box, target), target, off.normalize());
   controls.target.copy(target);
+  // The sun's shadow covers the drawing, however big it is.
+  const sun = lights.children.find(l => l.isDirectionalLight && l.castShadow);
+  if (sun) {
+    const e = Math.max(4, sphere.radius * 1.3);
+    Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: sphere.radius * 4 + 40 });
+    sun.position.copy(sphere.center).add(new THREE.Vector3(0.45, 0.75, 0.3).multiplyScalar(sphere.radius * 1.6 + 6));
+    sun.target.position.copy(sphere.center); lights.add(sun.target);
+    sun.shadow.camera.updateProjectionMatrix();
+  }
   controls.maxDistance = r * 12 + 20;
   controls.minDistance = 0.2;
   controls.update();
   spin = (sc.spin || 0) * Math.PI * 2 / 60;
   animate = sc.animate !== false;
+}
+
+// The points the view must hold: the drawing's own vertices (a box's corners would leave a round
+// garden small in a big empty frame) and its labels.
+function framePoints(box, target) {
+  const pts = [], v = new THREE.Vector3();
+  root.traverse(o => {
+    if (o.isSprite && o.parent === root) {
+      const hw = o.scale.x / 2, hh = o.scale.y / 2;
+      for (const [dx, dy] of [[-hw, -hh], [hw, hh], [-hw, hh], [hw, -hh]]) pts.push(o.position.clone().add(new THREE.Vector3(dx, dy, 0)));
+      return;
+    }
+    // Orbits count (what moves along them must stay in view); a floor does not.
+    if (!o.isMesh || !o.geometry || o.geometry.type === 'PlaneGeometry') return;
+    const pos = o.geometry.attributes.position, stride = Math.max(1, Math.floor(pos.count / 600));
+    for (let i = 0; i < pos.count; i += stride) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).clone());
+  });
+  if (!pts.length) {
+    const b = box.isEmpty() ? new THREE.Box3().setFromCenterAndSize(target, new THREE.Vector3(6, 6, 6)) : box;
+    for (let i = 0; i < 8; i++) pts.push(new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
+  }
+  return pts;
+}
+
+function frame3d(corners, target, dir) {
+  const fits = d => {
+    camera.position.copy(target).addScaledVector(dir, d);
+    camera.lookAt(target); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+    const v = new THREE.Vector3();
+    return corners.every(c => { v.copy(c).project(camera); return v.z < 1 && Math.abs(v.x) < 0.86 && Math.abs(v.y) < 0.8; });
+  };
+  let lo = 0.3, hi = 4;
+  while (!fits(hi) && hi < 5000) hi *= 2;
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+  camera.position.copy(target).addScaledVector(dir, hi);
 }
 
 function clear() {
@@ -372,7 +458,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 function draw2d(sc) {
   // Laid out on a virtual canvas and scaled to fit; on a tall phone screen a diagram is turned so
   // that it reads top to bottom.
-  const portrait = window.innerHeight > window.innerWidth * 1.1;
+  const [vw, vh] = view();
+  const portrait = vh > vw * 1.1;
   const W = portrait ? 620 : 1000, H = portrait ? 1000 : 620;
   let svg = '';
   if (sc.mode === 'diagram') {
@@ -442,12 +529,10 @@ function fmt(v) { return Number.isInteger(v) ? v.toLocaleString('tr-TR') : v.toL
 // ── Loop ────────────────────────────────────────────────────────────────────────────────────────
 let last = performance.now();
 const tmp = new THREE.Vector3();
-function loop() {
-  requestAnimationFrame(loop);
+function step() {
   const t = performance.now();
   const dt = Math.min((t - last) / 1000, 0.1);
   last = t;
-  if (!current || current.mode !== '3d' || document.hidden) return;
   const moving = animate && (movers.length > 0 || spin !== 0);
   if (moving) {
     for (const m of movers) {
@@ -459,6 +544,11 @@ function loop() {
     dirty = true;
   }
   if (controls.update()) dirty = true;
+}
+function loop() {
+  requestAnimationFrame(loop);
+  if (mirror || !current || current.mode !== '3d' || document.hidden) return;
+  step();
   if (!dirty) return;
   dirty = false;
   selfTest();
@@ -470,7 +560,48 @@ function loop() {
   if (frames >= 30 && now - fpsT > 2000) { fps = Math.round(frames * 1000 / busy); frames = 0; busy = 0; fpsT = now; post('stats', { fps, objects: (current.objects || []).length }); }
 }
 
+// The diagram / chart (SVG) as pixels: for a PNG, and for the app's frames (D67).
+function raster2d(w, h, done, failed) {
+  const [vw, vh] = view();
+  const svg = svgHost.innerHTML.replace('width="100%" height="100%"', `width="${vw}" height="${vh}"`);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = (current && current.bg) || theme.bg; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    done(c);
+  };
+  img.onerror = failed;
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+// One frame for the app (D67): "same" when nothing changed since the last one, "" when there is
+// nothing to show or it failed, else a JPEG (base64). The app asks for the next one when this one arrived,
+// so a slow phone gets fewer frames, never a queue.
+let sent = false;
+function sendFrame(c) {
+  c.toBlob(b => {
+    if (!b) { post('frame', ''); return; }
+    const r = new FileReader();
+    r.onload = () => post('frame', String(r.result).split(',')[1] || '');
+    r.onerror = () => post('frame', '');
+    r.readAsDataURL(b);
+  }, 'image/jpeg', 0.9);
+}
+
 window.Studio = {
+  frame(w, h) {
+    try {
+      w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h));
+      if (!mirror) { mirror = true; renderer.setPixelRatio(1); }
+      if (w !== mirrorW || h !== mirrorH) { mirrorW = w; mirrorH = h; resize(); sent = false; }
+      if (!current) { post('frame', ''); return; }
+      if (current.mode === '3d') step();
+      if (!dirty && sent) { post('frame', 'same'); return; }
+      dirty = false; sent = true;
+      if (current.mode === '3d') { selfTest(); renderFrame(); sendFrame(canvas); }
+      else raster2d(w, h, sendFrame, () => post('frame', ''));
+    } catch (e) { post('frame', ''); post('error', String(e && e.message || e)); }
+  },
   load(json) {
     try {
       const sc = typeof json === 'string' ? JSON.parse(json) : json;
@@ -495,15 +626,8 @@ window.Studio = {
   exportPng() {
     try {
       if (!current || current.mode === '3d') { renderFrame(); post('png', canvas.toDataURL('image/png').split(',')[1]); return; }
-      const svg = svgHost.innerHTML.replace('width="100%" height="100%"', `width="${window.innerWidth}" height="${window.innerHeight}"`);
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas'); c.width = img.width * 2; c.height = img.height * 2;
-        const g = c.getContext('2d'); g.fillStyle = (current && current.bg) || theme.bg; g.fillRect(0, 0, c.width, c.height); g.scale(2, 2); g.drawImage(img, 0, 0);
-        post('png', c.toDataURL('image/png').split(',')[1]);
-      };
-      img.onerror = () => post('error', 'png');
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      const [w, h] = view();
+      raster2d(w * 2, h * 2, c => post('png', c.toDataURL('image/png').split(',')[1]), () => post('error', 'png'));
     } catch (e) { post('error', String(e)); }
   },
   exportGlb() {

@@ -11,18 +11,42 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.ahmetdurmus1218.jarvis.ui.studio.StudioEvent
 import io.github.ahmetdurmus1218.jarvis.ui.studio.WebStudioSurface
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The Studio's Three.js page in a WebView. The app has no INTERNET permission, and on top of that the
  * view blocks network loads, refuses every navigation and answers any request outside the bundled
  * page with nothing; the page's own CSP forbids fetches too.
+ *
+ * D67: the drawing on screen is not the WebView's own output. On some phones a WebView never shows its
+ * WebGL canvas (the screen stays black although the page draws: a saved PNG is fine). So the app asks the
+ * page for each frame (window.Studio.frame), gets it as a JPEG and shows it itself, on top of the WebView.
+ * Touches still go to the WebView underneath (the picture takes none), so turning and zooming work as before.
  */
 class AndroidStudioSurface : WebStudioSurface() {
     private val main = Handler(Looper.getMainLooper())
@@ -30,9 +54,31 @@ class AndroidStudioSurface : WebStudioSurface() {
 
     override fun evalJs(script: String) { main.post { web?.evaluateJavascript(script, null) } }
 
+    /** One answer to window.Studio.frame: a new picture, "same" (nothing changed) or nothing (failed / empty). */
+    private class Frame(val bitmap: Bitmap?, val same: Boolean)
+    private val frames = Channel<Frame>(Channel.CONFLATED)
+    // Two pictures in turn: one on screen, the next decoded into the other (no new 8 MB bitmap per frame).
+    private val spare = arrayOfNulls<Bitmap>(2)
+    private var turn = 0
+
+    private fun decode(base64: String): Bitmap? = runCatching {
+        val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        turn = 1 - turn
+        val reuse = spare[turn]?.takeIf { it.width == bounds.outWidth && it.height == bounds.outHeight && !it.isRecycled }
+        val opts = BitmapFactory.Options().apply { inMutable = true; inBitmap = reuse; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also { spare[turn] = it }
+    }.getOrNull()
+
     private inner class Host {
         @JavascriptInterface
         fun post(type: String, data: String) {
+            // Frames are decoded here, on the bridge's own thread, never on the main thread.
+            if (type == "frame") {
+                frames.trySend(if (data == "same") Frame(null, true) else Frame(data.takeIf { it.isNotEmpty() }?.let(::decode), false))
+                return
+            }
             val event = StudioEvent.parse(type, data)
             main.post { receive(event) }
         }
@@ -41,6 +87,52 @@ class AndroidStudioSurface : WebStudioSurface() {
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
     override fun Content(modifier: Modifier) {
+        var size by remember { mutableStateOf(IntSize.Zero) }
+        var shown by remember { mutableStateOf<ImageBitmap?>(null) }
+        Box(modifier.onSizeChanged { size = it }) {
+            WebPage(Modifier.fillMaxSize())
+            shown?.let { Image(it, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+        }
+        LaunchedEffect(size) {
+            if (size.width < 16 || size.height < 16) return@LaunchedEffect
+            // At most ~1600 px on the long side: sharp on a phone, and a frame stays small (JPEG, ~100 KB).
+            val k = minOf(1.0, 1600.0 / maxOf(size.width, size.height))
+            val w = (size.width * k).toInt()
+            val h = (size.height * k).toInt()
+            var waiting = 0L
+            var got = false
+            var count = 0
+            var since = System.currentTimeMillis()
+            while (isActive) {
+                if (!pageReady) { delay(100); continue }
+                val t0 = System.currentTimeMillis()
+                while (frames.tryReceive().isSuccess) Unit // a late answer to an earlier request
+                evalJs("window.Studio.frame($w,$h)")
+                val f = withTimeoutOrNull(4_000) { frames.receive() }
+                if (f == null) {
+                    // A page that answers no frame at all is a page that cannot draw here: the plain sketch.
+                    waiting += 4_000
+                    if (!got && waiting >= 12_000) { receive(StudioEvent.Error("webgl-blank")); return@LaunchedEffect }
+                    continue
+                }
+                when {
+                    f.bitmap != null -> { shown = f.bitmap.asImageBitmap(); got = true; count++ }
+                    !f.same -> shown = null // nothing drawn (cleared)
+                }
+                val now = System.currentTimeMillis()
+                if (now - since >= 2_000) {
+                    if (count >= 10) receive(StudioEvent.Stats((count * 1000 / (now - since)).toInt(), 0))
+                    count = 0; since = now
+                }
+                // ~30 frames a second while it moves; a still drawing is only checked now and then.
+                delay(if (f.same || f.bitmap == null) 80 else maxOf(0L, 33 - (now - t0)))
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Composable
+    private fun WebPage(modifier: Modifier) {
         AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {

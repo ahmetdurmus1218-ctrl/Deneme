@@ -119,6 +119,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Pillow (the smoke test looks at the Studio's pixels)
+        run: pip install --quiet pillow
       - name: Install, check permissions, run, download through Kapı
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -139,7 +141,7 @@ jobs:
           from PIL import Image
           for p in sorted(glob.glob("smoke-shots/*.png")):
               name = p.split("/")[-1][:-4]
-              if not name.startswith(("18", "11-", "02b")):
+              if not name.startswith(("18", "19", "11-", "02b")):
                   continue
               im = Image.open(p).convert("RGB")
               im.thumbnail((450, 1000))

@@ -192,6 +192,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.10.0 (kod): telefonda derinlik modeli (D65): Depth Anything 3 Small (LiteRT, GPU→CPU), Stüdyo'dan tek düğmeyle
   indirilir; fotoğraf dik duran gerçek 3D olur, konu arka plandan ayrılır. Gerçek telefonda denenmedi.
 - [x] v1.10.1 (D66): kullanıcının telefonunda Stüdyo tuvali boş kalıyordu; sayfa kendini sınıyor (parlamayı kapatır ya da basit görünüme geçer). Telefonda doğrulanması bekleniyor.
+- [x] v1.11.0 (D67): v1.10.1 de siyah ekranı çözmedi (PNG kaydı çalışıyor, ekran siyah). Uygulama kareleri sayfadan isteyip kendisi gösteriyor (WebView'in ekran çıktısına hiç güvenmiyor); çizim kalitesi: kenar yumuşatma, ortam ışığı, sıkı kadraj. Emülatörde ekran pikselleri ve sürükleyince dönme denetleniyor.
 - [x] v1.10.0 yayımlandı (2026-12-08): CI tamamen yeşil (emülatör dahil). Sıradaki aday (kullanıcı henüz seçmedi): EmbeddingGemma ile anlamına göre belge arama, "Rick" sesle uyandırma (sherpa-onnx KWS), Gradle bağımlılık doğrulaması (verification-metadata.xml). MCP / eklenti mağazası önerilmedi (güvenlik).
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 

@@ -444,6 +444,43 @@ def mic_feedback():
         time.sleep(1)
 
 
+def canvas_stats(png):
+    """How much of the middle of the Studio's canvas is not plain background, and a small grey copy to compare."""
+    from PIL import Image
+    im = Image.open(png).convert("RGB")
+    w, h = im.size
+    box = im.crop((int(w * 0.12), int(h * 0.25), int(w * 0.88), int(h * 0.55)))
+    px = list(box.getdata())
+    bg = max(set(px[::97]), key=px[::97].count)
+    far = sum(1 for p in px if abs(p[0] - bg[0]) + abs(p[1] - bg[1]) + abs(p[2] - bg[2]) > 60)
+    return far / len(px), box.convert("L").resize((48, 24))
+
+
+def studio_on_screen():
+    wake_if_asleep()
+    tap(nav_item("Stüdyo"))
+    tap(wait_for(text_is("Bir ev çiz"), "Studio example chip"))
+    wait_for(text_has("hazır çizim"), "the house template drawn")
+    time.sleep(6)
+    shot("19-studio-ev")
+    if any("basit görünüm" in t for t in screen_texts()):
+        raise SystemExit("the Studio fell back to the plain sketch: the 3D page drew nothing here")
+    drawn, before = canvas_stats("smoke-shots/19-studio-ev.png")
+    print(f"canvas: {drawn:.1%} of the middle is drawing", flush=True)
+    if drawn < 0.04:
+        raise SystemExit("the Studio canvas is empty on screen (black screen)")
+    # A drag across the drawing turns it: touches pass the shown picture and reach the page.
+    w, h = (int(v) for v in re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+    adb("shell", "input", "swipe", str(int(w * 0.25)), str(int(h * 0.4)), str(int(w * 0.75)), str(int(h * 0.42)), "600")
+    time.sleep(4)
+    shot("19-studio-ev-turned")
+    _, after = canvas_stats("smoke-shots/19-studio-ev-turned.png")
+    diff = sum(abs(a - b) for a, b in zip(before.getdata(), after.getdata())) / (48 * 24)
+    print(f"after the drag: mean change {diff:.1f}", flush=True)
+    if diff < 3:
+        raise SystemExit("dragging over the Studio drawing did not turn it")
+
+
 def main():
     apk_dir = sys.argv[1]
     download = "--download" in sys.argv
@@ -831,6 +868,10 @@ def main():
         print("\n".join(l for l in info.splitlines() if "RickAccessibility" in l or "canRetrieveWindowContent" in l)[:1500])
         adb("shell", "settings", "delete", "secure", "enabled_accessibility_services", check=False)
         check_no_crash()
+
+    step("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch")
+    studio_on_screen()
+    check_no_crash()
 
     print("\nSMOKE TEST PASSED", flush=True)
 

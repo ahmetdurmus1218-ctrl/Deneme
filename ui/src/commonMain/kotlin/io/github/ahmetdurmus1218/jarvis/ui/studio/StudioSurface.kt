@@ -95,6 +95,9 @@ abstract class WebStudioSurface : StudioSurface {
     /** The page is (re)loading, e.g. the view was recreated: hold calls until it is "ready" again. */
     fun pageStarting() { ready = false }
 
+    /** The page has said "ready" (and has not been reloaded since). */
+    protected val pageReady: Boolean get() = ready
+
     override fun load(sceneJson: String) { scene = sceneJson; if (ready) evalJs(call("load", sceneJson)) }
     override fun theme(themeJson: String) { look = themeJson; if (ready) evalJs(call("theme", themeJson)) }
     override fun resetView() { if (ready) evalJs("window.Studio.resetView()") }

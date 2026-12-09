@@ -1163,3 +1163,41 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
     gitti). `readPixels` boş döndürülerek taklit edildi.
   - Basit görünüm masaüstü testinde derinlik sahnesiyle çizildi.
   - Kullanıcının telefonunda sorunun gerçekten bu olup olmadığı bilinmiyor.
+
+## D67 — Stüdyo'yu uygulama kendisi gösteriyor; çizimler daha net (v1.11.0)
+- **Belirti (kullanıcı, v1.10.1'den sonra):** Stüdyo ekranı hâlâ siyah. Ama PNG kaydı çalışıyor; yani sayfa
+  çiziyor, çizilen görüntü ekrana gelmiyor. D66'daki kendini sınama bunu yakalayamadı. Çünkü `readPixels` sayfanın
+  kendi çizimini okur, telefonun ekranını görmez.
+- **Neden:** Bazı telefonlarda WebView, içindeki WebGL tuvalini ekrana hiç basmıyor. Olası yollar: Compose
+  `AndroidView` içindeki WebView'in GPU birleştirmesi, saydam WebView arka planı, ya da görünmez sanıldığı için
+  `requestAnimationFrame` döngüsünün durması. Hangisi olduğunu telefona erişmeden bilmek mümkün değil; çözüm
+  hepsini birden devre dışı bırakmalı.
+- **Çözüm: ayna (Android'de her zaman açık):**
+  - Uygulama sayfadan her kareyi ister (`window.Studio.frame(w, h)`). Sayfa kareyi uygulamanın verdiği boyutta
+    çizer ve JPEG olarak geri yollar. PNG kaydının kullandığı yol budur; kayıt çalışıyorsa ekran da çalışır.
+  - Kare Compose'da bir `Image` olarak WebView'in üstünde gösterilir. WebView'in kendi ekran çıktısı artık önemsiz.
+  - Sayfanın kendi düzeni (boyutu 0 bile olsa) ve `requestAnimationFrame` artık gerekmez. Animasyon adımı da
+    kare isteğiyle atılır.
+  - Resim dokunma almaz; dokunuşlar alttaki WebView'e gider. Döndürme ve yakınlaştırma eskisi gibi çalışır.
+  - Bir kare geldiğinde bir sonraki istenir; yavaş telefon daha az kare alır, kuyruk oluşmaz. Değişiklik yoksa
+    sayfa "same" der, uygulama 80 ms'de bir yoklar. Kareler JPEG'dir (uzun kenar en çok 1600 px, yaklaşık 20–150
+    KB). İki bitmap sırayla kullanılır; her kare için yeni bellek ayrılmaz.
+  - 12 saniye hiç kare gelmezse basit görünüme geçilir (`webgl-blank`).
+  - Masaüstünde (PC) değişiklik yok; orada WebView doğrudan gösteriliyor.
+- **Çizim kalitesi ("dandik" görünüyordu):**
+  - Parlama zincirinin ara görüntüsü kenar yumuşatmasızdı. Tuvalin `antialias` ayarı bu zincirde işe yaramaz ve
+    her kenar tırtıklı çıkar. Artık 4x MSAA ile çiziliyor (WebGL 2). Parlama yalnızca uzay sahnelerinde ya da
+    parlayan nesne olduğunda açık; diğer sahneler doğrudan, kenar yumuşatmalı çiziliyor.
+  - Ortam ışığı eklendi: Three.js `RoomEnvironment`, sayfanın içinde üretiliyor, hiçbir şey yüklenmiyor.
+    Yüzeyler artık yumuşak yansıma alıyor.
+  - Uzay dışı sahnelerin arkasında hafif bir renk geçişi var.
+  - Zemin düzlemi kenarda kayboluyor; sert kare kenarı yok.
+  - Güneşin gölge alanı çizimin boyuna göre ayarlanıyor.
+  - Kadraj: kamera bakış yönünü korur. Çizimin gerçek köşe noktaları (en çok 600 nokta), yörüngeler ve etiketler
+    ekrana tam sığana kadar yaklaşır ya da uzaklaşır. Önceden küçük bir ev büyük boş bir çerçevede kalıyordu.
+- **Doğrulama:**
+  - Playwright'ta `frame()` denendi: sahne yok, ev, hareketli güneş sistemi ve grafik. Pencere 50 px genişliğindeyken
+    bile 400x600 kareler doğru geldi.
+  - Şablonların önce/sonra görüntüleri karşılaştırıldı.
+  - Emülatör testine yeni bir adım eklendi. Stüdyo'da "Bir ev çiz" seçiliyor ve ekran görüntüsünde tuvalin
+    ortasının en az %4'ünün çizim olması gerekiyor. Ardından parmakla sürüklenince görüntünün değişmesi gerekiyor.
