@@ -34,6 +34,12 @@ interface PlatformBridge {
     /** The Studio's depth model, photo → real 3D (D65): the phone; null where there is none. */
     val depth: DepthEstimator? get() = null
 
+    /** The Studio's picture model, words → a real picture (D69); null where there is none. */
+    val pictures: PictureModel? get() = null
+
+    /** A JPEG / PNG as a picture to show; null if unreadable. */
+    fun decodeBitmap(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? = null
+
     /** Encrypts the app's files at rest (Android Keystore / Windows DPAPI-protected key); null = plain. */
     val cipher: FileCipher? get() = null
 
@@ -396,6 +402,16 @@ data class VisionFrame(
     val width: Int,
     val height: Int,
 )
+
+/** Words → a picture, on the device (D69). */
+interface PictureModel {
+    /** Lock-file group to download for it. */
+    val group: String
+    /** True when all its files are installed and verified. */
+    fun ready(): Boolean
+    /** Makes the picture; slow (seconds on a PC, up to a minute or two on a phone). */
+    val maker: io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
+}
 
 /** How far each pixel of a photo is, from a depth model on the device (D65). */
 interface DepthEstimator {

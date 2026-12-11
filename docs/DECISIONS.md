@@ -1231,3 +1231,49 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **Sınır:** Dil modelinin basit şekillerle kurduğu çizimler (kedi, araba) bu yolla "profesyonel" olamaz.
   Bunun için resim üreten model ve gerçek 3D varlık kütüphanesi gerekiyor. Bu ikisi şu an ağ izni ve GitHub
   Actions engeli yüzünden bekliyor (PLAN).
+
+## D69 — Sözden resim: SD-Turbo, ONNX Runtime ile cihazda (v1.13.0)
+- **İstek:** "Ne dersem kendi çizsin." Kullanıcı basit şekillerle kurulan 3D çizimleri çocukça buldu ve
+  gerçek resim istedi; telefonda ve PC'de, internetsiz.
+- **Model:** SD-Turbo (Stability AI, tek adımda 512x512). Dosyalar: `schmuell/sd-turbo-ort-web`
+  (ONNX Runtime ekibinin web örneğinde kullanılan fp16 ONNX dönüşümü, revizyon `ace89b7d…`).
+  - Seçilme nedeni: tek dosyalık `.onnx` parçalar; dış veri dosyası yok. Böylece Kapı'nın uzantı listesinden
+    (`.onnx .json .txt`) çıkmadan iniyor.
+  - Boyut: metin kodlayıcı 681 MB, UNet 1,73 GB, VAE çözücü 99 MB, sözlük 1,6 MB. Toplam yaklaşık 2,5 GB.
+    Hepsi `models.lock.json` içinde SHA-256 ile kilitli (grup `picture-sd-turbo`).
+  - Lisans: Stability AI Community; kullanıcı kişisel kullanım için istedi.
+  - `tools/lock-models.py` kaynağa `saveAs` desteği aldı: depodaki dosyaların hepsi `model.onnx` adlı, cihazda
+    ayrı adlarla saklanıyorlar.
+- **Motor:** ONNX Runtime 1.28.0, Android'de `onnxruntime-android`, PC'de `onnxruntime` (Maven Central).
+  - 1.28 seçildi, çünkü sherpa-onnx 2.0.1 kendi `libonnxruntime` 1.28.2 kopyasını taşıyor; ikisi tek bir yerel
+    kütüphaneyi paylaşmalı (aynı C API sürümü).
+  - Android'de sherpa AAR'ındaki kopya derlemede çıkarılıyor (`stripSherpaOrt`). Böylece resmi ve tam sürüm
+    ikisine de hizmet ediyor.
+- **Ortak kod (`:core`, `studio/picture`):**
+  - `ClipTokenizer`: CLIP BPE. Hugging Face'in başvuru tokenizer'ıyla 9 örnekte birebir aynı; "!" dolgu
+    belirteci olarak ayrı kesiliyor.
+  - `PicturePipeline`: "trailing" Euler adımları ve rehberliksiz üretim. σ(999)=14,6146, VAE ölçeği 0,18215.
+    Her parça yalnızca çalışırken açılıyor; telefon üçünü birden bellekte tutmuyor.
+  - `PicturePrompt`: Türkçe istek İngilizce tarife çevriliyor. Dil modeli varsa o çeviriyor; çıktısı düz
+    İngilizce değilse sözlüğe düşülüyor. Stil sözcükleri (yağlı boya, karakalem, çizgi film, anime, piksel)
+    görünümü seçiyor; varsayılan gerçekçi fotoğraf.
+  - Platform yalnızca `Net` (ONNX oturumu) ve JPEG kodlayıcı veriyor (`LockedPictureModel`).
+- **Yönlendirme (`PictureWords`):** Resim modeli kuruluysa serbest istekler resim oluyor.
+  - Ders çizimleri 3D kalıyor: güneş sistemi, DNA, atom, şema, grafik ve şekiller.
+  - "Ev" ve "ağaç" hazır çizimleri oyuncak gibi durduğu için resme gidiyor.
+  - "3D" denirse 3D yol kullanılıyor.
+  - Resim ekrandayken:
+    - "başka bir tane": aynı tarif, yeni tohum;
+    - "gece olsun": aynı tohum, değişen tarif;
+    - "3D yap": resim derinlik modelinden 3D'ye çevriliyor.
+- **Gösterim:** Resim Compose ile doğrudan gösteriliyor, 3D sayfası (WebView) devreye girmiyor. Böylece telefonun
+  WebGL sorunlarından etkilenmiyor. "JPG" düğmesi resmi kaydediyor.
+- **Ölçümler (bu ortamda, 4 çekirdekli x86 işlemci):**
+  - Python başvurusu: UNet adımı 3–5 sn.
+  - Uygulamanın Kotlin yolu: model yükleme dahil resim başına 23–31 sn.
+  - Bellek: x86'da UNet çalışırken yaklaşık 5,5 GB (arena kapalı 4,7 GB), çünkü fp16 ağırlıklar işlemcide fp32'ye
+    çevriliyor. ARM64'te ORT'nin fp16 MatMul/Conv çekirdekleri olduğu için daha az bekleniyor.
+- **Telefonda bellek:** Bellek havuzu (arena) kapalı, yalnızca büyük çekirdekler kullanılıyor (2–4 iş parçacığı).
+  Teklif kartı süreyi dürüstçe söylüyor.
+- **Sınır:** Telefonda gerçek süre ve bellek henüz bir cihazda ölçülmedi, çünkü emülatör testi Actions engeli
+  yüzünden çalışmıyor. Kullanıcının denemesi bekleniyor.

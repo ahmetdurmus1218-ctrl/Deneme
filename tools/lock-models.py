@@ -97,7 +97,8 @@ def resolve_hf(src):
         sha, size = lfs["sha256"], int(lfs.get("size") or sib.get("size"))
     else:
         sha, size = sha256_of_url(url)
-    return {"url": url, "fileName": file.split("/")[-1], "size": size, "sha256": sha,
+    # "saveAs": a distinct local name when a repo's files share one ("unet/model.onnx", "vae_decoder/model.onnx")
+    return {"url": url, "fileName": src.get("saveAs", file.split("/")[-1]), "size": size, "sha256": sha,
             "revision": rev, "origin": f"hf:{repo}@{rev}/{file}"}
 
 

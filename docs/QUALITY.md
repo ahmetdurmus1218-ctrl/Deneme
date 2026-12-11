@@ -40,3 +40,14 @@ değil, bizde yakalamak.
   - ekranda gerçekten çizim olmalı;
   - parmakla sürükleyince çizim dönmeli.
 - Gerçek telefonda denenemeyen her şey sürüm notunda "telefonda denenmedi" diye yazılır.
+
+## Resim modeli (D69)
+- Resim modeli 2,5 GB olduğu için CI'da çalışmıyor; galerisi yerelde çiziliyor:
+  ```
+  RICK_PICTURE_DIR=<sd-turbo-ort-web klasörü> RICK_PICTURE_PROMPTS=<ad<TAB>tarif satırları> \
+  RICK_PICTURE_OUT=<çıktı> ./gradlew :desktopApp:jvmTest --tests '*PictureModelTest*' --rerun
+  ```
+- Bu test uygulamanın kendi Kotlin yolunu kullanıyor (tokenizer, adımlar, ONNX Runtime).
+  - Tokenizer başvuruyla birebir karşılaştırılıyor (`RICK_TOKEN_CASES`).
+  - Düz ya da boş resim test hatası sayılıyor.
+- Hakem resimlere kendisi bakar: konu doğru mu, yüz/el bozuk mu, yazı var mı. Sonra resimler kullanıcıya gönderilir.

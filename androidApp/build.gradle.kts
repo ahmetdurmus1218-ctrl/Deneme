@@ -23,6 +23,19 @@ val fetchSherpaAar = tasks.register("fetchSherpaAar") {
     doLast { fetchVerified(url, expected, out.get().asFile) }
 }
 
+// D69: the Studio's picture model runs on the official ONNX Runtime (onnxruntime-android). sherpa-onnx
+// carries its own build of the same runtime under the same file name; that copy is left out so the
+// official one serves both (same C API version, 1.28), and the UNet's every operator is surely there.
+val sherpaAarNoOrt = layout.buildDirectory.file("third-party/sherpa-onnx-$sherpaVersion-no-ort.aar")
+val stripSherpaOrt = tasks.register<Zip>("stripSherpaOrt") {
+    dependsOn(fetchSherpaAar)
+    from(zipTree(sherpaAar)) { exclude("jni/*/libonnxruntime.so") }
+    archiveFileName.set(sherpaAarNoOrt.get().asFile.name)
+    destinationDirectory.set(sherpaAarNoOrt.get().asFile.parentFile)
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 /** Downloads [url] to [target] unless a file with the expected SHA-256 is already there. */
 fun fetchVerified(url: String, expected: String, target: File) {
     fun sha256(f: File): String {
@@ -147,5 +160,7 @@ dependencies {
         // Only needed for password-protected PDFs, which are refused; saves ~7 MB.
         exclude(group = "org.bouncycastle")
     }
-    implementation(files(sherpaAar).builtBy(fetchSherpaAar))
+    implementation(files(sherpaAarNoOrt).builtBy(stripSherpaOrt))
+    // The Studio's picture model (D69).
+    implementation(libs.onnxruntime.android)
 }

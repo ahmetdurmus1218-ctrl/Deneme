@@ -28,6 +28,9 @@ camerax = "1.6.2"
 mediapipe-tasks = "1.2.1"
 # GitHub release asset of k2-fsa/sherpa-onnx (not on Maven); SHA-256 pinned in androidApp/build.gradle.kts
 sherpa-onnx = "2.0.1"
+# Maven Central, checked 2026-12-11: the Studio's picture model (D69). 1.28.0 on purpose: sherpa-onnx 2.0.1
+# ships its own libonnxruntime 1.28.2, and both must share one native library (same C API version).
+onnxruntime = "1.28.0"
 android-compileSdk = "37"
 android-targetSdk = "37"
 android-minSdk = "31"
@@ -57,6 +60,8 @@ pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbo
 pdfbox-desktop = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 webview = { module = "ca.weblite:webview", version.ref = "webview" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
+onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 camerax-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

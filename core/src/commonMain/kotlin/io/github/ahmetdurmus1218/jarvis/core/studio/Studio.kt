@@ -7,11 +7,19 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkStripper
 import io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm
 import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.Obj
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePrompt
 import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -29,9 +37,18 @@ class Studio(
     private val decode: (ByteArray) -> ImageTo3D.Pixels? = { null },
     /** The phone's depth model (D65): how far every pixel of the photo is; null when not installed. */
     private val depth: suspend (ByteArray) -> ImageTo3D.DepthMap? = { null },
+    /** The picture model (D69): whatever the user says, drawn as a real picture; null when not installed. */
+    private val pictures: () -> PictureMaker? = { null },
+    /** A new noise seed for every new picture. */
+    private val seeds: () -> Long = { kotlin.random.Random.nextLong(1, Long.MAX_VALUE) },
 ) {
-    /** TRACE: from a photo without any model (the drawing's own lines, or a relief); DEPTH: with the depth model. */
-    enum class How { EDIT, TEMPLATE, MODEL, TRACE, DEPTH, NONE }
+    /** TRACE: from a photo without any model (the drawing's own lines, or a relief); DEPTH: with the depth model; PICTURE: the picture model. */
+    enum class How { EDIT, TEMPLATE, MODEL, TRACE, DEPTH, PICTURE, NONE }
+
+    private val _stage = MutableStateFlow<String?>(null)
+
+    /** What a long drawing is doing right now ("Resmi çiziyorum…"), null when idle. */
+    val stage: StateFlow<String?> = _stage.asStateFlow()
 
     data class Result(val scene: StudioScene?, val said: String, val how: How, val ms: Long)
 
@@ -39,8 +56,16 @@ class Studio(
         val start = clock()
         val norm = Turkish.normalize(request)
         fun done(s: StudioScene?, said: String, how: How) = Result(s, said, how, clock() - start)
-        if (current != null) StudioEdits.apply(current, request)?.let { return done(it.scene, it.said, How.EDIT) }
-        StudioTemplates.match(norm, request)?.let { return done(it.scene, it.said, How.TEMPLATE) }
+        val maker = pictures()
+        if (current?.mode == StudioScene.MODE_PICTURE) pictureEdit(current, request, norm, maker)?.let { return it.copy(ms = clock() - start) }
+        if (current != null && current.mode != StudioScene.MODE_PICTURE) StudioEdits.apply(current, request)?.let { return done(it.scene, it.said, How.EDIT) }
+        val template = StudioTemplates.match(norm, request)
+        // With the picture model, anything that is not a lesson (planets, DNA, a chart…) or a plain
+        // shape becomes a real picture, unless the user asks for 3D (D69).
+        if (maker != null && !PictureWords.asks3d(norm) && (PictureWords.asksPicture(norm) || template == null || template.scene.title in PictureWords.TOY_TEMPLATES)) {
+            return picture(maker, request, null, seeds()).copy(ms = clock() - start)
+        }
+        template?.let { return done(it.scene, it.said, How.TEMPLATE) }
         val llm = model() ?: return done(null, NO_MODEL, How.NONE)
         val made = ask(llm, request, current) ?: return done(null, "Bunu çizemedim efendim. Biraz daha basit anlatır mısınız? Örneğin: \"masanın üstünde kırmızı bir vazo\".", How.NONE)
         return done(made.first, made.second, How.MODEL)
@@ -77,6 +102,49 @@ class Studio(
         } ?: return Result(null, NO_PICTURE, How.NONE, clock() - start)
         return Result(made.scene, made.said, How.TRACE, clock() - start)
     }
+
+    /** Changes to a picture on the canvas: 3D from it, another one, or the same one changed. */
+    private suspend fun pictureEdit(current: StudioScene, request: String, norm: String, maker: PictureMaker?): Result? {
+        if (PictureWords.asks3d(norm) && !PictureWords.asksNew(norm)) {
+            val jpeg = current.image?.let { runCatching { decode64(it) }.getOrNull() } ?: return null
+            return fromImage(jpeg, "", current)
+        }
+        maker ?: return null
+        val prompt = current.prompt ?: return null
+        if (PictureWords.again(norm)) return picture(maker, request, null, seeds(), english = prompt)
+        // "kediyi siyah yap", "arkaya dağ ekle": the same picture changed, same seed for the same layout.
+        if (!PictureWords.asksNew(norm)) return picture(maker, request, prompt, current.seed)
+        return null
+    }
+
+    private suspend fun picture(maker: PictureMaker, request: String, previous: String?, seed: Long, english: String? = null): Result {
+        try {
+            _stage.value = "İsteğinizi anlıyorum…"
+            val prompt = english ?: PicturePrompt.make(request, model(), previous).english
+            val jpeg = runCatching {
+                maker.make(prompt, seed) { st ->
+                    _stage.value = when (st) {
+                        PicturePipeline.Stage.READING -> "İsteğinizi okuyorum…"
+                        PicturePipeline.Stage.DRAWING -> "Resmi çiziyorum…"
+                        PicturePipeline.Stage.FINISHING -> "Son rötuşlar…"
+                    }
+                }
+            }.getOrNull() ?: return Result(null, "Resmi çizemedim efendim. Resim modeli yüklenemedi ya da bellek yetmedi; uygulamayı kapatıp tekrar deneyebilir misiniz?", How.NONE, 0)
+            val scene = StudioScene(title = title(request), mode = StudioScene.MODE_PICTURE, image = encode64(jpeg), prompt = prompt, seed = seed, labels = false)
+            val said = if (previous == null) "Çizdim efendim. \"Başka bir tane\", \"daha karanlık olsun\" ya da \"3D yap\" diyebilirsiniz." else "Değiştirdim efendim."
+            return Result(scene, said, How.PICTURE, 0)
+        } finally {
+            _stage.value = null
+        }
+    }
+
+    private fun title(request: String): String = request.trim().replaceFirstChar { it.uppercase() }.take(60)
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun encode64(b: ByteArray): String = Base64.encode(b)
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun decode64(s: String): ByteArray = Base64.decode(s)
 
     private suspend fun ask(llm: LlmEngine, request: String, current: StudioScene?): Pair<StudioScene, String>? {
         val user = if (current == null) request else "Şu anki sahne:\n${current.toJson().take(6000)}\n\nİstek: $request\nSahnenin tamamını yeni haliyle ver."
@@ -143,6 +211,38 @@ Sen Rick'in Stüdyo'susun: istenen şeyi çizilecek bir sahne olarak tarif eders
 Kurallar: 1 birim yaklaşık 1 metre; zemin y=0; her şey -10..10 arasında. En fazla 150 nesne. Etiketler ve katman adları Türkçe. Gerçekçi renkler kullan. Bilmediğin sayı UYDURMA: grafikte yalnızca kullanıcının verdiği sayılar olur. Şema için mode "diagram", grafik için "chart".
 Örnek (masa): {"say":"Ahşap bir masa çizdim.","title":"Masa","light":"studio","objects":[{"id":"ust","shape":"box","pos":[0,0.75,0],"size":[1.6,0.06,0.9],"color":"#8B5A3C","group":"Masa"},{"id":"ayak1","shape":"box","pos":[0.72,0.36,0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"},{"id":"ayak2","shape":"box","pos":[-0.72,0.36,0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"},{"id":"ayak3","shape":"box","pos":[0.72,0.36,-0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"},{"id":"ayak4","shape":"box","pos":[-0.72,0.36,-0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"}]}
 """.trim()
+    }
+}
+
+/** Which way a request goes when the picture model is installed (D69). */
+object PictureWords {
+    /** Ready drawings that look like toys next to a real picture: the picture model draws these instead. */
+    val TOY_TEMPLATES = setOf("Ev", "Ağaç")
+
+    fun asks3d(norm: String): Boolean {
+        val n = " $norm "
+        return listOf(" 3d", " 3 d ", "uc boyut", "3 boyut", " modelini", " maket", " dondur", " sahne").any { n.contains(it) }
+    }
+
+    fun asksPicture(norm: String): Boolean {
+        val n = " $norm "
+        return listOf(" resim", " resmi", " gorsel", " fotograf", " tablo", " yagli boya", "suluboya", "karakalem", " portre", " manzara", " poster", " illustrasyon").any { n.contains(it) }
+    }
+
+    /** "başka bir tane", "yeniden çiz": the same request, new noise; "başka bir köpek çiz" is a new request. */
+    fun again(norm: String): Boolean {
+        val words = norm.split(' ').filter { it.isNotBlank() }
+        if (words.none { it in AGAIN }) return false
+        return words.all { it in AGAIN || it in FILLER || it.startsWith("ciz") || it.startsWith("yap") }
+    }
+
+    private val AGAIN = setOf("baska", "yeniden", "tekrar", "farkli", "degisik", "yenisini", "yenisi")
+    private val FILLER = setOf("bir", "tane", "daha", "olsun", "lutfen", "bana", "sunu", "bunu", "onu", "simdi", "hadi", "efendim", "rick")
+
+    /** A fresh request ("bir kedi çiz") rather than a change of the picture on the canvas. */
+    fun asksNew(norm: String): Boolean {
+        val n = " $norm "
+        return listOf(" ciz", " olustur", " uret").any { n.contains(it) } && !n.contains(" yeniden ciz") && !n.contains(" tekrar ciz")
     }
 }
 

@@ -23,6 +23,8 @@ class StudioModel(private val studio: Studio) {
     val history: StateFlow<List<Entry>> = _history.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
+    /** What a long drawing (a picture) is doing now; null when idle. */
+    val stage: StateFlow<String?> = studio.stage
     private val past = ArrayDeque<StudioScene?>()
     private val lock = Mutex()
 

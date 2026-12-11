@@ -138,6 +138,8 @@ class JarvisController(
         if (io.github.ahmetdurmus1218.jarvis.core.router.Guide.isDrawRequest(text)) return true
         if (!studioFocus) return false
         val now = st.scene.value ?: return false
+        // A picture on the canvas: what is said changes it ("gece olsun", "başka bir tane") (D69).
+        if (now.mode == io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE) return text.isNotBlank()
         return io.github.ahmetdurmus1218.jarvis.core.studio.StudioEdits.apply(now, text) != null
     }
 

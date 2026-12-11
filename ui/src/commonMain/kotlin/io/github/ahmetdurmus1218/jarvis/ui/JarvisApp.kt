@@ -126,6 +126,7 @@ class AppGraph(
                 eyes = { engine.vision },
                 decode = { bridge.decodeImage(it, IMAGE_SIDE) },
                 depth = { jpeg -> bridge.depth?.takeIf { it.ready() }?.estimate(jpeg) },
+                pictures = { bridge.pictures?.takeIf { it.ready() }?.maker },
             ),
         )
     }
@@ -633,6 +634,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                             controller, graph.bridge, graph.bridge.speechInput != null, studioSection,
                             installer = graph.installer,
                             depthItems = graph.bridge.depth?.let { d -> graph.registry.forPlatform(graph.bridge.platform).filter { it.group == d.group } }.orEmpty(),
+                            pictureItems = graph.bridge.pictures?.let { d -> graph.registry.forPlatform(graph.bridge.platform).filter { it.group == d.group } }.orEmpty(),
                         )
                         Tab.TOOLS -> io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsScreen(toolCards, toolsHighlight)
                         Tab.MEMORY -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {

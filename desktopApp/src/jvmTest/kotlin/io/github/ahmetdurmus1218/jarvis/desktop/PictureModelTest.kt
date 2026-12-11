@@ -1,0 +1,62 @@
+package io.github.ahmetdurmus1218.jarvis.desktop
+
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.ClipTokenizer
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
+import io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures
+import io.github.ahmetdurmus1218.jarvis.desktop.picture.OrtNet
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertTrue
+
+/**
+ * The real picture model (D69) on ONNX Runtime, when its files are at RICK_PICTURE_DIR (the Hugging
+ * Face layout: text_encoder/, unet/, vae_decoder/, tokenizer/). Skipped otherwise: CI has no 2.5 GB model.
+ * RICK_PICTURE_OUT gets the pictures, for the quality gallery (docs/QUALITY.md).
+ */
+class PictureModelTest {
+    private val dir = System.getenv("RICK_PICTURE_DIR")?.let(::File)?.takeIf { it.isDirectory }
+
+    private fun tokenizer(d: File) = ClipTokenizer(File(d, "tokenizer/vocab.json").readText(), File(d, "tokenizer/merges.txt").readText())
+
+    @Test
+    fun tokenizerMatchesTheReference() {
+        val d = dir ?: return
+        val t = tokenizer(d)
+        // From the reference CLIPTokenizer (transformers) on the same files.
+        assertContentEquals(
+            intArrayOf(49406, 320, 1579, 4558, 2761, 525, 518, 2117, 536, 3424, 267, 4774),
+            t.encode("a white horse running on the beach at sunset, professional photograph, realistic, natural light, sharp focus, highly detailed").copyOf(12),
+        )
+        System.getenv("RICK_TOKEN_CASES")?.let { File(it) }?.takeIf { it.isFile }?.readLines()?.filter { it.contains('\t') }?.forEach { line ->
+            val (text, ids) = line.split('\t')
+            assertContentEquals(ids.split(',').map { it.trim().toInt() }.toIntArray(), t.encode(text), text)
+        }
+    }
+
+    @Test
+    fun drawsRealPictures() = runBlocking {
+        val d = dir ?: return@runBlocking
+        val out = File(System.getenv("RICK_PICTURE_OUT") ?: "build/pictures").apply { mkdirs() }
+        val threads = Runtime.getRuntime().availableProcessors()
+        val pipeline = PicturePipeline(tokenizer(d)) { part ->
+            OrtNet(File(d, when (part) { PicturePipeline.Part.TEXT -> "text_encoder"; PicturePipeline.Part.UNET -> "unet"; PicturePipeline.Part.VAE -> "vae_decoder" } + "/model.onnx").path, threads)
+        }
+        val prompts = (System.getenv("RICK_PICTURE_PROMPTS")?.let { File(it).readLines() } ?: listOf("1\ta red apple on a wooden table, professional photograph, realistic"))
+            .filter { it.contains('\t') }
+        for (line in prompts) {
+            val (name, prompt) = line.split('\t', limit = 2)
+            val t0 = System.currentTimeMillis()
+            val px = pipeline.make(prompt, seed = 1)
+            val ms = System.currentTimeMillis() - t0
+            File(out, "$name.jpg").writeBytes(DesktopPictures.jpeg(px))
+            println("PICTURE $name ${ms}ms $prompt")
+            // Not blank, not one flat colour.
+            val lum = px.argb.map { ((it shr 16 and 255) + (it shr 8 and 255) + (it and 255)) / 3 }
+            val mean = lum.average()
+            val sd = kotlin.math.sqrt(lum.sumOf { (it - mean) * (it - mean) } / lum.size)
+            assertTrue(sd > 12, "$name looks flat (sd $sd)")
+        }
+    }
+}

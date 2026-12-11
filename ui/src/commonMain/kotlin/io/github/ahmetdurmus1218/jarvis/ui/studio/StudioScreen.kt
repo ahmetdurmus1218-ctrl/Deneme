@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 
 /** The Studio's four sections (D61). */
 enum class StudioSection(val label: String, val placeholder: String, val examples: List<String>) {
+    PICTURE("Resim", "Ne çizeyim? Ne derseniz çizerim…", listOf("Gün batımında sahilde koşan beyaz bir at", "Karlı dağlarda ahşap bir kulübe", "Uzayda süzülen bir astronot", "Yağmurlu gecede İstanbul sokakları", "Kedinin yağlı boya portresi", "Fütüristik bir şehir")),
     THREE_D("3D", "Ne çizeyim? (ör. güneş sistemi, DNA, ev…)", listOf("Güneş sistemini çiz", "DNA'yı 3D çiz", "Oksijen atomu çiz", "Su molekülünü göster", "Bir ev çiz", "3 kırmızı küp çiz")),
     DIAGRAM("Şema", "Adımları yazın: fikir -> taslak -> test", listOf("Fotosentezi şemayla anlat", "Su döngüsünü şemayla çiz", "fikir -> taslak -> test -> yayın")),
     CHART("Grafik", "Sayıları yazın: elma 3, armut 5 grafiği", listOf("elma 3, armut 5, muz 2,5 grafiği", "Pazartesi 12, Salı 18, Çarşamba 9 grafiği")),
@@ -67,6 +68,7 @@ enum class StudioSection(val label: String, val placeholder: String, val example
         fun of(mode: String?): StudioSection = when (mode) {
             StudioScene.MODE_DIAGRAM -> DIAGRAM
             StudioScene.MODE_CHART -> CHART
+            StudioScene.MODE_PICTURE -> PICTURE
             else -> THREE_D
         }
     }
@@ -75,6 +77,7 @@ enum class StudioSection(val label: String, val placeholder: String, val example
 /** What to tweak once something is drawn. */
 private fun editsFor(scene: StudioScene?): List<String> = when {
     scene == null -> emptyList()
+    scene.mode == StudioScene.MODE_PICTURE -> listOf("Başka bir tane", "Gece olsun", "Yağlı boya yap", "Karakalem yap", "3D yap")
     scene.mode != StudioScene.MODE_3D -> listOf("Arka planı beyaz yap")
     scene.objects.any { it.label == "Mars" } -> listOf("Mars'ı kırmızı yap", "Dünya'yı büyüt", "Ölçekli yap", "Etiketleri gizle", "Durdur")
     scene.objects.any { it.id == "cati" } -> listOf("Bahçeye havuz ekle", "Çatıyı mavi yap", "Gece yap", "Ağaç ekle")
@@ -96,15 +99,18 @@ fun StudioScreen(
     /** Downloads the depth model (D65) when the phone has none yet. */
     installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller? = null,
     depthItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
+    /** Downloads the picture model (D69) when the device has none yet. */
+    pictureItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
 ) {
     val model = controller.studio ?: return
     val scene by model.scene.collectAsState()
     val busy by model.busy.collectAsState()
+    val stage by model.stage.collectAsState()
     val history by model.history.collectAsState()
     val mode by controller.mode.collectAsState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    var section by remember { mutableStateOf(initial ?: StudioSection.of(scene?.mode)) }
+    var section by remember { mutableStateOf(initial ?: if (scene == null && bridge.pictures != null) StudioSection.PICTURE else StudioSection.of(scene?.mode)) }
     LaunchedEffect(initial) { if (initial != null) section = initial }
     // A new drawing shows its own section (a chart switches to "Grafik").
     LaunchedEffect(scene?.mode) { if (scene != null && section != StudioSection.IMAGE) section = StudioSection.of(scene?.mode) }
@@ -124,7 +130,10 @@ fun StudioScreen(
     val accent = JarvisColors.Cyan
     val theme = """{"accent":"${accent.hex()}","bg":"${JarvisColors.Background.hex()}","text":"${JarvisColors.Text.hex()}","dim":"${JarvisColors.TextDim.hex()}","surface":"${JarvisColors.SurfaceHigh.hex()}"}"""
     LaunchedEffect(surface, theme) { surface?.theme(theme) }
-    LaunchedEffect(surface, scene) { surface?.load((scene ?: StudioScene()).toJson()) }
+    // A picture is shown by Compose itself (D69); the 3D page gets an empty canvas meanwhile.
+    LaunchedEffect(surface, scene) { surface?.load((scene?.takeIf { it.mode != StudioScene.MODE_PICTURE } ?: StudioScene()).toJson()) }
+    val pictureJpeg = remember(scene?.image) { scene?.image?.let { runCatching { decode64(it) }.getOrNull() } }
+    val picture = remember(pictureJpeg) { pictureJpeg?.let { bridge.decodeBitmap(it) } }
     LaunchedEffect(surface) {
         val s = surface ?: return@LaunchedEffect
         var ready = false
@@ -168,7 +177,13 @@ fun StudioScreen(
                 .background(JarvisColors.Background, RoundedCornerShape(16.dp))
                 .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(16.dp)),
         ) {
-            if (sketch || surface == null) {
+            if (scene?.mode == StudioScene.MODE_PICTURE) {
+                if (picture != null) {
+                    androidx.compose.foundation.Image(picture, scene?.prompt, Modifier.fillMaxSize().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                } else {
+                    Text("Bu resim bu cihazda açılamadı.", color = JarvisColors.TextDim, modifier = Modifier.align(Alignment.Center))
+                }
+            } else if (sketch || surface == null) {
                 StudioSketch(scene, accent, JarvisColors.Text, JarvisColors.TextDim, JarvisColors.Background, Modifier.fillMaxSize())
             } else {
                 surface.Content(Modifier.fillMaxSize())
@@ -187,12 +202,17 @@ fun StudioScreen(
                 Column(Modifier.align(Alignment.TopStart).padding(10.dp)) {
                     if (sc.title.isNotBlank()) Text(sc.title, color = JarvisColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     sc.source?.let { Text(it, color = if (it.contains("doğrulanmadı")) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 11.sp) }
-                    if (sketch) Text("basit görünüm", color = JarvisColors.TextDim, fontSize = 10.sp)
+                    if (sketch && sc.mode != StudioScene.MODE_PICTURE) Text("basit görünüm", color = JarvisColors.TextDim, fontSize = 10.sp)
                 }
             }
             Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ToolChip("↶", "Geri al", enabled = model.canUndo()) { model.undo() }
-                if (!sketch && surface != null) {
+                if (scene?.mode == StudioScene.MODE_PICTURE) {
+                    ToolChip("JPG", "Resmi kaydet", enabled = pictureJpeg != null) {
+                        val bytes = pictureJpeg ?: return@ToolChip
+                        scope.launch { message = bridge.saveExport("rick-resim-${stamp()}.jpg", "image/jpeg", bytes)?.let { "Kaydedildi: $it" } ?: "Kaydedilemedi." }
+                    }
+                } else if (!sketch && surface != null) {
                     ToolChip("⟲", "Görünümü sıfırla") { surface.resetView() }
                     ToolChip("PNG", "Resim olarak kaydet", enabled = scene != null) { surface.exportPng() }
                     ToolChip("GLB", "3D model olarak kaydet", enabled = scene?.mode == StudioScene.MODE_3D) { surface.exportGlb() }
@@ -203,14 +223,14 @@ fun StudioScreen(
                 Row(Modifier.align(Alignment.BottomCenter).padding(10.dp).background(JarvisColors.Surface.copy(alpha = 0.9f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = accent)
                     Spacer(Modifier.width(8.dp))
-                    Text("Çiziyorum…", color = JarvisColors.Text, fontSize = 12.sp)
+                    Text(stage ?: "Çiziyorum…", color = JarvisColors.Text, fontSize = 12.sp)
                 }
             }
-            fps?.takeIf { !sketch }?.let { Text("$it fps", color = JarvisColors.TextDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
+            fps?.takeIf { !sketch && scene?.mode != StudioScene.MODE_PICTURE }?.let { Text("$it fps", color = JarvisColors.TextDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
         }
         // Rick's last word on the drawing, or a message.
         val last = history.lastOrNull()
-        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
+        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.PICTURE -> " · resim modeli"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
             Text(it, color = if (message != null) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
         // Ideas: what to draw, or what to change in this drawing.
@@ -239,6 +259,7 @@ fun StudioScreen(
             }
             bridge.depth?.let { depth -> if (installer != null) DepthOffer(depth, installer, depthItems) }
         }
+        if (section == StudioSection.PICTURE) bridge.pictures?.let { p -> if (installer != null) PictureOffer(p, installer, pictureItems) }
         // The box: type, or press the microphone and say it.
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -280,6 +301,28 @@ private fun DepthOffer(depth: io.github.ahmetdurmus1218.jarvis.ui.DepthEstimator
         }) { Text(if (busy) "İndiriliyor…" else "Derinlik modelini indir (${io.github.ahmetdurmus1218.jarvis.core.models.formatBytes(items.sumOf { it.size })})", color = JarvisColors.Cyan) }
     }
 }
+
+/** Words → a real picture needs the picture model (D69): offered on the "Resim" section, downloaded through the Kapı. */
+@Composable
+private fun PictureOffer(pictures: io.github.ahmetdurmus1218.jarvis.ui.PictureModel, installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller, items: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem>) {
+    if (items.isEmpty()) return
+    val queued by installer.queued.collectAsState()
+    val busy = items.any { it.id in queued }
+    val ready = remember(queued) { pictures.ready() }
+    if (ready) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+        Text(
+            "Ne derseniz gerçek bir resim olarak çizmem için resim modeli gerekiyor (SD-Turbo). Cihazda çalışır, istekleriniz dışarı çıkmaz. Telefonda bir resim yarım dakika ile birkaç dakika sürebilir.",
+            color = JarvisColors.TextDim, fontSize = 12.sp,
+        )
+        OutlinedButton(enabled = !busy, onClick = {
+            installer.installInBackground(items, "Stüdyo: sözden resim için resim modeli (SD-Turbo). İstekleriniz ve resimler cihazdan çıkmaz.")
+        }) { Text(if (busy) "İndiriliyor…" else "Resim modelini indir (${io.github.ahmetdurmus1218.jarvis.core.models.formatBytes(items.sumOf { it.size })})", color = JarvisColors.Cyan) }
+    }
+}
+
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+private fun decode64(s: String): ByteArray = kotlin.io.encoding.Base64.decode(s)
 
 @Composable
 private fun ToolChip(label: String, description: String, enabled: Boolean = true, onClick: () -> Unit) {

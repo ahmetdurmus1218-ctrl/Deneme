@@ -136,6 +136,7 @@ object Guide {
         val n = " ${Turkish.normalize(text)} "
         if (lost.any { n.contains(it) }) return false
         if (Regex(" (ciz|cizer misin|cizsene|ciziver|cizin|cizebilir misin)( |$)| 3d | uc boyutlu | modelle| semasini| semayla| grafigini| grafigi | diyagram").containsMatchIn(n)) return true
+        if (Regex(" (resim|resmi|resmini|gorsel|gorseli|gorselini|fotograf|fotografi|fotografini|tablo|tablosu|tablosunu|portre|portresini) (yap|yapar misin|yapsana|olustur|uret)").containsMatchIn(n)) return true
         return n.contains(" ciz") && !n.contains(" cizgi")
     }
 

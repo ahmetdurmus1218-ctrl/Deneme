@@ -330,6 +330,96 @@
         "repo": "litert-community/Depth-Anything-3-Small",
         "file": "da3_small_gpu_fp16.tflite"
       }
+    },
+    {
+      "id": "picture-sd-turbo-text",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (metin kodlayıcı)",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "schmuell/sd-turbo-ort-web",
+        "file": "text_encoder/model.onnx",
+        "saveAs": "sd-turbo-text-encoder.onnx"
+      }
+    },
+    {
+      "id": "picture-sd-turbo-unet",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (çizici (UNet))",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "schmuell/sd-turbo-ort-web",
+        "file": "unet/model.onnx",
+        "saveAs": "sd-turbo-unet.onnx"
+      }
+    },
+    {
+      "id": "picture-sd-turbo-vae",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (renklendirici (VAE))",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "schmuell/sd-turbo-ort-web",
+        "file": "vae_decoder/model.onnx",
+        "saveAs": "sd-turbo-vae-decoder.onnx"
+      }
+    },
+    {
+      "id": "picture-sd-turbo-vocab",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (sözlük)",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "schmuell/sd-turbo-ort-web",
+        "file": "tokenizer/vocab.json",
+        "saveAs": "sd-turbo-vocab.json"
+      }
+    },
+    {
+      "id": "picture-sd-turbo-merges",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (sözlük birleşimleri)",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "schmuell/sd-turbo-ort-web",
+        "file": "tokenizer/merges.txt",
+        "saveAs": "sd-turbo-merges.txt"
+      }
     }
   ]
 }

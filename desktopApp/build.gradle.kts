@@ -75,6 +75,8 @@ kotlin {
             implementation(libs.pdfbox.desktop)
             implementation(libs.commons.compress)
             implementation(libs.webview)
+            // The Studio's picture model (D69).
+            implementation(libs.onnxruntime.jvm)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

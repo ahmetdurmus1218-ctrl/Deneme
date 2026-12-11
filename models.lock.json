@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T14:30:58Z",
+  "generatedAt": "2026-12-11T06:46:37Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -353,6 +353,96 @@
       "sha256": "e170369a72ba1bba7486a4d2de555639fccd0595a9bb5b5349f7733ed4aebd1f",
       "revision": "5cd25d936e3fde2edef68f53b4123401454ac9c8",
       "origin": "hf:litert-community/Depth-Anything-3-Small@5cd25d936e3fde2edef68f53b4123401454ac9c8/da3_small_gpu_fp16.tflite",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-sd-turbo-text",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (metin kodlayıcı)",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "url": "https://huggingface.co/schmuell/sd-turbo-ort-web/resolve/ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/text_encoder/model.onnx",
+      "fileName": "sd-turbo-text-encoder.onnx",
+      "size": 681393168,
+      "sha256": "5d1f5bd3286abf26313a9e87db6fd32e47d8b1b2a84ffdf470884c3fe89497c4",
+      "revision": "ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1",
+      "origin": "hf:schmuell/sd-turbo-ort-web@ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/text_encoder/model.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-sd-turbo-unet",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (çizici (UNet))",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "url": "https://huggingface.co/schmuell/sd-turbo-ort-web/resolve/ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/unet/model.onnx",
+      "fileName": "sd-turbo-unet.onnx",
+      "size": 1733430199,
+      "sha256": "7468133d9f7babec9cf6636e160188fe25aad206792c0abdaa722edc676963c4",
+      "revision": "ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1",
+      "origin": "hf:schmuell/sd-turbo-ort-web@ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/unet/model.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-sd-turbo-vae",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (renklendirici (VAE))",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "url": "https://huggingface.co/schmuell/sd-turbo-ort-web/resolve/ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/vae_decoder/model.onnx",
+      "fileName": "sd-turbo-vae-decoder.onnx",
+      "size": 99094314,
+      "sha256": "b37a85f91a982811957abd6cfb617499742309f7b8e253240da3132e533a7605",
+      "revision": "ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1",
+      "origin": "hf:schmuell/sd-turbo-ort-web@ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/vae_decoder/model.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-sd-turbo-vocab",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (sözlük)",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "url": "https://huggingface.co/schmuell/sd-turbo-ort-web/resolve/ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/tokenizer/vocab.json",
+      "fileName": "sd-turbo-vocab.json",
+      "size": 1059962,
+      "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+      "revision": "ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1",
+      "origin": "hf:schmuell/sd-turbo-ort-web@ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/tokenizer/vocab.json",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-sd-turbo-merges",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resim modeli SD-Turbo (sözlük birleşimleri)",
+      "group": "picture-sd-turbo",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "url": "https://huggingface.co/schmuell/sd-turbo-ort-web/resolve/ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/tokenizer/merges.txt",
+      "fileName": "sd-turbo-merges.txt",
+      "size": 524619,
+      "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+      "revision": "ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1",
+      "origin": "hf:schmuell/sd-turbo-ort-web@ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/tokenizer/merges.txt",
       "host": "huggingface.co"
     }
   ]

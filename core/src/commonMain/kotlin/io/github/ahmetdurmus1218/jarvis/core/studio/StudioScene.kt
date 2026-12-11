@@ -12,7 +12,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class StudioScene(
     val title: String = "",
-    /** [MODE_3D], [MODE_DIAGRAM] or [MODE_CHART]. */
+    /** [MODE_3D], [MODE_DIAGRAM], [MODE_CHART] or [MODE_PICTURE]. */
     val mode: String = MODE_3D,
     /** Background colour (#RRGGBB); null: the theme's dark background. */
     val bg: String? = null,
@@ -34,6 +34,12 @@ data class StudioScene(
     val unit: String? = null,
     /** Where the facts came from, shown on the canvas ("Vikipedi · Fotosentez", "sizin sayılarınız"). */
     val source: String? = null,
+    /** [MODE_PICTURE]: the picture the image model made, a base64 JPEG (D69). */
+    val image: String? = null,
+    /** [MODE_PICTURE]: the English prompt the picture was made from, to change it later. */
+    val prompt: String? = null,
+    /** [MODE_PICTURE]: the noise seed, kept so a change keeps the same composition. */
+    val seed: Long = 0,
 ) {
     @Serializable
     data class Obj(
@@ -100,6 +106,10 @@ data class StudioScene(
         const val MODE_3D = "3d"
         const val MODE_DIAGRAM = "diagram"
         const val MODE_CHART = "chart"
+        const val MODE_PICTURE = "picture"
+        /** Largest picture kept in a scene (base64 characters). */
+        const val MAX_IMAGE = 3_000_000
+        private val BASE64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
         val SHAPES = setOf("sphere", "box", "cylinder", "cone", "pyramid", "torus", "ring", "plane", "tube", "line", "circle", "text", "stars", "capsule", "gem", "extrude", "relief")
         const val MAX_OBJECTS = 400
         const val MAX_NODES = 30
@@ -138,7 +148,8 @@ data class StudioScene(
                 val src = l.orEmpty().filter { it.isFinite() }
                 return List(n) { i -> (src.getOrNull(i) ?: src.firstOrNull() ?: def).coerceIn(lo, hi) }
             }
-            val mode = s.mode.takeIf { it == MODE_3D || it == MODE_DIAGRAM || it == MODE_CHART } ?: MODE_3D
+            val image = s.image?.takeIf { it.length in 16..MAX_IMAGE && BASE64.matches(it) }
+            val mode = s.mode.takeIf { it == MODE_3D || it == MODE_DIAGRAM || it == MODE_CHART || (it == MODE_PICTURE && image != null) } ?: MODE_3D
             return s.copy(
                 title = s.title.take(80),
                 mode = mode,
@@ -171,6 +182,8 @@ data class StudioScene(
                 bars = s.bars.take(MAX_BARS).filter { it.value.isFinite() }.map { it.copy(label = it.label.take(30), text = it.text?.take(20)) },
                 unit = s.unit?.take(12),
                 source = s.source?.take(60),
+                image = if (mode == MODE_PICTURE) image else null,
+                prompt = s.prompt?.take(400),
             )
         }
     }
