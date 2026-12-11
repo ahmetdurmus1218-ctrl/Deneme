@@ -23,15 +23,41 @@ val fetchSherpaAar = tasks.register("fetchSherpaAar") {
     doLast { fetchVerified(url, expected, out.get().asFile) }
 }
 
-// D69: the Studio's picture model runs on the official ONNX Runtime (onnxruntime-android). sherpa-onnx
-// carries its own build of the same runtime under the same file name; that copy is left out so the
-// official one serves both (same C API version, 1.28), and the UNet's every operator is surely there.
-val sherpaAarNoOrt = layout.buildDirectory.file("third-party/sherpa-onnx-$sherpaVersion-no-ort.aar")
-val stripSherpaOrt = tasks.register<Zip>("stripSherpaOrt") {
+// D69: the Studio's picture model runs on the official ONNX Runtime (onnxruntime-android 1.28.0). sherpa-onnx
+// carries its own build (1.28.2) under the same file name, and its libraries ask for that build's symbol
+// version (VERS_1.28.2), so one copy cannot serve both. sherpa's copy is renamed libonnxruntime-sherpa.so
+// and its libraries are pointed at it (patchelf: DT_NEEDED and the version-needs file name); the two
+// runtimes then live side by side.
+val sherpaUnpacked = layout.buildDirectory.dir("third-party/sherpa-onnx-$sherpaVersion-unpacked")
+val sherpaAarPatched = layout.buildDirectory.file("third-party/sherpa-onnx-$sherpaVersion-own-ort.aar")
+val unpackSherpaAar = tasks.register<Sync>("unpackSherpaAar") {
     dependsOn(fetchSherpaAar)
-    from(zipTree(sherpaAar)) { exclude("jni/*/libonnxruntime.so") }
-    archiveFileName.set(sherpaAarNoOrt.get().asFile.name)
-    destinationDirectory.set(sherpaAarNoOrt.get().asFile.parentFile)
+    from(zipTree(sherpaAar))
+    into(sherpaUnpacked)
+    doLast {
+        fun run(vararg cmd: String) {
+            val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            if (p.waitFor() != 0) throw GradleException("${cmd.joinToString(" ")} failed (is patchelf installed?): $out")
+        }
+        val jni = sherpaUnpacked.get().dir("jni").asFile
+        jni.listFiles()?.filter { it.isDirectory }?.forEach { abi ->
+            val ort = File(abi, "libonnxruntime.so")
+            if (!ort.isFile) return@forEach
+            val renamed = File(abi, "libonnxruntime-sherpa.so")
+            if (!ort.renameTo(renamed)) throw GradleException("could not rename ${ort.path}")
+            run("patchelf", "--set-soname", renamed.name, renamed.path)
+            abi.listFiles()?.filter { it.name.startsWith("libsherpa-onnx") && it.name.endsWith(".so") }?.forEach { lib ->
+                run("patchelf", "--replace-needed", "libonnxruntime.so", renamed.name, lib.path)
+            }
+        }
+    }
+}
+val patchSherpaAar = tasks.register<Zip>("patchSherpaAar") {
+    dependsOn(unpackSherpaAar)
+    from(sherpaUnpacked)
+    archiveFileName.set(sherpaAarPatched.get().asFile.name)
+    destinationDirectory.set(sherpaAarPatched.get().asFile.parentFile)
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
@@ -160,7 +186,7 @@ dependencies {
         // Only needed for password-protected PDFs, which are refused; saves ~7 MB.
         exclude(group = "org.bouncycastle")
     }
-    implementation(files(sherpaAarNoOrt).builtBy(stripSherpaOrt))
+    implementation(files(sherpaAarPatched).builtBy(patchSherpaAar))
     // The Studio's picture model (D69).
     implementation(libs.onnxruntime.android)
 }

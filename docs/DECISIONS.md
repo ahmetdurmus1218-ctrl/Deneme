@@ -1247,8 +1247,12 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **Motor:** ONNX Runtime 1.28.0, Android'de `onnxruntime-android`, PC'de `onnxruntime` (Maven Central).
   - 1.28 seçildi, çünkü sherpa-onnx 2.0.1 kendi `libonnxruntime` 1.28.2 kopyasını taşıyor; ikisi tek bir yerel
     kütüphaneyi paylaşmalı (aynı C API sürümü).
-  - Android'de sherpa AAR'ındaki kopya derlemede çıkarılıyor (`stripSherpaOrt`). Böylece resmi ve tam sürüm
-    ikisine de hizmet ediyor.
+  - v1.13.0'da sherpa'nın kopyası çıkarılıp resmi kopyanın ikisine de hizmet etmesi denendi. Telefonda ses tanıma
+    hemen kırıldı ("Ses tanıma hatası: OfflineRecognizer"). Nedeni: sherpa'nın kütüphaneleri sembolleri
+    `VERS_1.28.2` sürüm etiketiyle istiyor, resmi kopya ise `VERS_1.28.0` veriyor.
+  - v1.13.1 çözümü: sherpa'nın kopyası `libonnxruntime-sherpa.so` adını alıyor. Sherpa kütüphanelerinin
+    `DT_NEEDED` ve sürüm gereksinimi kayıtları `patchelf` ile bu ada çevriliyor (`unpackSherpaAar`). İki motor
+    yan yana duruyor ve her biri kendi sürümüyle bağlanıyor. CI'da `patchelf` kuruluyor.
 - **Ortak kod (`:core`, `studio/picture`):**
   - `ClipTokenizer`: CLIP BPE. Hugging Face'in başvuru tokenizer'ıyla 9 örnekte birebir aynı; "!" dolgu
     belirteci olarak ayrı kesiliyor.

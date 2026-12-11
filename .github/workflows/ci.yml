@@ -34,6 +34,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install patchelf (sherpa-onnx runtime rename, D69)
+        run: sudo apt-get install -y patchelf
       - uses: gradle/actions/setup-gradle@v4
       - name: Playwright + Chromium
         run: |
@@ -66,6 +68,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install patchelf (sherpa-onnx runtime rename, D69)
+        run: sudo apt-get install -y patchelf
       - uses: gradle/actions/setup-gradle@v4
       - name: Whisper files for the PC microphone test (from models.lock.json, SHA-256 checked)
         uses: actions/cache@v4
