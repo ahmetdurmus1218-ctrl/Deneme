@@ -167,7 +167,7 @@ object StudioEdits {
         if (has("canlandir", "hareket ettir", "oynat")) return Edited(s.copy(animate = true), "Hareketlendirdim.")
         if (has(" dondur", "etrafinda don", "yavasca don") && Colors.find(n.trim()) == null) return Edited(s.copy(animate = true, spin = if (has("hizli")) 8.0 else 3.0), "Döndürüyorum.")
         // Light.
-        if (has("gece yap", "karanlik yap")) return Edited(s.copy(light = "space", bg = null), "Geceye çevirdim.")
+        if (has("gece yap", "karanlik yap")) return Edited(s.copy(light = if (s.light == "space") "space" else "night", bg = null), "Geceye çevirdim.")
         if (has("gunduz yap", "aydinlik yap")) return Edited(s.copy(light = "day", bg = null), "Gündüze çevirdim.")
         if (has("arka plan", "arkaplan")) Colors.find(n.trim())?.let { c -> return Edited(s.copy(bg = c), "Arka planı değiştirdim.") }
 
@@ -247,7 +247,7 @@ object StudioEdits {
         }
         val shape = StudioTemplates.shapeIn(n) ?: return null
         val count = Regex(" (\\d{1,2}) ").find(n)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 12) ?: 1
-        val y = if (s.light == "space") 0.0 else 0.9
+        val y = if (s.light == "space") 0.0 else 0.9 // night scenes stand on their ground too
         val added = (0 until count).map { i -> Obj("yeni-$shape-${s.objects.size + i}", shape, listOf(maxX + 1.6 + i * 2.0, y, 0.0), StudioTemplates.sizeOf(shape), color = color ?: "#38D6FF", group = "Eklenenler", metal = 0.2) }
         return Edited(s.copy(objects = s.objects + added), if (count > 1) "$count nesne ekledim." else "Ekledim.")
     }

@@ -24,6 +24,38 @@ jobs:
       - name: Studio page is offline
         run: bash tools/check-studio-offline.sh
 
+  gallery:
+    name: Studio gallery (D68)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Playwright + Chromium
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Draw, check and compare with the approved pictures
+        env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+        run: |
+          set +e
+          bash tools/studio-gallery.sh --check
+          code=$?
+          # 2 = a picture changed and waits for the owner's approval: fine while working, a release waits.
+          if [ $code -eq 2 ]; then echo "::warning::Studio pictures changed: they wait for approval before a release"; exit 0; fi
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-gallery
+          path: build/studio-gallery/out/
+          retention-days: 14
+
   build:
     name: Build, test, lint (Android + JVM)
     runs-on: ubuntu-latest

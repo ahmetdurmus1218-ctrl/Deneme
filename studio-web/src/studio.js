@@ -58,11 +58,21 @@ let dirty = true;
 let frames = 0, fpsT = performance.now(), fps = 60, busy = 0, lastDrawn = 0;
 
 controls.addEventListener('change', () => { dirty = true; });
+let framing = null, touched = false;
+controls.addEventListener('start', () => { touched = true; });
 
 // Some phones' WebViews draw nothing through the glow (its half-float buffers) or nothing at all, with no
 // error: the screen just stays empty. One look at a test picture tells: glow off, or the app's own sketch.
 let useComposer = true, checked = false;
-function renderFrame() { if (useComposer && wantGlow) composer.render(); else renderer.render(scene, camera); }
+function renderFrame() {
+  if (useComposer && wantGlow) composer.render(); else renderer.render(scene, camera);
+  // Labels on top, crisp: a second pass over layer 1 only, without the background.
+  if (!labelSprites.length) return;
+  declutter();
+  const bg = scene.background;
+  scene.background = null; camera.layers.set(1); renderer.autoClear = false;
+  try { renderer.render(scene, camera); } finally { renderer.autoClear = true; camera.layers.set(0); scene.background = bg; }
+}
 function selfTest() {
   const gl = renderer.getContext();
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -102,6 +112,9 @@ function resize() {
   selfTest();
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
+  // A drawing framed for one shape of view is framed again for the new one (D68: on the phone the first
+  // frame comes after loading, and a solar system framed for a square was cut off in a tall view).
+  if (framing && !touched && current && current.mode === '3d') { frame3d(framing.pts, framing.target, framing.dir); controls.update(); }
   dirty = true;
   if (current && current.mode !== '3d') draw2d(current);
 }
@@ -121,6 +134,23 @@ function glowTexture(color) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+const LABEL_HEIGHT = 0.036; // of the view's height
+
+// Labels that would cover one another: the nearer one stays, the others wait until there is room
+// (turning the view, or zooming in). Checked on screen, every frame.
+const lp = new THREE.Vector3();
+function declutter() {
+  root.updateMatrixWorld();
+  const t = Math.tan(camera.fov * DEG / 2), placed = [];
+  const items = labelSprites.map(s => { s.getWorldPosition(lp); const d = lp.distanceToSquared(camera.position); lp.project(camera); return { s, x: lp.x, y: lp.y, z: lp.z, d }; })
+    .sort((a, b) => a.d - b.d);
+  for (const it of items) {
+    const hw = it.s.scale.x / 2 / (t * camera.aspect), hh = it.s.scale.y / 2 / t;
+    const free = it.z < 1 && !placed.some(p => Math.abs(p.x - it.x) < p.hw + hw && Math.abs(p.y - it.y) < p.hh + hh);
+    it.s.visible = free;
+    if (free) placed.push({ x: it.x, y: it.y, hw, hh });
+  }
+}
 function labelSprite(text, size = 28, scale = 1) {
   const c = document.createElement('canvas'); const g = c.getContext('2d');
   const font = `600 ${size}px Inter, Roboto, "Segoe UI", sans-serif`;
@@ -130,8 +160,12 @@ function labelSprite(text, size = 28, scale = 1) {
   g.fillStyle = 'rgba(8,14,22,.74)'; g.beginPath(); g.roundRect(0, 0, c.width, c.height, c.height / 2); g.fill();
   g.fillStyle = '#E3F2FA'; g.textBaseline = 'middle'; g.fillText(text, size / 2, c.height / 2 + 1);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
-  const k = 0.0075 * scale; s.scale.set(c.width * k, c.height * k, 1); s.renderOrder = 10;
+  // The same size on screen however far it is (a planet's name in a whole solar system stays readable),
+  // and drawn after the glow (D68: glowing labels were a blur).
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, sizeAttenuation: false, toneMapped: false }));
+  const k = LABEL_HEIGHT * Math.tan(camera.fov * Math.PI / 360) * 2 * scale / c.height;
+  s.scale.set(c.width * k, c.height * k, 1); s.renderOrder = 10;
+  s.layers.set(1);
   return s;
 }
 
@@ -200,6 +234,36 @@ function reliefGeometry(o) {
       if (Math.max(a, b, d) - Math.min(a, b, d) > steep) continue;
       keep.push(src[t], src[t + 1], src[t + 2]);
     }
+    // The outline follows the grid's cells, so it is a staircase: its points are pulled towards their
+    // neighbours along the edge a few times, which rounds it (D68).
+    const used = new Uint8Array(pos.count);
+    for (const v of keep) used[v] = 1;
+    const edge = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (!used[i]) continue;
+      const x = i % cols, y = (i / cols) | 0;
+      let out = false;
+      for (let dy = -1; dy <= 1 && !out; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= cols || yy >= rows || !used[yy * cols + xx]) { out = true; break; }
+      }
+      if (out) edge.push(i);
+    }
+    const onEdge = new Uint8Array(pos.count);
+    for (const i of edge) onEdge[i] = 1;
+    for (let pass = 0; pass < 4; pass++) {
+      const moved = edge.map(i => {
+        const x = i % cols, y = (i / cols) | 0;
+        let sx = 0, sz = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy, j = yy * cols + xx;
+          if (xx < 0 || yy < 0 || xx >= cols || yy >= rows || !onEdge[j]) continue;
+          sx += pos.getX(j); sz += pos.getZ(j); n++;
+        }
+        return [sx / n, sz / n];
+      });
+      edge.forEach((i, k) => { pos.setX(i, (pos.getX(i) + moved[k][0]) / 2); pos.setZ(i, (pos.getZ(i) + moved[k][1]) / 2); });
+    }
     // Only the points still in use: the view frames the subject, and an exported GLB carries no hidden cells.
     const map = new Map(), at = [], col = [];
     const index = keep.map(v => {
@@ -254,9 +318,11 @@ function material(o) {
     };
     return m;
   }
+  // At night whatever glows a little is a lit window or lamp: warm light.
+  const lit = lightMode === 'night' && glow > 0;
   return new THREE.MeshStandardMaterial({
     color, roughness: o.flat ? 0.85 : 0.5, metalness: o.metal || 0, flatShading: !!o.flat,
-    emissive: color, emissiveIntensity: glow * 0.9, transparent: opacity < 1, opacity,
+    emissive: lit ? new THREE.Color('#FFC46B') : color, emissiveIntensity: lit ? 2.4 : glow * 0.9, transparent: opacity < 1, opacity,
     side: (o.shape === 'ring' || o.shape === 'plane') ? THREE.DoubleSide : THREE.FrontSide,
   });
 }
@@ -289,16 +355,18 @@ function backdrop(bg) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+let lightMode = 'studio';
 function build3d(sc) {
   const L = sc.light || 'studio';
-  const bg = sc.bg || (L === 'space' ? theme.bg : L === 'day' ? '#0E1822' : '#0B1118');
+  lightMode = L;
+  const bg = sc.bg || (L === 'space' ? theme.bg : L === 'night' ? '#070C16' : L === 'day' ? '#0E1822' : '#0B1118');
   if (scene.background?.isTexture) scene.background.dispose();
   scene.background = L === 'space' || sc.bg ? new THREE.Color(bg) : backdrop(bg);
   scene.environment = room;
-  scene.environmentIntensity = L === 'space' ? 0.12 : 0.3;
-  wantGlow = L === 'space' || (sc.objects || []).some(o => (o.glow || 0) >= 0.5);
-  bloom.strength = L === 'space' ? 0.85 : 0.28;
-  bloom.threshold = L === 'space' ? 0.5 : 0.85;
+  scene.environmentIntensity = L === 'space' ? 0.12 : L === 'night' ? 0.06 : 0.3;
+  wantGlow = L === 'space' || L === 'night' || (sc.objects || []).some(o => (o.glow || 0) >= 0.5);
+  bloom.strength = L === 'space' ? 0.85 : L === 'night' ? 0.7 : 0.28;
+  bloom.threshold = L === 'space' ? 0.5 : L === 'night' ? 0.6 : 0.85;
   bloom.radius = 0.45;
 
   const glowSun = (sc.objects || []).find(o => (o.glow || 0) >= 0.9 && o.shape === 'sphere' && radiusOf(o) > 0.5);
@@ -308,6 +376,12 @@ function build3d(sc) {
     key.position.copy(glowSun ? v3(glowSun.pos) : new THREE.Vector3(4, 6, 8));
     lights.add(key);
     const rim = new THREE.DirectionalLight(0x9d7cff, 1.0); rim.position.set(-6, -2, -4); lights.add(rim);
+  } else if (L === 'night') {
+    // Moonlight: dim and blue, with soft shadows; lit windows glow warm.
+    lights.add(new THREE.HemisphereLight(0x5a6f9c, 0x0a0d14, 0.35));
+    const moon = new THREE.DirectionalLight(0xa9c4ff, 0.9);
+    moon.position.set(-6, 10, 4); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.bias = -0.0005;
+    lights.add(moon);
   } else {
     lights.add(new THREE.HemisphereLight(L === 'day' ? 0xbfe3ff : 0xcfe0f0, 0x1b2430, L === 'day' ? 0.7 : 0.55));
     const sun = new THREE.DirectionalLight(0xfff0dc, L === 'day' ? 2.6 : 2.0);
@@ -391,7 +465,9 @@ function build3d(sc) {
   // never a small thing in a big empty frame.
   const off = camera.position.clone().sub(target);
   if (off.lengthSq() < 1e-6) off.set(0, 0, 1);
-  frame3d(framePoints(box, target), target, off.normalize());
+  framing = { pts: framePoints(box, target), target: target.clone(), dir: off.normalize().clone() };
+  touched = false;
+  frame3d(framing.pts, framing.target, framing.dir);
   controls.target.copy(target);
   // The sun's shadow covers the drawing, however big it is.
   const sun = lights.children.find(l => l.isDirectionalLight && l.castShadow);
@@ -415,9 +491,9 @@ function framePoints(box, target) {
   const pts = [], v = new THREE.Vector3();
   root.traverse(o => {
     if (o.isSprite && o.parent === root) {
-      const hw = o.scale.x / 2, hh = o.scale.y / 2;
-      for (const [dx, dy] of [[-hw, -hh], [hw, hh], [-hw, hh], [hw, -hh]]) pts.push(o.position.clone().add(new THREE.Vector3(dx, dy, 0)));
-      return;
+      if (!o.layers.isEnabled(1)) return;
+      // A label is the same size on screen at any distance: it is kept in view by its own half size.
+      const p = o.position.clone(); p.label = [o.scale.x / 2, o.scale.y / 2]; pts.push(p); return;
     }
     // Orbits count (what moves along them must stay in view); a floor does not.
     if (!o.isMesh || !o.geometry || o.geometry.type === 'PlaneGeometry') return;
@@ -436,7 +512,12 @@ function frame3d(corners, target, dir) {
     camera.position.copy(target).addScaledVector(dir, d);
     camera.lookAt(target); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
     const v = new THREE.Vector3();
-    return corners.every(c => { v.copy(c).project(camera); return v.z < 1 && Math.abs(v.x) < 0.86 && Math.abs(v.y) < 0.8; });
+    const t = Math.tan(camera.fov * DEG / 2);
+    return corners.every(c => {
+      v.copy(c).project(camera);
+      const hx = c.label ? c.label[0] / (t * camera.aspect) : 0, hy = c.label ? c.label[1] / t : 0;
+      return v.z < 1 && Math.abs(v.x) + hx < (c.label ? 0.97 : 0.86) && Math.abs(v.y) + hy < (c.label ? 0.94 : 0.8);
+    });
   };
   let lo = 0.3, hi = 4;
   while (!fits(hi) && hi < 5000) hi *= 2;
@@ -460,11 +541,13 @@ function draw2d(sc) {
   // that it reads top to bottom.
   const [vw, vh] = view();
   const portrait = vh > vw * 1.1;
-  const W = portrait ? 620 : 1000, H = portrait ? 1000 : 620;
+  // On a phone the virtual canvas is small, so that the text comes out at a readable size (D68: the gallery
+  // showed 9 px words on a phone).
+  const W = portrait ? 420 : 1000, H = portrait ? 760 : 620;
   let svg = '';
   if (sc.mode === 'diagram') {
     const nodes = sc.nodes || [];
-    const pad = 80, bh = 54;
+    const pad = portrait ? 44 : 80, bh = 54;
     const at = n => {
       const x = portrait ? n.y : n.x, y = portrait ? n.x : n.y;
       return { x: pad + 30 + (x / 100) * (W - 2 * pad - 60), y: pad + (y / 100) * (H - 2 * pad) };
@@ -472,15 +555,19 @@ function draw2d(sc) {
     // Boxes as wide as the closest neighbours on the same row allow.
     let gap = 1e9;
     for (const a of nodes) for (const b of nodes) if (a !== b) { const p = at(a), q = at(b); if (Math.abs(p.y - q.y) < bh * 1.4) gap = Math.min(gap, Math.abs(p.x - q.x)); }
-    const bw = Math.max(110, Math.min(220, gap - 16));
+    const bw = Math.max(72, Math.min(220, gap - 12));
+    // Words on up to three lines; narrow boxes take a smaller letter.
     const lines = (t) => {
-      const max = Math.floor(bw / 9.5);
-      if (t.length <= max) return [t];
-      const words = t.split(' '); let a = '';
-      while (words.length && (a + ' ' + words[0]).trim().length <= max) a = (a + ' ' + words.shift()).trim();
-      if (!a) a = words.shift();
-      const rest = words.join(' ');
-      return [a, rest.length > max ? rest.slice(0, max - 1) + '…' : rest].filter(Boolean);
+      const max = Math.max(6, Math.floor(bw / (bw < 110 ? 7.6 : 9.5)));
+      const words = String(t).split(' '), out = [];
+      while (words.length && out.length < 3) {
+        let a = '';
+        while (words.length && (a + ' ' + words[0]).trim().length <= max) a = (a + ' ' + words.shift()).trim();
+        if (!a) { const w = words.shift(); a = w.length > max ? w.slice(0, max - 1) + '…' : w; }
+        out.push(a);
+      }
+      if (words.length) out[out.length - 1] = out[out.length - 1].slice(0, max - 1) + '…';
+      return out;
     };
     const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
     const edges = (sc.edges || []).map(e => {
@@ -498,7 +585,7 @@ function draw2d(sc) {
     const boxes = nodes.map(n => {
       const p = at(n); const c = n.color || (n.main ? '#3DDC97' : null);
       const fill = c ? hexA(c, 0.14) : theme.surface, stroke = c || 'rgba(150,185,215,.32)';
-      const ls = lines(n.text), fs = ls.length > 1 ? 14 : 16;
+      const ls = lines(n.text), fs = bw < 110 ? 12 : ls.length > 1 ? 14 : 16;
       const y0 = p.y + fs * 0.36 - (ls.length - 1) * fs * 0.6;
       return `<g><rect x="${p.x - bw / 2}" y="${p.y - bh / 2}" width="${bw}" height="${bh}" rx="13" fill="${fill}" stroke="${stroke}" stroke-width="${c ? 1.8 : 1.2}"/>` +
         `<text fill="${c || theme.text}" font-size="${fs}" font-weight="${c ? 650 : 500}" text-anchor="middle">${ls.map((l, i) => `<tspan x="${p.x}" y="${y0 + i * fs * 1.2}">${esc(l)}</tspan>`).join('')}</text></g>`;
@@ -507,8 +594,10 @@ function draw2d(sc) {
   } else {
     const bars = sc.bars || [];
     const max = Math.max(...bars.map(b => Math.abs(b.value)), 1e-9);
-    const left = portrait ? 170 : 220, right = 130, top = 60;
-    const row = Math.min(portrait ? 80 : 64, (H - top - 90) / Math.max(1, bars.length));
+    const left = portrait ? 120 : 220, right = portrait ? 78 : 130;
+    const row = Math.min(portrait ? 78 : 64, (H - 150) / Math.max(1, bars.length));
+    // The bars in the middle of the frame, not stuck to its top.
+    const top = Math.max(50, (H - bars.length * row - (sc.source ? 50 : 0)) / 2);
     const unit = sc.unit ? ' ' + esc(sc.unit) : '';
     svg = `<defs><linearGradient id="gb" x1="0" x2="1"><stop offset="0" stop-color="${hexA(theme.accent, 0.45)}"/><stop offset="1" stop-color="${theme.accent}"/></linearGradient></defs>` +
       bars.map((b, i) => {

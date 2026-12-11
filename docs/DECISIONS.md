@@ -1201,3 +1201,33 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Şablonların önce/sonra görüntüleri karşılaştırıldı.
   - Emülatör testine yeni bir adım eklendi. Stüdyo'da "Bir ev çiz" seçiliyor ve ekran görüntüsünde tuvalin
     ortasının en az %4'ünün çizim olması gerekiyor. Ardından parmakla sürüklenince görüntünün değişmesi gerekiyor.
+
+## D68 — Kalite kapısı: galeri, otomatik kontroller, hakem, kullanıcı onayı (v1.12.0)
+- **İstek:** Kullanıcı, her düzeltmeden sonra yeni bir eksik bulmaktan bıktı. Aşamaları denetleyen, düzelten ve
+  onaylayan bir sistem istedi.
+- **Neden gerekliydi:** Sorunlar ilk kez kullanıcının telefonunda görülüyordu. Çünkü sürümden önce kimse çizimlerin
+  kendisine bakmıyordu. Testler yalnızca verinin doğruluğunu ölçüyordu.
+- **Çözüm:** `docs/QUALITY.md`
+  - `StudioGalleryTest`: 28 istek gerçek Stüdyo koduyla çiziliyor.
+  - `tools/studio-gallery.cjs`: her sahne telefonun gösterdiği yoldan ve masaüstü yolundan çiziliyor. Ardından
+    boşluk, kadraj, telefon ile masaüstünün aynılığı ve onaylı halden fark ölçülüyor; sonuç bir galeri sayfası.
+  - Onaylı resimler `tools/studio-gallery/approved/` klasöründe duruyor. `release.yml` onaysız ya da değişmiş
+    resim varken sürüm çıkarmıyor.
+- **İlk çalıştırmada bulunanlar** (hepsi düzeltildi):
+  - Telefonda ilk kare sayfa yüklendikten sonra istendiği için çizim kare görünüme göre kadrajlanıyordu.
+    Güneş sistemi uzun ekranda kesiliyordu. Artık görünümün biçimi değişince, kullanıcı görünüme dokunmadıysa
+    çizim yeniden kadrajlanıyor.
+  - Etiketler parlamadan geçip bulanıklaşıyordu; güneş sisteminde okunamayacak kadar küçüktü.
+    - Artık ayrı bir geçişte, parlamasız çiziliyorlar.
+    - Ekranda hep aynı boydalar (görünümün yüksekliğinin %3,6'sı).
+    - Üst üste binenlerden uzaktaki gizleniyor.
+    - Kadraj etiketlerin kendisini de içine alıyor.
+  - Şema ve grafik yazıları telefonda yaklaşık 9 px'ti. Telefonda sanal tuval küçültüldü (420x760). Grafik
+    ortalandı. Şema kutuları artık çakışmıyor; yazılar üç satıra kadar sarılıyor.
+  - "Gece yap" uzay ışığına geçiyordu ve ev bembeyaz bir lekeye dönüyordu. Yeni `night` ışığı: soluk mavi ay
+    ışığı ve gölge; hafif parlayan pencereler sıcak sarı yanıyor.
+  - Fotoğraftan 3D'de konunun kenarı ızgara yüzünden basamaklıydı. Kenar noktaları dört geçişte komşularına
+    doğru çekiliyor; kenar yuvarlanıyor.
+- **Sınır:** Dil modelinin basit şekillerle kurduğu çizimler (kedi, araba) bu yolla "profesyonel" olamaz.
+  Bunun için resim üreten model ve gerçek 3D varlık kütüphanesi gerekiyor. Bu ikisi şu an ağ izni ve GitHub
+  Actions engeli yüzünden bekliyor (PLAN).

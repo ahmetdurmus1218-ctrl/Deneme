@@ -16,7 +16,7 @@ data class StudioScene(
     val mode: String = MODE_3D,
     /** Background colour (#RRGGBB); null: the theme's dark background. */
     val bg: String? = null,
-    /** space (dark, glowing), studio (soft light with shadows) or day (bright sky). */
+    /** space (dark, glowing), studio (soft light with shadows), day (bright sky) or night (moonlight, lit windows). */
     val light: String = "studio",
     /** Camera position [x, y, z]; null: chosen to fit everything. */
     val camera: List<Double>? = null,
@@ -143,7 +143,7 @@ data class StudioScene(
                 title = s.title.take(80),
                 mode = mode,
                 bg = s.bg?.let(Colors::hex),
-                light = s.light.takeIf { it in setOf("space", "studio", "day") } ?: "studio",
+                light = s.light.takeIf { it in setOf("space", "studio", "day", "night") } ?: "studio",
                 camera = s.camera?.let { v(it, 3, -200.0, 200.0, 10.0) },
                 target = s.target?.let { v(it, 3, -200.0, 200.0, 0.0) },
                 spin = s.spin.takeIf { it.isFinite() }?.coerceIn(-10.0, 10.0) ?: 0.0,

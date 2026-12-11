@@ -24,6 +24,27 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad tag '$TAG'"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
+  gallery:
+    # D68: no release while a Studio picture fails its checks or waits for the owner's approval.
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Playwright + Chromium
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Every picture checked and approved
+        env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+        run: bash tools/studio-gallery.sh --check
+
   android:
     needs: meta
     runs-on: ubuntu-latest
@@ -110,7 +131,7 @@ jobs:
           enableCrossOsArchive: true
 
   publish:
-    needs: [meta, android, windows]
+    needs: [meta, gallery, android, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
