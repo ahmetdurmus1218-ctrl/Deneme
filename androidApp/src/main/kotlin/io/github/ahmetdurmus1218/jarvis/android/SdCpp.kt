@@ -91,6 +91,30 @@ object SdCpp {
         return List(frames) { f -> GgufPictureModel.pixelsFromRgb(rgb.copyOfRange(f * size, (f + 1) * size), width, height, channels) }
     }
 
+    /** D82: the engine seen from the Studio while it draws (steps, a first look, "Durdur"). */
+    val watch: io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch = object : io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch {
+        override fun state(): io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.State {
+            val v = IntArray(4)
+            if (available) nativeProgress(v)
+            val phases = io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.entries
+            return io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.State(phases.getOrElse(v[0]) { phases[0] }, v[1], v[2], v[3])
+        }
+
+        override fun preview(): ImageTo3D.Pixels? {
+            if (!available) return null
+            val dims = IntArray(3)
+            val rgb = nativePreview(dims) ?: return null
+            return runCatching { GgufPictureModel.pixelsFromRgb(rgb, dims[0], dims[1], dims[2]) }.getOrNull()
+        }
+
+        override fun cancel() {
+            if (available) nativeCancel()
+        }
+    }
+
+    private external fun nativeProgress(out: IntArray)
+    private external fun nativePreview(out: IntArray): ByteArray?
+    private external fun nativeCancel()
     private external fun nativeOpen(model: String, tinyDecoder: String?, threads: Int): Long
     private external fun nativeDraw(
         ctx: Long, prompt: String, seed: Long, steps: Int, width: Int, height: Int, method: String, cfg: Float, out: IntArray,

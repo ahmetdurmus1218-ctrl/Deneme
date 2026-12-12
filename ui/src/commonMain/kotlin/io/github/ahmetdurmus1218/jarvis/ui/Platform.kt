@@ -440,6 +440,14 @@ interface PictureModel {
     val choices: List<PictureModel> get() = listOf(this)
     /** How the Studio offers it for download; null: never offered (an older model kept for those who have it). */
     val offer: PictureOffer? get() = null
+    /** True for a model that takes minutes here (Z-Image on a phone's CPU, D82). */
+    val slow: Boolean get() = false
+    /** D82: true when a slow best model and a quick one are both ready, so the Studio lets the user pick. */
+    val quickChoice: Boolean get() = false
+    /** D82: draw with the quick model even though a better one is ready. */
+    var quick: Boolean
+        get() = false
+        set(_) {}
 }
 
 /** The Studio's download offer for one picture model: what it is, the button, and the reason on the approval screen. */

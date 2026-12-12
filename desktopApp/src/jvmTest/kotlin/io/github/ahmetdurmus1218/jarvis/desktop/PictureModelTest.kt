@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.desktop
 
+import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.ClipTokenizer
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
 import io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures
@@ -123,5 +124,70 @@ class SdCliTest {
             val sd = kotlin.math.sqrt(lum.sumOf { (it - mean) * (it - mean) } / lum.size)
             assertTrue(sd > 12, "$name looks flat (sd $sd)")
         }
+    }
+
+    @Test
+    fun sdCliProgressIsReadFromItsOwnBars() {
+        val p = io.github.ahmetdurmus1218.jarvis.desktop.picture.SdCliWatch
+        fun st(tail: String, before: Boolean = false) = p.parse(tail, before).let { Triple(it.phase, it.done, it.total) }
+        assertEquals(Triple(io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.LOADING, 0, 0), st("[INFO ] loading model\n"))
+        assertEquals(Triple(io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.LOADING, 300, 686), st("  |######    | 300/686 -   0.51MB/s\r"))
+        assertEquals(Triple(io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.SAMPLING, 3, 8), st("|####| 686/686 - 0.5MB/s\n  |=====>      | 3/8 - 24.10s/it\r"))
+        assertEquals(Triple(io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.SAMPLING, 3, 8), st("|=====| 3/8 - 1.52it/s"))
+        assertEquals(Triple(io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.DECODING, 0, 0), st("|==========| 8/8 - 24.10s/it\n"))
+        // The decoder is read only after the last step (seen in a real run): that is the finishing, not a new loading.
+        assertEquals(Triple(io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.DECODING, 0, 0), st("|=====| 7/8 - 3.1s/it|==========| 8/8 - 3.1s/it\n  |####  | 98/138 - 20.1MB/s"))
+        assertEquals(Triple(io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.DECODING, 0, 0), st("  |####  | 98/138 - 20.1MB/s", before = true))
+        assertTrue(p.parse("|==========| 8/8 - 24.10s/it\n", false).sampled)
+        assertEquals(
+            listOf("--preview", "proj", "--preview-path", File("p.png").absolutePath, "--preview-interval", "1"),
+            io.github.ahmetdurmus1218.jarvis.desktop.picture.SdCli.previewArgs(File("p.png")),
+        )
+    }
+
+    /** D82, real: a Z-Image picture shows its steps and a first look, and "Durdur" ends sd-cli at once. */
+    @Test
+    fun zImageShowsItsStepsAndStops() {
+        val d = System.getenv("JARVIS_ZIMAGE_DIR")?.let(::File) ?: return
+        val zip = System.getenv("JARVIS_SDCLI_ZIP")?.let(::File) ?: return
+        val bin = kotlin.io.path.createTempDirectory("sdbin").toFile()
+        val size = System.getenv("RICK_ZIMAGE_SIZE")?.toInt() ?: 256
+        val job = io.github.ahmetdurmus1218.jarvis.ui.studio.ZImagePictureModel.Job(
+            File(d, "z.gguf").path, File(d, "q.gguf").path, File(d, "ae.safetensors").path, "a red apple on a wooden table", 11, size, size,
+        )
+        val sd = io.github.ahmetdurmus1218.jarvis.desktop.picture.SdCli
+        fun watchWhile(stopAtStep: Int?): Pair<ImageTo3D.Pixels?, List<String>> {
+            val seen = mutableListOf<String>()
+            var result: ImageTo3D.Pixels? = null
+            val t = Thread { result = sd.zimage(zip, bin, job) }.apply { start() }
+            var version = 0
+            var stopped = false
+            while (t.isAlive) {
+                val s = sd.watch.state()
+                val line = "${s.phase} ${s.done}/${s.total}"
+                if (seen.lastOrNull() != line) { seen += line; println("WATCH $line") }
+                if (s.previewVersion != version && s.previewVersion != 0) {
+                    version = s.previewVersion
+                    sd.watch.preview()?.let { seen += "preview ${it.width}x${it.height}" }
+                }
+                if (!stopped && stopAtStep != null && s.phase == io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch.Phase.SAMPLING && s.done >= stopAtStep) {
+                    stopped = true
+                    val t0 = System.currentTimeMillis()
+                    sd.watch.cancel()
+                    t.join(30_000)
+                    seen += "stopped in ${System.currentTimeMillis() - t0} ms"
+                }
+                Thread.sleep(300)
+            }
+            t.join()
+            return result to seen
+        }
+        val (picture, steps) = watchWhile(null)
+        assertEquals(size, picture?.width)
+        assertTrue(steps.any { it.startsWith("SAMPLING") && it.endsWith("/8") }, "$steps")
+        assertTrue(steps.any { it.startsWith("preview") }, "a first look comes while it draws: $steps")
+        val (none, stopSteps) = watchWhile(stopAtStep = 2)
+        assertEquals(null, none, "a stopped drawing gives no picture")
+        println("STOP ${stopSteps.last { it.startsWith("stopped") }}")
     }
 }

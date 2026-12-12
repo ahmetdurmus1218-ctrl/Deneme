@@ -54,6 +54,11 @@ class Studio(
     /** What a long drawing is doing right now ("Resmi çiziyorum…"), null when idle. */
     val stage: StateFlow<String?> = _stage.asStateFlow()
 
+    private val _preview = MutableStateFlow<ByteArray?>(null)
+
+    /** A rough look at the picture being drawn (D82), null when there is none. */
+    val preview: StateFlow<ByteArray?> = _preview.asStateFlow()
+
     data class Result(val scene: StudioScene?, val said: String, val how: How, val ms: Long)
 
     suspend fun draw(request: String, current: StudioScene?): Result {
@@ -131,20 +136,22 @@ class Studio(
         try {
             _stage.value = "İsteğinizi anlıyorum…"
             val prompt = english ?: PicturePrompt.make(request, model(), previous).english
-            val jpeg = runCatching {
-                maker.make(prompt, seed) { st ->
-                    _stage.value = when (st) {
-                        PicturePipeline.Stage.READING -> "İsteğinizi okuyorum…"
-                        PicturePipeline.Stage.DRAWING -> "Resmi çiziyorum…"
-                        PicturePipeline.Stage.FINISHING -> "Son rötuşlar…"
-                    }
+            val jpeg = try {
+                maker.make(prompt, seed) { p ->
+                    _stage.value = p.text()
+                    p.preview?.let { _preview.value = it }
                 }
-            }.getOrNull() ?: return Result(null, "Resmi çizemedim efendim. Resim modeli yüklenemedi ya da bellek yetmedi; uygulamayı kapatıp tekrar deneyebilir misiniz?", How.NONE, 0)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // "Durdur": the engine was told to stop; nothing to say here
+            } catch (e: Exception) {
+                null
+            } ?: return Result(null, "Resmi çizemedim efendim. Resim modeli yüklenemedi ya da bellek yetmedi; uygulamayı kapatıp tekrar deneyebilir misiniz?", How.NONE, 0)
             val scene = StudioScene(title = title(request), mode = StudioScene.MODE_PICTURE, image = encode64(jpeg), prompt = prompt, seed = seed, labels = false)
             val said = if (previous == null) "Çizdim efendim. \"Başka bir tane\", \"daha karanlık olsun\" ya da \"3D yap\" diyebilirsiniz." else "Değiştirdim efendim."
             return Result(scene, said, How.PICTURE, 0)
         } finally {
             _stage.value = null
+            _preview.value = null
         }
     }
 
@@ -156,7 +163,7 @@ class Studio(
             val asked = io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoWords.seconds(norm)
             val seconds = (asked ?: DEFAULT_VIDEO_SECONDS).coerceIn(1, maxVideoSeconds)
             val seed = seeds()
-            val clip = runCatching {
+            val clip = try {
                 maker.make(io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoRequest(prompt, seed, seconds)) { st ->
                     _stage.value = when (st) {
                         io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoStage.READING -> "İsteğinizi okuyorum…"
@@ -164,7 +171,11 @@ class Studio(
                         io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoStage.FINISHING -> "Kareleri birleştiriyorum…"
                     }
                 }
-            }.getOrNull()?.takeIf { it.frames.isNotEmpty() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // "Durdur"
+            } catch (e: Exception) {
+                null
+            }?.takeIf { it.frames.isNotEmpty() }
                 ?: return Result(null, "Videoyu yapamadım efendim. Video modeli yüklenemedi ya da bellek yetmedi; diğer uygulamaları kapatıp tekrar deneyebilir misiniz?", How.NONE, 0)
             val scene = StudioScene(
                 title = title(subject), mode = StudioScene.MODE_VIDEO, image = encode64(clip.frames.first()),

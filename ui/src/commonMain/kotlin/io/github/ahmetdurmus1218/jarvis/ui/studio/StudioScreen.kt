@@ -24,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -138,6 +139,9 @@ fun StudioScreen(
     LaunchedEffect(surface, scene) { surface?.load((scene?.takeIf { !flat } ?: StudioScene()).toJson()) }
     val pictureJpeg = remember(scene?.image) { scene?.image?.let { runCatching { decode64(it) }.getOrNull() } }
     val picture = remember(pictureJpeg) { pictureJpeg?.let { bridge.decodeBitmap(it) } }
+    // D82: the picture as it forms (a rough look from the engine), while a long drawing runs.
+    val previewJpeg by model.preview.collectAsState()
+    val preview = remember(previewJpeg) { previewJpeg?.let { bridge.decodeBitmap(it) } }
     LaunchedEffect(surface) {
         val s = surface ?: return@LaunchedEffect
         var ready = false
@@ -235,11 +239,22 @@ fun StudioScreen(
                 }
                 ToolChip("✕", "Temizle", enabled = scene != null) { model.clear() }
             }
+            if (busy && preview != null) {
+                androidx.compose.foundation.Image(
+                    preview, "Çizilen resmin ilk hali", Modifier.fillMaxSize().padding(4.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit, alpha = 0.85f,
+                )
+            }
             if (busy) {
-                Row(Modifier.align(Alignment.BottomCenter).padding(10.dp).background(JarvisColors.Surface.copy(alpha = 0.9f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.BottomCenter).padding(10.dp).background(JarvisColors.Surface.copy(alpha = 0.9f), RoundedCornerShape(50)).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = accent)
                     Spacer(Modifier.width(8.dp))
                     Text(stage ?: "Çiziyorum…", color = JarvisColors.Text, fontSize = 12.sp)
+                    // A picture or a video can take minutes on a phone: it can always be stopped (D82).
+                    if (stage != null) {
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(onClick = { model.stop() }) { Text("Durdur", color = JarvisColors.Amber, fontSize = 12.sp) }
+                    }
                 }
             }
             fps?.takeIf { !sketch && !flat }?.let { Text("$it fps", color = JarvisColors.TextDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
@@ -275,6 +290,7 @@ fun StudioScreen(
             }
             bridge.depth?.let { depth -> if (installer != null) DepthOffer(depth, installer, depthItems) }
         }
+        if (section == StudioSection.PICTURE) bridge.pictures?.takeIf { it.quickChoice }?.let { p -> QuickChoice(p, enabled = !busy) }
         if (section == StudioSection.PICTURE) bridge.pictures?.let { p -> if (installer != null) PictureOffer(p, installer, pictureItems) }
         if (section == StudioSection.PICTURE) bridge.videos?.let { v -> if (installer != null) VideoOffer(v, installer, videoItems) }
         // The box: type, or press the microphone and say it.
@@ -417,5 +433,27 @@ private fun StudioVideo(scene: StudioScene, bridge: PlatformBridge, modifier: Mo
             color = JarvisColors.TextDim, fontSize = 10.sp,
             modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
         )
+    }
+}
+
+/**
+ * D82: the best model (Z-Image) takes minutes on a phone, the quick one (SD-Turbo) about half a minute.
+ * With both installed the user picks; the choice holds until the app closes.
+ */
+@Composable
+private fun QuickChoice(pictures: io.github.ahmetdurmus1218.jarvis.ui.PictureModel, enabled: Boolean) {
+    var quick by remember { mutableStateOf(pictures.quick) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Resim:", color = JarvisColors.TextDim, fontSize = 12.sp)
+        listOf(false to "✨ En iyi (birkaç dk)", true to "⚡ Hızlı (~30 sn)").forEach { (q, label) ->
+            val on = quick == q
+            Text(
+                label, color = if (on) JarvisColors.Background else JarvisColors.Text, fontSize = 12.sp,
+                modifier = Modifier.background(if (on) JarvisColors.Cyan else JarvisColors.SurfaceHigh, RoundedCornerShape(50))
+                    .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(50))
+                    .clickable(enabled = enabled) { quick = q; pictures.quick = q }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
     }
 }

@@ -2,10 +2,12 @@
 // draws; the Kotlin side (SdCpp.kt) frees it after the picture so the memory goes back to the phone.
 #include <jni.h>
 #include <android/log.h>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <string>
 #include <unistd.h>
+#include <vector>
 
 #include "stable-diffusion.h"
 
@@ -28,6 +30,93 @@ std::string last_sd_error(const char* what, sd_status_t status) {
 
 void log_cb(enum sd_log_level_t level, const char* text, void*) {
     if (level >= SD_LOG_WARN) __android_log_print(ANDROID_LOG_WARN, TAG, "%s", text);
+}
+
+// D82: what the engine is doing, for the Studio to show (a picture takes minutes on a phone), and the
+// context being drawn with, so "Durdur" can stop it. Read by polling from Kotlin; no calls into Java here.
+enum Phase { IDLE = 0, LOADING = 1, READING = 2, SAMPLING = 3, DECODING = 4 };
+std::atomic<int> g_phase{IDLE};
+std::atomic<long long> g_done{0}, g_total{0};
+std::atomic<int> g_preview_version{0};
+std::mutex g_preview_lock;
+std::vector<unsigned char> g_preview;
+int g_preview_dims[3] = {0, 0, 0};
+std::mutex g_run_lock;
+sd_ctx_t* g_running = nullptr;
+std::atomic<bool> g_cancel{false};
+
+void keep_preview(const sd_tensor_t* t) {
+    if (!t || sd_tensor_type(t) != SD_TENSOR_U8) return;
+    const int c = static_cast<int>(sd_tensor_dim(t, 0)), w = static_cast<int>(sd_tensor_dim(t, 1)), h = static_cast<int>(sd_tensor_dim(t, 2));
+    const size_t bytes = sd_tensor_byte_size(t);
+    if (c < 3 || w < 1 || h < 1 || bytes < static_cast<size_t>(c) * w * h) return;
+    std::lock_guard<std::mutex> guard(g_preview_lock);
+    const auto* data = static_cast<const unsigned char*>(sd_tensor_data(t));
+    g_preview.assign(data, data + static_cast<size_t>(c) * w * h);
+    g_preview_dims[0] = w; g_preview_dims[1] = h; g_preview_dims[2] = c;
+    g_preview_version.fetch_add(1);
+}
+
+void progress_cb(const sd_generation_progress_t* p, void*) {
+    if (!p || !p->stage) return;
+    const std::string stage = p->stage;
+    if (stage == "loading") {
+        // The decoder is read only after the last step: that is still the finishing, not a new loading.
+        if (g_phase.load() >= SAMPLING) return;
+        g_phase = LOADING;
+    } else if (stage == "executing") {
+        if (g_phase.load() < READING) g_phase = READING;
+        return;
+    } else if (stage == "sampling") {
+        g_phase = (p->total > 0 && p->completed >= p->total) ? DECODING : SAMPLING;
+        const auto* s = static_cast<const sd_sampling_progress_t*>(p->stage_data);
+        if (s && s->denoised.frame_count > 0 && s->denoised.frames) keep_preview(s->denoised.frames[0]);
+    } else if (stage == "tiling") {
+        if (g_phase.load() < DECODING) return; // tiles of the text encoder or the sampler: keep the step count
+    } else {
+        return;
+    }
+    g_done = p->completed;
+    g_total = p->total;
+}
+
+// Progress, with a first look from the latents ("proj": a fixed colour projection, nearly free). Without
+// a known projection for the model the engine refuses those options: progress then comes without it.
+void watch(sd_ctx_t* ctx) {
+    sd_progress_options_t opts{};
+    opts.console_progress = false;
+    opts.preview.mode = "proj";
+    opts.preview.interval = 1;
+    opts.preview.denoised = true;
+    opts.preview.noisy = false;
+    if (sd_ctx_set_progress_callback(ctx, progress_cb, nullptr, &opts) != SD_STATUS_OK) {
+        sd_progress_options_t plain{};
+        plain.console_progress = false;
+        if (sd_ctx_set_progress_callback(ctx, progress_cb, nullptr, &plain) != SD_STATUS_OK)
+            __android_log_print(ANDROID_LOG_WARN, TAG, "no progress callback: %s", sd_get_last_error() ? sd_get_last_error() : "");
+    }
+}
+
+// One generation at a time: marks [ctx] as the one "Durdur" stops. False when a stop came before it began.
+bool begin_run(sd_ctx_t* ctx) {
+    std::lock_guard<std::mutex> guard(g_run_lock);
+    g_phase = LOADING; g_done = 0; g_total = 0;
+    {
+        std::lock_guard<std::mutex> p(g_preview_lock);
+        g_preview.clear();
+        g_preview_dims[0] = g_preview_dims[1] = g_preview_dims[2] = 0;
+    }
+    g_preview_version.fetch_add(1);
+    if (g_cancel.exchange(false)) return false;
+    g_running = ctx;
+    return true;
+}
+
+void end_run() {
+    std::lock_guard<std::mutex> guard(g_run_lock);
+    g_running = nullptr;
+    g_phase = IDLE;
+    g_cancel = false;
 }
 
 std::string str(JNIEnv* env, jstring s) {
@@ -75,6 +164,7 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeOpen(JNIEnv* env, jobj
         set_error(last_sd_error("load", st));
         return 0;
     }
+    watch(ctx);
     return reinterpret_cast<jlong>(ctx);
 }
 
@@ -101,8 +191,14 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeDraw(JNIEnv* env, jobj
         sd_opt_free(o);
         return nullptr;
     }
+    if (!begin_run(ctx)) {
+        set_error("stopped");
+        sd_opt_free(o);
+        return nullptr;
+    }
     sd_result_t* result = nullptr;
     st = sd_generate_image(ctx, opt, &result);
+    end_run();
     sd_opt_free(o);
     if (st != SD_STATUS_OK || !result || sd_result_get_image_count(result) < 1) {
         set_error(last_sd_error("draw", st));
@@ -158,6 +254,7 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeOpenDit(JNIEnv* env, j
         set_error(last_sd_error("load", st));
         return 0;
     }
+    watch(ctx);
     return reinterpret_cast<jlong>(ctx);
 }
 
@@ -196,6 +293,7 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeOpenVideo(JNIEnv* env,
         sd_ctx_free(ctx);
         return 0;
     }
+    watch(ctx);
     return reinterpret_cast<jlong>(ctx);
 }
 
@@ -229,8 +327,14 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeVideo(JNIEnv* env, job
         sd_opt_free(o);
         return nullptr;
     }
+    if (!begin_run(ctx)) {
+        set_error("stopped");
+        sd_opt_free(o);
+        return nullptr;
+    }
     sd_result_t* result = nullptr;
     st = sd_generate_video(ctx, opt, &result);
+    end_run();
     sd_opt_free(o);
     const sd_video_t* video = (st == SD_STATUS_OK && result) ? sd_result_get_video(result) : nullptr;
     if (!video || !video->data) {
@@ -271,4 +375,31 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeLastError(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> guard(g_error_lock);
     return env->NewStringUTF(g_error.c_str());
+}
+
+// D82: [out] = phase, steps done, steps in all, preview version. Polled by the Studio while it draws.
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeProgress(JNIEnv* env, jobject, jintArray out) {
+    const jint v[4] = {g_phase.load(), static_cast<jint>(g_done.load()), static_cast<jint>(g_total.load()), g_preview_version.load()};
+    env->SetIntArrayRegion(out, 0, 4, v);
+}
+
+// The latest first look as packed RGB, or null; [out] receives width, height, channels.
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativePreview(JNIEnv* env, jobject, jintArray out) {
+    std::lock_guard<std::mutex> guard(g_preview_lock);
+    if (g_preview.empty()) return nullptr;
+    jbyteArray arr = env->NewByteArray(static_cast<jsize>(g_preview.size()));
+    if (!arr) return nullptr;
+    env->SetByteArrayRegion(arr, 0, static_cast<jsize>(g_preview.size()), reinterpret_cast<const jbyte*>(g_preview.data()));
+    env->SetIntArrayRegion(out, 0, 3, g_preview_dims);
+    return arr;
+}
+
+// "Durdur": the engine stops at its next check (between steps, or between parts of the model while it loads).
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeCancel(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> guard(g_run_lock);
+    if (g_running) sd_cancel_generation(g_running, SD_CANCEL_ALL);
+    else g_cancel = true;
 }

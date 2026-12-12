@@ -22,7 +22,8 @@ class PicturePipeline(
     enum class Part { TEXT, UNET, VAE }
 
     /** What the pipeline is doing, for the progress line. */
-    enum class Stage { READING, DRAWING, FINISHING }
+    /** LOADING: the model files are being read (D82; the GGUF engines report it). */
+    enum class Stage { LOADING, READING, DRAWING, FINISHING }
 
     suspend fun make(
         prompt: String,

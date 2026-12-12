@@ -2,9 +2,11 @@ package io.github.ahmetdurmus1218.jarvis.ui.studio
 
 import io.github.ahmetdurmus1218.jarvis.core.studio.Studio
 import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -25,6 +27,9 @@ class StudioModel(private val studio: Studio) {
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
     /** What a long drawing (a picture) is doing now; null when idle. */
     val stage: StateFlow<String?> = studio.stage
+    /** A rough look at the picture being drawn (D82); null when there is none. */
+    val preview: StateFlow<ByteArray?> = studio.preview
+    private var running: kotlinx.coroutines.Job? = null
     private val past = ArrayDeque<StudioScene?>()
     private val lock = Mutex()
 
@@ -35,10 +40,27 @@ class StudioModel(private val studio: Studio) {
     suspend fun fromImage(jpeg: ByteArray, hint: String = ""): Studio.Result =
         run(if (hint.isBlank()) "🖼 Görselden çiz" else "🖼 $hint") { studio.fromImage(jpeg, hint, _scene.value) }
 
+    /** "Durdur" (D82): stops the drawing in progress; the engine frees the phone's cores at its next step. */
+    fun stop() {
+        running?.cancel()
+    }
+
     private suspend fun run(label: String, work: suspend () -> Studio.Result): Studio.Result = lock.withLock {
         _busy.value = true
         try {
-            val r = work()
+            val r = try {
+                kotlinx.coroutines.coroutineScope {
+                    val job = async { work() }
+                    running = job
+                    job.await()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Only the drawing was stopped, not the caller: say so and carry on.
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw e
+                Studio.Result(null, STOPPED, Studio.How.NONE, 0)
+            } finally {
+                running = null
+            }
             if (r.scene != null && r.scene != _scene.value) {
                 past.addLast(_scene.value)
                 if (past.size > UNDO) past.removeFirst()
@@ -64,8 +86,9 @@ class StudioModel(private val studio: Studio) {
         _scene.value = null
     }
 
-    private companion object {
-        const val UNDO = 20
-        const val HISTORY = 30
+    companion object {
+        const val STOPPED = "Durdurdum efendim."
+        private const val UNDO = 20
+        private const val HISTORY = 30
     }
 }

@@ -1577,3 +1577,24 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Gemma 4 E4B (llama.cpp b12977, mmproj) kareleri doğru tanıdı: 1–3. karede pencere önünde kedi, 4–6. karede ışıklı kuleli şehir, 7–9. karede göl ve dağ. Konuşmayı da doğru aktardı. Kesin olmayan geçişleri "net belirlenemiyor" diye söyledi.
   - Cevap 62 sn sürdü (1072 girdi, 480 çıktı belirteci). Kullanıcının ekran kartında çok daha kısa olacak.
   - Düşünme modu açıkken model bütün bütçeyi düşünmeye harcayıp boş cevap verdi. Uygulama resimli sorularda düşünmeyi zaten kapatıyor (`enable_thinking: false`); bu deneme bunun gerekli olduğunu gösterdi.
+
+## D82 — Uzun resimde ilerleme, ilk bakış ve "Durdur" (v1.17.1)
+- Kullanıcı "Resmi çiziyorum da kalıyor sürekli" dedi.
+  - Telefonda Z-Image birkaç dakika sürüyor. Ekranda bu sürede yalnız dönen bir simge ve "Resmi çiziyorum…" vardı; bu takılmış gibi görünüyordu.
+  - Durdurmanın bir yolu da yoktu: motor dakikalarca çalışmayı sürdürüyordu.
+- Çözüm, telefonda ve PC'de aynı:
+  - Ekranda aşama gösteriliyor: "Resim modelini açıyorum · %40", "Resmi çiziyorum · adım 3/8 · ~2 dk kaldı", "Son rötuşlar…". Kalan süre, o ana kadarki adımların hızından hesaplanıyor.
+  - Her adımda resmin ilk hali tuvalde görünüyor. Bu ön izleme, yarım çizilmiş gizli katmanın sabit bir renk dönüşümüyle elde ediliyor (sd.cpp "proj"); neredeyse bedava.
+  - "Durdur" düğmesi motoru bir sonraki adımda durduruyor. Telefonun çekirdekleri hemen boşalıyor.
+  - İki resim modeli de kuruluysa Stüdyo'da seçim var: "✨ En iyi (birkaç dk)" ya da "⚡ Hızlı (~30 sn)".
+- Telefon (JNI): sd.cpp'nin `sd_ctx_set_progress_callback` (aşama, adım, ön izleme kareleri) ve `sd_cancel_generation` işlevleri kullanılıyor.
+  - Kotlin, durumu yarım saniyede bir okuyor. Yerel koddan Java'ya hiç çağrı yapılmıyor.
+  - Kod çözücü son adımdan sonra okunuyor; bu adım "açılış" değil "son rötuş" sayılıyor.
+- PC (sd-cli): adımlar sd-cli'nin kendi günlüğündeki ilerleme çubuklarından okunuyor.
+  - Ön izleme `--preview proj --preview-path` ile yazılan dosyadan alınıyor.
+  - "Durdur" süreci kapatıyor.
+- Video da durdurulabiliyor; adım sayısı şimdilik yalnız resimde gösteriliyor.
+- Ölçüm (bu ortamda gerçek Z-Image, 256 px, 4 çekirdek):
+  - PC yolunda adımlar 1/8'den 8/8'e kadar ekrana geldi, her adımda ön izleme geldi.
+  - "Durdur" sd-cli'yi 91 ms'de kapattı.
+

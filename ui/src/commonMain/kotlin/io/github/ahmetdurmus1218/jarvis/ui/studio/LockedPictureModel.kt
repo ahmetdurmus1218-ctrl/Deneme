@@ -54,8 +54,8 @@ class LockedPictureModel(
                             ),
                         )
                     }
-                    jpeg(pipeline.make(prompt, seed, onStage = onStage))
-                }.onFailure { log("picture failed", it) }.getOrNull()
+                    jpeg(pipeline.make(prompt, seed, onStage = { onStage(io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureProgress(it)) }))
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; log("picture failed", it) }.getOrNull()
             }
         }
     }

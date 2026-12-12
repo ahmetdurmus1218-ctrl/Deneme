@@ -50,6 +50,8 @@ object AndroidPictures {
             draw = { SdCpp.zimage(it, threads()) },
             jpeg = ::jpeg,
             log = { m, t -> Log.w(TAG, m, t) },
+            watch = SdCpp.watch,
+            slow = true,
         ),
         GgufPictureModel(
             storage, registry,
@@ -58,6 +60,7 @@ object AndroidPictures {
             draw = { SdCpp.draw(it, threads()) },
             jpeg = ::jpeg,
             log = { m, t -> Log.w(TAG, m, t) },
+            watch = SdCpp.watch,
         ),
         onnx(storage, registry),
         ),
@@ -88,6 +91,7 @@ object AndroidPictures {
             run = { SdCpp.video(it, threads()) },
             jpeg = ::jpeg,
             log = { m, t -> Log.w(TAG, m, t) },
+            watch = SdCpp.watch,
         )
     }
 

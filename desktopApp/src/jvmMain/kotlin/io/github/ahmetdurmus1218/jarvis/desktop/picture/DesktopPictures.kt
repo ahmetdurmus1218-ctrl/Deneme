@@ -15,6 +15,7 @@ import io.github.ahmetdurmus1218.jarvis.desktop.llm.LlamaServerEngine
 import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.VideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.EngineWatch
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.LockedPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.PreferredPictureModel
@@ -46,6 +47,7 @@ object DesktopPictures {
             draw = { j -> SdCli.zimage(cliZip(storage, registry) ?: error("sd-cli missing"), binDir, j) },
             jpeg = ::jpeg,
             log = { m, t -> System.err.println("RickPicture: $m: $t") },
+            watch = SdCli.watch,
         ),
         GgufPictureModel(
             storage, registry,
@@ -55,6 +57,7 @@ object DesktopPictures {
             draw = { r -> SdCli.draw(cliZip(storage, registry) ?: error("sd-cli missing"), binDir, r) },
             jpeg = ::jpeg,
             log = { m, t -> System.err.println("RickPicture: $m: $t") },
+            watch = SdCli.watch,
         ),
         onnx(storage, registry),
         ),
@@ -75,6 +78,7 @@ object DesktopPictures {
         run = { job -> SdCli.video(cliZip(storage, registry) ?: error("sd-cli missing"), binDir, job) },
         jpeg = ::jpeg,
         log = { m, t -> System.err.println("RickVideo: $m: $t") },
+        watch = SdCli.watch,
     )
 
     /** The verified sd.cpp zip, when installed. */
@@ -151,14 +155,17 @@ object SdCli {
         val prompt = File(work, "prompt.txt").apply { writeText(j.prompt) }
         val negative = File(work, "negative.txt").apply { writeText(j.negative) }
         val pattern = File(work, "f_%03d.png").absolutePath
+        val log = File(binDir, "sd-video.log")
         val p = ProcessBuilder(videoArgs(exe.absolutePath, j, prompt.absolutePath, negative.absolutePath, pattern))
-            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "sd-video.log")).start()
+            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start()
+        watch.begin(p, log, null)
         try {
             if (!p.waitFor(VIDEO_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
                 p.descendants().forEach { it.destroy() }
                 p.destroyForcibly()
                 error("sd-cli video timed out")
             }
+            if (watch.wasStopped()) return null
             val frames = work.listFiles { f -> f.name.startsWith("f_") && f.name.endsWith(".png") }.orEmpty().sortedBy { it.name }
             if (p.exitValue() != 0 || frames.isEmpty()) error("sd-cli video failed (${p.exitValue()}), see sd-video.log")
             return frames.map { f ->
@@ -168,11 +175,18 @@ object SdCli {
                 ImageTo3D.Pixels(img.width, img.height, argb)
             }
         } finally {
+            watch.end()
             work.deleteRecursively()
         }
     }
 
     private const val VIDEO_TIMEOUT_MINUTES = 60L
+
+    /** sd-cli writes its latest first look here at every step (D82). */
+    fun previewArgs(preview: File): List<String> = listOf("--preview", "proj", "--preview-path", preview.absolutePath, "--preview-interval", "1")
+
+    /** D82: the running sd-cli seen from the Studio. */
+    val watch = SdCliWatch()
 
     fun exe(zip: File, binDir: File): File {
         val dir = LlamaServerEngine.unpackOnce(zip, binDir)
@@ -210,12 +224,22 @@ object SdCli {
         val work = File(binDir, "sd-work").apply { mkdirs() }
         val prompt = File(work, "prompt.txt")
         val out = File(work, "out.png").apply { delete() }
-        val p = ProcessBuilder(command(exe.absolutePath, prompt, out))
-            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "sd-cli.log")).start()
-        if (!p.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
-            p.descendants().forEach { it.destroy() }
-            p.destroyForcibly()
-            error("sd-cli timed out")
+        val preview = File(work, "preview.png").apply { delete() }
+        val log = File(binDir, "sd-cli.log")
+        // D82: a first look at every step (the latents through a fixed colour projection: nearly free).
+        val p = ProcessBuilder(command(exe.absolutePath, prompt, out) + previewArgs(preview))
+            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start()
+        watch.begin(p, log, preview)
+        try {
+            if (!p.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                p.descendants().forEach { it.destroy() }
+                p.destroyForcibly()
+                error("sd-cli timed out")
+            }
+            if (watch.wasStopped()) return null
+        } finally {
+            watch.end()
+            preview.delete()
         }
         if (p.exitValue() != 0 || !out.isFile) error("sd-cli failed (${p.exitValue()}), see sd-cli.log")
         val img = ImageIO.read(out) ?: error("unreadable picture")
@@ -287,5 +311,93 @@ class OrtNet(path: String, threads: Int) : Net {
         OnnxJavaType.INT32 -> Tensor.Kind.I32
         OnnxJavaType.INT64 -> Tensor.Kind.I64
         else -> Tensor.Kind.F32
+    }
+}
+
+/**
+ * D82: the running sd-cli as the Studio sees it. Its steps come from its own progress bars in the log
+ * ("| 3/8 - 2.10s/it" while drawing, "MB/s" while it reads the model), its first look from the preview file
+ * it rewrites at every step, and "Durdur" ends the process.
+ */
+class SdCliWatch : EngineWatch {
+    @Volatile private var process: Process? = null
+    @Volatile private var log: File? = null
+    @Volatile private var preview: File? = null
+    @Volatile private var stopped = false
+    @Volatile private var sampled = false
+
+    fun begin(p: Process, log: File, preview: File?) {
+        stopped = false
+        sampled = false
+        this.log = log
+        this.preview = preview
+        process = p
+    }
+
+    fun end() {
+        process = null
+        log = null
+        preview = null
+    }
+
+    fun wasStopped(): Boolean = stopped
+
+    override fun state(): EngineWatch.State {
+        val l = log ?: return EngineWatch.State(EngineWatch.Phase.IDLE, 0, 0, 0)
+        val r = parse(tail(l), sampled)
+        sampled = r.sampled
+        val version = preview?.takeIf { it.isFile }?.lastModified()?.let { (it xor (it ushr 32)).toInt() } ?: 0
+        return EngineWatch.State(r.phase, r.done, r.total, version)
+    }
+
+    override fun preview(): ImageTo3D.Pixels? = runCatching {
+        val img = ImageIO.read(preview ?: return null) ?: return null
+        val argb = IntArray(img.width * img.height)
+        img.getRGB(0, 0, img.width, img.height, argb, 0, img.width)
+        ImageTo3D.Pixels(img.width, img.height, argb)
+    }.getOrNull()
+
+    override fun cancel() {
+        val p = process ?: return
+        stopped = true
+        p.descendants().forEach { it.destroy() }
+        p.destroy()
+    }
+
+    private fun tail(f: File): String = runCatching {
+        java.io.RandomAccessFile(f, "r").use { r ->
+            val n = minOf(r.length(), 8192L)
+            r.seek(r.length() - n)
+            ByteArray(n.toInt()).also { r.readFully(it) }.toString(Charsets.UTF_8)
+        }
+    }.getOrDefault("")
+
+    companion object {
+        private val BAR = Regex("""(\d+)/(\d+) -\s*[\d.]+\s*([A-Za-z/]+)""")
+
+        /** What the log says: the phase, its counts, and whether the sampler has finished in this run. */
+        data class Parsed(val phase: EngineWatch.Phase, val done: Int, val total: Int, val sampled: Boolean)
+
+        /**
+         * The phase from the end of sd-cli's log. Bars in bytes a second are a model being read, bars in "it"
+         * units are steps. Once the sampler ran to its end ([sampledBefore], or seen here) everything that
+         * follows, the decoder's loading and its tiles, is the finishing.
+         */
+        fun parse(tail: String, sampledBefore: Boolean): Parsed {
+            var after = sampledBefore
+            var last = Parsed(EngineWatch.Phase.LOADING, 0, 0, after)
+            for (m in BAR.findAll(tail)) {
+                val done = m.groupValues[1].toIntOrNull() ?: 0
+                val total = m.groupValues[2].toIntOrNull() ?: 0
+                val bytes = m.groupValues[3].endsWith("B/s")
+                last = when {
+                    after -> Parsed(EngineWatch.Phase.DECODING, 0, 0, true)
+                    bytes -> Parsed(EngineWatch.Phase.LOADING, done, total, false)
+                    total in 1..done -> { after = true; Parsed(EngineWatch.Phase.DECODING, 0, 0, true) }
+                    else -> Parsed(EngineWatch.Phase.SAMPLING, done, total, false)
+                }
+            }
+            return last
+        }
     }
 }

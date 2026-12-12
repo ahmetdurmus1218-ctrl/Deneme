@@ -60,13 +60,13 @@ class GgufPictureModelTest {
         installed += item.id
         var seen: GgufPictureModel.Request? = null
         val stages = mutableListOf<PicturePipeline.Stage>()
-        val out = model(draw = { seen = it; ImageTo3D.Pixels(2, 1, intArrayOf(1, 2)) }).maker.make("a red fox", 42, stages::add)
+        val out = model(draw = { seen = it; ImageTo3D.Pixels(2, 1, intArrayOf(1, 2)) }).maker.make("a red fox", 42) { stages += it.stage }
         assertContentEquals(byteArrayOf(2, 1), out)
         assertEquals(GgufPictureModel.Request("/models/sd.gguf", "a red fox", 42, null, steps = 1, width = 512, height = 512), seen)
         installed += taesd.id
         model(tiny = true, draw = { seen = it; ImageTo3D.Pixels(1, 1, intArrayOf(0)) }).maker.make("a red fox", 42) {}
         assertEquals("/models/taesd.safetensors", seen?.tinyDecoderPath)
-        assertEquals(PicturePipeline.Stage.entries.toList(), stages)
+        assertEquals(listOf(PicturePipeline.Stage.READING, PicturePipeline.Stage.DRAWING, PicturePipeline.Stage.FINISHING), stages)
     }
 
     @Test

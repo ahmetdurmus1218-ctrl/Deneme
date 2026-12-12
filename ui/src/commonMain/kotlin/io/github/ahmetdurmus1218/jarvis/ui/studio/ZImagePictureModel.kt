@@ -5,6 +5,7 @@ import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureProgress
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.PictureOffer
@@ -29,6 +30,10 @@ class ZImagePictureModel(
     private val draw: suspend (Job) -> ImageTo3D.Pixels?,
     private val jpeg: (ImageTo3D.Pixels) -> ByteArray,
     private val log: (String, Throwable) -> Unit = { _, _ -> },
+    /** The engine seen while it draws (D82): steps, time left, a first look, "Durdur". */
+    private val watch: EngineWatch? = null,
+    /** True where a picture takes minutes (a phone's CPU): the Studio then also offers the quick model. */
+    override val slow: Boolean = false,
 ) : PictureModel {
     /** One picture, everything the engine needs. */
     data class Job(
@@ -65,7 +70,7 @@ class ZImagePictureModel(
         withContext(Dispatchers.Default) {
             lock.withLock {
                 runCatching {
-                    onStage(PicturePipeline.Stage.READING)
+                    onStage(PictureProgress(PicturePipeline.Stage.READING))
                     val job = Job(
                         modelPath = storage.pathOf(item(MODEL) ?: error("$MODEL missing")),
                         textEncoderPath = storage.pathOf(item(TEXT) ?: error("$TEXT missing")),
@@ -75,11 +80,11 @@ class ZImagePictureModel(
                         width = size,
                         height = size,
                     )
-                    onStage(PicturePipeline.Stage.DRAWING)
-                    val pixels = draw(job) ?: error("engine returned no picture")
-                    onStage(PicturePipeline.Stage.FINISHING)
+                    onStage(PictureProgress(PicturePipeline.Stage.LOADING))
+                    val pixels = watched(watch, onStage, jpeg) { draw(job) } ?: error("engine returned no picture")
+                    onStage(PictureProgress(PicturePipeline.Stage.FINISHING))
                     jpeg(pixels)
-                }.onFailure { log("z-image picture failed", it) }.getOrNull()
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; log("z-image picture failed", it) }.getOrNull()
             }
         }
     }

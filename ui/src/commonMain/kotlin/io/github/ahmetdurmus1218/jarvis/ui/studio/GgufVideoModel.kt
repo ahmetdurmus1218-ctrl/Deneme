@@ -36,6 +36,8 @@ class GgufVideoModel(
     private val run: suspend (Job) -> List<ImageTo3D.Pixels>?,
     private val jpeg: (ImageTo3D.Pixels) -> ByteArray,
     private val log: (String, Throwable) -> Unit = { _, _ -> },
+    /** The engine while it works (D82): "Durdur" stops it at its next step. */
+    private val watch: EngineWatch? = null,
 ) : VideoModel {
     /** One clip, everything the engine needs. */
     data class Job(
@@ -91,10 +93,10 @@ class GgufVideoModel(
                         frames = VideoSpec.frames(request.seconds.coerceIn(1, maxSeconds)),
                     )
                     onStage(VideoStage.DRAWING)
-                    val frames = run(job)?.takeIf { it.isNotEmpty() } ?: error("engine returned no frames")
+                    val frames = watched(watch, {}, jpeg) { run(job) }?.takeIf { it.isNotEmpty() } ?: error("engine returned no frames")
                     onStage(VideoStage.FINISHING)
                     VideoClip(frames.map(jpeg), job.fps, frames[0].width, frames[0].height)
-                }.onFailure { log("video failed", it) }.getOrNull()
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; log("video failed", it) }.getOrNull()
             }
         }
     }

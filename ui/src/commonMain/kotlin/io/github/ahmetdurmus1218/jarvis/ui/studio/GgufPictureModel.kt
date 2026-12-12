@@ -5,6 +5,7 @@ import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureProgress
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.PictureOffer
@@ -31,6 +32,8 @@ class GgufPictureModel(
     private val draw: suspend (request: Request) -> ImageTo3D.Pixels?,
     private val jpeg: (ImageTo3D.Pixels) -> ByteArray,
     private val log: (String, Throwable) -> Unit = { _, _ -> },
+    /** The engine seen while it draws (D82): steps, a first look, "Durdur". */
+    private val watch: EngineWatch? = null,
 ) : PictureModel {
     /** One picture: SD-Turbo draws in one step without guidance (cfg 1). */
     data class Request(
@@ -65,12 +68,12 @@ class GgufPictureModel(
                 runCatching {
                     val path = storage.pathOf(item(ID) ?: error("$ID missing"))
                     val tiny = if (tinyDecoder) storage.pathOf(item(TAESD) ?: error("$TAESD missing")) else null
-                    onStage(PicturePipeline.Stage.READING)
-                    onStage(PicturePipeline.Stage.DRAWING)
-                    val pixels = draw(Request(path, prompt, seed, tiny)) ?: error("engine returned no picture")
-                    onStage(PicturePipeline.Stage.FINISHING)
+                    onStage(PictureProgress(PicturePipeline.Stage.READING))
+                    onStage(PictureProgress(PicturePipeline.Stage.DRAWING))
+                    val pixels = watched(watch, onStage, jpeg) { draw(Request(path, prompt, seed, tiny)) } ?: error("engine returned no picture")
+                    onStage(PictureProgress(PicturePipeline.Stage.FINISHING))
                     jpeg(pixels)
-                }.onFailure { log("gguf picture failed", it) }.getOrNull()
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; log("gguf picture failed", it) }.getOrNull()
             }
         }
     }
@@ -107,7 +110,17 @@ class PreferredPictureModel(private val models: List<PictureModel>) : PictureMod
     override val group: String get() = models.first().group
     override val choices: List<PictureModel> get() = models.flatMap { it.choices }
     override fun ready(): Boolean = models.any { it.ready() }
+    override val quickChoice: Boolean
+        get() = models.filter { it.ready() }.let { r -> r.any { it.slow } && r.any { !it.slow } }
+    override var quick: Boolean = false
+
+    /** The model that draws now: the best ready one, or with [quick] the best ready one that is not slow. */
+    fun current(): PictureModel? {
+        val ready = models.filter { it.ready() }
+        return (if (quick) ready.firstOrNull { !it.slow } else null) ?: ready.firstOrNull()
+    }
+
     override val maker = PictureMaker { prompt, seed, onStage ->
-        models.firstOrNull { it.ready() }?.maker?.make(prompt, seed, onStage)
+        current()?.maker?.make(prompt, seed, onStage)
     }
 }
