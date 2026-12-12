@@ -463,8 +463,20 @@ def studio_on_screen():
     # It is typed, not tapped: its example chip sits off screen in the scrolling row.
     tap(wait_for(text_is("3D"), "Studio 3D tab"))
     type_into(lambda n: n.get("class") == "android.widget.EditText", "bir ev ciz")  # adb types ASCII only; the Studio reads it the same
-    tap(wait_for(text_is("Çiz"), "Studio draw button"))
-    wait_for(text_has("hazır çizim"), "the house template drawn")
+    # The first tap can land while the soft keyboard is still moving the layout: then try the keyboard's
+    # Send key, then the button once more, before calling it a failure.
+    for attempt, how in enumerate(("button", "keyboard send", "button")):
+        if how == "button":
+            tap(wait_for(text_is("Çiz"), "Studio draw button"))
+        else:
+            adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+        try:
+            wait_for(text_has("hazır çizim"), "the house template drawn", timeout=20 if attempt < 2 else 40)
+            break
+        except SystemExit as e:
+            print(f"Studio request not sent by {how}: {e}", flush=True)
+            if attempt == 2:
+                raise
     time.sleep(6)
     shot("19-studio-ev")
     if any("basit görünüm" in t for t in screen_texts()):
