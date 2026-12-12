@@ -459,6 +459,8 @@ def canvas_stats(png):
 def studio_on_screen():
     wake_if_asleep()
     tap(nav_item("Stüdyo"))
+    # The Studio opens on the Picture tab when a picture model can be offered; the house is a 3D example.
+    tap(wait_for(text_is("3D"), "Studio 3D tab"))
     tap(wait_for(text_is("Bir ev çiz"), "Studio example chip"))
     wait_for(text_has("hazır çizim"), "the house template drawn")
     time.sleep(6)
