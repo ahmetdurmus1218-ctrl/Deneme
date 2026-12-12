@@ -1484,4 +1484,4 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - `Emotion` sınıfına ANGRY eklendi ("sinirliyim", "bıktım", "yeter artık"…). Rick sinirli kullanıcıya sakin sesle cevap verir: Ahenk Cep'te "calm" üslubu.
 - Gülme cevapta da algılanıyor ("haha").
 - Yeni varsayılan görünüm bu küre (tasarım sürümü 5). Eski görünümler Ayarlar → Görünüm'de duruyor.
-- Galeri `40-parcacik-duygular.jpg` ve klip `41-parcacik-duygular.mp4` kullanıcıya gönderildi; onay bekleniyor.
+- Galeri `40-parcacik-duygular.jpg` ve klip `41-parcacik-duygular.mp4` (yüzsüz hâli) kullanıcıya gönderildi. Kullanıcı 2026-12-12'de Stüdyo galerisiyle (28 çizim) birlikte onayladı ("Tamam ben onaylarım sen ver").

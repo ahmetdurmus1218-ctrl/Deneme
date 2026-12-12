@@ -1,0 +1,142 @@
+{
+  "gunes-sistemi": {
+    "sha256": "296e5e7008e861f62968b7176ff1c6ea24814d48d5f80157f843acbb17c5535a",
+    "approved": "2026-12-12",
+    "title": "Güneş sistemi"
+  },
+  "gunes-olcekli": {
+    "sha256": "a7357542930fd3bdd55784b60aa76762cbb7ccb2d3d0bb1c7c24148d6764429e",
+    "approved": "2026-12-12",
+    "title": "Güneş sistemi, ölçekli"
+  },
+  "dunya-ay": {
+    "sha256": "c9fa29fbd6f883ff90e256e20ae7a3e86186e745b7affec5951dae7205a076e2",
+    "approved": "2026-12-12",
+    "title": "Dünya ve Ay"
+  },
+  "dna": {
+    "sha256": "3f8280aba9d4a726d8ebbe6aabbb9ed704002aa52276bdc1cef5401d9b862c7d",
+    "approved": "2026-12-12",
+    "title": "DNA"
+  },
+  "atom-oksijen": {
+    "sha256": "90b18dddcc8855a4b125aaaec53aebd447dd68b99b218e61f2a7f2465bd06ef1",
+    "approved": "2026-12-12",
+    "title": "Oksijen atomu"
+  },
+  "atom-karbon": {
+    "sha256": "f555eb889b7a591db09aac3727ed6a4a151d276b6d72594ac5f9b8b7654a752b",
+    "approved": "2026-12-12",
+    "title": "Karbon atomu"
+  },
+  "molekul-su": {
+    "sha256": "a8b7bd6b2f2ac5339de7f83ab34dab5ad168fe4e1da03ec688f0881d88952881",
+    "approved": "2026-12-12",
+    "title": "Su molekülü"
+  },
+  "molekul-co2": {
+    "sha256": "a12dcf60684912911158bd9820f2d6190e2096a9599c37ad1be72fe72d74e55d",
+    "approved": "2026-12-12",
+    "title": "Karbondioksit"
+  },
+  "molekul-metan": {
+    "sha256": "34c5d7bea1870e0b5ef8dc60c879a67dd59f3fdb799847fb939989b82bf9fd02",
+    "approved": "2026-12-12",
+    "title": "Metan"
+  },
+  "ev": {
+    "sha256": "da5f7ed042b49359bc1b84c27f027d35ded92d5073a45def8e268b88360b0075",
+    "approved": "2026-12-12",
+    "title": "Ev"
+  },
+  "ev-gece": {
+    "sha256": "1c8e32b17971a4f1afe224faeae07190f09fb2c4b89b8e15c521cad4c46d8346",
+    "approved": "2026-12-12",
+    "title": "Ev, gece"
+  },
+  "ev-havuz": {
+    "sha256": "2177484dcbe6997b3efad05e383bdbe2b395f1095a16b5608d827081af103e98",
+    "approved": "2026-12-12",
+    "title": "Ev, havuzlu"
+  },
+  "agac": {
+    "sha256": "b16c731d15c2d201639606124e67caacf2ab8337fe58f1882000f199be6bfd3a",
+    "approved": "2026-12-12",
+    "title": "Ağaç"
+  },
+  "kupler": {
+    "sha256": "962b2c3575a8c2f85057912b96237c7d97a4c9a4889342909edfa8600cb03134",
+    "approved": "2026-12-12",
+    "title": "3 kırmızı küp"
+  },
+  "kure": {
+    "sha256": "12a58082719832ba45494d428f6ce518b518b7dd28da9ac44bb6840b3f0fb408",
+    "approved": "2026-12-12",
+    "title": "Mavi küre"
+  },
+  "piramit": {
+    "sha256": "39f551861f76f5ddb35f0980fa73c1bb5c8da3d60f98035b119399f37add9daf",
+    "approved": "2026-12-12",
+    "title": "Piramit"
+  },
+  "sema-fotosentez": {
+    "sha256": "ac4d11be1b989c89d71f791ef905a3ade6253c1b275f05c88221bc5fffc665d1",
+    "approved": "2026-12-12",
+    "title": "Fotosentez şeması"
+  },
+  "sema-su-dongusu": {
+    "sha256": "fd003257ebf4e69ddf73ce3dcccc4209a247f5f3744f1445f3eb5b9bc5a63454",
+    "approved": "2026-12-12",
+    "title": "Su döngüsü"
+  },
+  "sema-akis": {
+    "sha256": "d60d0d16179384cc0493c87029641ba966495003216df6490398243e0a077755",
+    "approved": "2026-12-12",
+    "title": "Akış şeması"
+  },
+  "grafik-meyve": {
+    "sha256": "49cdf37cf7febf12f956e40abd1c83a68f87b849334f22f4331e8aced72e02f5",
+    "approved": "2026-12-12",
+    "title": "Meyve grafiği"
+  },
+  "grafik-gunler": {
+    "sha256": "cb6b61d91f6587c5ec59e1f6dd8e2fede3aff71e5ef6589a4594b431595f6723",
+    "approved": "2026-12-12",
+    "title": "Gün grafiği"
+  },
+  "model-roket": {
+    "sha256": "c5fc3f37a3ea4f9c82c951ff771ad217e07946637c06c88ad7e6b1db9e897ee7",
+    "approved": "2026-12-12",
+    "title": "Roket (dil modeli örneği)"
+  },
+  "model-araba": {
+    "sha256": "ebae5f52ffd1b05fad4576e1b4ed8d3f8c333a00a892d48bb8797bf54405074c",
+    "approved": "2026-12-12",
+    "title": "Araba (dil modeli örneği)"
+  },
+  "model-kedi": {
+    "sha256": "9f6f0c4b9d84094f99ae554976807e21960044b57a50cc16bcb12defaa5dd946",
+    "approved": "2026-12-12",
+    "title": "Kedi (dil modeli örneği)"
+  },
+  "model-masa": {
+    "sha256": "8f17c257385fd3d0745dfbb2f1ca81d6d18be63a9373b66f3b3b7204027344b7",
+    "approved": "2026-12-12",
+    "title": "Masa ve vazo (dil modeli örneği)"
+  },
+  "foto-derinlik": {
+    "sha256": "e529b932fc91d32f54dc2800d2373601866e5515ccfb39cb63a26583fce2bcf4",
+    "approved": "2026-12-12",
+    "title": "Fotoğraftan 3D (derinlik modeli)"
+  },
+  "foto-kabartma": {
+    "sha256": "78e6f4d1b8b06039dd50a07cffc2ee9b85d5eebc5ac94703c45a3bb95763f54a",
+    "approved": "2026-12-12",
+    "title": "Fotoğraftan kabartma (modelsiz)"
+  },
+  "cizim-yildiz": {
+    "sha256": "9229389be40701d156e5451a6e72bd80f8502dcea7c222348bd9b79e162ddc41",
+    "approved": "2026-12-12",
+    "title": "Kâğıttaki çizimden 3D"
+  }
+}
