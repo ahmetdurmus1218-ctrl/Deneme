@@ -1485,3 +1485,18 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - Gülme cevapta da algılanıyor ("haha").
 - Yeni varsayılan görünüm bu küre (tasarım sürümü 5). Eski görünümler Ayarlar → Görünüm'de duruyor.
 - Galeri `40-parcacik-duygular.jpg` ve klip `41-parcacik-duygular.mp4` (yüzsüz hâli) kullanıcıya gönderildi. Kullanıcı 2026-12-12'de Stüdyo galerisiyle (28 çizim) birlikte onayladı ("Tamam ben onaylarım sen ver").
+
+## D78 — Kendi imza anahtarına geçiş (2026-12-12)
+- Neden: Depo CI'ı çalıştırmak için geçici olarak herkese açıldı. Depodaki `ci-test.keystore` ve şifresi o an herkese görünür oldu.
+  - Bu anahtarla imzalanmış bir APK, telefon tarafından Rick'in "güncellemesi" sayılabilirdi.
+  - Böyle bir APK, Kapı'nın imza düzeyindeki iznini de alabilirdi.
+- Yapılan:
+  - Bu oturumda kullanıcıya özel bir anahtar üretildi: PKCS12, RSA 4096, takma ad `rick`, 32 karakterlik rastgele şifre.
+  - Anahtar ve GitHub Secrets'a girilecek dört değer yalnız kullanıcıya dosya olarak verildi. Hiçbiri depoya ya da sohbete yazılmadı; oturumdaki kopya silindi.
+  - 1.16.0 bu anahtarla yeniden imzalanıp kullanıcıya verildi. Rick ve Kapı aynı anahtarı kullanıyor.
+  - Sertifika SHA-256 özetinin başı `165e449e230b221e`. Test anahtarınınki `9844f2050c174d36`.
+- Kullanıcının yapacakları:
+  - Eski (test anahtarlı) Rick ve Kapı'yı bir kez kaldırıp yenilerini kurmak. Android farklı imzalı güncellemeyi kabul etmez; hafıza sıfırlanır.
+  - Dört secret'ı GitHub'a eklemek. `release.yml` bunlar varsa onları kullanır.
+- Sürüm sayfasındaki v1.16.0 dosyaları hâlâ test anahtarıyla imzalı. 1.16.1'den sonraki sürümler secret'larla imzalanır.
+- `ci-test.keystore` depoda yalnız CI test derlemeleri için kalıyor. O anahtarla imzalı bir dosya artık Rick sayılmamalı.
