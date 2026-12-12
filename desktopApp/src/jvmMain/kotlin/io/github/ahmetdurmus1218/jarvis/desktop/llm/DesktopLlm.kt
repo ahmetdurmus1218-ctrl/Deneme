@@ -18,7 +18,11 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
     fun pick(registry: ModelRegistry, chosenId: String?): LlmEngine? {
         val items = registry.forPlatform(Platform.DESKTOP)
         val server = items.firstOrNull { it.kind == "binary" && it.group == "bin-llama" && storage.isInstalled(it) } ?: return null
-        val models = items.filter { it.kind == "llm" && it.fileName.endsWith(".gguf") && storage.isInstalled(it) }
+        // A model split into files (Qwen4: weights + its n-gram table, D72) is usable only with every part.
+        val models = items.filter { m ->
+            m.kind == "llm" && m.fileName.endsWith(".gguf") && storage.isInstalled(m) &&
+                items.filter { it.kind == PART_KIND && it.group == m.group }.all(storage::isInstalled)
+        }
         if (models.isEmpty()) return null
         val choice = models.firstOrNull { it.id == chosenId }
             ?: models.firstOrNull { it.id == PREFERRED }
@@ -42,11 +46,15 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
     companion object {
         const val PREFERRED = "llm-qwen35-9b-q4km"
 
+        /** A further file of a split GGUF; llama-server finds it next to the first part by its name. */
+        const val PART_KIND = "llm-part"
+
         /** GGUF model → its vision projector in the lock file. */
         val VISION = mapOf(
             "llm-qwen35-9b-q4km" to "vision-qwen35-mmproj",
             "llm-gemma4-e4b-gguf" to "vision-gemma4-e4b-mmproj",
             "llm-gemma4-12b-qat" to "vision-gemma4-12b-mmproj",
+            "llm-qwen4-35b-a3b" to "vision-qwen4-mmproj",
         )
     }
 }

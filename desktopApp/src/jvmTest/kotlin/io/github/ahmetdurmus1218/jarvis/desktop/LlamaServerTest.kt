@@ -213,6 +213,31 @@ class LlamaServerTest {
         assertNotNull(llm.pick(registry, "llm-gemma4-e4b-gguf"), "a deleted choice falls back to what is installed")
         llm.close()
     }
+
+    @Test
+    fun aSplitModelNeedsEveryPart() {
+        val registry = ModelRegistry(
+            ModelLock(
+                schemaVersion = 1,
+                items = listOf(
+                    item(DesktopLlm.PREFERRED, "llm", "llm-desktop-qwen", "qwen.gguf"),
+                    item("llm-qwen4-35b-a3b", "llm", "llm-desktop-qwen4", "q4-00001-of-00002.gguf"),
+                    item("llm-qwen4-35b-a3b-ngram", DesktopLlm.PART_KIND, "llm-desktop-qwen4", "q4-00002-of-00002.gguf"),
+                    item("bin-llama-server-vulkan", "binary", "bin-llama", "llama.zip"),
+                ),
+            ),
+        )
+        val installed = mutableSetOf("bin-llama-server-vulkan", DesktopLlm.PREFERRED, "llm-qwen4-35b-a3b")
+        val llm = DesktopLlm(FakeStorage(installed), Files.createTempDirectory("bin").toFile())
+        assertEquals(DesktopLlm.PREFERRED, (llm.pick(registry, "llm-qwen4-35b-a3b") as LlamaServerEngine).model.id, "half a model is not offered")
+        installed += "llm-qwen4-35b-a3b-ngram"
+        assertEquals("llm-qwen4-35b-a3b", (llm.pick(registry, "llm-qwen4-35b-a3b") as LlamaServerEngine).model.id)
+        installed.clear()
+        installed += setOf("bin-llama-server-vulkan", "llm-qwen4-35b-a3b-ngram")
+        assertNull(llm.pick(registry, null), "the table alone is not a model")
+        assertEquals(listOf("bin-llama"), registry.withRuntime(registry.group("llm-desktop-qwen4"), io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP).map { it.group }.filter { it == "bin-llama" })
+        llm.close()
+    }
 }
 
 class LlamaServerArgsTest {

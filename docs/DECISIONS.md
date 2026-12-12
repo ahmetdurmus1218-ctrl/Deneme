@@ -1331,3 +1331,23 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Bu sırada bir hata bulundu ve düzeltildi: sd.cpp modeli tembel yüklediği için olmayan bir dosya bile "açılıyordu". Artık dosya açılmadan önce okunabilir mi diye bakılıyor.
 - **APK:** arm64 `librickpicture.so` 50 MB (sıkıştırılmış hali daha küçük), APK 100 → 116 MB. `--gc-sections` denendi, küçültmedi: sd.cpp tüm model türlerini bir kayıt tablosundan çağırıyor. Kütüphane yalnızca sistem kütüphanelerine bağlı, ağ çağrısı (socket/connect) içe aktarmıyor, 16 KB sayfa hizalı.
 - **Sınır:** Telefonda gerçek süre ve bellek henüz ölçülmedi. Bu ortamda ARM cihaz yok ve Actions engeli yüzünden emülatör testi de yok. ggml, eski ARM çekirdeklerinde de çalışsın diye temel ARMv8 komutlarıyla derlendi (dotprod/i8mm kapalı). Telefon daha yavaş olabilir; ölçüm kullanıcının denemesini bekliyor.
+
+## D72 — Qwen4 35B-A3B PC'de isteğe bağlı model (v1.14.1)
+
+- **Bağlam:** D70'te Qwen4'ün sığmadığını yazmıştım. Kullanıcı "sığıyor, onu da ekle" dedi ve haklıydı. Benim hesabım dosyanın tamamını belleğe koyuyordu.
+- **Neden sığıyor (dosya başlığından doğrulandı):** unsloth'un GGUF'u iki parça.
+  - 1. parça asıl ağırlıklar: 2 bit UD-Q2_K_XL 16,2 GB.
+  - 2. parça `per_layer_token_embd`: 20,5 milyar parametrelik n-gram tablosu, 11,5 GB. Videoda "RAM'de ya da diskte tutulan 20 milyarlık kelime tablosu" diye anlatılan kısım bu. Tüm sıkıştırma seviyelerinde aynı dosya (SHA-256 `419b9385…c4b4`).
+  - llama.cpp v1.1.1 bu tabloyu `TENSOR_READ_LAZY` ile tembel okuyor; yalnızca kullanılan satırlar diskten geliyor. Bu yüzden belleğe sığması gereken asıl kısım 16,2 GB.
+  - Bu kısım 8 GB ekran kartı + 16 GB RAM'e bölünüyor; `--fit` uzman katmanları paylaştırıyor.
+- **Sıkıştırma seçimi:**
+  - 4 bit (UD-Q4_K_M) ana parça 23,7 GB: Windows ve Rick'le birlikte 16 GB RAM'e sığmıyor. 32 GB RAM'de doğru seçim bu olurdu.
+  - 3 bit (UD-IQ3_XXS) 17,2 GB: sığar ama çok sıkışık.
+  - Bu yüzden 2 bit seçildi. unsloth'un "dinamik" 2 bit'i önemli katmanları daha yüksek bit'te bırakıyor.
+- **Ölçüm (bu ortam, ekran kartı yok, 4 çekirdek, 15 GB RAM; b12977 Linux sürümü, Rick'in ayarlarıyla: `--jinja -c 8192`):**
+  - Önce 1 bit dosyayla mimari denendi: `qwen4exp` açıldı, tablo diskte kaldı. Uygulama belleği 1,8–2,2 GB, dosyadan okunan kısım ana parça kadar (9,5 GB). Saniyede 7 parça üretti.
+  - Sonra kilitlenen 2 bit dosya hash doğrulanarak indirildi. RAM'den büyük olmasına rağmen çalıştı: saniyede 5,5 parça. Türkçe açıklama ve Python kodu doğruydu.
+  - Düşünme modu Rick'in gönderdiği `enable_thinking` ile kapanıyor.
+- **Kod:** Yeni `llm-part` türü eklendi. Bir modelin kendi grubundaki her parçası kurulu değilse model seçilmiyor (`DesktopLlm`). Parça tek başına model sayılmıyor. Dosyalar asıl adlarıyla aynı klasörde durduğu için llama-server 2. parçayı kendisi buluyor.
+- Görme eklentisi `mmproj-F16.gguf` (0,9 GB), Qwen 3.5'inkiyle aynı adı taşıdığı için `mmproj-Qwen4-35B-A3B-F16.gguf` adıyla kaydediliyor.
+- **Sınır:** Kullanıcının ekran kartında (RX 6600, Vulkan) hız ölçülemedi. Toplam indirme 28,6 GB (+0,9 GB görme eklentisi) ve 28,6 GB disk istiyor.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T10:25:57Z",
+  "generatedAt": "2026-12-12T11:11:34Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -89,6 +89,40 @@
       "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
       "revision": "29d097773436b69ff9feafd636ab4cf873786537",
       "origin": "hf:google/gemma-4-12B-it-qat-q4_0-gguf@29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "llm-qwen4-35b-a3b",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen4 35B-A3B (GGUF, 2 bit UD-Q2_K_XL; en güçlü, 16 GB RAM için)",
+      "group": "llm-desktop-qwen4",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+      "fileName": "Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+      "size": 16161538144,
+      "sha256": "f24fad17c2c44302e95b501338790ab60b71da283e91460c4222a420cf01d406",
+      "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+      "origin": "hf:unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "llm-qwen4-35b-a3b-ngram",
+      "kind": "llm-part",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen4 35B-A3B kelime tablosu (2. parça, diskten okunur)",
+      "group": "llm-desktop-qwen4",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
+      "fileName": "Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
+      "size": 11520258240,
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+      "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+      "origin": "hf:unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
       "host": "huggingface.co"
     },
     {
@@ -387,6 +421,23 @@
       "sha256": "cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7",
       "revision": "29d097773436b69ff9feafd636ab4cf873786537",
       "origin": "hf:google/gemma-4-12B-it-qat-q4_0-gguf@29d097773436b69ff9feafd636ab4cf873786537/mmproj-gemma-4-12b-it-qat-q4_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "vision-qwen4-mmproj",
+      "kind": "mmproj",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen4 görme eklentisi (mmproj)",
+      "group": "vision-desktop-qwen4",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-F16.gguf",
+      "fileName": "mmproj-Qwen4-35B-A3B-F16.gguf",
+      "size": 899283200,
+      "sha256": "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6",
+      "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+      "origin": "hf:unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-F16.gguf",
       "host": "huggingface.co"
     },
     {

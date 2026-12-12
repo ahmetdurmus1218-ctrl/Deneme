@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class LockedItem(
     val id: String,
-    /** llm | stt | tts | zim | embedding | binary | vision (hand/face tracking) | mmproj (vision add-on of a GGUF model) | picture (the Studio picture model, D69) */
+    /** llm | stt | tts | zim | embedding | binary | vision (hand/face tracking) | mmproj (vision add-on of a GGUF model) | picture (the Studio picture model, D69) | llm-part (a further file of a split GGUF, D72) */
     val kind: String,
     /** android | desktop */
     val platforms: List<String>,
@@ -59,7 +59,7 @@ class ModelRegistry(val lock: ModelLock) {
         val items = forPlatform(p)
         val runtimeGroups = buildSet {
             if (group.any { it.kind == "zim" }) add("bin-kiwix")
-            if (group.any { it.kind == "llm" && it.fileName.endsWith(".gguf") }) add("bin-llama")
+            if (group.any { (it.kind == "llm" || it.kind == "llm-part") && it.fileName.endsWith(".gguf") }) add("bin-llama")
         }
         return (group + items.filter { it.group in runtimeGroups }).distinctBy { it.id }
     }

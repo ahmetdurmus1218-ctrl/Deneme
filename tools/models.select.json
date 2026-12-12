@@ -81,6 +81,38 @@
       }
     },
     {
+      "id": "llm-qwen4-35b-a3b",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen4 35B-A3B (GGUF, 2 bit UD-Q2_K_XL; en güçlü, 16 GB RAM için)",
+      "group": "llm-desktop-qwen4",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+        "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf"
+      }
+    },
+    {
+      "id": "llm-qwen4-35b-a3b-ngram",
+      "kind": "llm-part",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen4 35B-A3B kelime tablosu (2. parça, diskten okunur)",
+      "group": "llm-desktop-qwen4",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+        "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf"
+      }
+    },
+    {
       "id": "stt-whisper-small-encoder",
       "kind": "stt",
       "platforms": [
@@ -362,6 +394,23 @@
         "type": "hf",
         "repo": "google/gemma-4-12B-it-qat-q4_0-gguf",
         "file": "mmproj-gemma-4-12b-it-qat-q4_0.gguf"
+      }
+    },
+    {
+      "id": "vision-qwen4-mmproj",
+      "kind": "mmproj",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen4 görme eklentisi (mmproj)",
+      "group": "vision-desktop-qwen4",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+        "file": "mmproj-F16.gguf",
+        "saveAs": "mmproj-Qwen4-35B-A3B-F16.gguf"
       }
     },
     {
