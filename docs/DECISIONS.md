@@ -1597,4 +1597,10 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - Ölçüm (bu ortamda gerçek Z-Image, 256 px, 4 çekirdek):
   - PC yolunda adımlar 1/8'den 8/8'e kadar ekrana geldi, her adımda ön izleme geldi.
   - "Durdur" sd-cli'yi 91 ms'de kapattı.
+  - Telefonun kendi JNI kodu (Linux'ta aynı sd.cpp sürümüyle derlenip Java'dan çağrıldı):
+    - Model açılışı 0/386'dan 386/386'ya, adımlar 1/8'den 8/8'e kadar okundu.
+    - Her adımda bir ilk bakış geldi (256 px'te 32×32). Elma ilk adımdan tanınıyor.
+    - Resim 47,9 sn'de bitti.
+  - "Durdur" motoru adımın sonunda durduruyor; burada 4,9 sn sürdü (bir adım). Telefonda bir adım daha uzun olabilir. Bu arada ekranda "Durduruyorum…" yazıyor.
+- Ekran galerisi: `build/gallery/51-resim-ilerleme.jpg` (Stüdyo arayüz testi `PictureProgressUiTest` ve gerçek ilk bakış şeridi).
 

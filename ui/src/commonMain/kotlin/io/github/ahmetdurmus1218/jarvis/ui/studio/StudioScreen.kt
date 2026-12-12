@@ -110,6 +110,7 @@ fun StudioScreen(
     val scene by model.scene.collectAsState()
     val busy by model.busy.collectAsState()
     val stage by model.stage.collectAsState()
+    val stopping by model.stopping.collectAsState()
     val history by model.history.collectAsState()
     val mode by controller.mode.collectAsState()
     val scope = rememberCoroutineScope()
@@ -249,9 +250,9 @@ fun StudioScreen(
                 Row(Modifier.align(Alignment.BottomCenter).padding(10.dp).background(JarvisColors.Surface.copy(alpha = 0.9f), RoundedCornerShape(50)).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = accent)
                     Spacer(Modifier.width(8.dp))
-                    Text(stage ?: "Çiziyorum…", color = JarvisColors.Text, fontSize = 12.sp)
+                    Text(if (stopping) "Durduruyorum…" else stage ?: "Çiziyorum…", color = JarvisColors.Text, fontSize = 12.sp)
                     // A picture or a video can take minutes on a phone: it can always be stopped (D82).
-                    if (stage != null) {
+                    if (stage != null && !stopping) {
                         Spacer(Modifier.width(4.dp))
                         TextButton(onClick = { model.stop() }) { Text("Durdur", color = JarvisColors.Amber, fontSize = 12.sp) }
                     }
@@ -261,7 +262,7 @@ fun StudioScreen(
         }
         // Rick's last word on the drawing, or a message.
         val last = history.lastOrNull()
-        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.PICTURE -> " · resim modeli"; Studio.How.NONE -> "" } + " · ${e.ms} ms" })?.let {
+        (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.PICTURE -> " · resim modeli"; Studio.How.NONE -> "" } + (if (e.ms > 0) " · ${e.ms} ms" else "") })?.let {
             Text(it, color = if (message != null) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
         // Ideas: what to draw, or what to change in this drawing.

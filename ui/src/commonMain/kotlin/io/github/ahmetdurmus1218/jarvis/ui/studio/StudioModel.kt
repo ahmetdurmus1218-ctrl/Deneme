@@ -30,6 +30,9 @@ class StudioModel(private val studio: Studio) {
     /** A rough look at the picture being drawn (D82); null when there is none. */
     val preview: StateFlow<ByteArray?> = studio.preview
     private var running: kotlinx.coroutines.Job? = null
+    private val _stopping = MutableStateFlow(false)
+    /** "Durdur" was pressed: the engine stops at the end of its current step (seconds on a phone). */
+    val stopping: StateFlow<Boolean> = _stopping.asStateFlow()
     private val past = ArrayDeque<StudioScene?>()
     private val lock = Mutex()
 
@@ -42,7 +45,9 @@ class StudioModel(private val studio: Studio) {
 
     /** "Durdur" (D82): stops the drawing in progress; the engine frees the phone's cores at its next step. */
     fun stop() {
-        running?.cancel()
+        val job = running ?: return
+        _stopping.value = true
+        job.cancel()
     }
 
     private suspend fun run(label: String, work: suspend () -> Studio.Result): Studio.Result = lock.withLock {
@@ -60,6 +65,7 @@ class StudioModel(private val studio: Studio) {
                 Studio.Result(null, STOPPED, Studio.How.NONE, 0)
             } finally {
                 running = null
+                _stopping.value = false
             }
             if (r.scene != null && r.scene != _scene.value) {
                 past.addLast(_scene.value)
