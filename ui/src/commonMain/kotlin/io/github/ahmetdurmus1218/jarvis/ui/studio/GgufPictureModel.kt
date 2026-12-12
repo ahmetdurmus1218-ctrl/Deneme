@@ -1,0 +1,101 @@
+package io.github.ahmetdurmus1218.jarvis.ui.studio
+
+import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
+import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
+import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
+import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
+import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
+import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * The compressed picture model (D71): SD-Turbo as one 8-bit GGUF file, run by stable-diffusion.cpp
+ * (ggml, the same family as llama.cpp). The weights stay 8-bit while drawing and are read straight from
+ * the file (mmap), so the phone keeps ~0.65 GB of its own memory busy instead of the ~5 GB the ONNX model
+ * (D69) needed. With [tinyDecoder] the last step uses TAESD (10 MB): ~10x faster on a CPU, nearly the same
+ * picture. The platform gives the engine ([draw]: the phone's JNI library, the PC's sd-cli with Vulkan)
+ * and a JPEG encoder; everything else is shared.
+ */
+class GgufPictureModel(
+    private val storage: ModelStorage,
+    private val registry: ModelRegistry,
+    /** True on the phone: decode with TAESD (a lock item of its own) instead of the full VAE. */
+    private val tinyDecoder: Boolean,
+    /** False when the platform has no engine (for example the emulator's x86_64 build). */
+    private val engineAvailable: () -> Boolean,
+    private val draw: suspend (request: Request) -> ImageTo3D.Pixels?,
+    private val jpeg: (ImageTo3D.Pixels) -> ByteArray,
+    private val log: (String, Throwable) -> Unit = { _, _ -> },
+) : PictureModel {
+    /** One picture: SD-Turbo draws in one step without guidance (cfg 1). */
+    data class Request(
+        val modelPath: String,
+        val prompt: String,
+        val seed: Long,
+        val tinyDecoderPath: String? = null,
+        val steps: Int = 1,
+        val width: Int = 512,
+        val height: Int = 512,
+    )
+
+    override val group = GROUP
+
+    private val lock = Mutex()
+
+    private fun item(id: String): LockedItem? = registry.lock.items.firstOrNull { it.id == id }?.takeIf { storage.isInstalled(it) }
+
+    override fun ready(): Boolean =
+        item(ID) != null && (!tinyDecoder || item(TAESD) != null) && runCatching(engineAvailable).getOrDefault(false)
+
+    override val maker = PictureMaker { prompt, seed, onStage ->
+        withContext(Dispatchers.Default) {
+            lock.withLock {
+                runCatching {
+                    val path = storage.pathOf(item(ID) ?: error("$ID missing"))
+                    val tiny = if (tinyDecoder) storage.pathOf(item(TAESD) ?: error("$TAESD missing")) else null
+                    onStage(PicturePipeline.Stage.READING)
+                    onStage(PicturePipeline.Stage.DRAWING)
+                    val pixels = draw(Request(path, prompt, seed, tiny)) ?: error("engine returned no picture")
+                    onStage(PicturePipeline.Stage.FINISHING)
+                    jpeg(pixels)
+                }.onFailure { log("gguf picture failed", it) }.getOrNull()
+            }
+        }
+    }
+
+    companion object {
+        const val GROUP = "picture-sd-gguf"
+        const val ID = "picture-sd-turbo-gguf"
+        const val TAESD = "picture-taesd"
+
+        /** Packed RGB (row by row, 3 bytes a pixel) → ARGB pixels. */
+        fun pixelsFromRgb(rgb: ByteArray, width: Int, height: Int, channels: Int = 3): ImageTo3D.Pixels {
+            require(rgb.size >= width * height * channels) { "short image: ${rgb.size} < ${width * height * channels}" }
+            val argb = IntArray(width * height) { i ->
+                val o = i * channels
+                val r = rgb[o].toInt() and 0xFF
+                val g = rgb[o + 1].toInt() and 0xFF
+                val b = rgb[o + 2].toInt() and 0xFF
+                (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+            return ImageTo3D.Pixels(width, height, argb)
+        }
+    }
+}
+
+/**
+ * The picture model the Studio uses: [primary] (GGUF, D71) when it is ready, else [fallback] (ONNX, D69)
+ * for people who already downloaded it. Offers the primary's files for download.
+ */
+class PreferredPictureModel(private val primary: PictureModel, private val fallback: PictureModel?) : PictureModel {
+    override val group: String get() = primary.group
+    override fun ready(): Boolean = primary.ready() || fallback?.ready() == true
+    override val maker = PictureMaker { prompt, seed, onStage ->
+        val use = if (primary.ready()) primary else fallback?.takeIf { it.ready() }
+        use?.maker?.make(prompt, seed, onStage)
+    }
+}

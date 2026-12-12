@@ -106,8 +106,8 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)
     override val files: AppFiles = DesktopFiles(File(root, "app"))
     override val models: ModelStorage = DesktopModelStorage(File(root, "models"), partial)
-    /** Words → a picture (D69), on the CPU. */
-    override val pictures = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.model(models)
+    /** Words → a picture: sd.cpp on the graphics card (D71), else ONNX on the CPU (D69). */
+    override val pictures = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.model(models, File(root, "bin"))
     override fun decodeBitmap(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? =
         runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
     /** The installed launcher (jpackage sets this); null when run from Gradle or in tests. */

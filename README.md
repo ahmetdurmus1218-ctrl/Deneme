@@ -286,7 +286,7 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   derlemede otomatik denetlenir (`tools/check-no-internet.sh`); izin sızarsa sürüm hiç oluşmaz.
 - **İnternete çıkabilen tek parça Rick Kapı'dır.** Kendi başına hiçbir şey yapmaz; yalnızca siz Rick'te
   onay verdiğinizde, yalnızca listedeki sitelerden (huggingface.co, download.kiwix.org, github.com ve bunların
-  indirme sunucuları), yalnızca model/veri dosyalarını (`.litertlm .onnx .gguf .zim .tar.bz2 .json .txt`)
+  indirme sunucuları), yalnızca model/veri dosyalarını (`.litertlm .onnx .gguf .zim .tar.bz2 .json .txt .task .tflite .safetensors`)
   indirir; ayrıca sizin onayladığınız tek tek Wikipedia aramalarını (`tr.wikipedia.org`) yapar.
   `.apk .exe .so .jar` gibi çalıştırılabilir dosyaları asla indirmez. Bağlantılar sertifika
   sabitlemeli HTTPS'tir. Kapı'yı kaldırırsanız Rick tamamen çevrimdışı çalışmaya devam eder.

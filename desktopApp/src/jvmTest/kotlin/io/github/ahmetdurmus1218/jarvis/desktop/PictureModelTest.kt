@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -58,5 +59,21 @@ class PictureModelTest {
             val sd = kotlin.math.sqrt(lum.sumOf { (it - mean) * (it - mean) } / lum.size)
             assertTrue(sd > 12, "$name looks flat (sd $sd)")
         }
+    }
+}
+
+class SdCliTest {
+    @Test
+    fun oneStepWithoutGuidanceAndThePromptFromAFile() {
+        val r = io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel.Request("C:/m/sd.gguf", "a fox; rm -rf", 7)
+        val a = io.github.ahmetdurmus1218.jarvis.desktop.picture.SdCli.args("sd-cli.exe", r, "p.txt", "o.png")
+        assertEquals("sd-cli.exe", a.first())
+        fun after(flag: String) = a[a.indexOf(flag) + 1]
+        assertEquals("C:/m/sd.gguf", after("-m"))
+        assertEquals("p.txt", after("--prompt-file"))
+        assertEquals("1", after("--steps"))
+        assertEquals("1.0", after("--cfg-scale"))
+        assertEquals("7", after("-s"))
+        kotlin.test.assertFalse(a.any { "fox" in it }, "the words travel in a file, never on the command line")
     }
 }

@@ -62,6 +62,42 @@ val patchSherpaAar = tasks.register<Zip>("patchSherpaAar") {
     isReproducibleFileOrder = true
 }
 
+// D71: stable-diffusion.cpp runs the 4-bit picture model. Its source and its ggml are fetched with git at
+// pinned commits (a commit id fixes every file's content) and built by CMake (src/main/cpp) for arm64.
+// d813f43 is the release master-1231-d813f43, the same build the PC downloads as sd-cli (models.lock.json).
+val sdCppCommit = "d813f431ecbd5f6ad28bdd62f8d0db40ff17df28"
+val sdGgmlCommit = "5db9ef67837ac4595b7d1470ef8070bf6c69b0f3"
+val sdCppDir = layout.buildDirectory.dir("third-party/stable-diffusion.cpp-$sdCppCommit")
+val fetchSdCpp = tasks.register("fetchSdCpp") {
+    val dir = sdCppDir
+    inputs.property("commits", "$sdCppCommit/$sdGgmlCommit")
+    outputs.file(dir.map { it.file(".fetched") })
+    doLast {
+        val root = dir.get().asFile
+        val marker = File(root, ".fetched")
+        if (marker.isFile && marker.readText() == "$sdCppCommit/$sdGgmlCommit") return@doLast
+        root.deleteRecursively()
+        gitCheckout("https://github.com/leejet/stable-diffusion.cpp.git", sdCppCommit, root)
+        gitCheckout("https://github.com/leejet/ggml.git", sdGgmlCommit, File(root, "ggml"))
+        marker.writeText("$sdCppCommit/$sdGgmlCommit")
+    }
+}
+
+/** Shallow checkout of one exact commit; git checks every object against the commit id. */
+fun gitCheckout(url: String, commit: String, target: File) {
+    target.mkdirs()
+    fun git(vararg args: String) {
+        val p = ProcessBuilder(listOf("git", "-c", "advice.detachedHead=false") + args).directory(target).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        if (p.waitFor() != 0) throw GradleException("git ${args.joinToString(" ")} failed: $out")
+    }
+    git("init", "-q")
+    git("fetch", "-q", "--depth", "1", url, commit)
+    git("checkout", "-q", "FETCH_HEAD")
+    val head = ProcessBuilder("git", "rev-parse", "HEAD").directory(target).start().inputStream.bufferedReader().readText().trim()
+    if (head != commit) throw GradleException("$url: expected $commit, got $head")
+}
+
 /** Downloads [url] to [target] unless a file with the expected SHA-256 is already there. */
 fun fetchVerified(url: String, expected: String, target: File) {
     fun sha256(f: File): String {
@@ -100,6 +136,20 @@ android {
         versionName = project.version.toString()
         // On-device probes run by the CI emulator test (no test framework needed), see src/androidTest.
         testInstrumentationRunner = "io.github.ahmetdurmus1218.jarvis.probe.Probes"
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DSD_SOURCE_DIR=${sdCppDir.get().asFile.absolutePath}", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+                // Only phones draw pictures; the x86_64 emulator build keeps the ONNX path (D69).
+                abiFilters += "arm64-v8a"
+            }
+        }
+    }
+    ndkVersion = libs.versions.android.ndk.get()
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = libs.versions.android.cmake.get()
+        }
     }
     // The probe APK targets the release app that the emulator test installs.
     testBuildType = "release"
@@ -162,6 +212,9 @@ android {
 // D65: LiteRT pulls in Play's AI-pack delivery, which only serves AiPackModelProvider (downloads
 // through Google Play). Rick never uses it: models come through the Kapı with their hash checked.
 configurations.configureEach { exclude(group = "com.google.android.play", module = "ai-delivery") }
+
+// The native build needs the stable-diffusion.cpp checkout first.
+tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }.configureEach { dependsOn(fetchSdCpp) }
 
 dependencies {
     implementation(project(":ui"))

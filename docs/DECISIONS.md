@@ -1297,3 +1297,37 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Google'ın Gemma 4 12B QAT Q4_0 modeli (6,98 GB, Apache-2.0, erişim kısıtı yok) isteğe bağlı üçüncü seçenek olarak eklendi. Görme eklentisi 175 MB.
   - Varsayılan model Qwen 3.5 9B olarak kalıyor. 12B daha bilgili ama 8 GB karta tam sığmıyor. `--fit` bazı katmanları işlemciye bırakıyor, bu yüzden daha yavaş. Bu durum model adında belirtiliyor: "güçlü ama yavaş".
 - **Sınır:** Windows'ta gerçek Vulkan çalıştırması bu ortamda yapılamadı (Windows ve AMD kartı yok). Yeni sürüm ve 12B modelin kullanıcının bilgisayarında denenmesi gerekiyor.
+
+## D71 — Resim modeli stable-diffusion.cpp ve GGUF ile küçüldü (v1.14.0)
+
+- **Bağlam:** Kullanıcı llama.cpp/GGUF videosundan sonra "resim modelini sıkıştıralım" seçeneğini (1. madde) onayladı. D69'daki ONNX yolu x86'da 4,7–5,5 GB bellek kullanıyordu. Bunun nedeni, fp16 ağırlıkların işlemcide fp32'ye açılmasıydı. Bu kadar bellek telefon için fazla.
+- **Motor:** stable-diffusion.cpp (ggml; llama.cpp ile aynı aile), sürüm `master-1231-d813f43` (12 Aralık 2026).
+  - Telefon: kaynak ve alt modül ggml, git ile sabit commit'lerden çekiliyor. Commit kimliği her dosyanın içeriğini sabitliyor.
+    - Kaynaklar: `d813f431…` ve ggml `5db9ef67…`.
+    - Bu ortamda GitHub arşiv indirmesi (codeload) kapalı, git okuması açık. Bu yüzden arşiv + SHA-256 yerine git kullanıldı.
+    - Derleme NDK r30 (30.0.16248370) ve SDK CMake 3.31.6 ile yalnızca arm64 için yapılıyor. Küçük bir JNI kütüphanesi (`librickpicture.so`) C arayüzünü (`sd_ctx_create`, `sd_generate_image`) sarıyor.
+    - x86_64 (emülatör) sürümünde bu kütüphane yok; orada ONNX yolu kullanılıyor.
+  - PC: projenin resmi Windows Vulkan paketi (`sd-master-d813f43-bin-win-vulkan-x64.zip`, 32.655.841 bayt, SHA-256 `3aff1f57…f904`).
+    - Paketteki `sd-cli.exe` her resim için başlatılıyor.
+    - Tarif bir dosyadan okunuyor, komut satırında hiç yer almıyor.
+    - Paketteki tüm `.exe` dosyaları zaten güvenlik duvarında engelleniyor. sd-cli'nin indirme özelliği olduğu için bu önemli.
+- **Model seçimi (ölçüldü):**
+  - `samoudi/sd-turbo-gguf` q4_0 (1,85 GB) bu sürümle **anlamsız gürültü** çiziyor. Düz/boş resim denetimi bunu yakalamazdı, çünkü gürültünün parlaklık sapması yüksek. Hakem resme baktığı için yakalandı.
+  - `Green-Sky/SD-Turbo-GGUF` q8_0 (2,02 GB; Green-Sky stable-diffusion.cpp katkıcısı) kusursuz çiziyor. Bu model seçildi.
+- **Hız ve bellek (bu ortam, 4 çekirdekli x86 işlemci, 512×512, 1 adım):**
+  - Tam VAE ile: 36 sn; VAE çözümü 28 sn; tepe bellek 1,94 GB.
+  - **TAESD** (madebyollin/taesd, 9,8 MB, MIT) ile: 12,6 sn; çözüm 2,9 sn; resim neredeyse aynı.
+  - **mmap** ile: uygulamanın kendi belleği 642 MB. Model dosyasının 1,4 GB'ı dosya sayfası olarak duruyor ve telefon sıkışınca geri alabiliyor.
+  - ONNX yoluyla karşılaştırma: 23–31 sn ve 4,7–5,5 GB.
+  - Telefonda TAESD ve mmap birlikte kullanılıyor. PC'de ekran kartı tam VAE'yi hızla çözdüğü için TAESD kullanılmıyor.
+- **İzin listesi:** TAESD'nin GGUF'u yok. Bu yüzden Kapı'nın uzantı listesine `.safetensors` eklendi.
+  - Bu biçim yalnızca tensörler ve bir JSON başlığı taşıyor; kod çalıştıramıyor. PyTorch `.bin` dosyaları ise pickle olduğu için kod çalıştırabiliyor ve yasak kalmaya devam ediyor; bunun için bir test var.
+  - Aynı gerekçeyle daha önce `.task` ve `.tflite` eklenmişti.
+- **Geçiş:** ONNX modelini (D69) zaten indirmiş olan kullanıcılar için o yol yedek olarak kalıyor (`PreferredPictureModel`). İndirme kartı artık GGUF paketini öneriyor:
+  - telefonda 2,03 GB;
+  - PC'de 2,06 GB.
+- **JNI doğrulaması:** Telefonun `rick_picture.cpp` dosyası bu ortamda aynı commit'ten Linux için derlendi ve JVM'den, `SdCpp.kt` ile aynı imzalarla çağrıldı.
+  - Gerçek modelle 6 resim çizildi (galeri kullanıcıya gönderildi). Resim başına 11–14 sn, uygulamanın kendi belleği en fazla 711 MB (JVM dahil).
+  - Bu sırada bir hata bulundu ve düzeltildi: sd.cpp modeli tembel yüklediği için olmayan bir dosya bile "açılıyordu". Artık dosya açılmadan önce okunabilir mi diye bakılıyor.
+- **APK:** arm64 `librickpicture.so` 50 MB (sıkıştırılmış hali daha küçük), APK 100 → 116 MB. `--gc-sections` denendi, küçültmedi: sd.cpp tüm model türlerini bir kayıt tablosundan çağırıyor. Kütüphane yalnızca sistem kütüphanelerine bağlı, ağ çağrısı (socket/connect) içe aktarmıyor, 16 KB sayfa hizalı.
+- **Sınır:** Telefonda gerçek süre ve bellek henüz ölçülmedi. Bu ortamda ARM cihaz yok ve Actions engeli yüzünden emülatör testi de yok. ggml, eski ARM çekirdeklerinde de çalışsın diye temel ARMv8 komutlarıyla derlendi (dotprod/i8mm kapalı). Telefon daha yavaş olabilir; ölçüm kullanıcının denemesini bekliyor.

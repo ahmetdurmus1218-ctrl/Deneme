@@ -15,7 +15,10 @@ import io.github.ahmetdurmus1218.jarvis.core.studio.picture.Net
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.Port
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.Tensor
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
+import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.LockedPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.PreferredPictureModel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.FloatBuffer
@@ -24,13 +27,27 @@ import java.nio.LongBuffer
 import java.nio.ShortBuffer
 
 /**
- * The Studio's picture model on the phone (D69): ONNX Runtime on the CPU (the phone's fast cores).
+ * The Studio's picture model on the phone: stable-diffusion.cpp with a 4-bit GGUF (D71), or the older
+ * ONNX Runtime path (D69), on the CPU (the phone's fast cores).
  * The words and the picture never leave the phone.
  */
 object AndroidPictures {
     private const val TAG = "RickPicture"
 
-    fun model(context: Context, storage: ModelStorage, registry: ModelRegistry = ModelRegistry.bundled): LockedPictureModel = LockedPictureModel(
+    /** The 8-bit GGUF model on stable-diffusion.cpp (D71) first; the ONNX model (D69) for those who have it. */
+    fun model(context: Context, storage: ModelStorage, registry: ModelRegistry = ModelRegistry.bundled): PictureModel = PreferredPictureModel(
+        GgufPictureModel(
+            storage, registry,
+            tinyDecoder = true,
+            engineAvailable = { SdCpp.available },
+            draw = { SdCpp.draw(it, threads()) },
+            jpeg = ::jpeg,
+            log = { m, t -> Log.w(TAG, m, t) },
+        ),
+        onnx(storage, registry),
+    )
+
+    private fun onnx(storage: ModelStorage, registry: ModelRegistry): LockedPictureModel = LockedPictureModel(
         storage, registry,
         openNet = { OrtNet(it, threads()) },
         readText = { File(it).readText() },

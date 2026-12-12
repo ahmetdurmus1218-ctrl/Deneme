@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T10:01:49Z",
+  "generatedAt": "2026-12-12T10:25:57Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -271,6 +271,23 @@
       "host": "github.com"
     },
     {
+      "id": "bin-sd-cpp-vulkan",
+      "kind": "binary",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "stable-diffusion.cpp sd-cli (Windows, Vulkan)",
+      "group": "picture-sd-gguf",
+      "license": "mit",
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1231-d813f43/sd-master-d813f43-bin-win-vulkan-x64.zip",
+      "fileName": "sd-master-d813f43-bin-win-vulkan-x64.zip",
+      "size": 32655841,
+      "sha256": "3aff1f57267cbaa59a124edcda190f185f34344f6201a8eb06929a56b2f3f904",
+      "revision": "master-1231-d813f43",
+      "origin": "github:leejet/stable-diffusion.cpp@master-1231-d813f43/sd-master-d813f43-bin-win-vulkan-x64.zip",
+      "host": "github.com"
+    },
+    {
       "id": "bin-kiwix-tools",
       "kind": "binary",
       "platforms": [
@@ -477,6 +494,41 @@
       "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
       "revision": "ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1",
       "origin": "hf:schmuell/sd-turbo-ort-web@ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/tokenizer/merges.txt",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-sd-turbo-gguf",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "SD-Turbo resim modeli (GGUF, 8 bit, stable-diffusion.cpp)",
+      "group": "picture-sd-gguf",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "url": "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/19a31586d02d64a73b4419bc193b3ecfaf38e1f0/sd_turbo-f16-q8_0.gguf",
+      "fileName": "sd_turbo-f16-q8_0.gguf",
+      "size": 2023745376,
+      "sha256": "d50be7655f0a554cf8041c145d88b210bd5f3c545423119dee62ae08cae51580",
+      "revision": "19a31586d02d64a73b4419bc193b3ecfaf38e1f0",
+      "origin": "hf:Green-Sky/SD-Turbo-GGUF@19a31586d02d64a73b4419bc193b3ecfaf38e1f0/sd_turbo-f16-q8_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-taesd",
+      "kind": "picture",
+      "platforms": [
+        "android"
+      ],
+      "title": "TAESD hızlı çözücü (resim modelinin son adımı)",
+      "group": "picture-sd-gguf",
+      "license": "mit",
+      "url": "https://huggingface.co/madebyollin/taesd/resolve/614f76814bbe30edbe2e627ace1c2234c81a2c0e/diffusion_pytorch_model.safetensors",
+      "fileName": "taesd.safetensors",
+      "size": 9793292,
+      "sha256": "db169d69145ec4ff064e49d99c95fa05d3eb04ee453de35824a6d0f325513549",
+      "revision": "614f76814bbe30edbe2e627ace1c2234c81a2c0e",
+      "origin": "hf:madebyollin/taesd@614f76814bbe30edbe2e627ace1c2234c81a2c0e/diffusion_pytorch_model.safetensors",
       "host": "huggingface.co"
     }
   ]

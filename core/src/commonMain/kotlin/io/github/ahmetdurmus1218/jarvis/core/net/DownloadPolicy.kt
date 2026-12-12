@@ -21,7 +21,8 @@ object DownloadPolicy {
         "storage.googleapis.com",
     )
 
-    val ALLOWED_EXTENSIONS: List<String> = listOf(".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite")
+    // .safetensors (D71): tensors and a JSON header only, no code (unlike PyTorch .bin pickles).
+    val ALLOWED_EXTENSIONS: List<String> = listOf(".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors")
 
     /** Only for pinned desktop binaries (llama-server, kiwix-serve), never on Android. */
     val DESKTOP_BINARY_EXTENSIONS: List<String> = listOf(".zip")

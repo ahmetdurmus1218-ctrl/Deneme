@@ -257,6 +257,23 @@
       }
     },
     {
+      "id": "bin-sd-cpp-vulkan",
+      "kind": "binary",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "stable-diffusion.cpp sd-cli (Windows, Vulkan)",
+      "group": "picture-sd-gguf",
+      "license": "mit",
+      "optional": true,
+      "source": {
+        "type": "github",
+        "repo": "leejet/stable-diffusion.cpp",
+        "tag": "master-1231-d813f43",
+        "assetRegex": "^sd-master-[0-9a-f]+-bin-win-vulkan-x64\\.zip$"
+      }
+    },
+    {
       "id": "bin-kiwix-tools",
       "kind": "binary",
       "platforms": [
@@ -451,6 +468,40 @@
         "repo": "schmuell/sd-turbo-ort-web",
         "file": "tokenizer/merges.txt",
         "saveAs": "sd-turbo-merges.txt"
+      }
+    },
+    {
+      "id": "picture-sd-turbo-gguf",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "SD-Turbo resim modeli (GGUF, 8 bit, stable-diffusion.cpp)",
+      "group": "picture-sd-gguf",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "Green-Sky/SD-Turbo-GGUF",
+        "file": "sd_turbo-f16-q8_0.gguf"
+      }
+    },
+    {
+      "id": "picture-taesd",
+      "kind": "picture",
+      "platforms": [
+        "android"
+      ],
+      "title": "TAESD hızlı çözücü (resim modelinin son adımı)",
+      "group": "picture-sd-gguf",
+      "license": "mit",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "madebyollin/taesd",
+        "file": "diffusion_pytorch_model.safetensors",
+        "saveAs": "taesd.safetensors"
       }
     }
   ]

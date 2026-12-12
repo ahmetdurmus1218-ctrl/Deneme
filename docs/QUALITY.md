@@ -51,3 +51,4 @@ değil, bizde yakalamak.
   - Tokenizer başvuruyla birebir karşılaştırılıyor (`RICK_TOKEN_CASES`).
   - Düz ya da boş resim test hatası sayılıyor.
 - Hakem resimlere kendisi bakar: konu doğru mu, yüz/el bozuk mu, yazı var mı. Sonra resimler kullanıcıya gönderilir.
+- **GGUF motoru (D71):** Aynı tarifler stable-diffusion.cpp'nin `sd-cli` programıyla, sabit sürümden (`master-1231-d813f43`) derlenerek çizilir: `-m <gguf> --taesd <taesd> --steps 1 --cfg-scale 1.0 --sampling-method euler_a --mmap`. Hakem her resmi açıp bakar. Parlaklık denetimi gürültüyü yakalamıyor; 4 bit samoudi dosyası bu yüzden yalnızca gözle bakılarak elendi.

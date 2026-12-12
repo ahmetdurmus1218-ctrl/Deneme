@@ -10,3 +10,4 @@ captures/
 __pycache__/
 studio-web/node_modules/
 studio-web/dist/
+androidApp/.cxx/
