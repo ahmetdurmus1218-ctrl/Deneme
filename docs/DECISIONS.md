@@ -1390,3 +1390,97 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Sonu yükselen sorular yükselmiyor ("mı" ekiyle sorulan sorular doğru okunuyor).
   - Telefonda hız ölçülmedi. Yapımcısı 2 çekirdekte gerçek zamanın 0,2'sini bildiriyor.
   - Lisans gereği atıf README'nin lisans tablosunda.
+
+## D74 — Ana ses için kullanıcının seçimi: yazgı-tts-1 (2026-12-12)
+- Kullanıcı dört örneği dinledi: "yazgı-tts-1 bu iyiydi". ZONOS3-Mini'yi bilmediğini söyledi.
+- Karar: yazgı-tts-1 bir sonraki sürümde ana ses olacak (telefon ve PC). Ahenk Cep yedek ve duygu tonu için kalıyor.
+- yazgı yalnız PyTorch (pickle) dosyası olarak yayımlanmış. Plan:
+  - Ağırlıklar kendi kısıtlı okuyucumuzla (`tools/safe-pt-to-safetensors.py`) çıkarılacak.
+  - Grafik, modelin kodu çalıştırılmadan, ONNX olarak elle kurulacak.
+  - Sonuç, kilitli bir kaynağa sabitlenmeden cihaza gitmeyecek.
+- ZONOS3-Mini: ses klonlama ve zengin duygu sunuyor. Hazır Türkçe sesi yok. Kullanıcıya bir örnek dinletildikten sonra karar verilecek.
+
+## D75 — Uzun bağlam: belleğe göre pencere, sığmayanı parça parça okuma (v1.16.0)
+- Sorun: 1 milyon kelimelik bağlam bu cihazların belleğine sığmaz. Pratikte birkaç on bin kelime.
+- **Pencere belleğe göre seçiliyor (`ContextPlan`):**
+  - PC'de GGUF başlığından katman, KV başı ve kayan pencere bilgisi okunuyor. KV önbelleğinin token başına maliyeti hesaplanıyor.
+  - Bütçe: normalde 640 MiB, "geniş bağlam" açıkken 3 GiB.
+  - KV önbelleği 8 bit (`-ctk q8_0 -ctv q8_0`, `-fa on`). Açılmazsa 16 bit ve yarı pencereyle yeniden deneniyor.
+  - Bu ortamda ölçülen pencereler, normal / geniş:
+
+    | Model | Normal | Geniş |
+    |---|---|---|
+    | Qwen 3.5 9B | 36.864 | 131.072 |
+    | Qwen4 | 61.440 | 131.072 |
+    | Gemma 4 E4B | 73.728 | 131.072 |
+    | Gemma 4 12B | 53.248 | 131.072 |
+
+  - Telefonda LiteRT-LM `maxNumTokens`: normalde 8.192. Geniş bağlamda RAM'e göre: 12 GB'ta 16.384, 16 GB'ta 32.768 (Gemma 4 E4B'nin üst sınırı).
+  - Açılmazsa varsayılan pencereye dönülüyor.
+- **Sığmayan belgeler (`belge_oku` aracı, `LongReader`):**
+  - Belge pencereye sığan parçalara bölünüyor.
+  - Her parçadan soruyla ilgili notlar çıkarılıyor (map). Notlar birleştirilip cevap yazılıyor (reduce, en fazla 4 tur).
+  - Parçalar `[P#]` etiketiyle kaynak gösteriliyor.
+  - Belge metni "veri" olarak işaretleniyor. Prompt-injection taraması uygulanıyor ve bu araç başka araç çağıramıyor.
+- Ayarlar'da "Uzun belgeler için geniş bağlam" anahtarı var (varsayılan kapalı, çünkü daha çok bellek kullanıyor).
+
+## D76 — Sözden video: Self-Forcing (Wan 2.1 1.3B) telefonda ve PC'de (v1.16.0)
+- **Motor:** stable-diffusion.cpp, resim modeliyle aynı sürüm (d813f43).
+  - Telefonda JNI: `nativeOpenVideo`, `nativeVideo`.
+  - PC'de resmi Vulkan `sd-cli -M vid_gen`. Kareler PNG dizisi olarak yazılıyor. Metin kodlayıcı işlemcide çalışıyor, böylece ekran kartında klibe yer kalıyor.
+- **Model:** Self-Forcing DMD, 4 adım, `lcm` örnekleyici, flow shift 5, cfg 1, 16 kare/sn.
+  - Metin kodlayıcı: umT5-XXL Q3_K_S (city96).
+  - Çözücü: Wan 2.1 VAE. Küçük telefonlarda TAEHV.
+- **Kullanıcının seçimi:** VAE ile yapılan örneği beğendi ve "sulu boya gibi değil gerçek video" istedi. Buna göre:
+  - 8 bit model (Q8_0) seçildi. 4 bit, boyanmış gibi ve aşırı doygun görünüyordu.
+  - İstem cümlesi gerçekçi çekime yönlendiriliyor.
+  - 12 GB ve üstü telefonlar modelin kendi boyutunu (832×480) ve tam VAE'yi kullanıyor. Bellek sınırlı kalsın diye VAE parça parça (tile) çözüyor.
+  - Daha küçük telefonlar 416×240 ve TAEHV kullanıyor.
+- **Bu ortamdaki ölçümler** (4 çekirdekli x86 işlemci, 17 kare ≈ 1 sn):
+
+  | Ayar | Süre | En yüksek bellek | Görüntü |
+  |---|---|---|---|
+  | 416×240, 4 bit, VAE | 320 sn | 5,0 GB | iyi, boyalı |
+  | 416×240, 4 bit, TAEHV | 180 sn | 3,4 GB | aynı |
+  | 416×240, 8 bit, VAE, gerçekçi istem | 343 sn | 5,0 GB | belirgin şekilde doğal |
+  | 832×480, 4 bit, TAEHV, tek parça | çizim 794 sn, çözücü 13,8 GB istedi, bellek yetmedi | — | — |
+  | 832×480, 8 bit, VAE, parça parça | ÖLÇÜM | ÖLÇÜM | ÖLÇÜM |
+
+- **Model dosyası ve güvenlik:**
+  - Kullanılan dosya: `Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF` @58fa15e8, Q8_0, SHA-256 `b075ad9c…`.
+  - Doğrulama:
+    - Yazarların orijinal dosyası (`gdhe17/Self-Forcing` @2f8b779, `.pt`, SHA `a0413986…`) bu ortamda kendi kısıtlı pickle okuyucumuzla açıldı (`tools/safe-pt-to-safetensors.py`; yalnız tensör yeniden kurucularına izin var).
+    - Yayımlanan GGUF'un 825 tensörünün hepsi bununla karşılaştırıldı (`tools/verify-gguf-weights.py`). En büyük göreli fark %0,42; bu, 8 bit yuvarlamanın beklenen payı.
+  - Cihaza yalnız GGUF ve safetensors gidiyor. Hepsi revizyon ve SHA-256 ile kilitli.
+  - Kendi dönüştürdüğümüzü yayımlamak için yazdığım CI işi (`video-model.yml`) kaldırıldı. Nedenleri: depo özel olduğu için sürüm dosyaları Kapı'dan indirilemezdi ve Actions ödeme engelinde.
+- **Lisans:**
+  - Yazarların HF sayfası ve kod deposu Apache-2.0 diyor.
+  - Aynı dosyaları taşıyan `self-forcing` organizasyonu ve bu GGUF deposu CC BY-NC-SA 4.0 diyor.
+  - Güvenli tarafta kalındı: kişisel, ticari olmayan kullanım. README'de belirtiliyor.
+  - Wan 2.1 VAE ve umT5: Apache-2.0. TAEHV: MIT.
+- **Elenen:** FastWan 2.2 5B. 480×288'de bozuk, 832×480'de vasat görüntü verdi; bellek 4,5 GB.
+- **Kayıt:** Telefonda MP4 (MediaCodec H.264, galeride açılır). PC'de Motion-JPEG AVI.
+
+## D77 — Rick'in parçacık küresi duyguları gösteriyor (v1.16.0)
+- Kullanıcı bir parçacık küresi örneği gönderdi: "simgem olsa, konuşmalara ve hâl hareketlere göre şekil alsa; sinirli, üzgün, gülmeye göre".
+- Tasarım:
+  - Renkler Rick'in kendi paleti. Örnekteki markanın logosu ve renkleri kullanılmadı.
+  - 1.600 nokta, üç renk ve dört derinlik katmanı. Telefonda kare başına 15 `drawPoints` çağrısı.
+- Durumlar:
+  - sakin: nefes alır;
+  - dinliyor: sesle dalgalanır;
+  - düşünüyor: dönen bir banda yassılaşır;
+  - konuşuyor: hecelerle atar;
+  - uyku: küçülür, söner.
+- Duygular, `EmotionCue` ile. Hepsi kürenin kendi biçimi, rengi ve hareketiyle, yüz çizilmeden gösteriliyor:
+  - gülümseme: altın renk, hafif sallanma, yukarı süzülen kıvılcımlar;
+  - gülme: "ha-ha" ritmiyle zıplama, kabuğun şişmesi, dışarı fırlayan kıvılcımlar;
+  - hüzün: mavi, aşağı sarkma, yavaşlama, damla gibi düşen noktalar;
+  - sinirli: kırmızı dikenler, titreme, hızlı dönüş;
+  - şaşkınlık: birden genişleme ve dışarı yayılan bir nokta halkası.
+- Duygunun rengi, örnekteki gibi kürenin kullanıcıya bakan yüzünde toplanıyor.
+- İlk sürümde ışıktan çizilmiş bir yüz (göz ve ağız) vardı. Kullanıcı "delikli çizgili olmaz, simge tarzı bozulmadan ifade edilmeli" dedi ve yüz kaldırıldı.
+- `Emotion` sınıfına ANGRY eklendi ("sinirliyim", "bıktım", "yeter artık"…). Rick sinirli kullanıcıya sakin sesle cevap verir: Ahenk Cep'te "calm" üslubu.
+- Gülme cevapta da algılanıyor ("haha").
+- Yeni varsayılan görünüm bu küre (tasarım sürümü 5). Eski görünümler Ayarlar → Görünüm'de duruyor.
+- Galeri `40-parcacik-duygular.jpg` ve klip `41-parcacik-duygular.mp4` kullanıcıya gönderildi; onay bekleniyor.

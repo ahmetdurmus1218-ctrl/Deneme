@@ -127,6 +127,8 @@ class AppGraph(
                 decode = { bridge.decodeImage(it, IMAGE_SIDE) },
                 depth = { jpeg -> bridge.depth?.takeIf { it.ready() }?.estimate(jpeg) },
                 pictures = { bridge.pictures?.takeIf { it.ready() }?.maker },
+                videos = { bridge.videos?.takeIf { it.ready() }?.maker },
+                maxVideoSeconds = bridge.videos?.maxSeconds ?: 2,
             ),
         )
     }
@@ -233,7 +235,9 @@ class AppGraph(
             documents = documents,
             library = library,
             // Device actions for the model (alarm, timer, opening apps) on both platforms.
-            extra = io.github.ahmetdurmus1218.jarvis.core.tools.ActionTools { bridge.execute(it) }.all(),
+            extra = io.github.ahmetdurmus1218.jarvis.core.tools.ActionTools { bridge.execute(it) }.all() +
+                // Whole long documents, read in windows the model's memory allows (D75).
+                io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeOkuTool(documents, engine),
         ),
         memory,
         home = home,
@@ -635,6 +639,9 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                             installer = graph.installer,
                             depthItems = graph.bridge.depth?.let { d -> graph.registry.forPlatform(graph.bridge.platform).filter { it.group == d.group } }.orEmpty(),
                             pictureItems = graph.bridge.pictures?.let { d -> graph.registry.forPlatform(graph.bridge.platform).filter { it.group == d.group } }.orEmpty(),
+                            videoItems = graph.bridge.videos?.let { v ->
+                                graph.registry.forPlatform(graph.bridge.platform).filter { it.group == v.group || it.id == io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel.ENGINE_ID }
+                            }.orEmpty(),
                         )
                         Tab.TOOLS -> io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsScreen(toolCards, toolsHighlight)
                         Tab.MEMORY -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T11:53:11Z",
+  "generatedAt": "2026-12-12T16:25:11Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -670,6 +670,77 @@
       "sha256": "db169d69145ec4ff064e49d99c95fa05d3eb04ee453de35824a6d0f325513549",
       "revision": "614f76814bbe30edbe2e627ace1c2234c81a2c0e",
       "origin": "hf:madebyollin/taesd@614f76814bbe30edbe2e627ace1c2234c81a2c0e/diffusion_pytorch_model.safetensors",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "video-self-forcing-q8",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Video modeli Self-Forcing (Wan 2.1 1.3B, GGUF, 8 bit)",
+      "group": "video-wan",
+      "license": "cc-by-nc-sa-4.0 (kişisel, ticari olmayan kullanım)",
+      "url": "https://huggingface.co/Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF/resolve/58fa15e80fe7796ae58ca7fa6550accb914ca494/Self-Forcing2.1-T2V-1.3B-Q8_0.gguf",
+      "fileName": "Self-Forcing2.1-T2V-1.3B-Q8_0.gguf",
+      "size": 1511715040,
+      "sha256": "b075ad9c299d9b00070418cc8f981fc4a7a783e6ae8200f3557a89c04baa1920",
+      "revision": "58fa15e80fe7796ae58ca7fa6550accb914ca494",
+      "origin": "hf:Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF@58fa15e80fe7796ae58ca7fa6550accb914ca494/Self-Forcing2.1-T2V-1.3B-Q8_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "video-umt5-q3ks",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Video modelinin metin kodlayıcısı (umT5-XXL, GGUF, 3 bit)",
+      "group": "video-wan",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q3_K_S.gguf",
+      "fileName": "umt5-xxl-encoder-Q3_K_S.gguf",
+      "size": 2858489696,
+      "sha256": "f64f8d6dc4d8a24276df69d0ccea789aae686f7417950a41e6568c30cb478a5c",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "origin": "hf:city96/umt5-xxl-encoder-gguf@b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q3_K_S.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "video-wan21-vae",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Video modelinin çözücüsü (Wan 2.1 VAE)",
+      "group": "video-wan",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors",
+      "fileName": "wan_2.1_vae.safetensors",
+      "size": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+      "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+      "origin": "hf:Comfy-Org/Wan_2.1_ComfyUI_repackaged@d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "video-taew21",
+      "kind": "picture",
+      "platforms": [
+        "android"
+      ],
+      "title": "Video modelinin hızlı çözücüsü (TAEHV, küçük telefonlar)",
+      "group": "video-wan",
+      "license": "mit",
+      "url": "https://huggingface.co/OzzyGT/taew2_1/resolve/4f23bfa06fbb9bc3331d70db8c1dfc5eb2cd1441/taew2_1.safetensors",
+      "fileName": "taew2_1.safetensors",
+      "size": 22642902,
+      "sha256": "04766eac0221b5390b985ae3fdcca652cbb4b1e8b82b28ea7ff89dfad1b1a93f",
+      "revision": "4f23bfa06fbb9bc3331d70db8c1dfc5eb2cd1441",
+      "origin": "hf:OzzyGT/taew2_1@4f23bfa06fbb9bc3331d70db8c1dfc5eb2cd1441/taew2_1.safetensors",
       "host": "huggingface.co"
     }
   ]

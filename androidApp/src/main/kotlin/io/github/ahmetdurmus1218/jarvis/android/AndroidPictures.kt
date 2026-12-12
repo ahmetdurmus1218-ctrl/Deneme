@@ -16,7 +16,9 @@ import io.github.ahmetdurmus1218.jarvis.core.studio.picture.Port
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.Tensor
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.VideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.LockedPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.PreferredPictureModel
 import java.io.ByteArrayOutputStream
@@ -54,6 +56,29 @@ object AndroidPictures {
         jpeg = ::jpeg,
         log = { m, t -> Log.w(TAG, m, t) },
     )
+
+    /**
+     * The video model (D76). Phones with 12 GB or more get the model's own size (832x480) and Wan's full
+     * decoder in tiles, the look the user picked; smaller phones a quarter of the pixels with TAEHV.
+     */
+    fun videos(context: Context, storage: ModelStorage, registry: ModelRegistry = ModelRegistry.bundled): VideoModel {
+        val big = ramGb(context) >= BIG_PHONE_GB
+        return GgufVideoModel(
+            storage, registry,
+            fullDecoder = big,
+            tiled = true,
+            width = if (big) 832 else 416,
+            height = if (big) 480 else 240,
+            maxSeconds = if (big) 3 else 2,
+            engineAvailable = { SdCpp.available },
+            run = { SdCpp.video(it, threads()) },
+            jpeg = ::jpeg,
+            log = { m, t -> Log.w(TAG, m, t) },
+        )
+    }
+
+    /** 12 GB phones report ~11.2-11.8 GB to apps. */
+    private const val BIG_PHONE_GB = 11.0
 
     /** The big cores only: the small ones slow every step down to their pace. */
     private fun threads(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)

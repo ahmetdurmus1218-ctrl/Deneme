@@ -145,6 +145,7 @@ private fun feelOf(e: Emotion): EyeFeel = when (e) {
     Emotion.JOY -> EyeFeel(0.12f, 1f, -2f, 1.15f, 1.02f, -0.03f)
     Emotion.SAD -> EyeFeel(0.36f, 0f, 7f, 1.12f, 1f, 0.04f)
     Emotion.SURPRISED -> EyeFeel(0f, 0f, 0f, 0.82f, 1.07f, -0.03f)
+    Emotion.ANGRY -> EyeFeel(0.32f, 0.25f, -9f, 0.85f, 1f, 0.02f)
     Emotion.NONE -> EyeFeel(null, 0f, 0f, 1f, 1f, 0f)
 }
 

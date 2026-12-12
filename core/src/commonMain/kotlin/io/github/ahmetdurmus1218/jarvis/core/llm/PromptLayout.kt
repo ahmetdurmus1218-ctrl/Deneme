@@ -51,7 +51,9 @@ object PromptLayout {
  * phone): whether the next request only adds a message to what the live conversation already holds,
  * so it can be sent as is, or whether a new conversation has to be started.
  */
-class ConversationTracker(private val maxChars: Int = MAX_CHARS) {
+class ConversationTracker(private val limit: () -> Int = { MAX_CHARS }) {
+    constructor(maxChars: Int) : this({ maxChars })
+
     private var system: String? = null
     private val sent = mutableListOf<String>()
     private var chars = 0
@@ -59,7 +61,7 @@ class ConversationTracker(private val maxChars: Int = MAX_CHARS) {
 
     /** True when the live conversation was started with [system] and already holds every non-model message of [history]. */
     fun canContinue(system: String?, history: List<ChatMessage>): Boolean {
-        if (!live || system != this.system || chars > maxChars) return false
+        if (!live || system != this.system || chars > limit()) return false
         val asked = history.filter { it.role != Role.ASSISTANT }.map { it.content }
         if (asked.isEmpty()) return false // a fresh chat: start clean
         return asked.size <= sent.size && sent.takeLast(asked.size) == asked
@@ -91,5 +93,8 @@ class ConversationTracker(private val maxChars: Int = MAX_CHARS) {
     companion object {
         /** ≈ 3,000 tokens of Turkish: past this the conversation is started again from the app's recent history. */
         const val MAX_CHARS = 10_000
+
+        /** The character limit for an engine holding [tokens]: ~3 characters a token, 60% for the conversation. */
+        fun charsFor(tokens: Int): Int = maxOf(MAX_CHARS, tokens * 3 * 6 / 10)
     }
 }

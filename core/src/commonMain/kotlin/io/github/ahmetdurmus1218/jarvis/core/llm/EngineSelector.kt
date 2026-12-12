@@ -19,6 +19,8 @@ class EngineSelector(
 
     override fun warmUp() = current.warmUp()
 
+    override fun contextTokens(): Int = current.contextTokens()
+
     /** The current model if it can see images right now (vision part installed and loaded). */
     val vision: VisionLlm? get() = (current as? VisionLlm)?.takeIf { it.canSee() }
 }

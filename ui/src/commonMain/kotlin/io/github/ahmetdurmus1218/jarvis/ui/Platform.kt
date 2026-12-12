@@ -37,6 +37,13 @@ interface PlatformBridge {
     /** The Studio's picture model, words → a real picture (D69); null where there is none. */
     val pictures: PictureModel? get() = null
 
+    /** The Studio's video model, words → a short clip (D76); null where there is none. */
+    val videos: VideoModel? get() = null
+
+    /** A clip as a file to keep: the phone writes an MP4, the PC a Motion-JPEG AVI. Returns (extension, mime, bytes). */
+    suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =
+        runCatching { Triple("avi", "video/x-msvideo", io.github.ahmetdurmus1218.jarvis.core.studio.MjpegAvi.write(jpegFrames, width, height, fps)) }.getOrNull()
+
     /** A JPEG / PNG as a picture to show; null if unreadable. */
     fun decodeBitmap(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? = null
 
@@ -405,6 +412,18 @@ data class VisionFrame(
     val width: Int,
     val height: Int,
 )
+
+/** Words → a short video, on the device (D76). */
+interface VideoModel {
+    /** Lock-file group to download for it. */
+    val group: String
+    /** True when all its files are installed and verified and the engine runs here. */
+    fun ready(): Boolean
+    /** Longest clip in seconds this device makes. */
+    val maxSeconds: Int
+    /** Makes the clip; slow (minutes on a phone). */
+    val maker: io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoMaker
+}
 
 /** Words → a picture, on the device (D69). */
 interface PictureModel {

@@ -104,6 +104,15 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override val depth = AndroidDepth(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     /** Words → a picture (D69), on the phone's CPU. */
     override val pictures = AndroidPictures.model(app, models)
+    /** Words → a short clip (D76), on the phone's CPU. */
+    override val videos = AndroidPictures.videos(app, models)
+    override suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { AndroidMp4.encode(jpegFrames, width, height, fps, app.cacheDir) }
+                .onFailure { android.util.Log.w("RickVideo", "mp4 failed", it) }.getOrNull()
+                ?.let { Triple("mp4", "video/mp4", it) }
+                ?: super.encodeVideo(jpegFrames, width, height, fps)
+        }
     override fun decodeBitmap(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? =
         runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
     // Phone ↔ PC link (D58): tones out of the loudspeaker, the PC's tones in through the microphone.

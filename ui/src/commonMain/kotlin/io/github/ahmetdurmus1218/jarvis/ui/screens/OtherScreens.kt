@@ -286,6 +286,7 @@ fun SettingsScreen(
         Slider(value = s.speechRate, onValueChange = { v -> settings.update { it.copy(speechRate = v) } }, valueRange = 0.6f..1.6f)
         Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap, birkaç saniye daha uzun)", s.council ?: true) { v -> settings.update { it.copy(council = v) } }
         Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
+        Toggle("Uzun belgeler için geniş bağlam (bir kitabın büyük kısmını aynı anda okur; daha çok bellek kullanır, model yeniden yüklenir)", s.wideContext) { v -> settings.update { it.copy(wideContext = v) } }
         Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
         Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }
         Text("Ses tanıma: ${bridge.speechInput?.engineName ?: "yok"}", color = JarvisColors.TextDim, fontSize = 12.sp)

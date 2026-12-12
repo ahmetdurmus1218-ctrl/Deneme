@@ -123,6 +123,8 @@ class CepSynth(private val graphs: CepGraphs, val manifest: CepManifest) : AutoC
             Emotion.HAPPY -> "cheerful"
             Emotion.SAD -> "empathetic"
             Emotion.SURPRISED -> "surprised"
+            // The user is angry: Rick answers calmly, never in kind.
+            Emotion.ANGRY -> "calm"
             Emotion.NONE -> "neutral"
         }
 

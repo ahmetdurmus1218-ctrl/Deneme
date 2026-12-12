@@ -13,7 +13,9 @@ import io.github.ahmetdurmus1218.jarvis.core.studio.picture.Tensor
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import io.github.ahmetdurmus1218.jarvis.desktop.llm.LlamaServerEngine
 import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.VideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.LockedPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.PreferredPictureModel
 import java.util.concurrent.TimeUnit
@@ -44,6 +46,23 @@ object DesktopPictures {
             log = { m, t -> System.err.println("RickPicture: $m: $t") },
         ),
         onnx(storage, registry),
+    )
+
+    /**
+     * The video model (D76) on the same sd-cli: the model's own size, Wan's full decoder on the graphics
+     * card (in tiles, for 8 GB cards), the text encoder on the CPU so the card keeps room for the clip.
+     */
+    fun videos(storage: ModelStorage, binDir: File, registry: ModelRegistry = ModelRegistry.bundled): VideoModel = GgufVideoModel(
+        storage, registry,
+        fullDecoder = true,
+        tiled = true,
+        width = 832,
+        height = 480,
+        maxSeconds = 5,
+        engineAvailable = { cliZip(storage, registry) != null },
+        run = { job -> SdCli.video(cliZip(storage, registry) ?: error("sd-cli missing"), binDir, job) },
+        jpeg = ::jpeg,
+        log = { m, t -> System.err.println("RickVideo: $m: $t") },
     )
 
     /** The verified sd.cpp zip, when installed. */
@@ -93,6 +112,55 @@ object SdCli {
         "--sampling-method", "euler_a",
         "-s", r.seed.toString(),
     ) + (r.tinyDecoderPath?.let { listOf("--taesd", it) } ?: emptyList())
+
+    /** A clip: sd-cli's video mode, frames written as a numbered PNG sequence (no FFmpeg needed). */
+    fun videoArgs(exe: String, j: GgufVideoModel.Job, promptFile: String, negativeFile: String, outPattern: String): List<String> = listOf(
+        exe, "-M", "vid_gen", "--mmap",
+        "--diffusion-model", j.modelPath,
+        "--t5xxl", j.textEncoderPath,
+        if (j.tinyDecoder) "--tae" else "--vae", j.decoderPath,
+        "--backend", "te=cpu",
+        "--prompt-file", promptFile,
+        "--negative-prompt-file", negativeFile,
+        "-o", outPattern,
+        "-W", j.width.toString(), "-H", j.height.toString(),
+        "--video-frames", j.frames.toString(),
+        "--fps", j.fps.toString(),
+        "--steps", j.steps.toString(),
+        "--cfg-scale", j.cfg.toString(),
+        "--sampling-method", j.method,
+        "--flow-shift", j.shift.toString(),
+        "-s", j.seed.toString(),
+    ) + (if (j.tiled) listOf("--vae-tiling") else emptyList())
+
+    fun video(zip: File, binDir: File, j: GgufVideoModel.Job): List<ImageTo3D.Pixels>? {
+        val exe = exe(zip, binDir).also { it.setExecutable(true) }
+        val work = File(binDir, "sd-video").apply { deleteRecursively(); mkdirs() }
+        val prompt = File(work, "prompt.txt").apply { writeText(j.prompt) }
+        val negative = File(work, "negative.txt").apply { writeText(j.negative) }
+        val pattern = File(work, "f_%03d.png").absolutePath
+        val p = ProcessBuilder(videoArgs(exe.absolutePath, j, prompt.absolutePath, negative.absolutePath, pattern))
+            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "sd-video.log")).start()
+        try {
+            if (!p.waitFor(VIDEO_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                p.descendants().forEach { it.destroy() }
+                p.destroyForcibly()
+                error("sd-cli video timed out")
+            }
+            val frames = work.listFiles { f -> f.name.startsWith("f_") && f.name.endsWith(".png") }.orEmpty().sortedBy { it.name }
+            if (p.exitValue() != 0 || frames.isEmpty()) error("sd-cli video failed (${p.exitValue()}), see sd-video.log")
+            return frames.map { f ->
+                val img = ImageIO.read(f) ?: error("unreadable frame ${f.name}")
+                val argb = IntArray(img.width * img.height)
+                img.getRGB(0, 0, img.width, img.height, argb, 0, img.width)
+                ImageTo3D.Pixels(img.width, img.height, argb)
+            }
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    private const val VIDEO_TIMEOUT_MINUTES = 60L
 
     fun exe(zip: File, binDir: File): File {
         val dir = LlamaServerEngine.unpackOnce(zip, binDir)

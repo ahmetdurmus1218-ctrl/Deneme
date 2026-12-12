@@ -33,6 +33,12 @@ data class Settings(
     val council: Boolean? = null,
     /** The phone–PC link says aloud what the two are telling each other, besides the tones (D58). */
     val linkVoice: Boolean = true,
+    /**
+     * A larger conversation window for long documents (PC: up to 128k tokens, ~64k Turkish words; phone:
+     * 16k when the phone has the memory). Ordinary answers get somewhat slower. Longer texts are read in
+     * windows by belge_oku either way.
+     */
+    val wideContext: Boolean = false,
     /** Blocks every network path (gate/kapi), including model downloads. */
     val fullOffline: Boolean = false,
     val memoryEnabled: Boolean = true,
@@ -67,7 +73,7 @@ data class Settings(
     /** Apps the hands may drive while Rick is in the background (never banks, payment, messengers: see HandApps). */
     val handApps: Set<String> = io.github.ahmetdurmus1218.jarvis.core.device.HandApps.DEFAULT,
     /** Rick's look (Settings → Görünüm): core3d, eye, glass, hud, wave, robot, spark, eyes, orb, ring, particles. */
-    val look: String = "core3d",
+    val look: String = "particles",
     /** Which design generation these settings have seen; older ones are moved to the new default look once. */
     val design: Int = 0,
     /** The floating Rick also watches the hands: swipe for the next song, ✋ to pause, 🤏 turn for volume. */
@@ -96,8 +102,9 @@ class SettingsStore(private val files: AppFiles) {
 
     private fun load(): Settings {
         val saved = files.read(FILE)?.let { runCatching { json.decodeFromString(Settings.serializer(), it) }.getOrNull() } ?: Settings()
-        // 1.9: the 3D core is the new look. Everybody starts on it once; the other looks stay selectable.
-        return if (saved.design < DESIGN) saved.copy(look = "core3d", design = DESIGN) else saved
+        // 1.16: the particle core that shows feelings is the new look (the user asked for it). Everybody starts
+        // on it once; the other looks stay selectable.
+        return if (saved.design < DESIGN) saved.copy(look = "particles", design = DESIGN) else saved
     }
 
     fun update(transform: (Settings) -> Settings) {
@@ -108,7 +115,7 @@ class SettingsStore(private val files: AppFiles) {
 
     private companion object {
         const val FILE = "settings.json"
-        const val DESIGN = 4
+        const val DESIGN = 5
     }
 }
 

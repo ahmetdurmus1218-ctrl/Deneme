@@ -3,6 +3,7 @@ package io.github.ahmetdurmus1218.jarvis.android
 import android.util.Log
 import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel
 
 /**
  * stable-diffusion.cpp on the phone (D71) through librickpicture.so. Only the arm64 build has the
@@ -37,8 +38,44 @@ object SdCpp {
         }
     }
 
+    /** One clip (D76): the video model, its text encoder and decoder are read, used and freed. */
+    fun video(job: GgufVideoModel.Job, threads: Int): List<ImageTo3D.Pixels>? {
+        if (!available) return null
+        val ctx = nativeOpenVideo(job.modelPath, job.textEncoderPath, job.decoderPath, job.tinyDecoder, threads)
+        if (ctx == 0L) {
+            Log.w(TAG, "video open failed: ${nativeLastError()}")
+            return null
+        }
+        try {
+            val dims = IntArray(5)
+            val rgb = nativeVideo(
+                ctx, job.prompt, job.negative, job.seed, job.steps, job.width, job.height, job.frames, job.fps,
+                job.shift, job.method, job.cfg, job.tiled, dims,
+            )
+            if (rgb == null) {
+                Log.w(TAG, "video failed: ${nativeLastError()}")
+                return null
+            }
+            return framesFromRgb(rgb, dims[0], dims[1], dims[2], dims[3])
+        } finally {
+            nativeClose(ctx)
+        }
+    }
+
+    /** sd.cpp's clip is [C, W, H, T] with C fastest: frame after frame of packed pixels. */
+    internal fun framesFromRgb(rgb: ByteArray, width: Int, height: Int, channels: Int, frames: Int): List<ImageTo3D.Pixels> {
+        val size = width * height * channels
+        require(width > 0 && height > 0 && channels >= 3 && frames > 0 && rgb.size >= size * frames) { "short clip" }
+        return List(frames) { f -> GgufPictureModel.pixelsFromRgb(rgb.copyOfRange(f * size, (f + 1) * size), width, height, channels) }
+    }
+
     private external fun nativeOpen(model: String, tinyDecoder: String?, threads: Int): Long
     private external fun nativeDraw(ctx: Long, prompt: String, seed: Long, steps: Int, width: Int, height: Int, out: IntArray): ByteArray?
+    private external fun nativeOpenVideo(model: String, textEncoder: String, decoder: String, tiny: Boolean, threads: Int): Long
+    private external fun nativeVideo(
+        ctx: Long, prompt: String, negative: String, seed: Long, steps: Int, width: Int, height: Int, frames: Int, fps: Int,
+        shift: Float, method: String, cfg: Float, tiled: Boolean, out: IntArray,
+    ): ByteArray?
     private external fun nativeClose(ctx: Long)
     private external fun nativeLastError(): String
 }

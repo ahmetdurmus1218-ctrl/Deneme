@@ -40,6 +40,10 @@ data class StudioScene(
     val prompt: String? = null,
     /** [MODE_PICTURE]: the noise seed, kept so a change keeps the same composition. */
     val seed: Long = 0,
+    /** [MODE_VIDEO]: the clip's frames, base64 JPEGs in order ([image] is the first, the poster) (D76). */
+    val frames: List<String>? = null,
+    /** [MODE_VIDEO]: frames a second. */
+    val fps: Int = 0,
 ) {
     @Serializable
     data class Obj(
@@ -107,6 +111,9 @@ data class StudioScene(
         const val MODE_DIAGRAM = "diagram"
         const val MODE_CHART = "chart"
         const val MODE_PICTURE = "picture"
+        const val MODE_VIDEO = "video"
+        /** Largest clip kept in a scene (base64 characters over all frames). */
+        const val MAX_VIDEO = 24_000_000
         /** Largest picture kept in a scene (base64 characters). */
         const val MAX_IMAGE = 3_000_000
         private val BASE64 = Regex("^[A-Za-z0-9+/]+={0,2}$")
@@ -149,8 +156,13 @@ data class StudioScene(
                 return List(n) { i -> (src.getOrNull(i) ?: src.firstOrNull() ?: def).coerceIn(lo, hi) }
             }
             val image = s.image?.takeIf { it.length in 16..MAX_IMAGE && BASE64.matches(it) }
-            val mode = s.mode.takeIf { it == MODE_3D || it == MODE_DIAGRAM || it == MODE_CHART || (it == MODE_PICTURE && image != null) } ?: MODE_3D
+            val frames = s.frames?.takeIf { f -> f.isNotEmpty() && f.size <= 400 && f.sumOf { it.length } <= MAX_VIDEO && f.all { it.length in 16..MAX_IMAGE && BASE64.matches(it) } }
+            val mode = s.mode.takeIf {
+                it == MODE_3D || it == MODE_DIAGRAM || it == MODE_CHART || (it == MODE_PICTURE && image != null) || (it == MODE_VIDEO && image != null && frames != null)
+            } ?: MODE_3D
             return s.copy(
+                frames = frames.takeIf { mode == MODE_VIDEO },
+                fps = s.fps.coerceIn(0, 60),
                 title = s.title.take(80),
                 mode = mode,
                 bg = s.bg?.let(Colors::hex),

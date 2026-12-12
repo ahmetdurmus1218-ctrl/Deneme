@@ -112,7 +112,7 @@ object JarvisUi {
     var face by mutableStateOf(true)
 
     /** Which look the living Rick has (Settings → Görünüm): eye, glass, hud, wave, robot, spark, … */
-    var look by mutableStateOf("core3d")
+    var look by mutableStateOf("particles")
 
     /** Rick's real eyes (video frames of a man's eyes bundled with the app), once loaded; null until then. */
     var videoEyes by mutableStateOf<io.github.ahmetdurmus1218.jarvis.ui.components.VideoEyesAssets?>(null)

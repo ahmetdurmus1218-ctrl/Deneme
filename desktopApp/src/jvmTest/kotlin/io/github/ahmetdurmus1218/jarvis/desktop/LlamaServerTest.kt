@@ -248,6 +248,38 @@ class LlamaServerArgsTest {
         kotlin.test.assertTrue(args.containsAll(listOf("--host", "127.0.0.1", "--no-mmproj-offload", "--jinja")))
         kotlin.test.assertFalse("--no-mmproj-offload" in LlamaServerEngine.serverArgs("x", "m.gguf", 1, null))
     }
+
+    @Test
+    fun plannedWindowUsesAnEightBitCacheWithFlashAttention() {
+        val q = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null, LlamaServerEngine.Companion.Kv(36_864, quantized = true))
+        kotlin.test.assertEquals("36864", q[q.indexOf("-c") + 1])
+        kotlin.test.assertTrue(q.containsAll(listOf("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0")))
+        // The fallback start: 16-bit cache, flash attention left to llama.cpp.
+        val f = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null, LlamaServerEngine.Companion.Kv(8192, quantized = false))
+        kotlin.test.assertFalse("-ctk" in f || "-fa" in f)
+    }
+
+    @Test
+    fun unreadableModelFallsBackToTheOldWindow() {
+        kotlin.test.assertEquals(LlamaServerEngine.FALLBACK_CTX, LlamaServerEngine.plannedContext("/nonexistent/model.gguf", wide = false))
+        val junk = java.io.File.createTempFile("junk", ".gguf").apply { writeText("not a gguf"); deleteOnExit() }
+        kotlin.test.assertEquals(LlamaServerEngine.FALLBACK_CTX, LlamaServerEngine.plannedContext(junk.path, wide = true))
+    }
+
+    /** Real headers (first 16 MB of the pinned models), when JARVIS_GGUF_HEADS points at them: qwen35.head etc. */
+    @Test
+    fun realModelsGetLargerWindows() {
+        val dir = System.getenv("JARVIS_GGUF_HEADS")?.let { java.io.File(it) }?.takeIf { it.isDirectory } ?: return
+        val expect = mapOf("q35.head" to (36_864 to 131_072), "q4.head" to (61_440 to 131_072), "g4e4b.head" to (8192 to 131_072), "g412.head" to (16_384 to 131_072))
+        for ((name, want) in expect) {
+            val f = java.io.File(dir, name).takeIf { it.isFile } ?: continue
+            val normal = LlamaServerEngine.plannedContext(f.path, wide = false)
+            val wide = LlamaServerEngine.plannedContext(f.path, wide = true)
+            println("$name: normal=$normal wide=$wide")
+            kotlin.test.assertTrue(normal >= want.first, "$name normal $normal")
+            kotlin.test.assertEquals(want.second, wide, name)
+        }
+    }
 }
 
 class DesktopModelPairsTest {

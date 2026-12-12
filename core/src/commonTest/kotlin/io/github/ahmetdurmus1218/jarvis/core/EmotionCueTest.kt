@@ -27,6 +27,14 @@ class EmotionCueTest {
     }
 
     @Test
+    fun angerAndLaughterAreSeen() {
+        assertEquals(Emotion.ANGRY, EmotionCue.of("Çok sinirliyim, yeter artık"))
+        assertEquals(Emotion.ANGRY, EmotionCue.of("Bu işten bıktım"))
+        assertEquals(Emotion.JOY, EmotionCue.of("Hahaha çok komik"))
+        assertEquals(Emotion.JOY, EmotionCue.of("Bir fıkra anlat", "Hahaha, temel ile dursun bir gün…"))
+    }
+
+    @Test
     fun surpriseOnlyAsAWholeWord() {
         assertEquals(Emotion.SURPRISED, EmotionCue.of("Vay be, gerçekten mi?"))
         assertEquals(Emotion.SURPRISED, EmotionCue.of("İnanılmaz bir şey"))

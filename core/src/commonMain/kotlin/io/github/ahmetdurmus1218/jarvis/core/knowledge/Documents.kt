@@ -82,6 +82,25 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         index.search(query, limit).mapNotNull { (chunk, score) -> byId[chunk.docId]?.let { DocHit(it, chunk, score) } }
     }
 
+    /** Every piece of document [id], in order (for reading a whole document). */
+    suspend fun chunksOf(id: Long): List<DocChunk> = lock.withLock { state.chunks.filter { it.docId == id }.sortedBy { it.ordinal } }
+
+    /**
+     * The document a request names: by title (accents and case ignored), else the only document,
+     * else the one whose pieces match [fallbackQuery] best.
+     */
+    suspend fun find(title: String?, fallbackQuery: String): DocInfo? {
+        val docs = list()
+        if (docs.isEmpty()) return null
+        val want = title?.let { Turkish.normalize(it).trim() }.orEmpty()
+        if (want.isNotEmpty()) {
+            docs.firstOrNull { Turkish.normalize(it.title).trim() == want }?.let { return it }
+            docs.firstOrNull { Turkish.normalize(it.title).contains(want) || want.contains(Turkish.normalize(it.title).trim()) }?.let { return it }
+        }
+        if (docs.size == 1) return docs[0]
+        return search(fallbackQuery, 8).groupBy { it.doc.id }.maxByOrNull { (_, hits) -> hits.sumOf { it.score } }?.value?.first()?.doc
+    }
+
     companion object {
         const val FILE = "documents.json"
         const val MAX_DOCS = 200

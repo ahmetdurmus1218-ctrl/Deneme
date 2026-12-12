@@ -22,6 +22,12 @@ interface LlmEngine {
 
     /** Starts loading the model in the background so the first question does not wait for it. */
     fun warmUp() {}
+
+    /**
+     * How many tokens the engine holds at once (prompt plus answer). Long documents are read in windows
+     * of this size by [io.github.ahmetdurmus1218.jarvis.core.knowledge.LongReader]; the safe default is small.
+     */
+    fun contextTokens(): Int = 4096
 }
 
 /** Removes a leading <think>…</think> block from a token stream (models that inline reasoning). */

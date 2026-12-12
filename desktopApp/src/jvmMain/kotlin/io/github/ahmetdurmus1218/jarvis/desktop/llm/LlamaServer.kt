@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.desktop.llm
 
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
+import io.github.ahmetdurmus1218.jarvis.core.llm.ContextPlan
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm
@@ -140,6 +141,8 @@ class LlamaServerEngine(
     private val binDir: File,
     /** The model's vision projector (mmproj GGUF), when installed: enables "ekranda ne var / bu resim". */
     val mmprojPath: String? = null,
+    /** Settings → "Uzun belgeler için geniş bağlam": a larger KV budget, at some speed on an 8 GB card. */
+    val wideContext: Boolean = false,
 ) : LlmEngine, VisionLlm, AutoCloseable {
     override val id: String = model.title.substringBefore(" (") + " · llama.cpp"
     val serverZipName: String get() = serverZip.name
@@ -150,6 +153,14 @@ class LlamaServerEngine(
     init {
         Runtime.getRuntime().addShutdownHook(Thread { close() })
     }
+
+    /** The context planned from the model file (see [ContextPlan]); 8,192 when the header cannot be read. */
+    private val planned: Int by lazy { plannedContext(modelPath, wideContext) }
+
+    /** The context the running server was started with (smaller after a fallback start). */
+    @Volatile private var started: Int? = null
+
+    override fun contextTokens(): Int = started ?: planned
 
     private fun serverExecutable(): File {
         val target = unpackOnce(serverZip, binDir)
@@ -162,21 +173,35 @@ class LlamaServerEngine(
         val running = process
         client?.let { if (running != null && running.isAlive) return it }
         val exe = serverExecutable()
-        val port = ServerSocket(0).use { it.localPort }
-        val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start()
-        process = p
-        val c = LlamaServerClient("http://127.0.0.1:$port")
+        // First the planned context with an 8-bit KV cache (needs flash attention); if this build or card
+        // refuses that, the old setting: 16-bit cache, flash attention left to llama.cpp, a smaller window.
+        val attempts = listOf(Kv(planned, quantized = true), Kv((planned / 2).coerceAtLeast(FALLBACK_CTX), quantized = false))
+        var lastError: Throwable? = null
+        for (kv in attempts) {
+            val port = ServerSocket(0).use { it.localPort }
+            val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start()
+            process = p
+            val c = LlamaServerClient("http://127.0.0.1:$port")
+            val ok = runCatching { waitHealthy(p, c) }.onFailure { lastError = it }.isSuccess
+            if (ok) {
+                started = kv.context
+                client = c
+                return@withLock c
+            }
+            p.descendants().forEach { it.destroy() }
+            p.destroy()
+            process = null
+        }
+        throw lastError ?: IllegalStateException("llama-server başlamadı")
+    }
+
+    private suspend fun waitHealthy(p: Process, c: LlamaServerClient) {
         val deadline = System.currentTimeMillis() + 180_000
         while (!c.healthy()) {
             if (!p.isAlive) error("llama-server kapandı (ayrıntı: ${File(binDir, "llama-server.log").absolutePath})")
-            if (System.currentTimeMillis() > deadline) {
-                p.destroy()
-                error("llama-server 3 dakikada hazır olmadı")
-            }
+            if (System.currentTimeMillis() > deadline) error("llama-server 3 dakikada hazır olmadı")
             kotlinx.coroutines.delay(500)
         }
-        client = c
-        c
     }
 
     private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
@@ -215,11 +240,46 @@ class LlamaServerEngine(
          * and answers took tens of seconds. The picture part (mmproj) stays on the CPU: it is used rarely
          * and would take ~0.9 GB of the card from every ordinary answer.
          */
-        fun serverArgs(exe: String, modelPath: String, port: Int, mmprojPath: String?): List<String> = listOf(
+        fun serverArgs(exe: String, modelPath: String, port: Int, mmprojPath: String?, kv: Kv = Kv(FALLBACK_CTX, quantized = false)): List<String> = listOf(
             exe, "-m", modelPath,
             "--host", "127.0.0.1", "--port", port.toString(),
-            "-c", "8192", "--jinja",
-        ) + (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList())
+            "-c", kv.context.toString(), "--jinja",
+        ) + (if (kv.quantized) listOf("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0") else emptyList()) +
+            (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList())
+
+        /** One way to start the server: the context in tokens and whether the KV cache is 8-bit. */
+        data class Kv(val context: Int, val quantized: Boolean)
+
+        const val FALLBACK_CTX = 8192
+
+        /**
+         * KV budget on the PC. Normal: about 0.6 GB beside the model on the 8 GB card (Qwen 3.5 9B: ~36k tokens,
+         * ~18k Turkish words, four times the old 8,192). Wide: 3 GB, up to 128k tokens; llama.cpp then moves some
+         * layers off the card, so ordinary answers get slower. Longer texts are read in windows (belge_oku).
+         */
+        const val NORMAL_KV_BYTES = 640L shl 20
+        const val WIDE_KV_BYTES = 3L shl 30
+        const val WIDE_CAP = 131_072
+
+        fun plannedContext(modelPath: String, wide: Boolean): Int {
+            val head = runCatching {
+                java.io.RandomAccessFile(modelPath, "r").use { f ->
+                    val n = minOf(f.length(), HEADER_BYTES.toLong()).toInt()
+                    ByteArray(n).also { f.readFully(it) }
+                }
+            }.getOrNull() ?: return FALLBACK_CTX
+            val shape = ContextPlan.shape(head) ?: return FALLBACK_CTX
+            return ContextPlan.choose(
+                shape,
+                if (wide) WIDE_KV_BYTES else NORMAL_KV_BYTES,
+                ContextPlan.KvType.Q8_0,
+                floor = FALLBACK_CTX,
+                cap = WIDE_CAP,
+            )
+        }
+
+        /** The metadata of every pinned model sits in its first 16 MB (Qwen's tokenizer is the longest part). */
+        private const val HEADER_BYTES = 16 shl 20
 
         /** Unpacks a verified program zip into binDir/<zip name> once; returns that folder. */
         fun unpackOnce(zip: File, binDir: File): File {

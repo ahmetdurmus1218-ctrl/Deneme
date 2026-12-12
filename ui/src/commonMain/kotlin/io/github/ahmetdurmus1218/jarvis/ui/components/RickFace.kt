@@ -71,6 +71,8 @@ fun RickFace(
     look: String = JarvisUi.look,
     /** A small sample (Settings → Görünüm): it turns, but does not glance around or blink. */
     preview: Boolean = false,
+    /** The feeling of the last turn (the particle core shows it). */
+    emotion: io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion = JarvisUi.emotion,
 ) {
     // The real eyes (video frames of a man's eyes) and the single photographed eye: their own components,
     // once their images are loaded.
@@ -143,6 +145,14 @@ fun RickFace(
     val asleep by animateFloatAsState(if (sleeping) 1f else 0f, tween(900))
     val mic by animateFloatAsState(level.coerceIn(0f, 1f), tween(90))
     val spark = lerp(SPARK, accent, 0.12f)
+    // The particle core's feeling, eased in and out (a face forms and melts back into the sphere).
+    val feelTarget = ParticleFeel.of(if (sleeping) io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion.NONE else emotion)
+    val feelEase = tween<Float>(700)
+    val fHappy by animateFloatAsState(feelTarget.happy, feelEase)
+    val fJoy by animateFloatAsState(feelTarget.joy, feelEase)
+    val fSad by animateFloatAsState(feelTarget.sad, feelEase)
+    val fAngry by animateFloatAsState(feelTarget.angry, feelEase)
+    val fSurprised by animateFloatAsState(feelTarget.surprised, feelEase)
 
     Canvas(modifier.size(size)) {
         val t = clock
@@ -160,7 +170,11 @@ fun RickFace(
             "orb" -> { drawOrb(st); return@Canvas }
             "core3d" -> { drawCore3d(st); return@Canvas }
             "ring" -> { drawRing(st); return@Canvas }
-            "particles" -> { drawParticles(st); return@Canvas }
+            "particles" -> {
+                val voice = (listen * (0.25f + 0.75f * mic) + speak * mouthWave(t)).coerceIn(0f, 1f)
+                drawParticleCore(ParticleState(t, listen, speak, think, asleep, voice, gaze, accent, ParticleFeel(fHappy, fJoy, fSad, fAngry, fSurprised)))
+                return@Canvas
+            }
         }
 
         // Glow behind, wider with the voice while listening.
@@ -239,6 +253,7 @@ private val EYE_DARK = Color(0xFF1A0E0A)
 
 /** The looks to choose from (Settings → Görünüm): id to name. */
 val LOOKS = listOf(
+    "particles" to "Parçacık küre (duygulu)",
     "core3d" to "3D çekirdek",
     "eye" to "Gerçek gözler",
     "eye1" to "Tek göz (fotoğraf)",
@@ -250,7 +265,6 @@ val LOOKS = listOf(
     "eyes" to "Gözlü kıvılcım",
     "orb" to "Gözlü küre",
     "ring" to "Ses halkası",
-    "particles" to "Parçacık küre",
 )
 
 /** Everything a look needs from the clock and the mood. */
@@ -321,29 +335,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRing(s: LookSta
         path.close()
         drawPath(path, col.copy(alpha = 0.3f), style = Stroke(w * 0.03f))
         drawPath(path, col.copy(alpha = 0.9f), style = Stroke(w * 0.011f))
-    }
-}
-
-/** A turning sphere of light points that swells and ripples with the voice. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawParticles(s: LookState) {
-    val w = size.minDimension
-    val c = center + Offset(s.gaze.x * w * 0.03f, s.gaze.y * w * 0.03f)
-    val r = w * 0.31f * (1f - 0.2f * s.asleep) * (1f + 0.03f * sin(s.t * 1.7f))
-    val col = lerp(s.accent, Color(0xFF203040), 0.6f * s.asleep)
-    drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.18f), Color.Transparent), c, r * 1.6f), r * 1.6f, c)
-    val n = 320
-    val turn = s.t * (0.35f + 1.2f * s.think)
-    val ripple = 0.12f * s.listen * (0.5f + s.mic) + 0.09f * s.speak * mouthWave(s.t)
-    for (i in 0 until n) {
-        val y = 1f - 2f * (i + 0.5f) / n
-        val rr = kotlin.math.sqrt(1f - y * y)
-        val th = i * 2.39996f + turn
-        val x = cos(th) * rr
-        val z = sin(th) * rr
-        val d = 1f + ripple * sin(th * 3f + y * 5f + s.t * 6f)
-        val p = Offset(c.x + x * r * d, c.y + y * r * d * (1f - 0.1f * s.asleep))
-        val depth = (z + 1f) / 2f
-        drawCircle(col.copy(alpha = 0.2f + 0.8f * depth), w * 0.006f * (0.6f + 0.6f * depth), p)
     }
 }
 
@@ -588,7 +579,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRobot(s: LookSt
 }
 
 /** A speech-like opening of the mouth: syllables of different lengths with short pauses. */
-internal fun mouthWave(t: Float): Float {
+fun mouthWave(t: Float): Float {
     val tau = 2f * PI.toFloat()
     val syllable = abs(sin(t * tau * 3.3f)) * 0.6f + abs(sin(t * tau * 5.1f + 1.1f)) * 0.4f
     val phrase = 0.55f + 0.45f * sin(t * tau * 0.45f)

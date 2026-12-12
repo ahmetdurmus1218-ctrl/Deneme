@@ -41,6 +41,10 @@ class Studio(
     private val pictures: () -> PictureMaker? = { null },
     /** A new noise seed for every new picture. */
     private val seeds: () -> Long = { kotlin.random.Random.nextLong(1, Long.MAX_VALUE) },
+    /** The video model (D76): "koşan bir at videosu"; null when not installed. */
+    private val videos: () -> io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoMaker? = { null },
+    /** Longest clip this device makes in one go (phone: a few seconds; PC: more). */
+    private val maxVideoSeconds: Int = 2,
 ) {
     /** TRACE: from a photo without any model (the drawing's own lines, or a relief); DEPTH: with the depth model; PICTURE: the picture model. */
     enum class How { EDIT, TEMPLATE, MODEL, TRACE, DEPTH, PICTURE, NONE }
@@ -56,9 +60,15 @@ class Studio(
         val start = clock()
         val norm = Turkish.normalize(request)
         fun done(s: StudioScene?, said: String, how: How) = Result(s, said, how, clock() - start)
+        // A video: asked for by name, or "başka bir tane" while a clip is on the canvas.
+        if (VideoWordsGate.wants(norm, current)) {
+            val vm = videos() ?: return done(null, NO_VIDEO_MODEL, How.NONE)
+            val again = current?.mode == StudioScene.MODE_VIDEO && PictureWords.again(norm)
+            return video(vm, request, norm, if (again) current?.prompt else null).copy(ms = clock() - start)
+        }
         val maker = pictures()
         if (current?.mode == StudioScene.MODE_PICTURE) pictureEdit(current, request, norm, maker)?.let { return it.copy(ms = clock() - start) }
-        if (current != null && current.mode != StudioScene.MODE_PICTURE) StudioEdits.apply(current, request)?.let { return done(it.scene, it.said, How.EDIT) }
+        if (current != null && current.mode != StudioScene.MODE_PICTURE && current.mode != StudioScene.MODE_VIDEO) StudioEdits.apply(current, request)?.let { return done(it.scene, it.said, How.EDIT) }
         val template = StudioTemplates.match(norm, request)
         // With the picture model, anything that is not a lesson (planets, DNA, a chart…) or a plain
         // shape becomes a real picture, unless the user asks for 3D (D69).
@@ -138,6 +148,35 @@ class Studio(
         }
     }
 
+    private suspend fun video(maker: io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoMaker, request: String, norm: String, english: String?): Result {
+        try {
+            _stage.value = "İsteğinizi anlıyorum…"
+            val subject = io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoWords.subject(request)
+            val prompt = english ?: PicturePrompt.make(subject, model(), null).english
+            val asked = io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoWords.seconds(norm)
+            val seconds = (asked ?: DEFAULT_VIDEO_SECONDS).coerceIn(1, maxVideoSeconds)
+            val seed = seeds()
+            val clip = runCatching {
+                maker.make(io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoRequest(prompt, seed, seconds)) { st ->
+                    _stage.value = when (st) {
+                        io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoStage.READING -> "İsteğinizi okuyorum…"
+                        io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoStage.DRAWING -> "Videoyu çiziyorum… (birkaç dakika sürebilir)"
+                        io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoStage.FINISHING -> "Kareleri birleştiriyorum…"
+                    }
+                }
+            }.getOrNull()?.takeIf { it.frames.isNotEmpty() }
+                ?: return Result(null, "Videoyu yapamadım efendim. Video modeli yüklenemedi ya da bellek yetmedi; diğer uygulamaları kapatıp tekrar deneyebilir misiniz?", How.NONE, 0)
+            val scene = StudioScene(
+                title = title(subject), mode = StudioScene.MODE_VIDEO, image = encode64(clip.frames.first()),
+                frames = clip.frames.map(::encode64), fps = clip.fps, prompt = prompt, seed = seed, labels = false,
+            )
+            val cut = if (asked != null && asked > seconds) " Bu cihazda en fazla $maxVideoSeconds saniye yapabiliyorum." else ""
+            return Result(scene, "Videonuz hazır efendim (${clip.frames.size} kare, ${clip.fps} kare/sn).$cut \"Başka bir tane\" diyebilir ya da kaydedebilirsiniz.", How.PICTURE, 0)
+        } finally {
+            _stage.value = null
+        }
+    }
+
     private fun title(request: String): String = request.trim().replaceFirstChar { it.uppercase() }.take(60)
 
     @OptIn(ExperimentalEncodingApi::class)
@@ -166,6 +205,8 @@ class Studio(
 
     companion object {
         const val NO_MODEL = "Hazır çizimlerimde bu yok; yenisini çizmek için dil modeli gerekiyor (Sistem → Modeller). Hazır olanlar: güneş sistemi, DNA, atom, molekül, ev, ağaç, küp, küre, şema ve grafik."
+        const val NO_VIDEO_MODEL = "Video yapmak için video modeli gerekiyor efendim: Stüdyo → Resim bölümündeki \"Video modelini indir\" düğmesine basın (yaklaşık 4,6 GB). İndirildikten sonra \"koşan bir at videosu yap\" demeniz yeter."
+        const val DEFAULT_VIDEO_SECONDS = 2
         const val NO_PICTURE = "Bu görseli açamadım ya da içinde 3D'ye çevrilecek bir şey bulamadım. Beyaz kâğıda koyu kalemle çizip, gölgesiz ve yukarıdan çekilmiş bir fotoğraf deneyebilir misiniz?"
         private val CONFIG = GenerationConfig(maxTokens = 1800, temperature = 0.4f)
         private val lenient = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -212,6 +253,13 @@ Kurallar: 1 birim yaklaşık 1 metre; zemin y=0; her şey -10..10 arasında. En 
 Örnek (masa): {"say":"Ahşap bir masa çizdim.","title":"Masa","light":"studio","objects":[{"id":"ust","shape":"box","pos":[0,0.75,0],"size":[1.6,0.06,0.9],"color":"#8B5A3C","group":"Masa"},{"id":"ayak1","shape":"box","pos":[0.72,0.36,0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"},{"id":"ayak2","shape":"box","pos":[-0.72,0.36,0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"},{"id":"ayak3","shape":"box","pos":[0.72,0.36,-0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"},{"id":"ayak4","shape":"box","pos":[-0.72,0.36,-0.38],"size":[0.06,0.72,0.06],"color":"#6B4A2F","group":"Masa"}]}
 """.trim()
     }
+}
+
+/** Whether a request is for a video (D76): named as one, or "başka bir tane" with a clip on the canvas. */
+internal object VideoWordsGate {
+    fun wants(norm: String, current: StudioScene?): Boolean =
+        io.github.ahmetdurmus1218.jarvis.core.studio.picture.VideoWords.asksVideo(norm) ||
+            (current?.mode == StudioScene.MODE_VIDEO && PictureWords.again(norm))
 }
 
 /** Which way a request goes when the picture model is installed (D69). */

@@ -637,6 +637,73 @@
         "file": "diffusion_pytorch_model.safetensors",
         "saveAs": "taesd.safetensors"
       }
+    },
+    {
+      "id": "video-self-forcing-q8",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Video modeli Self-Forcing (Wan 2.1 1.3B, GGUF, 8 bit)",
+      "group": "video-wan",
+      "license": "cc-by-nc-sa-4.0 (kişisel, ticari olmayan kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF",
+        "file": "Self-Forcing2.1-T2V-1.3B-Q8_0.gguf"
+      }
+    },
+    {
+      "id": "video-umt5-q3ks",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Video modelinin metin kodlayıcısı (umT5-XXL, GGUF, 3 bit)",
+      "group": "video-wan",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "city96/umt5-xxl-encoder-gguf",
+        "file": "umt5-xxl-encoder-Q3_K_S.gguf"
+      }
+    },
+    {
+      "id": "video-wan21-vae",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Video modelinin çözücüsü (Wan 2.1 VAE)",
+      "group": "video-wan",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+        "file": "split_files/vae/wan_2.1_vae.safetensors"
+      }
+    },
+    {
+      "id": "video-taew21",
+      "kind": "picture",
+      "platforms": [
+        "android"
+      ],
+      "title": "Video modelinin hızlı çözücüsü (TAEHV, küçük telefonlar)",
+      "group": "video-wan",
+      "license": "mit",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "OzzyGT/taew2_1",
+        "file": "taew2_1.safetensors"
+      }
     }
   ]
 }

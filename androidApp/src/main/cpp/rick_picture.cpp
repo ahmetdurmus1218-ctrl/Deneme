@@ -126,6 +126,107 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeDraw(JNIEnv* env, jobj
     return arr;
 }
 
+// D76: the video model. Self-Forcing (Wan 2.1 1.3B) GGUF + umT5 text encoder GGUF + TAEHV decoder.
+extern "C" JNIEXPORT jlong JNICALL
+Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeOpenVideo(JNIEnv* env, jobject, jstring model, jstring textEncoder,
+                                                                   jstring decoder, jboolean tiny, jint threads) {
+    sd_set_log_callback(log_cb, nullptr, false);
+    const std::string m = str(env, model), t = str(env, textEncoder), d = str(env, decoder);
+    for (const std::string* path : {&m, &t, &d}) {
+        if (access(path->c_str(), R_OK) != 0) { set_error("file not readable: " + *path); return 0; }
+    }
+    sd_ctx_opt_t* opt = sd_ctx_opt_create();
+    if (!opt) { set_error("no memory for options"); return 0; }
+    auto* o = reinterpret_cast<sd_opt_t*>(opt);
+    sd_status_t st = sd_opt_set_string(o, "diffusion_model_path", m.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, "t5xxl_path", t.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, tiny ? "taesd_path" : "vae_path", d.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "n_threads", threads);
+    // Weights read straight from the files (clean pages the phone can reclaim).
+    if (st == SD_STATUS_OK) st = sd_opt_set_bool(o, "enable_mmap", true);
+    if (st != SD_STATUS_OK) {
+        set_error(last_sd_error("options", st));
+        sd_opt_free(o);
+        return 0;
+    }
+    sd_ctx_t* ctx = nullptr;
+    st = sd_ctx_create(opt, &ctx);
+    sd_opt_free(o);
+    if (st != SD_STATUS_OK || !ctx) {
+        set_error(last_sd_error("load", st));
+        return 0;
+    }
+    if (!sd_ctx_supports_video_generation(ctx)) {
+        set_error("model does not make video");
+        sd_ctx_free(ctx);
+        return 0;
+    }
+    return reinterpret_cast<jlong>(ctx);
+}
+
+// Returns every frame as packed RGB, one after another (width * height * 3 bytes each), or null;
+// [out] receives width, height, channels, frames, fps.
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeVideo(JNIEnv* env, jobject, jlong handle, jstring prompt, jstring negative,
+                                                               jlong seed, jint steps, jint width, jint height, jint frames, jint fps,
+                                                               jfloat shift, jstring method, jfloat cfg, jboolean tiled, jintArray out) {
+    auto* ctx = reinterpret_cast<sd_ctx_t*>(handle);
+    if (!ctx) { set_error("no context"); return nullptr; }
+    sd_vid_gen_opt_t* opt = sd_vid_gen_opt_create();
+    if (!opt) { set_error("no memory for options"); return nullptr; }
+    auto* o = reinterpret_cast<sd_opt_t*>(opt);
+    const std::string p = str(env, prompt), n = str(env, negative), sm = str(env, method);
+    sd_status_t st = sd_opt_set_string(o, "prompt", p.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, "negative_prompt", n.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "seed", seed);
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "width", width);
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "height", height);
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "video_frames", frames);
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "fps", fps);
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "sample.steps", steps);
+    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, "sample.method", sm.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_float(o, "sample.flow_shift", shift);
+    if (st == SD_STATUS_OK) st = sd_opt_set_float(o, "sample.guidance.txt_cfg", cfg);
+    // Decoding a whole clip at once needs several GB more than the drawing; tiles keep it bounded.
+    if (st == SD_STATUS_OK && tiled) st = sd_opt_set_bool(o, "vae_tiling.enabled", true);
+    if (st != SD_STATUS_OK) {
+        set_error(last_sd_error("options", st));
+        sd_opt_free(o);
+        return nullptr;
+    }
+    sd_result_t* result = nullptr;
+    st = sd_generate_video(ctx, opt, &result);
+    sd_opt_free(o);
+    const sd_video_t* video = (st == SD_STATUS_OK && result) ? sd_result_get_video(result) : nullptr;
+    if (!video || !video->data) {
+        set_error(last_sd_error("video", st));
+        if (result) sd_result_free(result);
+        return nullptr;
+    }
+    const sd_tensor_t* t = video->data;
+    if (sd_tensor_type(t) != SD_TENSOR_U8 || sd_tensor_rank(t) != 4) {
+        set_error("unexpected video tensor");
+        sd_result_free(result);
+        return nullptr;
+    }
+    const jint c = static_cast<jint>(sd_tensor_dim(t, 0));
+    const jint w = static_cast<jint>(sd_tensor_dim(t, 1));
+    const jint h = static_cast<jint>(sd_tensor_dim(t, 2));
+    const jint f = static_cast<jint>(sd_tensor_dim(t, 3));
+    const size_t bytes = sd_tensor_byte_size(t);
+    if (c < 3 || f < 1 || bytes < static_cast<size_t>(w) * h * c * f || bytes > static_cast<size_t>(INT32_MAX)) {
+        set_error("unexpected video size");
+        sd_result_free(result);
+        return nullptr;
+    }
+    jbyteArray arr = env->NewByteArray(static_cast<jsize>(bytes));
+    if (arr) env->SetByteArrayRegion(arr, 0, static_cast<jsize>(bytes), reinterpret_cast<const jbyte*>(sd_tensor_data(t)));
+    const jint dims[5] = {w, h, c, f, video->fps > 0 ? video->fps : fps};
+    env->SetIntArrayRegion(out, 0, 5, dims);
+    sd_result_free(result);
+    return arr;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeClose(JNIEnv*, jobject, jlong handle) {
     if (handle) sd_ctx_free(reinterpret_cast<sd_ctx_t*>(handle));

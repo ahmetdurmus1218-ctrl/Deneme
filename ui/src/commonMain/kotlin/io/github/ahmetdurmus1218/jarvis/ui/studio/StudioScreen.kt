@@ -68,7 +68,7 @@ enum class StudioSection(val label: String, val placeholder: String, val example
         fun of(mode: String?): StudioSection = when (mode) {
             StudioScene.MODE_DIAGRAM -> DIAGRAM
             StudioScene.MODE_CHART -> CHART
-            StudioScene.MODE_PICTURE -> PICTURE
+            StudioScene.MODE_PICTURE, StudioScene.MODE_VIDEO -> PICTURE
             else -> THREE_D
         }
     }
@@ -78,6 +78,7 @@ enum class StudioSection(val label: String, val placeholder: String, val example
 private fun editsFor(scene: StudioScene?): List<String> = when {
     scene == null -> emptyList()
     scene.mode == StudioScene.MODE_PICTURE -> listOf("Başka bir tane", "Gece olsun", "Yağlı boya yap", "Karakalem yap", "3D yap")
+    scene.mode == StudioScene.MODE_VIDEO -> listOf("Başka bir tane")
     scene.mode != StudioScene.MODE_3D -> listOf("Arka planı beyaz yap")
     scene.objects.any { it.label == "Mars" } -> listOf("Mars'ı kırmızı yap", "Dünya'yı büyüt", "Ölçekli yap", "Etiketleri gizle", "Durdur")
     scene.objects.any { it.id == "cati" } -> listOf("Bahçeye havuz ekle", "Çatıyı mavi yap", "Gece yap", "Ağaç ekle")
@@ -101,6 +102,7 @@ fun StudioScreen(
     depthItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
     /** Downloads the picture model (D69) when the device has none yet. */
     pictureItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
+    videoItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
 ) {
     val model = controller.studio ?: return
     val scene by model.scene.collectAsState()
@@ -131,7 +133,8 @@ fun StudioScreen(
     val theme = """{"accent":"${accent.hex()}","bg":"${JarvisColors.Background.hex()}","text":"${JarvisColors.Text.hex()}","dim":"${JarvisColors.TextDim.hex()}","surface":"${JarvisColors.SurfaceHigh.hex()}"}"""
     LaunchedEffect(surface, theme) { surface?.theme(theme) }
     // A picture is shown by Compose itself (D69); the 3D page gets an empty canvas meanwhile.
-    LaunchedEffect(surface, scene) { surface?.load((scene?.takeIf { it.mode != StudioScene.MODE_PICTURE } ?: StudioScene()).toJson()) }
+    val flat = scene?.mode == StudioScene.MODE_PICTURE || scene?.mode == StudioScene.MODE_VIDEO
+    LaunchedEffect(surface, scene) { surface?.load((scene?.takeIf { !flat } ?: StudioScene()).toJson()) }
     val pictureJpeg = remember(scene?.image) { scene?.image?.let { runCatching { decode64(it) }.getOrNull() } }
     val picture = remember(pictureJpeg) { pictureJpeg?.let { bridge.decodeBitmap(it) } }
     LaunchedEffect(surface) {
@@ -177,7 +180,9 @@ fun StudioScreen(
                 .background(JarvisColors.Background, RoundedCornerShape(16.dp))
                 .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(16.dp)),
         ) {
-            if (scene?.mode == StudioScene.MODE_PICTURE) {
+            if (scene?.mode == StudioScene.MODE_VIDEO) {
+                StudioVideo(scene!!, bridge, Modifier.fillMaxSize().padding(4.dp))
+            } else if (scene?.mode == StudioScene.MODE_PICTURE) {
                 if (picture != null) {
                     androidx.compose.foundation.Image(picture, scene?.prompt, Modifier.fillMaxSize().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                 } else {
@@ -202,7 +207,7 @@ fun StudioScreen(
                 Column(Modifier.align(Alignment.TopStart).padding(10.dp)) {
                     if (sc.title.isNotBlank()) Text(sc.title, color = JarvisColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     sc.source?.let { Text(it, color = if (it.contains("doğrulanmadı")) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 11.sp) }
-                    if (sketch && sc.mode != StudioScene.MODE_PICTURE) Text("basit görünüm", color = JarvisColors.TextDim, fontSize = 10.sp)
+                    if (sketch && !flat) Text("basit görünüm", color = JarvisColors.TextDim, fontSize = 10.sp)
                 }
             }
             Row(Modifier.align(Alignment.TopEnd).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -211,6 +216,16 @@ fun StudioScreen(
                     ToolChip("JPG", "Resmi kaydet", enabled = pictureJpeg != null) {
                         val bytes = pictureJpeg ?: return@ToolChip
                         scope.launch { message = bridge.saveExport("rick-resim-${stamp()}.jpg", "image/jpeg", bytes)?.let { "Kaydedildi: $it" } ?: "Kaydedilemedi." }
+                    }
+                } else if (scene?.mode == StudioScene.MODE_VIDEO) {
+                    ToolChip("▼", "Videoyu kaydet") {
+                        val sc = scene ?: return@ToolChip
+                        scope.launch {
+                            val frames = sc.frames.orEmpty().mapNotNull { runCatching { decode64(it) }.getOrNull() }
+                            val size = frames.firstOrNull()?.let { bridge.decodeBitmap(it) }
+                            val file = if (size == null) null else bridge.encodeVideo(frames, size.width, size.height, sc.fps.coerceAtLeast(1))
+                            message = file?.let { (ext, mime, bytes) -> bridge.saveExport("rick-video-${stamp()}.$ext", mime, bytes) }?.let { "Kaydedildi: $it" } ?: "Kaydedilemedi."
+                        }
                     }
                 } else if (!sketch && surface != null) {
                     ToolChip("⟲", "Görünümü sıfırla") { surface.resetView() }
@@ -226,7 +241,7 @@ fun StudioScreen(
                     Text(stage ?: "Çiziyorum…", color = JarvisColors.Text, fontSize = 12.sp)
                 }
             }
-            fps?.takeIf { !sketch && scene?.mode != StudioScene.MODE_PICTURE }?.let { Text("$it fps", color = JarvisColors.TextDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
+            fps?.takeIf { !sketch && !flat }?.let { Text("$it fps", color = JarvisColors.TextDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
         }
         // Rick's last word on the drawing, or a message.
         val last = history.lastOrNull()
@@ -260,6 +275,7 @@ fun StudioScreen(
             bridge.depth?.let { depth -> if (installer != null) DepthOffer(depth, installer, depthItems) }
         }
         if (section == StudioSection.PICTURE) bridge.pictures?.let { p -> if (installer != null) PictureOffer(p, installer, pictureItems) }
+        if (section == StudioSection.PICTURE) bridge.videos?.let { v -> if (installer != null) VideoOffer(v, installer, videoItems) }
         // The box: type, or press the microphone and say it.
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -321,6 +337,25 @@ private fun PictureOffer(pictures: io.github.ahmetdurmus1218.jarvis.ui.PictureMo
     }
 }
 
+/** Words → a short clip needs the video model (D76), offered under the picture model. */
+@Composable
+private fun VideoOffer(videos: io.github.ahmetdurmus1218.jarvis.ui.VideoModel, installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller, items: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem>) {
+    if (items.isEmpty()) return
+    val queued by installer.queued.collectAsState()
+    val busy = items.any { it.id in queued }
+    val ready = remember(queued) { videos.ready() }
+    if (ready) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+        Text(
+            "Sözden kısa video için video modeli gerekiyor (Self-Forcing, Wan 2.1 tabanlı). Cihazda çalışır, istekleriniz dışarı çıkmaz. Telefonda bir saniyelik video birkaç dakika, PC'de ekran kartıyla daha kısa sürer.",
+            color = JarvisColors.TextDim, fontSize = 12.sp,
+        )
+        OutlinedButton(enabled = !busy, onClick = {
+            installer.installInBackground(items, "Stüdyo: sözden video için video modeli. İstekleriniz ve videolar cihazdan çıkmaz.")
+        }) { Text(if (busy) "İndiriliyor…" else "Video modelini indir (${io.github.ahmetdurmus1218.jarvis.core.models.formatBytes(items.sumOf { it.size })})", color = JarvisColors.Cyan) }
+    }
+}
+
 @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
 private fun decode64(s: String): ByteArray = kotlin.io.encoding.Base64.decode(s)
 
@@ -339,4 +374,33 @@ private fun ToolChip(label: String, description: String, enabled: Boolean = true
 private fun stamp(): String {
     val n = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now()
     return n.epochMillis.toString()
+}
+
+
+/** A clip the video model made (D76), played in a loop from its JPEG frames; tap to pause. */
+@Composable
+private fun StudioVideo(scene: StudioScene, bridge: PlatformBridge, modifier: Modifier) {
+    val frames = remember(scene.frames) { scene.frames.orEmpty().mapNotNull { f -> runCatching { decode64(f) }.getOrNull()?.let { bridge.decodeBitmap(it) } } }
+    var index by remember(scene.frames) { mutableStateOf(0) }
+    var playing by remember(scene.frames) { mutableStateOf(true) }
+    LaunchedEffect(frames, playing) {
+        val step = 1000L / scene.fps.coerceIn(1, 60)
+        while (playing && frames.size > 1) {
+            delay(step)
+            index = (index + 1) % frames.size
+        }
+    }
+    Box(modifier.clickable { playing = !playing }) {
+        val f = frames.getOrNull(index)
+        if (f != null) {
+            androidx.compose.foundation.Image(f, scene.prompt, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        } else {
+            Text("Bu video bu cihazda açılamadı.", color = JarvisColors.TextDim, modifier = Modifier.align(Alignment.Center))
+        }
+        Text(
+            (if (playing) "▶ " else "❚❚ ") + "${index + 1}/${frames.size} · ${scene.fps} kare/sn",
+            color = JarvisColors.TextDim, fontSize = 10.sp,
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+        )
+    }
 }

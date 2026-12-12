@@ -15,7 +15,7 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
     private var cached: LlamaServerEngine? = null
 
     @Synchronized
-    fun pick(registry: ModelRegistry, chosenId: String?): LlmEngine? {
+    fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false): LlmEngine? {
         val items = registry.forPlatform(Platform.DESKTOP)
         val server = items.firstOrNull { it.kind == "binary" && it.group == "bin-llama" && storage.isInstalled(it) } ?: return null
         // A model split into files (Qwen4: weights + its n-gram table, D72) is usable only with every part.
@@ -30,9 +30,9 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
         // The vision projector that belongs to this model, if the user installed it.
         val mmproj = VISION[choice.id]?.let { id -> items.firstOrNull { it.id == id && storage.isInstalled(it) } }?.let(storage::pathOf)
         val current = cached
-        if (current?.model?.id != choice.id || current.serverZipName != server.fileName || current.mmprojPath != mmproj) {
+        if (current?.model?.id != choice.id || current.serverZipName != server.fileName || current.mmprojPath != mmproj || current.wideContext != wideContext) {
             current?.close()
-            cached = LlamaServerEngine(choice, storage.pathOf(choice), File(storage.pathOf(server)), binDir, mmproj)
+            cached = LlamaServerEngine(choice, storage.pathOf(choice), File(storage.pathOf(server)), binDir, mmproj, wideContext)
         }
         return cached
     }

@@ -357,6 +357,9 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Gemma 4 E4B Q4_0 (GGUF) | `ggml-org/gemma-4-E4B-it-GGUF` | Apache-2.0 |
 | Whisper small (sherpa-onnx) | `csukuangfj/sherpa-onnx-whisper-small` | MIT (OpenAI Whisper) |
 | Ahenk Cep (Rick'in yeni sesi) | `ozgurguler/ahenk-cep-tr` (Hugging Face); EMA Lightning (`canberkkkkkk/ema-lightning`, Apache-2.0) tabanlı | CC BY 4.0. Atıf: "Ahenk Cep, Ahenk (https://github.com/ozguradmin/ahenk-turkish-tts), CC BY 4.0"; Alania Turkish Synthetic Speech ve Alania Turkish Domain Text by PatientDesk AI, CC BY 4.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |
+| Video modeli Self-Forcing (Wan 2.1 T2V 1.3B, Q8_0 GGUF) | `Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF`; ağırlıklar yazarların `gdhe17/Self-Forcing` dosyasıyla birebir karşılaştırıldı (D76) | Yazarlar Apache-2.0 diyor, GGUF deposu ve `self-forcing` organizasyonu CC BY-NC-SA 4.0 diyor: **yalnız kişisel, ticari olmayan kullanım**. |
+| Video metin kodlayıcı umT5-XXL (Q3_K_S GGUF), Wan 2.1 VAE | `city96/umt5-xxl-encoder-gguf`, `Comfy-Org/Wan_2.1_ComfyUI_repackaged` | Apache-2.0 |
+| TAEHV (küçük video çözücü) | `OzzyGT/taew2_1` (aslı `madebyollin/taehv`) | MIT |
 | Piper `tr_TR-dfki-medium` | `k2-fsa/sherpa-onnx` `tts-models` (kaynak: `rhasspy/piper-voices`) | piper-voices deposu MIT; sesin eğitim verisi DFKI'nin Türkçe ses verisidir — ayrıntı için model kartına bakın: <https://huggingface.co/rhasspy/piper-voices/blob/main/tr/tr_TR/dfki/medium/MODEL_CARD> |
 | Türkçe Wikipedia (ZIM) | Kiwix | CC BY-SA 4.0 |
 | MDWiki (ZIM) | Kiwix / mdwiki.org | CC BY-SA 4.0 |

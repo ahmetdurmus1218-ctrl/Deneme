@@ -40,6 +40,8 @@ class LiteRtLmEngine(
     val item: LockedItem,
     private val modelPath: String,
     private val onLoadFailed: (LockedItem, Throwable) -> Unit,
+    /** The window asked of LiteRT-LM (Gemma 4 E-models take up to 32k); null = the model file's default. */
+    private val maxNumTokens: Int? = null,
 ) : LlmEngine, VisionLlm {
     @Volatile private var engine: Engine? = null
     @Volatile private var backendName: String = ""
@@ -65,6 +67,8 @@ class LiteRtLmEngine(
         // (see ensureVision), because it makes every ordinary answer slower.
         val attempts = listOf(true to Backend.GPU(), false to Backend.GPU(), false to Backend.CPU())
         load(attempts)?.let { return it }
+        // A larger window may not fit this phone's memory: the same order again with the model's default window.
+        if (maxNumTokens != null) load(attempts, window = null)?.let { return it }
         val error = lastError ?: IllegalStateException("bilinmeyen hata")
         onLoadFailed(item, error)
         throw IllegalStateException("${item.title} yüklenemedi (bellek yetersiz olabilir). Bir sonraki soruda daha küçük model denenecek.", error)
@@ -72,7 +76,12 @@ class LiteRtLmEngine(
 
     @Volatile private var lastError: Throwable? = null
 
-    private fun load(attempts: List<Pair<Boolean, Backend>>): Engine? {
+    /** The window of the loaded engine; null = the model's default (LiteRT-LM uses a few thousand tokens). */
+    @Volatile private var loadedWindow: Int? = null
+
+    override fun contextTokens(): Int = loadedWindow ?: DEFAULT_WINDOW
+
+    private fun load(attempts: List<Pair<Boolean, Backend>>, window: Int? = maxNumTokens): Engine? {
         for ((withVision, backend) in attempts) {
             var e: Engine? = null
             try {
@@ -81,12 +90,14 @@ class LiteRtLmEngine(
                         modelPath = modelPath,
                         backend = backend,
                         visionBackend = if (withVision) backend else null,
+                        maxNumTokens = window,
                         maxNumImages = if (withVision) 1 else null,
                         cacheDir = context.cacheDir.path,
                     ),
                 )
                 e.initialize()
                 engine = e
+                loadedWindow = window
                 backendName = backend.name
                 visionLoaded = withVision
                 return e
@@ -111,8 +122,8 @@ class LiteRtLmEngine(
             conversationLock.withLock { closeLive() }
             runCatching { engine?.close() }
             engine = null
-            load(listOf(true to Backend.CPU()))
-                ?: (load(listOf(false to Backend.GPU(), false to Backend.CPU())).also { visionNotPossible = true }
+            load(listOf(true to Backend.CPU()), loadedWindow)
+                ?: (load(listOf(false to Backend.GPU(), false to Backend.CPU()), loadedWindow).also { visionNotPossible = true }
                     ?: throw IllegalStateException("${item.title} yeniden yüklenemedi", lastError))
         }
     }
@@ -128,7 +139,7 @@ class LiteRtLmEngine(
      * new message is read; see PromptLayout and ConversationTracker in :core.
      */
     private var live: Conversation? = null
-    private val tracker = ConversationTracker()
+    private val tracker = ConversationTracker { ConversationTracker.charsFor(contextTokens()) }
     private val conversationLock = Mutex()
 
     /** Closes the kept conversation (before another one is made, or when its state is unknown). */
@@ -227,9 +238,25 @@ class LiteRtLmEngine(
         engine = null
     }
 
-    private companion object {
+    companion object {
         /** Upper limit for the kept conversation; each question passes its own, smaller limit. */
-        const val MAX_OUTPUT = 2048
+        private const val MAX_OUTPUT = 2048
+
+        /** What we assume when the model's own default window is in use. */
+        const val DEFAULT_WINDOW = 4096
+
+        /**
+         * The window to ask for: 8k normally (twice the default; the conversation is kept longer), 16k with
+         * "geniş bağlam" on a 12 GB phone, 32k (Gemma 4's limit) from 16 GB. Gemma 4 keeps most layers to a
+         * 512-token sliding window, so the memory cost stays in the hundreds of MB; prefill time is the real
+         * cost, which is why the larger windows are opt-in.
+         */
+        fun windowFor(ramGb: Double, wide: Boolean): Int = when {
+            !wide -> 8192
+            ramGb >= 15.5 -> 32_768
+            ramGb >= 11.5 -> 16_384
+            else -> 8192
+        }
     }
 }
 
@@ -240,6 +267,7 @@ class LiteRtLmEngine(
 class AndroidLlm(private val context: Context, private val storage: AndroidModelStorage) {
     private val failed = mutableSetOf<String>()
     private var cached: LiteRtLmEngine? = null
+    private var cachedWindow: Int? = null
 
     private val ramGb: Double by lazy {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -247,7 +275,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     }
 
     @Synchronized
-    fun pick(registry: ModelRegistry, chosenId: String?): LlmEngine? {
+    fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false): LlmEngine? {
         val installed = registry.forPlatform(Platform.ANDROID)
             .filter { it.kind == "llm" && it.id !in failed && storage.isInstalled(it) }
         if (installed.isEmpty()) return null
@@ -255,14 +283,16 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
             ?: installed.firstOrNull { it.group == "llm-android-e4b" && ramGb >= 11.5 }
             ?: installed.firstOrNull { it.group == "llm-android-e2b" }
             ?: installed.first()
-        if (cached?.item?.id != choice.id) {
+        val window = LiteRtLmEngine.windowFor(ramGb, wideContext)
+        if (cached?.item?.id != choice.id || cachedWindow != window) {
             cached?.close()
-            cached = LiteRtLmEngine(context, choice, storage.pathOf(choice)) { item, _ ->
+            cachedWindow = window
+            cached = LiteRtLmEngine(context, choice, storage.pathOf(choice), onLoadFailed = { item, _ ->
                 synchronized(this) {
                     failed += item.id
                     cached = null
                 }
-            }
+            }, maxNumTokens = window)
         }
         return cached
     }
