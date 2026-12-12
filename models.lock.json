@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T06:46:37Z",
+  "generatedAt": "2026-12-12T10:01:49Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -72,6 +72,23 @@
       "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
       "revision": "a69f018d7678a2b9f5e705f8903d6fb29b9b25dc",
       "origin": "hf:ggml-org/gemma-4-E4B-it-GGUF@a69f018d7678a2b9f5e705f8903d6fb29b9b25dc/gemma-4-E4B-it-Q4_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "llm-gemma4-12b-qat",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 12B QAT Q4_0 (GGUF, güçlü ama yavaş)",
+      "group": "llm-desktop-gemma12",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
+      "fileName": "gemma-4-12b-it-qat-q4_0.gguf",
+      "size": 6975879296,
+      "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+      "revision": "29d097773436b69ff9feafd636ab4cf873786537",
+      "origin": "hf:google/gemma-4-12B-it-qat-q4_0-gguf@29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
       "host": "huggingface.co"
     },
     {
@@ -245,12 +262,12 @@
       "title": "llama.cpp llama-server (Windows, Vulkan)",
       "group": "bin-llama",
       "license": "mit",
-      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-win-vulkan-x64.zip",
-      "fileName": "llama-b12063-bin-win-vulkan-x64.zip",
-      "size": 37554348,
-      "sha256": "7f2b50e5aa9b84b1fdf2a77790ac899a2a7d21160f8f806eefd6d177fa81bae0",
-      "revision": "b12063",
-      "origin": "github:ggml-org/llama.cpp@b12063/llama-b12063-bin-win-vulkan-x64.zip",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-vulkan-x64.zip",
+      "fileName": "llama-b12977-bin-win-vulkan-x64.zip",
+      "size": 38599391,
+      "sha256": "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f",
+      "revision": "b12977",
+      "origin": "github:ggml-org/llama.cpp@b12977/llama-b12977-bin-win-vulkan-x64.zip",
       "host": "github.com"
     },
     {
@@ -336,6 +353,23 @@
       "sha256": "f77995e4b6a569ab8f0d1bfdb7e8da4a0fa5b9e6f309b9bf3bdb76164d75e29f",
       "revision": "a69f018d7678a2b9f5e705f8903d6fb29b9b25dc",
       "origin": "hf:ggml-org/gemma-4-E4B-it-GGUF@a69f018d7678a2b9f5e705f8903d6fb29b9b25dc/mmproj-gemma-4-E4B-it-BF16.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "vision-gemma4-12b-mmproj",
+      "kind": "mmproj",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 12B görme eklentisi (mmproj)",
+      "group": "vision-desktop-gemma12",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/mmproj-gemma-4-12b-it-qat-q4_0.gguf",
+      "fileName": "mmproj-gemma-4-12b-it-qat-q4_0.gguf",
+      "size": 175115616,
+      "sha256": "cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7",
+      "revision": "29d097773436b69ff9feafd636ab4cf873786537",
+      "origin": "hf:google/gemma-4-12B-it-qat-q4_0-gguf@29d097773436b69ff9feafd636ab4cf873786537/mmproj-gemma-4-12b-it-qat-q4_0.gguf",
       "host": "huggingface.co"
     },
     {

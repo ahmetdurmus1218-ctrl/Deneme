@@ -224,3 +224,29 @@ class LlamaServerArgsTest {
         kotlin.test.assertFalse("--no-mmproj-offload" in LlamaServerEngine.serverArgs("x", "m.gguf", 1, null))
     }
 }
+
+class DesktopModelPairsTest {
+    private val registry = ModelRegistry.parse(File("../models.lock.json").readText())
+
+    @Test
+    fun everyDesktopModelHasItsLockedVisionPart() {
+        val desktop = registry.forPlatform(io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP)
+        val ids = desktop.map { it.id }.toSet()
+        val models = desktop.filter { it.kind == "llm" && it.fileName.endsWith(".gguf") }
+        kotlin.test.assertTrue(models.size >= 3, "Qwen 3.5 9B, Gemma 4 E4B and Gemma 4 12B are offered")
+        for (m in models) {
+            val vision = DesktopLlm.VISION[m.id]
+            kotlin.test.assertNotNull(vision, "${m.id} has a vision part")
+            kotlin.test.assertTrue(vision in ids, "$vision is in models.lock.json")
+        }
+        kotlin.test.assertTrue(DesktopLlm.PREFERRED in ids)
+    }
+
+    @Test
+    fun serverIsTheWindowsVulkanBuild() {
+        val server = registry.forPlatform(io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP)
+            .single { it.kind == "binary" && it.group == "bin-llama" }
+        kotlin.test.assertTrue(Regex("""^llama-b\d+-bin-win-vulkan-x64\.zip$""").matches(server.fileName), server.fileName)
+        assertEquals(server.revision, server.fileName.removePrefix("llama-").substringBefore("-bin"))
+    }
+}

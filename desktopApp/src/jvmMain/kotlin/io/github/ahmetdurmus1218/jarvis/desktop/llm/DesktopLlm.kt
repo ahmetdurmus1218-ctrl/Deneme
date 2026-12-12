@@ -46,6 +46,7 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
         val VISION = mapOf(
             "llm-qwen35-9b-q4km" to "vision-qwen35-mmproj",
             "llm-gemma4-e4b-gguf" to "vision-gemma4-e4b-mmproj",
+            "llm-gemma4-12b-qat" to "vision-gemma4-12b-mmproj",
         )
     }
 }

@@ -209,7 +209,7 @@ class LlamaServerEngine(
 
     companion object {
         /**
-         * llama-server's command line. No "-ngl": the pinned build (b12063) fits the layers into the free
+         * llama-server's command line. No "-ngl": the pinned build (b12977, also b12063 before it) fits the layers into the free
          * video memory itself (--fit is on by default), while "-ngl 99" forced every layer onto an 8 GB card
          * that the 9B model, the picture part and Windows share; the overflow went to shared system memory
          * and answers took tens of seconds. The picture part (mmproj) stays on the CPU: it is used rarely

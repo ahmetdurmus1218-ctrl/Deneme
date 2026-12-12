@@ -1281,3 +1281,19 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   Teklif kartı süreyi dürüstçe söylüyor.
 - **Sınır:** Telefonda gerçek süre ve bellek henüz bir cihazda ölçülmedi, çünkü emülatör testi Actions engeli
   yüzünden çalışmıyor. Kullanıcının denemesi bekleniyor.
+
+## D70 — PC beyni: llama.cpp v1.1.1 (b12977) ve isteğe bağlı Gemma 4 12B (v1.14.0)
+
+- **Bağlam:** Kullanıcı llama.cpp / GGUF anlatan bir videodan sonra "programı daha güçlü yapalım" dedi.
+- **llama.cpp:** Sabitlenen sürüm b12063'ten v1.1.1'e (etiket `b12977`, 4 Aralık 2026) geçti.
+  - Windows Vulkan zip'i: 38.599.391 bayt, SHA-256 `7eb25d19…511f`. Dosya github.com'un doğrudan indirme adresinden alındı ve özeti burada hesaplandı.
+  - Bu ortamda GitHub API'si kapalı olduğu için `lock-models.py` çözümleyemedi. Bu yüzden `models.select.json` artık "latest" değil, sabit `b12977` etiketini gösteriyor. Kilit girdisi elle yazıldı ve şema denetiminden geçti.
+  - Daha yeni b-etiketlerinde (b13186, b13209) Windows Vulkan dosyası yok, bu yüzden v1.1.1 seçildi.
+  - Yeni zip'te `llama-server.exe`, 10 KB'lık bir başlatıcı; asıl iş `llama-server-impl.dll` içinde. Bu ikisi aynı klasöre açılıyor ve Rick exe'yi adıyla bulmaya devam ediyor.
+  - Rick'in kullandığı bayraklar v1.1.1 kaynağında (`common/arg.cpp`) duruyor: `-m --host --port -c --jinja --mmproj --no-mmproj-offload`. `--fit` hâlâ varsayılan olarak açık.
+  - Rick'in kullandığı uç noktalar da duruyor: `/health` ve `/v1/chat/completions`.
+- **Daha güçlü model:** Hugging Face'teki güncel modellere bakıldı.
+  - Qwen4-35B-A3B (Aralık 2026) en yeni büyük model. Q4_K_M ≈ 32,9 GB, Q2_K ≈ 27,9 GB. 8 GB ekran kartı + 16 GB RAM'e sığmıyor, bu yüzden eklenmedi.
+  - Google'ın Gemma 4 12B QAT Q4_0 modeli (6,98 GB, Apache-2.0, erişim kısıtı yok) isteğe bağlı üçüncü seçenek olarak eklendi. Görme eklentisi 175 MB.
+  - Varsayılan model Qwen 3.5 9B olarak kalıyor. 12B daha bilgili ama 8 GB karta tam sığmıyor. `--fit` bazı katmanları işlemciye bırakıyor, bu yüzden daha yavaş. Bu durum model adında belirtiliyor: "güçlü ama yavaş".
+- **Sınır:** Windows'ta gerçek Vulkan çalıştırması bu ortamda yapılamadı (Windows ve AMD kartı yok). Yeni sürüm ve 12B modelin kullanıcının bilgisayarında denenmesi gerekiyor.
