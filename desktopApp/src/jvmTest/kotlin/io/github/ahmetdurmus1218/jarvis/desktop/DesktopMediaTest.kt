@@ -62,21 +62,24 @@ class DesktopMediaTest {
         assumeTrue("no FFmpeg on this machine", t != null)
         val work = kotlin.io.path.createTempDirectory("media-test").toFile()
         val wav = System.getenv("JARVIS_MEDIA_WAV")?.let(::File)?.takeIf { it.isFile }
-        val clip = File(work, "deneme klip.mp4")
+        val given = System.getenv("JARVIS_MEDIA_CLIP")?.let(::File)?.takeIf { it.isFile }
+        val clip = given ?: File(work, "deneme klip.mp4")
         val sound = if (wav != null) listOf("-i", wav.path) else listOf("-f", "lavfi", "-i", "sine=frequency=440:duration=6")
+        if (given == null) {
         val make = ProcessBuilder(
             listOf(t!!.ffmpeg.path, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=6") + sound +
                 listOf("-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-y", clip.path),
         ).redirectErrorStream(true).start()
         assertEquals(0, make.waitFor(), make.inputStream.bufferedReader().readText())
+        }
 
-        val read = DesktopMedia.read(t, clip)
-        assertEquals("deneme klip.mp4", read.name)
-        assertTrue(read.durationMs in 5_000..7_500, "${read.durationMs}")
+        val read = DesktopMedia.read(t!!, clip)
+        assertEquals(clip.name, read.name)
+        if (given == null) assertTrue(read.durationMs in 5_000..7_500, "${read.durationMs}")
         assertEquals(io.github.ahmetdurmus1218.jarvis.core.media.MediaPlan.frameTimes(read.durationMs), read.frames.map { it.first }, "one a second, at most nine")
         assertTrue(read.frames.all { it.second.width <= 448 && it.second.height <= 448 })
         val audio = read.audio!!
-        assertTrue(audio.size in AudioChunks.RATE * 5..AudioChunks.RATE * 8, "${audio.size}")
+        assertTrue(audio.size >= AudioChunks.RATE * (read.durationMs / 1000 - 1), "${audio.size}")
         val sheet = ContactSheet.compose(read.frames.map { it.second })
         assertTrue(sheet.width > 600 && DesktopMedia(DesktopNoStorage, work).jpeg(sheet).size > 10_000)
 
@@ -87,6 +90,13 @@ class DesktopMediaTest {
             ).use { w -> AudioChunks.split(audio).map { (start, s) -> Segment(start, w.transcribe(s)) } }
             val prompt = MediaPrompt.build("Ne söyleniyor?", read, read.frames.map { it.first }, segments, heardDirectly = false, transcribed = true)
             println("MEDIA PROMPT:\n$prompt")
+            // For a look with a real vision model: the sheet and the prompt exactly as the app sends them.
+            System.getenv("JARVIS_MEDIA_OUT")?.let(::File)?.let { out ->
+                out.mkdirs()
+                File(out, "sheet.jpg").writeBytes(DesktopMedia(DesktopNoStorage, work).jpeg(sheet))
+                File(out, "prompt.txt").writeText(prompt)
+                File(out, "system.txt").writeText(io.github.ahmetdurmus1218.jarvis.core.prompt.SystemPrompt.media(io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now()))
+            }
             assertTrue(segments.joinToString(" ") { it.text }.lowercase().contains("merhaba"), segments.toString())
         }
         work.deleteRecursively()

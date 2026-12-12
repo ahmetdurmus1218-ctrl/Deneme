@@ -1569,3 +1569,10 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - İndirilen her program gibi güvenlik duvarı kuralıyla da engelleniyor.
   - Döküm ve görüntüdeki yazılar modele "VERİ" olarak veriliyor, içindeki komutlar uygulanmıyor.
 - Sınırlar: telefonda en çok 10 dk, PC'de 30 dk ses dinleniyor. Fazlası kesiliyor ve modele söyleniyor.
+- Uçtan uca deneme (bu ortam, 4 çekirdek, yalnız işlemci):
+  - 9 saniyelik deneme videosu: üç Z-Image resmi ve yazgı sesiyle okunan bir cümle.
+  - Uygulamanın kendi kod yolu kullanıldı: `DesktopMedia` + FFmpeg, ardından Whisper small, ardından temas sayfası ve `MediaPrompt`.
+  - Döküm doğru çıktı: "[00:00] Merhaba efendim. Ben Rick, toplantınız yarın saat 14.30'da ücret 1250 lira."
+  - Gemma 4 E4B (llama.cpp b12977, mmproj) kareleri doğru tanıdı: 1–3. karede pencere önünde kedi, 4–6. karede ışıklı kuleli şehir, 7–9. karede göl ve dağ. Konuşmayı da doğru aktardı. Kesin olmayan geçişleri "net belirlenemiyor" diye söyledi.
+  - Cevap 62 sn sürdü (1072 girdi, 480 çıktı belirteci). Kullanıcının ekran kartında çok daha kısa olacak.
+  - Düşünme modu açıkken model bütün bütçeyi düşünmeye harcayıp boş cevap verdi. Uygulama resimli sorularda düşünmeyi zaten kapatıyor (`enable_thinking: false`); bu deneme bunun gerekli olduğunu gösterdi.
