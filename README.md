@@ -261,7 +261,7 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   (onay + parmak izi/PIN). Bundan sonra Rick kendi ses tanımasını (Whisper) kullanır: ses kaydı telefonda
   çözülür, hiçbir yere gönderilmez. Mikrofona bir kez dokunun, konuşun; susunca kendisi durur.
 - **Rick yazıyor ama sesli okumuyor:** Sohbette çıkan **"🔊 Rick'in sesini indir"** düğmesine basın ya da Modeller
-  ekranından **Piper Türkçe ses** paketini indirin (67 MB); Rick kendi sesiyle konuşur. O zamana kadar telefonun internetsiz Türkçe sesi kullanılır (Ayarlar → Erişilebilirlik →
+  ekranından **Ahenk Cep** sesini (19 MB, doğal ve duygulu) ya da eski **Piper Türkçe ses** paketini (67 MB) indirin; Rick kendi sesiyle konuşur. Hangi sesin konuşacağını Ayarlar → Ses'ten seçebilirsiniz. O zamana kadar telefonun internetsiz Türkçe sesi kullanılır (Ayarlar → Erişilebilirlik →
   Metin okuma'dan indirilebilir). Rick internet gerektiren sesleri bilerek kullanmaz.
 - **Alkışla uyanmıyor / kendiliğinden uyanıyor:** Ayarlar → Uyanış → Kalibre et: bir kez alkışlayınca nokta yanmalı,
   konuşunca yanmamalı. Gerekirse eşiği değiştirin.
@@ -356,6 +356,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Qwen 3.5 9B Q4_K_M (GGUF) | `unsloth/Qwen3.5-9B-GGUF` | Apache-2.0 |
 | Gemma 4 E4B Q4_0 (GGUF) | `ggml-org/gemma-4-E4B-it-GGUF` | Apache-2.0 |
 | Whisper small (sherpa-onnx) | `csukuangfj/sherpa-onnx-whisper-small` | MIT (OpenAI Whisper) |
+| Ahenk Cep (Rick'in yeni sesi) | `ozgurguler/ahenk-cep-tr` (Hugging Face); EMA Lightning (`canberkkkkkk/ema-lightning`, Apache-2.0) tabanlı | CC BY 4.0. Atıf: "Ahenk Cep, Ahenk (https://github.com/ozguradmin/ahenk-turkish-tts), CC BY 4.0"; Alania Turkish Synthetic Speech ve Alania Turkish Domain Text by PatientDesk AI, CC BY 4.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |
 | Piper `tr_TR-dfki-medium` | `k2-fsa/sherpa-onnx` `tts-models` (kaynak: `rhasspy/piper-voices`) | piper-voices deposu MIT; sesin eğitim verisi DFKI'nin Türkçe ses verisidir — ayrıntı için model kartına bakın: <https://huggingface.co/rhasspy/piper-voices/blob/main/tr/tr_TR/dfki/medium/MODEL_CARD> |
 | Türkçe Wikipedia (ZIM) | Kiwix | CC BY-SA 4.0 |
 | MDWiki (ZIM) | Kiwix / mdwiki.org | CC BY-SA 4.0 |

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T11:11:34Z",
+  "generatedAt": "2026-12-12T11:53:11Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -196,6 +196,96 @@
       "revision": "tts-models",
       "origin": "github:k2-fsa/sherpa-onnx@tts-models/vits-piper-tr_TR-dfki-medium.tar.bz2",
       "host": "github.com"
+    },
+    {
+      "id": "tts-ahenk-cep-manifest",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep ses tarifi (harf listesi, ayarlar)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "url": "https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/ahenk-cep.json",
+      "fileName": "ahenk-cep.json",
+      "size": 2628,
+      "sha256": "5df4d66c71f1dd9442fd973f3b8637861243f7b01e3d17f44cf76c53f3e3d2f6",
+      "revision": "f8782a9b237fee68587ce91ba802dfbb2f1513bb",
+      "origin": "hf:ozgurguler/ahenk-cep-tr@f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/ahenk-cep.json",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "tts-ahenk-cep-text",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: metin bölümü (8-bit)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "url": "https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/text.int8.onnx",
+      "fileName": "ahenk-cep-text.int8.onnx",
+      "size": 2437675,
+      "sha256": "8fbf3c55d881c9c7135eeef0213142687e051c1d8c69a465040ae6fa15b94946",
+      "revision": "f8782a9b237fee68587ce91ba802dfbb2f1513bb",
+      "origin": "hf:ozgurguler/ahenk-cep-tr@f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/text.int8.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "tts-ahenk-cep-cond",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: zamanlama bölümü (8-bit)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "url": "https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/cond.int8.onnx",
+      "fileName": "ahenk-cep-cond.int8.onnx",
+      "size": 246779,
+      "sha256": "1da9566b339771ca7fcd26a1fecc13379c0e363595f39682567331b566bd8796",
+      "revision": "f8782a9b237fee68587ce91ba802dfbb2f1513bb",
+      "origin": "hf:ozgurguler/ahenk-cep-tr@f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/cond.int8.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "tts-ahenk-cep-step",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: ses üretici (8-bit)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "url": "https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/step.int8.onnx",
+      "fileName": "ahenk-cep-step.int8.onnx",
+      "size": 4536282,
+      "sha256": "dfdfd0f0c4d4f049338a64d31362f6c9c3afb8b1cd9250a15d4e080c65b1fb76",
+      "revision": "f8782a9b237fee68587ce91ba802dfbb2f1513bb",
+      "origin": "hf:ozgurguler/ahenk-cep-tr@f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/step.int8.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "tts-ahenk-cep-decoder",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: ses çözücü (48 kHz)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "url": "https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/decoder.onnx",
+      "fileName": "ahenk-cep-decoder.onnx",
+      "size": 12058685,
+      "sha256": "f4fc10af62b84a867aff3fe4daf3f962f479dc5b9a809d860f3adc0050f381bb",
+      "revision": "f8782a9b237fee68587ce91ba802dfbb2f1513bb",
+      "origin": "hf:ozgurguler/ahenk-cep-tr@f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/decoder.onnx",
+      "host": "huggingface.co"
     },
     {
       "id": "wiki-tr-nopic",

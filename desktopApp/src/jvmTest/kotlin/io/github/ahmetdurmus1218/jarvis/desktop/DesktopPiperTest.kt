@@ -97,7 +97,7 @@ class DesktopPiperTest {
             override suspend fun speak(text: String, rate: Float) { spoken += text }
             override fun stop() {}
         }
-        val tts = DesktopPiperSpeech(OneFile(null), ModelRegistry.bundled, fallback) { error("no sound card in this test") }
+        val tts = DesktopPiperSpeech(OneFile(null), ModelRegistry.bundled, fallback, openSink = { error("no sound card in this test") })
         tts.speak("Merhaba.", 1f)
         assertEquals(listOf("Merhaba."), spoken)
         assertEquals("yedek", tts.engineName)
@@ -113,7 +113,7 @@ class DesktopPiperTest {
         val copy = File(Files.createTempDirectory("piper-real").toFile(), archive!!.name).also { archive.copyTo(it) }
         val rec = Recorder()
         var rate = 0
-        val tts = DesktopPiperSpeech(OneFile(copy), ModelRegistry.bundled, null) { r -> rate = r; rec }
+        val tts = DesktopPiperSpeech(OneFile(copy), ModelRegistry.bundled, null, openSink = { r -> rate = r; rec })
         val t0 = System.nanoTime()
         tts.speak("Merhaba efendim, ben Rick. Her şey hazır. Saat on dört otuz beş.", 1f)
         println("Piper: ${rec.samples.size} samples at $rate Hz in ${(System.nanoTime() - t0) / 1_000_000} ms; engine: ${tts.engineName}")

@@ -306,6 +306,8 @@ class JarvisController(
                 if (tts != null && settings.state.value.voiceEnabled && text.isNotBlank()) {
                     _mode.value = CoreMode.SPEAKING
                     _subtitle.value = text
+                    // The voice takes the tone of what the user said (glad, sad, surprised); answers stay calm otherwise.
+                    runCatching { tts.mood(io.github.ahmetdurmus1218.jarvis.core.assistant.EmotionCue.of(_turns.value.lastOrNull()?.user ?: "")) }
                     runCatching { tts.speak(text, settings.state.value.speechRate) }
                     tts.takeNotice()?.let { _partial.value = it }
                     val why = tts.silentReason

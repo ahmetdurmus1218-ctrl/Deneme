@@ -1351,3 +1351,42 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **Kod:** Yeni `llm-part` türü eklendi. Bir modelin kendi grubundaki her parçası kurulu değilse model seçilmiyor (`DesktopLlm`). Parça tek başına model sayılmıyor. Dosyalar asıl adlarıyla aynı klasörde durduğu için llama-server 2. parçayı kendisi buluyor.
 - Görme eklentisi `mmproj-F16.gguf` (0,9 GB), Qwen 3.5'inkiyle aynı adı taşıdığı için `mmproj-Qwen4-35B-A3B-F16.gguf` adıyla kaydediliyor.
 - **Sınır:** Kullanıcının ekran kartında (RX 6600, Vulkan) hız ölçülemedi. Toplam indirme 28,6 GB (+0,9 GB görme eklentisi) ve 28,6 GB disk istiyor.
+
+## D73 — Rick'in yeni sesi: Ahenk Cep (v1.15.0)
+
+- **Bağlam:** Kullanıcı daha doğal bir Türkçe ses istedi ve derin araştırma yapılmasını, gerekirse tersine mühendislik kullanılmasını söyledi. Telefona ve PC'ye gireceği için güvenliğe dikkat edilmesini de istedi.
+- **Araştırma (Aralık 2026):** 25'ten fazla açık Türkçe ses modeli incelendi. Kaynaklar: `ali0zdas/Awesome-Turkish-Speech-Models` listesi, model kartları ve Freya-TR-Eval ölçümleri.
+
+  | Model | Boyut | UTMOS | Lisans | Karar |
+  |---|---|---|---|---|
+  | yazgı-tts-1 | 81M | 4,01 (en yüksek) | Apache-2.0 | Sonraki adım: yalnız PyTorch pickle yayımlanmış, güvenli biçime çevrilmeli |
+  | Trendyol-TTS (VoxCPM2) | 2,38B | 3,82 | MIT | PC'ye bile ağır, yazgı daha iyi |
+  | Ahenk Cep | 8,6M (34 MB) | 3,44 | CC-BY 4.0 | **Eklendi**: ONNX hazır, 7 üslup |
+  | EMA Lightning | 8,6M | 3,30 | Apache-2.0 | Ahenk Cep bunun ince ayarlı hali |
+  | ZONOS3-Mini | 0,8B (100M etkin) | Türkçe ölçüm yok | Apache-2.0 | İleride: ses klonlama ve duygu (ggml) |
+  | Piper tr dfki | 16M | yok | MIT / DFKI verisi | Seçenek olarak kalıyor |
+
+  - Ticari kullanım yasağı olduğu için elendi: XTTS-v2, F5-TTS-Turkish, Anka TTS.
+  - Ölçümlerde zayıf kaldığı için elendi: MMS-TTS.
+- **Bu ortamdaki ölçüm:** Aynı 5 cümle, işlemcinin 2 çekirdeği kullanıldı.
+  - Ahenk Cep 8-bit, gerçek zamanın 0,10'u sürede üretti; Piper 0,05'i sürede.
+  - Whisper small ile dinletildi:
+    - Ahenk Cep'te tek hata "çarşamba saat" → "Çarşan Basahat".
+    - Piper'da "bir kazır" (Rick hazır), "üyleden", "hediye" (yediye), "singelerinden" hataları çıktı. 3. cümlenin sonu hiç duyulmadı.
+- **Güvenlik:**
+  - Cihaza yalnız veri dosyaları gider: dört ONNX grafiği ve bir JSON tarifi. Her biri revizyon (`f8782a9b…`) ve SHA-256 ile kilitli.
+  - Modelin kendi Python kodu hiçbir yerde kullanılmıyor. Çalıştırma döngüsü yayımlanan grafiklerin giriş/çıkışlarından ve tarayıcı demosunun (Apache-2.0) okunmasından yola çıkılarak yeniden yazıldı: `CepFrontend` (core), `CepSynth` (ui), `OrtCepGraphs` (Android/PC, resmi ONNX Runtime).
+  - Model dosyalarındaki `.pt` (pickle) dosyaları indirilmiyor.
+- **Ses seçimi:**
+  - Ahenk Cep kuruluysa varsayılan ses odur; Ayarlar'dan Piper ya da telefonun sesleri seçilebilir.
+  - Hiç ses kurulu değilse indirme düğmesi Ahenk Cep'i önerir (19 MB; Piper 67 MB).
+  - Ahenk Cep bir kadın sesi (tasarlanmış, gerçek bir kişi değil); Piper erkek sesi.
+- **Duygu:** Kullanıcının sözündeki duygu (`EmotionCue`) sesin üslubunu seçer:
+  - sevinç ve selam → neşeli;
+  - üzüntü → şefkatli;
+  - şaşkınlık → şaşkın;
+  - diğerleri → normal.
+- **Sınırlar:**
+  - Sonu yükselen sorular yükselmiyor ("mı" ekiyle sorulan sorular doğru okunuyor).
+  - Telefonda hız ölçülmedi. Yapımcısı 2 çekirdekte gerçek zamanın 0,2'sini bildiriyor.
+  - Lisans gereği atıf README'nin lisans tablosunda.

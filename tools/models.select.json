@@ -178,6 +178,91 @@
       }
     },
     {
+      "id": "tts-ahenk-cep-manifest",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep ses tarifi (harf listesi, ayarlar)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "source": {
+        "type": "hf",
+        "repo": "ozgurguler/ahenk-cep-tr",
+        "file": "onnx/ahenk-cep.json",
+        "saveAs": "ahenk-cep.json"
+      }
+    },
+    {
+      "id": "tts-ahenk-cep-text",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: metin bölümü (8-bit)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "source": {
+        "type": "hf",
+        "repo": "ozgurguler/ahenk-cep-tr",
+        "file": "onnx/text.int8.onnx",
+        "saveAs": "ahenk-cep-text.int8.onnx"
+      }
+    },
+    {
+      "id": "tts-ahenk-cep-cond",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: zamanlama bölümü (8-bit)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "source": {
+        "type": "hf",
+        "repo": "ozgurguler/ahenk-cep-tr",
+        "file": "onnx/cond.int8.onnx",
+        "saveAs": "ahenk-cep-cond.int8.onnx"
+      }
+    },
+    {
+      "id": "tts-ahenk-cep-step",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: ses üretici (8-bit)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "source": {
+        "type": "hf",
+        "repo": "ozgurguler/ahenk-cep-tr",
+        "file": "onnx/step.int8.onnx",
+        "saveAs": "ahenk-cep-step.int8.onnx"
+      }
+    },
+    {
+      "id": "tts-ahenk-cep-decoder",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ahenk Cep: ses çözücü (48 kHz)",
+      "group": "tts-ahenk-cep",
+      "license": "cc-by-4.0",
+      "source": {
+        "type": "hf",
+        "repo": "ozgurguler/ahenk-cep-tr",
+        "file": "onnx/decoder.onnx",
+        "saveAs": "ahenk-cep-decoder.onnx"
+      }
+    },
+    {
       "id": "wiki-tr-nopic",
       "kind": "zim",
       "platforms": [

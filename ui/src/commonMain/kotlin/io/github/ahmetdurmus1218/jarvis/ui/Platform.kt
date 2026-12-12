@@ -274,6 +274,9 @@ interface SpeechOutput {
 
     /** Opens the device's own voice settings, where more (offline) voices can be added; false: not here. */
     fun openVoiceSettings(): Boolean = false
+
+    /** The feeling of the turn being answered; a voice that has speaking styles uses it (D73). */
+    fun mood(emotion: io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion) {}
 }
 
 enum class VoiceGender(val label: String) {

@@ -10,6 +10,10 @@ import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.tts.TurkishPhonemizer
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import io.github.ahmetdurmus1218.jarvis.ui.SpeechOutput
+import io.github.ahmetdurmus1218.jarvis.ui.CepSynth
+import io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice
+import io.github.ahmetdurmus1218.jarvis.ui.VoiceGender
+import io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -123,45 +127,75 @@ class SpeakerSink(rate: Int) : AudioSink {
 }
 
 /**
- * Rick's own Turkish voice on the PC (the same Piper files as the phone). The next sentence is
- * synthesized while the current one plays. Until the voice is installed, [fallback] speaks.
+ * Rick's own Turkish voice on the PC (the same files as the phone): Ahenk Cep when it is installed
+ * (D73), else Piper. The next sentence is synthesized while the current one plays. Until a voice is
+ * installed, [fallback] speaks.
  */
 class DesktopPiperSpeech(
     private val storage: ModelStorage,
     private val registry: ModelRegistry,
     private val fallback: SpeechOutput?,
     private val openSink: (Int) -> AudioSink = ::SpeakerSink,
+    private val openCep: (Map<String, String>) -> CepSynth = { CepFiles.open(it) },
 ) : SpeechOutput {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val loadLock = Mutex()
     @Volatile private var synth: PiperSynth? = null
     @Volatile private var failed: String? = null
+    @Volatile private var cep: CepSynth? = null
+    @Volatile private var cepFailed: String? = null
     @Volatile private var sink: AudioSink? = null
     @Volatile private var generation = 0
+    @Volatile private var preferred: String? = null
+    @Volatile private var style = "neutral"
 
     private fun item(): LockedItem? = registry.lock.items.firstOrNull { it.id == VOICE }?.takeIf { storage.isInstalled(it) }
 
     fun installed() = item() != null
 
+    fun cepInstalled() = CepFiles.paths(storage, registry) != null
+
+    /** Ahenk Cep speaks unless the user picked Piper (and Piper is there) or it failed to open. */
+    private fun useCep() = cepInstalled() && cepFailed == null && !(preferred == PIPER_ID && installed())
+
+    override fun voices(): List<VoiceChoice> = buildList {
+        if (cepInstalled()) add(VoiceChoice(CEP_ID, "Rick'in yeni sesi (Ahenk Cep)", VoiceGender.KADIN, "doğal, duygulu; internetsiz"))
+        if (installed()) add(VoiceChoice(PIPER_ID, "Rick'in eski sesi (Piper)", VoiceGender.ERKEK, "internetsiz"))
+        fallback?.let { addAll(it.voices()) }
+    }
+
+    override fun choose(id: String?) {
+        preferred = id
+        fallback?.choose(id?.takeIf { it != PIPER_ID && it != CEP_ID })
+    }
+
+    override fun mood(emotion: Emotion) {
+        style = CepSynth.styleOf(emotion)
+    }
+
     override val engineName: String
         get() = when {
+            useCep() && cep != null -> "Ahenk Cep (Rick'in yeni sesi, bilgisayarda)"
+            useCep() -> "Ahenk Cep (hazırlanıyor)"
             synth != null -> "Piper tr_TR-dfki-medium (Rick'in kendi sesi, bilgisayarda)"
             failed != null -> "Piper açılamadı ($failed)" + (fallback?.let { " · " + it.engineName } ?: "")
             installed() -> "Piper (hazırlanıyor)"
-            else -> fallback?.engineName ?: "Ses yok: Modeller ekranından Piper Türkçe sesi indirin"
+            else -> fallback?.engineName ?: "Ses yok: Modeller ekranından Rick'in Türkçe sesini indirin"
         }
 
     override val silentReason: String?
         get() = when {
+            useCep() -> null
             synth != null || (installed() && failed == null) -> null
             fallback != null -> fallback.silentReason
             else -> "Bilgisayarda Türkçe ses yok."
         }
 
-    override val ownModelGroup: String? get() = if (installed()) null else "tts-piper-tr"
+    /** The voice to offer when none is installed: the new, more natural one. */
+    override val ownModelGroup: String? get() = if (installed() || cepInstalled()) null else CepFiles.GROUP
 
     fun warmUp() {
-        if (synth == null && failed == null && installed()) scope.launch { load() }
+        scope.launch { if (useCep()) loadCep() else if (synth == null && failed == null && installed()) load() }
     }
 
     suspend fun load(): PiperSynth? = loadLock.withLock {
@@ -177,21 +211,47 @@ class DesktopPiperSpeech(
         }
     }
 
+    suspend fun loadCep(): CepSynth? = loadLock.withLock {
+        cep?.let { return it }
+        if (cepFailed != null) return null
+        val paths = CepFiles.paths(storage, registry) ?: return null
+        try {
+            withContext(Dispatchers.IO) { openCep(paths) }.also { cep = it }
+        } catch (e: Throwable) {
+            cepFailed = e.message ?: e.javaClass.simpleName
+            null
+        }
+    }
+
     override suspend fun speak(text: String, rate: Float) {
+        if (useCep()) {
+            val voice = loadCep()
+            if (voice != null) {
+                val pieces = voice.pieces(text, rate)
+                if (pieces.isEmpty()) return
+                val mood = style
+                return play(voice.sampleRate, pieces.size) { i -> voice.render(pieces[i], mood, rate, seed = i.toLong()) }
+            }
+        }
         if (!installed()) return fallback?.speak(text, rate) ?: Unit
         val engine = load() ?: return fallback?.speak(text, rate) ?: Unit
         val rows = TurkishPhonemizer.codepoints(text)
         if (rows.isEmpty()) return
+        play(engine.sampleRate, rows.size) { i -> engine.sentence(rows[i], rate) }
+    }
+
+    /** Plays [count] parts in order; part i + 1 is made while part i plays. */
+    private suspend fun play(sampleRate: Int, count: Int, render: (Int) -> FloatArray) {
         val gen = ++generation
         withContext(Dispatchers.IO) {
-            val out = openSink(engine.sampleRate)
+            val out = openSink(sampleRate)
             sink = out
             try {
-                fun next(i: Int) = async(Dispatchers.Default) { engine.sentence(rows[i], rate) }
+                fun next(i: Int) = async(Dispatchers.Default) { render(i) }
                 var pending = next(0)
-                for (i in rows.indices) {
+                for (i in 0 until count) {
                     val samples = pending.await()
-                    if (i + 1 < rows.size) pending = next(i + 1)
+                    if (i + 1 < count) pending = next(i + 1)
                     if (gen != generation) break
                     var off = 0
                     while (off < samples.size && gen == generation) {
@@ -216,5 +276,7 @@ class DesktopPiperSpeech(
 
     companion object {
         const val VOICE = "tts-piper-tr-dfki-medium"
+        const val PIPER_ID = "piper"
+        const val CEP_ID = "ahenk-cep"
     }
 }
