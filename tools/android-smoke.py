@@ -459,9 +459,11 @@ def canvas_stats(png):
 def studio_on_screen():
     wake_if_asleep()
     tap(nav_item("Stüdyo"))
-    # The Studio opens on the Picture tab when a picture model can be offered; the house is a 3D example.
+    # The Studio opens on the Picture tab when a picture model can be offered; the house is a 3D drawing.
+    # It is typed, not tapped: its example chip sits off screen in the scrolling row.
     tap(wait_for(text_is("3D"), "Studio 3D tab"))
-    tap(wait_for(text_is("Bir ev çiz"), "Studio example chip"))
+    type_into(lambda n: n.get("class") == "android.widget.EditText", "bir ev ciz")  # adb types ASCII only; the Studio reads it the same
+    tap(wait_for(text_is("Çiz"), "Studio draw button"))
     wait_for(text_has("hazır çizim"), "the house template drawn")
     time.sleep(6)
     shot("19-studio-ev")
