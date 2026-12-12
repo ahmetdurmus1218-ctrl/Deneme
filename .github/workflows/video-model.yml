@@ -1,0 +1,87 @@
+name: video-model
+# D76: Rick's video model. The authors publish Self-Forcing (a 4-step distillation of Wan 2.1 T2V 1.3B,
+# Apache-2.0) only as a PyTorch pickle (.pt), which never goes onto a phone or PC. This job reads it with
+# tools/safe-pt-to-safetensors.py (a restricted reader: tensors only, no pickled code runs), quantizes it
+# to a 4-bit GGUF with stable-diffusion.cpp at the commit the apps use, checks every step against the
+# hashes measured when the job was written, and attaches the GGUF to a pre-release of this repository.
+# models.lock.json then pins that asset by SHA-256 like every other model file.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [tools/safe-pt-to-safetensors.py, .github/workflows/video-model.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: video-model
+  cancel-in-progress: false
+env:
+  SRC_URL: https://huggingface.co/gdhe17/Self-Forcing/resolve/2f8b779212da279d212c22a509b66ad6552f350e/checkpoints/self_forcing_dmd.pt
+  SRC_SHA: a0413986d9734e02c09504e1520f5697ba6df731bb2f0f35577485e9cc8f56a3
+  F16_SHA: 72b196ff11aa803c18e8865bc56bf92416fc38483364f32a31f6d922679d6b9f
+  OUT_SHA: 0e11fde84db4d05546d327adc6fd2d18a5ce03e470048ef672762fa1aea6bfb7
+  OUT_NAME: self_forcing_dmd-q4_0.gguf
+  SD_COMMIT: d813f431ecbd5f6ad28bdd62f8d0db40ff17df28
+  GGML_COMMIT: 5db9ef67837ac4595b7d1470ef8070bf6c69b0f3
+  TAG: models-video-1
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Already published?
+        id: have
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "$OUT_NAME"; then
+            echo "done=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download the authors' checkpoint
+        if: steps.have.outputs.done != '1'
+        run: |
+          mkdir -p /tmp/sf/in /tmp/sf/out
+          curl -fsSL --retry 4 -o /tmp/sf/in/self_forcing_dmd.pt "$SRC_URL"
+          echo "$SRC_SHA  /tmp/sf/in/self_forcing_dmd.pt" | sha256sum -c -
+      - name: Tensors only, to f16 safetensors
+        if: steps.have.outputs.done != '1'
+        run: |
+          python3 -m venv /tmp/sf/venv
+          /tmp/sf/venv/bin/pip install --quiet numpy==2.5.5
+          /tmp/sf/venv/bin/python -I tools/safe-pt-to-safetensors.py /tmp/sf/in/self_forcing_dmd.pt /tmp/sf/out/sf_f16.safetensors --prefix generator_ema.model.
+          rm -f /tmp/sf/in/self_forcing_dmd.pt
+          echo "$F16_SHA  /tmp/sf/out/sf_f16.safetensors" | sha256sum -c -
+      - name: stable-diffusion.cpp at the apps' commit
+        if: steps.have.outputs.done != '1'
+        run: |
+          for pair in "https://github.com/leejet/stable-diffusion.cpp.git $SD_COMMIT /tmp/sf/sd" "https://github.com/leejet/ggml.git $GGML_COMMIT /tmp/sf/sd/ggml"; do
+            set -- $pair
+            mkdir -p "$3" && git -C "$3" init -q && git -C "$3" fetch -q --depth 1 "$1" "$2" && git -C "$3" checkout -q FETCH_HEAD
+            test "$(git -C "$3" rev-parse HEAD)" = "$2"
+          done
+          cmake -S /tmp/sf/sd -B /tmp/sf/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DSD_WEBM=OFF -DSD_WEBP=OFF
+          cmake --build /tmp/sf/build --target sd-cli -j"$(nproc)"
+      - name: 4-bit GGUF
+        if: steps.have.outputs.done != '1'
+        run: |
+          CLI=$(find /tmp/sf/build -type f -name sd-cli | head -1)
+          "$CLI" -M convert -m /tmp/sf/out/sf_f16.safetensors -o "/tmp/sf/out/$OUT_NAME" --type q4_0
+          sha256sum "/tmp/sf/out/$OUT_NAME"
+          echo "$OUT_SHA  /tmp/sf/out/$OUT_NAME" | sha256sum -c -
+      - name: Publish as a pre-release asset
+        if: steps.have.outputs.done != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > /tmp/sf/notes.md <<EOF
+          Rick'in video modeli (uygulama sürümü değildir). Uygulama bu dosyayı kendisi indirir ve SHA-256 özetini doğrular.
+
+          - Kaynak: Self-Forcing DMD (gdhe17/Self-Forcing @2f8b779, Apache-2.0), Wan 2.1 T2V 1.3B tabanlı (Apache-2.0).
+          - Bu iş akışında güvenli okuyucuyla (yalnız tensörler) f16'ya, stable-diffusion.cpp ${SD_COMMIT:0:7} ile 4 bit GGUF'a çevrildi.
+          - SHA-256: $OUT_SHA
+          EOF
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "/tmp/sf/out/$OUT_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "/tmp/sf/out/$OUT_NAME" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rick video modeli ($TAG)" --notes-file /tmp/sf/notes.md
+          fi
