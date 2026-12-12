@@ -477,14 +477,20 @@ def studio_on_screen():
             print(f"Studio request not sent by {how}: {e}", flush=True)
             if attempt == 2:
                 raise
-    time.sleep(6)
-    shot("19-studio-ev")
-    if any("basit görünüm" in t for t in screen_texts()):
-        raise SystemExit("the Studio fell back to the plain sketch: the 3D page drew nothing here")
-    drawn, before = canvas_stats("smoke-shots/19-studio-ev.png")
-    print(f"canvas: {drawn:.1%} of the middle is drawing", flush=True)
-    if drawn < 0.04:
-        raise SystemExit("the Studio canvas is empty on screen (black screen)")
+    # The software-rendered emulator is slow, and the keyboard closing resizes the canvas (the frame loop
+    # starts again), so the drawing is watched for a while instead of judged at one fixed moment.
+    end = time.time() + 40
+    while True:
+        time.sleep(5)
+        shot("19-studio-ev")
+        if any("basit görünüm" in t for t in screen_texts()):
+            raise SystemExit("the Studio fell back to the plain sketch: the 3D page drew nothing here")
+        drawn, before = canvas_stats("smoke-shots/19-studio-ev.png")
+        print(f"canvas: {drawn:.1%} of the middle is drawing", flush=True)
+        if drawn >= 0.04:
+            break
+        if time.time() > end:
+            raise SystemExit("the Studio canvas is empty on screen (black screen)")
     # A drag across the drawing turns it: touches pass the shown picture and reach the page.
     w, h = (int(v) for v in re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
     adb("shell", "input", "swipe", str(int(w * 0.25)), str(int(h * 0.4)), str(int(w * 0.75)), str(int(h * 0.42)), "600")
