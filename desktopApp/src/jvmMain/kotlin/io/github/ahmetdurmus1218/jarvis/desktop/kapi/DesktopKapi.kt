@@ -122,14 +122,15 @@ class DesktopKapi(
         data object Unusable : Probe
     }
 
-    private fun probe(source: String, at: Long, size: Long): Probe = try {
-        val r = open(source, "bytes=$at-$at", Duration.ofMillis(PROBE_MS))
+    private fun probe(item: LockedItem, source: String, at: Long): Probe = try {
+        val r = open(source, DownloadPolicy.rangeHeader(item, at, at + 1), Duration.ofMillis(PROBE_MS))
         if (r == null) Probe.Unusable else r.body().use {
             val cr = r.headers().firstValue("content-range").orElse(null)
             val total = ParallelRanges.contentRangeTotal(cr)
             when {
-                r.statusCode() != 206 || ParallelRanges.contentRangeStart(cr) != at -> Probe.Unusable
-                total != null && total != size -> Probe.WrongSize
+                r.statusCode() != 206 || ParallelRanges.contentRangeStart(cr) != item.offset + at -> Probe.Unusable
+                // A part of a larger file (D79): the file's own size is not locked, the part's hash is.
+                item.offset == 0L && total != null && total != item.size -> Probe.WrongSize
                 else -> Probe.Ok(source, r.uri().toString())
             }
         }
@@ -148,7 +149,7 @@ class DesktopKapi(
      */
     private suspend fun fetchParallel(item: LockedItem, dest: File, start: PieceProgress, onProgress: (DownloadProgress) -> Unit): String? = coroutineScope {
         val candidates = (listOf(item.url) + mirrors(item.url)).distinct()
-        val probes = candidates.map { src -> async(Dispatchers.IO) { probe(src, start.prefix, item.size) } }.awaitAll()
+        val probes = candidates.map { src -> async(Dispatchers.IO) { probe(item, src, start.prefix) } }.awaitAll()
         if (cancelled.get()) throw KapiFailure("İptal edildi", start.completeBytes(item.size))
         val good = probes.filterIsInstance<Probe.Ok>()
         if (good.isEmpty()) {
@@ -170,11 +171,11 @@ class DesktopKapi(
                     val lane: suspend (Long, Long) -> Unit = { from, to ->
                         var got = 0L
                         try {
-                            val r = open(url.get(), "bytes=$from-${to - 1}") ?: throw java.io.IOException("Çok fazla yönlendirme")
+                            val r = open(url.get(), DownloadPolicy.rangeHeader(item, from, to)) ?: throw java.io.IOException("Çok fazla yönlendirme")
                             r.body().use { input ->
                                 // Another status (an expired signed CDN address): tried again from the source.
                                 if (r.statusCode() != 206) throw java.io.IOException("HTTP ${r.statusCode()}")
-                                if (ParallelRanges.contentRangeStart(r.headers().firstValue("content-range").orElse(null)) != from) {
+                                if (ParallelRanges.contentRangeStart(r.headers().firstValue("content-range").orElse(null)) != item.offset + from) {
                                     throw KapiFailure("Sunucu yanlış parçayı gönderdi", from)
                                 }
                                 val buf = ByteArray(1 shl 18)
@@ -258,7 +259,7 @@ class DesktopKapi(
                         DownloadPolicy.Verdict.Allowed -> {}
                     }
                     val rb = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(2)).header("User-Agent", "JarvisKapi/1").GET()
-                    if (existing > 0) rb.header("Range", "bytes=$existing-")
+                    if (existing > 0 || item.offset > 0) rb.header("Range", DownloadPolicy.rangeHeader(item, existing))
                     val r = client.send(rb.build(), HttpResponse.BodyHandlers.ofInputStream())
                     if (r.statusCode() in setOf(301, 302, 303, 307, 308)) {
                         r.body().close()
@@ -272,11 +273,15 @@ class DesktopKapi(
                 val r = response ?: return@withContext DownloadOutcome.Failed("Çok fazla yönlendirme")
                 host = r.uri().host
                 when (r.statusCode()) {
-                    200 -> if (existing > 0) { dest.delete(); existing = 0 }
+                    // The whole file instead of a part of it (D79) would be the wrong bytes: never written.
+                    200 -> if (item.offset > 0) {
+                        r.body().close()
+                        return@withContext DownloadOutcome.Failed("Sunucu dosyanın yalnızca bir parçasını göndermedi", existing)
+                    } else if (existing > 0) { dest.delete(); existing = 0 }
                     206 -> {
                         val start = r.headers().firstValue("content-range").orElse("")
                             .let { Regex("bytes (\\d+)-").find(it)?.groupValues?.get(1)?.toLongOrNull() }
-                        if (start != existing) {
+                        if (start != item.offset + existing) {
                             r.body().close()
                             return@withContext DownloadOutcome.Failed("Sunucu devam ettirmeyi desteklemedi; tekrar deneyin", existing)
                         }

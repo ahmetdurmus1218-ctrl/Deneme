@@ -178,6 +178,50 @@
       }
     },
     {
+      "id": "tts-yazgi-model",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "yazgı-tts-1 ses modeli (konuşma ve kod tahmini; yalnız ağırlıklar)",
+      "group": "tts-yazgi",
+      "license": "apache-2.0",
+      "source": {
+        "type": "hf",
+        "repo": "erkamk/yazgi-tts-1",
+        "revision": "87c89ad84556fb3f1c171f7f88a37ddc0f806b04",
+        "file": "model.pt",
+        "byteRange": [
+          28352,
+          225051456
+        ],
+        "saveAs": "yazgi-tts-1-model.tensors"
+      }
+    },
+    {
+      "id": "tts-yazgi-codec",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "yazgı-tts-1 ses çözücüsü (yalnız ağırlıklar)",
+      "group": "tts-yazgi",
+      "license": "apache-2.0",
+      "source": {
+        "type": "hf",
+        "repo": "erkamk/yazgi-tts-1",
+        "revision": "87c89ad84556fb3f1c171f7f88a37ddc0f806b04",
+        "file": "codec.pt",
+        "byteRange": [
+          287110400,
+          387558984
+        ],
+        "saveAs": "yazgi-tts-1-codec.tensors"
+      }
+    },
+    {
       "id": "tts-ahenk-cep-manifest",
       "kind": "tts",
       "platforms": [

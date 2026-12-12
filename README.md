@@ -261,7 +261,7 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   (onay + parmak izi/PIN). Bundan sonra Rick kendi ses tanımasını (Whisper) kullanır: ses kaydı telefonda
   çözülür, hiçbir yere gönderilmez. Mikrofona bir kez dokunun, konuşun; susunca kendisi durur.
 - **Rick yazıyor ama sesli okumuyor:** Sohbette çıkan **"🔊 Rick'in sesini indir"** düğmesine basın ya da Modeller
-  ekranından **Ahenk Cep** sesini (19 MB, doğal ve duygulu) ya da eski **Piper Türkçe ses** paketini (67 MB) indirin; Rick kendi sesiyle konuşur. Hangi sesin konuşacağını Ayarlar → Ses'ten seçebilirsiniz. O zamana kadar telefonun internetsiz Türkçe sesi kullanılır (Ayarlar → Erişilebilirlik →
+  ekranından **yazgı** sesini (325 MB, en doğal ses), **Ahenk Cep** sesini (19 MB, hızlı ve duygulu) ya da eski **Piper Türkçe ses** paketini (67 MB) indirin; Rick kendi sesiyle konuşur. Hangi sesin konuşacağını Ayarlar → Ses'ten seçebilirsiniz. O zamana kadar telefonun internetsiz Türkçe sesi kullanılır (Ayarlar → Erişilebilirlik →
   Metin okuma'dan indirilebilir). Rick internet gerektiren sesleri bilerek kullanmaz.
 - **Alkışla uyanmıyor / kendiliğinden uyanıyor:** Ayarlar → Uyanış → Kalibre et: bir kez alkışlayınca nokta yanmalı,
   konuşunca yanmamalı. Gerekirse eşiği değiştirin.
@@ -356,7 +356,8 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Qwen 3.5 9B Q4_K_M (GGUF) | `unsloth/Qwen3.5-9B-GGUF` | Apache-2.0 |
 | Gemma 4 E4B Q4_0 (GGUF) | `ggml-org/gemma-4-E4B-it-GGUF` | Apache-2.0 |
 | Whisper small (sherpa-onnx) | `csukuangfj/sherpa-onnx-whisper-small` | MIT (OpenAI Whisper) |
-| Ahenk Cep (Rick'in yeni sesi) | `ozgurguler/ahenk-cep-tr` (Hugging Face); EMA Lightning (`canberkkkkkk/ema-lightning`, Apache-2.0) tabanlı | CC BY 4.0. Atıf: "Ahenk Cep, Ahenk (https://github.com/ozguradmin/ahenk-turkish-tts), CC BY 4.0"; Alania Turkish Synthetic Speech ve Alania Turkish Domain Text by PatientDesk AI, CC BY 4.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |
+| yazgı-tts-1 (Rick'in ana sesi) | `erkamk/yazgi-tts-1` (Hugging Face, revizyon `87c89ad8`); cihaza yalnız ağırlık baytları iner, grafikler Rick'in kendi aktarımı (`tools/yazgi`) | Apache-2.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |
+| Ahenk Cep (ikinci ses) | `ozgurguler/ahenk-cep-tr` (Hugging Face); EMA Lightning (`canberkkkkkk/ema-lightning`, Apache-2.0) tabanlı | CC BY 4.0. Atıf: "Ahenk Cep, Ahenk (https://github.com/ozguradmin/ahenk-turkish-tts), CC BY 4.0"; Alania Turkish Synthetic Speech ve Alania Turkish Domain Text by PatientDesk AI, CC BY 4.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |
 | Video modeli Self-Forcing (Wan 2.1 T2V 1.3B, Q8_0 GGUF) | `Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF`; ağırlıklar yazarların `gdhe17/Self-Forcing` dosyasıyla birebir karşılaştırıldı (D76) | Yazarlar Apache-2.0 diyor, GGUF deposu ve `self-forcing` organizasyonu CC BY-NC-SA 4.0 diyor: **yalnız kişisel, ticari olmayan kullanım**. |
 | Video metin kodlayıcı umT5-XXL (Q3_K_S GGUF), Wan 2.1 VAE | `city96/umt5-xxl-encoder-gguf`, `Comfy-Org/Wan_2.1_ComfyUI_repackaged` | Apache-2.0 |
 | TAEHV (küçük video çözücü) | `OzzyGT/taew2_1` (aslı `madebyollin/taehv`) | MIT |

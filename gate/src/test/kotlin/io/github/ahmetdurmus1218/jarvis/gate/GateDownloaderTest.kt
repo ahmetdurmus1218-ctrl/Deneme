@@ -316,6 +316,70 @@ class GateDownloaderTest {
         assertTrue(e.message!!.contains("boyut"), e.message)
     }
 
+    // ---- items that are a byte range of a bigger upstream file (D79) ----
+
+    /** The upstream file: [big] sits at byte 300 between bytes Rick never wants. */
+    private val upstream = ByteArray(300) { 7 } + big + ByteArray(200) { 9 }
+    private val sliceItem = bigItem.copy(id = "slice", fileName = "slice.tensors", offset = 300)
+
+    private fun upstreamServer(req: Request): Response {
+        val m = Regex("bytes=(\\d+)-(\\d*)").find(req.header("Range").orEmpty()) ?: return respond(req, 200, upstream)
+        val a = m.groupValues[1].toLong()
+        val b = m.groupValues[2].toLongOrNull()?.coerceAtMost(upstream.size - 1L) ?: (upstream.size - 1L)
+        return respond(req, 206, upstream.copyOfRange(a.toInt(), b.toInt() + 1), mapOf("Content-Range" to "bytes $a-$b/${upstream.size}"))
+    }
+
+    @Test
+    fun aSlicedItemAsksOnlyForItsOwnBytes() {
+        val ranges = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val gate = GateDownloader(ModelRegistry(ModelLock(1, items = listOf(sliceItem))), client { req ->
+            ranges += req.header("Range").orEmpty(); upstreamServer(req)
+        })
+        val (file, raf) = target()
+        raf.use { gate.download(sliceItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+        assertEquals(listOf("bytes=300-1299"), ranges)
+    }
+
+    @Test
+    fun aSlicedItemResumesInsideItsRange() {
+        val ranges = mutableListOf<String>()
+        val gate = GateDownloader(ModelRegistry(ModelLock(1, items = listOf(sliceItem))), client { req ->
+            ranges += req.header("Range").orEmpty(); upstreamServer(req)
+        })
+        val (file, raf) = target(big.copyOfRange(0, 400))
+        raf.use { gate.download(sliceItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+        assertEquals(listOf("bytes=700-1299"), ranges)
+    }
+
+    @Test
+    fun aSlicedItemRefusesAServerSendingTheWholeFile() {
+        val gate = GateDownloader(ModelRegistry(ModelLock(1, items = listOf(sliceItem))), client { req -> respond(req, 200, upstream) })
+        val (file, raf) = target()
+        val e = assertFailsWith<GateException> { raf.use { gate.download(sliceItem, it.fd, AtomicBoolean(false)) { _, _ -> } } }
+        assertTrue(e.message!!.contains("parçasını"), e.message)
+        assertEquals(0L, file.length())
+    }
+
+    @Test
+    fun aSlicedItemComesInPiecesFromInsideItsRange() {
+        val ranges = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val gate = GateDownloader(
+            ModelRegistry(ModelLock(1, items = listOf(sliceItem))),
+            client { req -> ranges += req.header("Range").orEmpty(); upstreamServer(req) },
+            GateDownloader.ProgressStore.InMemory(), chunk = 64, connections = 3, minParallel = 1, mirrors = { emptyList() }, retryDelayMs = 1,
+        )
+        val (file, raf) = target()
+        raf.use { gate.download(sliceItem, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertContentEquals(big, file.readBytes())
+        assertTrue(ranges.size > 2, ranges.toString())
+        for (r in ranges) {
+            val (a, b) = Regex("bytes=(\\d+)-(\\d+)").find(r)!!.destructured
+            assertTrue(a.toLong() >= 300 && b.toLong() <= 1299, "range $r leaves the item")
+        }
+    }
+
     // ---- certificate pins checked against the real root certificates in the JDK trust store ----
 
     private val roots: List<X509Certificate> by lazy {

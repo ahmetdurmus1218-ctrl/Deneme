@@ -22,7 +22,9 @@ object DownloadPolicy {
     )
 
     // .safetensors (D71): tensors and a JSON header only, no code (unlike PyTorch .bin pickles).
-    val ALLOWED_EXTENSIONS: List<String> = listOf(".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors")
+    // .tensors (D79): raw tensor bytes cut from a locked file at a locked byte range. No header and no
+    // code: only Rick's own bundled graphs read them, at offsets those graphs name.
+    val ALLOWED_EXTENSIONS: List<String> = listOf(".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors", ".tensors")
 
     /** Only for pinned desktop binaries (llama-server, kiwix-serve), never on Android. */
     val DESKTOP_BINARY_EXTENSIONS: List<String> = listOf(".zip")
@@ -98,11 +100,21 @@ object DownloadPolicy {
         urlCheck(item.url).let { if (it is Verdict.Denied) return it }
         checkFileName(item.fileName, platform, item.kind).let { if (it is Verdict.Denied) return it }
         if (item.size <= 0 || item.size > MAX_BYTES) return Verdict.Denied("Boyut sınırı aşıldı")
+        if (item.offset < 0 || item.offset > Long.MAX_VALUE - item.size) return Verdict.Denied("Geçersiz dosya parçası")
         if (!isSha256(item.sha256)) return Verdict.Denied("Geçersiz SHA-256")
         return Verdict.Allowed
     }
 
     fun isSha256(s: String): Boolean = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
+
+    /**
+     * The Range header for bytes `from until to` of [item] (to = null: up to its end). For a part of a
+     * larger file (D79) the range is moved by [LockedItem.offset] and always closed, so the server never
+     * sends more than the part; for a whole file "bytes=from-" as before.
+     */
+    fun rangeHeader(item: LockedItem, from: Long, to: Long? = null): String =
+        if (item.offset == 0L && to == null) "bytes=$from-"
+        else "bytes=${item.offset + from}-${item.offset + (to ?: item.size) - 1}"
 
     /** Bytes the server may send for [item]: the exact locked size. */
     fun maxBytesFor(item: LockedItem): Long = item.size

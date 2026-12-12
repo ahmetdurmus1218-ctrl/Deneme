@@ -11,6 +11,7 @@ import io.github.ahmetdurmus1218.jarvis.core.tts.TurkishPhonemizer
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import io.github.ahmetdurmus1218.jarvis.ui.SpeechOutput
 import io.github.ahmetdurmus1218.jarvis.ui.CepSynth
+import io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth
 import io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice
 import io.github.ahmetdurmus1218.jarvis.ui.VoiceGender
 import io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion
@@ -127,9 +128,9 @@ class SpeakerSink(rate: Int) : AudioSink {
 }
 
 /**
- * Rick's own Turkish voice on the PC (the same files as the phone): Ahenk Cep when it is installed
- * (D73), else Piper. The next sentence is synthesized while the current one plays. Until a voice is
- * installed, [fallback] speaks.
+ * Rick's own Turkish voice on the PC (the same files as the phone): yazgı-tts-1 when it is installed
+ * (D79, the user's choice), else Ahenk Cep (D73), else Piper. yazgı streams: speech starts after about
+ * half a second of audio is made. Until a voice is installed, [fallback] speaks.
  */
 class DesktopPiperSpeech(
     private val storage: ModelStorage,
@@ -137,6 +138,7 @@ class DesktopPiperSpeech(
     private val fallback: SpeechOutput?,
     private val openSink: (Int) -> AudioSink = ::SpeakerSink,
     private val openCep: (Map<String, String>) -> CepSynth = { CepFiles.open(it) },
+    private val openYazgi: (File) -> YazgiSynth = { YazgiFiles.open(it, threads = YAZGI_THREADS) },
 ) : SpeechOutput {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val loadLock = Mutex()
@@ -148,6 +150,8 @@ class DesktopPiperSpeech(
     @Volatile private var generation = 0
     @Volatile private var preferred: String? = null
     @Volatile private var style = "neutral"
+    @Volatile private var yazgi: YazgiSynth? = null
+    @Volatile private var yazgiFailed: String? = null
 
     private fun item(): LockedItem? = registry.lock.items.firstOrNull { it.id == VOICE }?.takeIf { storage.isInstalled(it) }
 
@@ -155,10 +159,22 @@ class DesktopPiperSpeech(
 
     fun cepInstalled() = CepFiles.paths(storage, registry) != null
 
+    fun yazgiInstalled() = YazgiFiles.folder(storage, registry) != null
+
+    /** yazgı speaks unless the user picked another voice that is there, or it failed to open. */
+    private fun useYazgi() = yazgiInstalled() && yazgiFailed == null &&
+        !(preferred == PIPER_ID && installed()) && !(preferred == CEP_ID && cepInstalled())
+
+    /** The yazgı voice: the one picked in Settings, else the first male voice. */
+    private fun yazgiVoice(): String = preferred?.takeIf { it.startsWith(YAZGI_PREFIX) }?.removePrefix(YAZGI_PREFIX) ?: YazgiSynth.DEFAULT_VOICE
+
     /** Ahenk Cep speaks unless the user picked Piper (and Piper is there) or it failed to open. */
-    private fun useCep() = cepInstalled() && cepFailed == null && !(preferred == PIPER_ID && installed())
+    private fun useCep() = !useYazgi() && cepInstalled() && cepFailed == null && !(preferred == PIPER_ID && installed())
 
     override fun voices(): List<VoiceChoice> = buildList {
+        if (yazgiInstalled()) YAZGI_VOICES.forEach { v ->
+            add(VoiceChoice(YAZGI_PREFIX + v, "yazgı · ${YazgiSynth.label(v)}", if (v.startsWith("female")) VoiceGender.KADIN else VoiceGender.ERKEK, "en doğal ses; internetsiz"))
+        }
         if (cepInstalled()) add(VoiceChoice(CEP_ID, "Rick'in yeni sesi (Ahenk Cep)", VoiceGender.KADIN, "doğal, duygulu; internetsiz"))
         if (installed()) add(VoiceChoice(PIPER_ID, "Rick'in eski sesi (Piper)", VoiceGender.ERKEK, "internetsiz"))
         fallback?.let { addAll(it.voices()) }
@@ -166,7 +182,7 @@ class DesktopPiperSpeech(
 
     override fun choose(id: String?) {
         preferred = id
-        fallback?.choose(id?.takeIf { it != PIPER_ID && it != CEP_ID })
+        fallback?.choose(id?.takeIf { it != PIPER_ID && it != CEP_ID && !it.startsWith(YAZGI_PREFIX) })
     }
 
     override fun mood(emotion: Emotion) {
@@ -175,6 +191,8 @@ class DesktopPiperSpeech(
 
     override val engineName: String
         get() = when {
+            useYazgi() && yazgi != null -> "yazgı-tts-1 (Rick'in sesi, bilgisayarda)"
+            useYazgi() -> "yazgı-tts-1 (hazırlanıyor)"
             useCep() && cep != null -> "Ahenk Cep (Rick'in yeni sesi, bilgisayarda)"
             useCep() -> "Ahenk Cep (hazırlanıyor)"
             synth != null -> "Piper tr_TR-dfki-medium (Rick'in kendi sesi, bilgisayarda)"
@@ -185,17 +203,35 @@ class DesktopPiperSpeech(
 
     override val silentReason: String?
         get() = when {
-            useCep() -> null
+            useYazgi() || useCep() -> null
             synth != null || (installed() && failed == null) -> null
             fallback != null -> fallback.silentReason
             else -> "Bilgisayarda Türkçe ses yok."
         }
 
     /** The voice to offer when none is installed: the new, more natural one. */
-    override val ownModelGroup: String? get() = if (installed() || cepInstalled()) null else CepFiles.GROUP
+    override val ownModelGroup: String? get() = if (installed() || cepInstalled() || yazgiInstalled()) null else YazgiFiles.GROUP
 
     fun warmUp() {
-        scope.launch { if (useCep()) loadCep() else if (synth == null && failed == null && installed()) load() }
+        scope.launch {
+            when {
+                useYazgi() -> loadYazgi()
+                useCep() -> loadCep()
+                synth == null && failed == null && installed() -> load()
+            }
+        }
+    }
+
+    suspend fun loadYazgi(): YazgiSynth? = loadLock.withLock {
+        yazgi?.let { return it }
+        if (yazgiFailed != null) return null
+        val folder = YazgiFiles.folder(storage, registry) ?: return null
+        try {
+            withContext(Dispatchers.IO) { openYazgi(folder) }.also { yazgi = it }
+        } catch (e: Throwable) {
+            yazgiFailed = e.message ?: e.javaClass.simpleName
+            null
+        }
     }
 
     suspend fun load(): PiperSynth? = loadLock.withLock {
@@ -224,6 +260,10 @@ class DesktopPiperSpeech(
     }
 
     override suspend fun speak(text: String, rate: Float) {
+        if (useYazgi()) {
+            val voice = loadYazgi()
+            if (voice != null) return stream(voice.sampleRate) { gen, write -> voice.stream(text, yazgiVoice(), seed = text.hashCode().toLong()) { write(it); gen == generation } }
+        }
         if (useCep()) {
             val voice = loadCep()
             if (voice != null) {
@@ -238,6 +278,29 @@ class DesktopPiperSpeech(
         val rows = TurkishPhonemizer.codepoints(text)
         if (rows.isEmpty()) return
         play(engine.sampleRate, rows.size) { i -> engine.sentence(rows[i], rate) }
+    }
+
+    /** Plays audio as [produce] makes it (on one thread; writing blocks while the speaker is full). */
+    private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit) {
+        val gen = ++generation
+        withContext(Dispatchers.IO) {
+            val out = openSink(sampleRate)
+            sink = out
+            try {
+                produce(gen) { samples ->
+                    var off = 0
+                    while (off < samples.size && gen == generation) {
+                        val n = minOf(2048, samples.size - off)
+                        out.write(samples, off, n)
+                        off += n
+                    }
+                }
+                if (gen == generation) out.drain()
+            } finally {
+                sink = null
+                out.close()
+            }
+        }
     }
 
     /** Plays [count] parts in order; part i + 1 is made while part i plays. */
@@ -278,5 +341,9 @@ class DesktopPiperSpeech(
         const val VOICE = "tts-piper-tr-dfki-medium"
         const val PIPER_ID = "piper"
         const val CEP_ID = "ahenk-cep"
+        const val YAZGI_PREFIX = "yazgi:"
+        val YAZGI_VOICES = listOf("male-01", "male-02", "male-03", "male-04", "female-01", "female-02", "female-03", "female-04")
+        /** The PC has cores to spare; yazgı's talker runs faster on four. */
+        const val YAZGI_THREADS = 4
     }
 }

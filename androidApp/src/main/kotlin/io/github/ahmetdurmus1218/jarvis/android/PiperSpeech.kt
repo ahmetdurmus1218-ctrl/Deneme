@@ -74,8 +74,8 @@ object PiperArchive {
 }
 
 /**
- * Rick's own Turkish voice: Ahenk Cep when it is installed (D73, natural, with speaking styles),
- * else Piper (tr_TR-dfki-medium) through sherpa-onnx with phonemes from [TurkishPhonemizer]. The
+ * Rick's own Turkish voice: yazgı-tts-1 when it is installed (D79, the user's choice; streamed, speech
+ * starts after about half a second of audio is made), else Ahenk Cep (D73, with speaking styles), else Piper (tr_TR-dfki-medium) through sherpa-onnx with phonemes from [TurkishPhonemizer]. The
  * next sentence is synthesized while the current one plays. Until a voice is installed (or if it
  * fails to load) the phone's offline Turkish voice speaks instead.
  */
@@ -90,6 +90,8 @@ class PiperSpeechOutput(
     /** Takes (true) / gives back (false) audio focus, so music is lowered while Rick speaks. */
     private val audioFocus: (Boolean) -> Unit = {},
     private val openCep: (Map<String, String>) -> CepSynth = { CepFiles.open(it) },
+    /** Opens yazgı from the folder that holds its two weight files (the graphs come from the app's assets). */
+    private val openYazgi: ((File) -> io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth)? = null,
 ) : SpeechOutput {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -119,6 +121,8 @@ class PiperSpeechOutput(
     @Volatile private var cep: CepSynth? = null
     @Volatile private var cepFailed: String? = null
     @Volatile private var style = "neutral"
+    @Volatile private var yazgi: io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth? = null
+    @Volatile private var yazgiFailed: String? = null
 
     private fun item(): LockedItem? = registry.lock.items.firstOrNull { it.id == VOICE }?.takeIf { storage.isInstalled(it) }
 
@@ -126,8 +130,17 @@ class PiperSpeechOutput(
 
     fun cepInstalled(): Boolean = CepFiles.paths(storage, registry) != null
 
+    fun yazgiInstalled(): Boolean = openYazgi != null && YazgiFiles.folder(storage, registry) != null
+
+    /** yazgı speaks unless the user picked another voice that is there, or it failed to open. */
+    private fun useYazgi(): Boolean = yazgiInstalled() && yazgiFailed == null && !phoneVoiceChosen() &&
+        !(preferred == PIPER_ID && installed()) && !(preferred == CEP_ID && cepInstalled())
+
+    private fun yazgiVoice(): String =
+        preferred?.takeIf { it.startsWith(YAZGI_PREFIX) }?.removePrefix(YAZGI_PREFIX) ?: io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth.DEFAULT_VOICE
+
     /** Ahenk Cep speaks unless the user picked another voice (Piper or a phone voice) or it failed to open. */
-    private fun useCep(): Boolean = cepInstalled() && cepFailed == null && !phoneVoiceChosen() && !(preferred == PIPER_ID && installed())
+    private fun useCep(): Boolean = !useYazgi() && cepInstalled() && cepFailed == null && !phoneVoiceChosen() && !(preferred == PIPER_ID && installed())
 
     override fun mood(emotion: io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion) {
         style = CepSynth.styleOf(emotion)
@@ -137,9 +150,18 @@ class PiperSpeechOutput(
     @Volatile private var preferred: String? = null
 
     /** True when the user picked one of the phone's own voices and it is (still) there. */
-    private fun phoneVoiceChosen(): Boolean = preferred?.let { p -> p != PIPER_ID && p != CEP_ID && fallback.voices().any { it.id == p } } == true
+    private fun phoneVoiceChosen(): Boolean = preferred?.let { p -> p != PIPER_ID && p != CEP_ID && !p.startsWith(YAZGI_PREFIX) && fallback.voices().any { it.id == p } } == true
 
     override fun voices(): List<io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice> = buildList {
+        if (yazgiInstalled()) YAZGI_VOICES.forEach { v ->
+            add(
+                io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice(
+                    YAZGI_PREFIX + v, "yazgı · ${io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth.label(v)}",
+                    if (v.startsWith("female")) io.github.ahmetdurmus1218.jarvis.ui.VoiceGender.KADIN else io.github.ahmetdurmus1218.jarvis.ui.VoiceGender.ERKEK,
+                    "en doğal ses; internetsiz, telefonda üretilir",
+                ),
+            )
+        }
         if (cepInstalled()) add(io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice(CEP_ID, "Rick'in yeni sesi (Ahenk Cep)", io.github.ahmetdurmus1218.jarvis.ui.VoiceGender.KADIN, "doğal, duygulu; internetsiz, telefonda üretilir"))
         if (installed()) add(io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice(PIPER_ID, "Rick'in kendi sesi (Piper)", io.github.ahmetdurmus1218.jarvis.ui.VoiceGender.ERKEK, "internetsiz, telefonda üretilir"))
         addAll(fallback.voices())
@@ -147,7 +169,7 @@ class PiperSpeechOutput(
 
     override fun choose(id: String?) {
         preferred = id
-        fallback.choose(id?.takeIf { it != PIPER_ID && it != CEP_ID })
+        fallback.choose(id?.takeIf { it != PIPER_ID && it != CEP_ID && !it.startsWith(YAZGI_PREFIX) })
     }
 
     override fun openVoiceSettings(): Boolean = fallback.openVoiceSettings()
@@ -155,6 +177,8 @@ class PiperSpeechOutput(
     override val engineName: String
         get() = when {
             phoneVoiceChosen() -> fallback.engineName
+            useYazgi() && yazgi != null -> "yazgı-tts-1 (Rick'in sesi, cihaz içi)"
+            useYazgi() -> "yazgı-tts-1 (hazırlanıyor)"
             useCep() && cep != null -> "Ahenk Cep (Rick'in yeni sesi, cihaz içi)"
             useCep() -> "Ahenk Cep (hazırlanıyor)"
             tts != null -> "Piper tr_TR-dfki-medium (Rick'in kendi sesi, cihaz içi)"
@@ -166,7 +190,7 @@ class PiperSpeechOutput(
         get() = when {
             mediaMuted() -> "Telefonun medya sesi kapalı; yan taraftaki ses tuşuyla açın."
             phoneVoiceChosen() -> fallback.silentReason
-            useCep() -> null
+            useYazgi() || useCep() -> null
             tts != null -> null
             installed() && !failed -> null // still loading: speak() waits for it
             failed -> "Rick'in sesi açılamadı (${failure ?: "bilinmeyen hata"}). Modeller ekranından Piper'ı silip yeniden indirin."
@@ -174,12 +198,28 @@ class PiperSpeechOutput(
         }
 
     /** The voice to offer when none is installed: the new, more natural one (D73). */
-    override val ownModelGroup: String? get() = if (installed() || cepInstalled()) null else CepFiles.GROUP
+    override val ownModelGroup: String? get() =
+        if (installed() || cepInstalled() || yazgiInstalled()) null else if (openYazgi != null) YazgiFiles.GROUP else CepFiles.GROUP
 
     /** Loads the voice in the background so the first answer does not wait for unpacking. */
     fun warmUp() {
-        if (useCep()) scope.launch { loadCep() }
+        if (useYazgi()) scope.launch { loadYazgi() }
+        else if (useCep()) scope.launch { loadCep() }
         else if (tts == null && !failed && installed()) scope.launch { load() }
+    }
+
+    private suspend fun loadYazgi(): io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth? = loadLock.withLock {
+        yazgi?.let { return it }
+        if (yazgiFailed != null) return null
+        val open = openYazgi ?: return null
+        val folder = YazgiFiles.folder(storage, registry) ?: return null
+        try {
+            withContext(voice) { open(folder) }.also { yazgi = it }
+        } catch (e: Throwable) {
+            Log.w(TAG, "yazgı voice failed to load", e)
+            yazgiFailed = e.message ?: e.javaClass.simpleName
+            null
+        }
     }
 
     private suspend fun loadCep(): CepSynth? = loadLock.withLock {
@@ -238,6 +278,13 @@ class PiperSpeechOutput(
         ensureAudible()?.let { notice = it }
         // Installed but still unpacking (first answer after start): wait for it rather than fall back to
         // a system voice that many phones do not have offline, which would leave the answer silent.
+        if (useYazgi()) {
+            val v = loadYazgi()
+            if (v != null) {
+                val who = yazgiVoice()
+                return stream(v.sampleRate) { gen, write -> v.stream(text, who, seed = text.hashCode().toLong()) { write(it); gen == generation } }
+            }
+        }
         if (useCep()) {
             val v = loadCep()
             if (v != null) {
@@ -256,6 +303,46 @@ class PiperSpeechOutput(
         if (rows.isEmpty()) return
         play(engine.sampleRate(), rows.size) { i ->
             engine.generateWithConfig("x", GenerationConfig(speed = rate, phonemeCodepoints = arrayOf(rows[i]))).samples
+        }
+    }
+
+    private fun openTrack(sampleRate: Int): AudioTrack = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+        .setTransferMode(AudioTrack.MODE_STREAM)
+        // A larger buffer for streamed speech: the next pieces are still being made while it plays.
+        .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT) * 4, sampleRate * 4 * 4))
+        .build()
+
+    /** Plays audio as [produce] makes it, on the voice thread (writing blocks while the track is full). */
+    private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit) {
+        val gen = ++generation
+        withContext(voice) {
+            val out = openTrack(sampleRate)
+            track = out
+            audioFocus(true)
+            var written = 0L
+            try {
+                out.play()
+                produce(gen) { samples ->
+                    var off = 0
+                    while (off < samples.size && gen == generation) {
+                        val n = out.write(samples, off, minOf(4096, samples.size - off), AudioTrack.WRITE_BLOCKING)
+                        if (n <= 0) break
+                        off += n
+                        written += n
+                    }
+                }
+                val deadline = System.currentTimeMillis() + 2_000 + written * 1000 / sampleRate
+                while (gen == generation && (out.playbackHeadPosition.toLong() and 0xffffffffL) < written &&
+                    System.currentTimeMillis() < deadline
+                ) Thread.sleep(15)
+            } finally {
+                track = null
+                runCatching { out.pause(); out.flush() }
+                out.release()
+                audioFocus(false)
+            }
         }
     }
 
@@ -314,5 +401,7 @@ class PiperSpeechOutput(
         const val GROUP = "tts-piper-tr"
         const val PIPER_ID = "piper"
         const val CEP_ID = "ahenk-cep"
+        const val YAZGI_PREFIX = "yazgi:"
+        val YAZGI_VOICES = listOf("male-01", "male-02", "male-03", "male-04", "female-01", "female-02", "female-03", "female-04")
     }
 }

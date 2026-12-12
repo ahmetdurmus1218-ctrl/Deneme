@@ -78,7 +78,7 @@ class DesktopCepTest {
         }
         var rate = 0
         val rec = Recorder()
-        val tts = DesktopPiperSpeech(Installed(files), ModelRegistry.bundled, null, { r -> rate = r; rec }) { CepSynth(graphs, manifest) }
+        val tts = DesktopPiperSpeech(Installed(files), ModelRegistry.bundled, null, { r -> rate = r; rec }, openCep = { CepSynth(graphs, manifest) })
         assertEquals(DesktopPiperSpeech.CEP_ID, tts.voices().first().id)
         assertEquals(null, tts.ownModelGroup)
         tts.mood(Emotion.SAD)
@@ -92,7 +92,8 @@ class DesktopCepTest {
     @Test
     fun withNoVoiceTheNewVoiceIsOffered() {
         val tts = DesktopPiperSpeech(Installed(emptyMap()), ModelRegistry.bundled, null, { error("no sound") })
-        assertEquals(CepFiles.GROUP, tts.ownModelGroup)
+        // yazgı-tts-1 (D79) is the voice offered now; Ahenk Cep stays a choice for those who have it.
+        assertEquals(io.github.ahmetdurmus1218.jarvis.desktop.tts.YazgiFiles.GROUP, tts.ownModelGroup)
     }
 
     @Test

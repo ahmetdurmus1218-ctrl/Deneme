@@ -99,4 +99,17 @@ class PolicyTest {
         val phoneWiki = reg.forPlatform(android).filter { it.group == "wiki-tr" }
         assertEquals(phoneWiki, reg.withRuntime(phoneWiki, android), "the phone reads ZIMs itself")
     }
+
+    @Test
+    fun aSlicedItemOnlyEverAsksForItsOwnBytes() {
+        val whole = LockedItem("w", "tts", listOf("android"), "W", "g", "https://huggingface.co/a/b/resolve/r/model.pt", "huggingface.co", "w.tensors", 1000, "a".repeat(64), "r", "o")
+        val slice = whole.copy(offset = 28352)
+        assertEquals("bytes=0-", DownloadPolicy.rangeHeader(whole.copy(offset = 0), 0))
+        assertEquals("bytes=28352-29351", DownloadPolicy.rangeHeader(slice, 0))
+        assertEquals("bytes=28752-29351", DownloadPolicy.rangeHeader(slice, 400))
+        assertEquals("bytes=28416-28479", DownloadPolicy.rangeHeader(slice, 64, 128))
+        assertIs<Verdict.Allowed>(DownloadPolicy.check(slice, Platform.ANDROID))
+        assertIs<Verdict.Denied>(DownloadPolicy.check(whole.copy(offset = -1), Platform.ANDROID))
+        assertIs<Verdict.Denied>(DownloadPolicy.check(whole.copy(offset = Long.MAX_VALUE), Platform.ANDROID))
+    }
 }

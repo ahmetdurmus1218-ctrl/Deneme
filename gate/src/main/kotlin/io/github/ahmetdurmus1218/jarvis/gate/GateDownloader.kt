@@ -182,13 +182,14 @@ class GateDownloader(
         data object Unusable : Probe
     }
 
-    private fun probe(source: String, at: Long, size: Long): Probe {
+    private fun probe(item: LockedItem, source: String, at: Long): Probe {
         val quick = client.newBuilder().callTimeout(PROBE_SECONDS, TimeUnit.SECONDS).build()
         return try {
-            open(source, "bytes=$at-$at", at, quick).use { r ->
-                if (r.code != 206 || ParallelRanges.contentRangeStart(r.header("Content-Range")) != at) return Probe.Unusable
+            open(source, DownloadPolicy.rangeHeader(item, at, at + 1), at, quick).use { r ->
+                if (r.code != 206 || ParallelRanges.contentRangeStart(r.header("Content-Range")) != item.offset + at) return Probe.Unusable
                 val total = ParallelRanges.contentRangeTotal(r.header("Content-Range"))
-                if (total != null && total != size) return Probe.WrongSize
+                // A part of a larger file (D79): the file's own size is not locked, the part's hash is.
+                if (item.offset == 0L && total != null && total != item.size) return Probe.WrongSize
                 Probe.Ok(source, r.request.url.toString())
             }
         } catch (_: IOException) {
@@ -206,7 +207,7 @@ class GateDownloader(
     private fun fetchParallel(item: LockedItem, out: java.nio.channels.FileChannel, start: PieceProgress, cancelled: AtomicBoolean, progress: (Long, Long) -> Unit): String? {
         val candidates = (listOf(item.url) + mirrors(item.url)).distinct()
         val probes = runBlocking(Dispatchers.IO) {
-            candidates.map { src -> async { probe(src, start.prefix, item.size) } }.awaitAll()
+            candidates.map { src -> async { probe(item, src, start.prefix) } }.awaitAll()
         }
         if (cancelled.get()) throw GateException("İptal edildi", start.completeBytes(item.size))
         val good = probes.filterIsInstance<Probe.Ok>()
@@ -232,7 +233,7 @@ class GateDownloader(
             List(perSource) {
                 val lane: suspend (Long, Long) -> Unit = { from, to ->
                     try {
-                        fetchPiece(out, from, to, url.get(), cancelled, done, report)
+                        fetchPiece(item, out, from, to, url.get(), cancelled, done, report)
                         out.force(false) // on disk before it is recorded as complete
                     } catch (e: IOException) {
                         url.set(src.source) // a signed CDN address may have expired: start over from the source
@@ -262,12 +263,12 @@ class GateDownloader(
 
     /** One piece: `from until to`, written at its own position. [done] counts all bytes received. */
     private suspend fun fetchPiece(
-        out: java.nio.channels.FileChannel, from: Long, to: Long, url: String,
+        item: LockedItem, out: java.nio.channels.FileChannel, from: Long, to: Long, url: String,
         cancelled: AtomicBoolean, done: AtomicLong, onBytes: () -> Unit,
     ) {
         var got = 0L
         try {
-            fetchPieceOnce(out, from, to, url, cancelled) { n -> got += n; done.addAndGet(n); onBytes() }
+            fetchPieceOnce(item, out, from, to, url, cancelled) { n -> got += n; done.addAndGet(n); onBytes() }
         } catch (e: Throwable) {
             done.addAndGet(-got) // a retried piece counts again from zero
             throw e
@@ -275,13 +276,13 @@ class GateDownloader(
     }
 
     private suspend fun fetchPieceOnce(
-        out: java.nio.channels.FileChannel, from: Long, to: Long, url: String,
+        item: LockedItem, out: java.nio.channels.FileChannel, from: Long, to: Long, url: String,
         cancelled: AtomicBoolean, onBytes: (Long) -> Unit,
     ) {
-        open(url, "bytes=$from-${to - 1}", from).use { r ->
+        open(url, DownloadPolicy.rangeHeader(item, from, to), from).use { r ->
             // Another status (an expired signed CDN address answers 403): tried again from the source.
             if (r.code != 206) throw IOException("HTTP ${r.code}")
-            if (ParallelRanges.contentRangeStart(r.header("Content-Range")) != from) throw GateException("Sunucu yanlış parçayı gönderdi", from)
+            if (ParallelRanges.contentRangeStart(r.header("Content-Range")) != item.offset + from) throw GateException("Sunucu yanlış parçayı gönderdi", from)
             val buf = ByteArray(1 shl 18)
             var pos = from
             r.body.byteStream().use { input ->
@@ -305,12 +306,15 @@ class GateDownloader(
         var existing = start
         var response: Response? = null
         try {
-            response = open(item.url, if (existing > 0) "bytes=$existing-" else null, existing)
+            val ranged = existing > 0 || item.offset > 0
+            response = open(item.url, if (ranged) DownloadPolicy.rangeHeader(item, existing) else null, existing)
             val r = response ?: throw GateException("Yanıt alınamadı", existing)
             when (r.code) {
-                200 -> if (existing > 0) { out.truncate(0); existing = 0 }
+                // The whole file instead of a part of it (D79) would be the wrong bytes: never written.
+                200 -> if (item.offset > 0) throw GateException("Sunucu dosyanın yalnızca bir parçasını göndermedi", existing)
+                    else if (existing > 0) { out.truncate(0); existing = 0 }
                 206 -> {
-                    val startOk = r.header("Content-Range")?.let { Regex("bytes (\\d+)-").find(it)?.groupValues?.get(1)?.toLongOrNull() } == existing
+                    val startOk = r.header("Content-Range")?.let { Regex("bytes (\\d+)-").find(it)?.groupValues?.get(1)?.toLongOrNull() } == item.offset + existing
                     if (!startOk) throw GateException("Sunucu devam ettirmeyi desteklemedi; tekrar deneyin", existing)
                 }
                 416 -> if (existing == item.size) return r.request.url.host else { out.truncate(0); throw GateException("Kısmi dosya geçersizdi, tekrar deneyin", 0) }

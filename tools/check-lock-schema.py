@@ -12,7 +12,7 @@ ALLOWED_HOSTS = [r"huggingface\.co", r".+\.huggingface\.co", r"hf\.co", r".+\.hf
                  r"download\.kiwix\.org", r".+\.download\.kiwix\.org",
                  r"github\.com", r"objects\.githubusercontent\.com", r"release-assets\.githubusercontent\.com",
                  r"storage\.googleapis\.com"]
-EXT_ANDROID = (".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors")
+EXT_ANDROID = (".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors", ".tensors")
 EXT_DESKTOP_BINARY = (".zip",)
 FORBIDDEN = (".apk", ".dex", ".so", ".jar", ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".msi")
 KINDS = {"llm", "stt", "tts", "zim", "embedding", "binary", "vision", "mmproj", "picture", "llm-part"}
@@ -58,6 +58,14 @@ def main(path):
             errors.append(f"{tag}: sha256 must be 64 lowercase hex chars")
         if not isinstance(it.get("size"), int) or it["size"] <= 0:
             errors.append(f"{tag}: size must be positive")
+        if "offset" in it:
+            # D79: a byte range of a larger file; its origin says which bytes
+            if not isinstance(it["offset"], int) or it["offset"] < 0:
+                errors.append(f"{tag}: offset must be a non-negative integer")
+            elif it["offset"] > 0 and f"#bytes={it['offset']}-{it['offset'] + it.get('size', 0) - 1}" not in it.get("origin", ""):
+                errors.append(f"{tag}: origin must name the byte range")
+        if name.endswith(".tensors") and not it.get("offset"):
+            errors.append(f"{tag}: .tensors is only for a byte range of a locked file")
     for e in errors:
         print("ERROR", e)
     print(f"{path}: {len(lock.get('items', []))} items, {len(errors)} errors")

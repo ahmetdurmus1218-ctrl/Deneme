@@ -29,8 +29,8 @@ KIWIX_LIST = "https://download.kiwix.org/"
 KIWIX_MIRROR = "https://mirror.download.kiwix.org/"
 
 
-def request(url, method="GET"):
-    req = urllib.request.Request(url, method=method, headers=dict(UA))
+def request(url, method="GET", headers=None):
+    req = urllib.request.Request(url, method=method, headers={**UA, **(headers or {})})
     if TOKEN and url.startswith("https://api.github.com/"):
         req.add_header("Authorization", f"Bearer {TOKEN}")
         req.add_header("Accept", "application/vnd.github+json")
@@ -46,10 +46,14 @@ def get_json(url):
     return json.loads(get_text(url))
 
 
-def sha256_of_url(url):
+def sha256_of_url(url, byte_range=None):
+    """SHA-256 and size of the file at url, or of its bytes [start, end) when byte_range is given."""
     h = hashlib.sha256()
     size = 0
-    with request(url) as r:
+    headers = {"Range": f"bytes={byte_range[0]}-{byte_range[1] - 1}"} if byte_range else None
+    with request(url, headers=headers) as r:
+        if byte_range and r.status != 206:
+            raise LookupError(f"{url}: server did not send the requested byte range")
         while True:
             chunk = r.read(1 << 20)
             if not chunk:
@@ -76,7 +80,9 @@ def version_key(v):
 
 def resolve_hf(src):
     repo = src["repo"]
-    info = get_json(f"https://huggingface.co/api/models/{repo}?blobs=true")
+    # "revision": a pinned commit, for items whose byte range belongs to that exact file
+    at = f"/revision/{src['revision']}" if "revision" in src else ""
+    info = get_json(f"https://huggingface.co/api/models/{repo}{at}?blobs=true")
     rev = info["sha"]
     siblings = info.get("siblings", [])
     if "fileRegex" in src:
@@ -93,6 +99,16 @@ def resolve_hf(src):
         raise LookupError(f"{repo}: file {file} not found")
     url = f"https://huggingface.co/{repo}/resolve/{rev}/{urllib.parse.quote(file)}"
     lfs = sib.get("lfs") or {}
+    if "byteRange" in src:
+        # D79: only bytes [start, end) of the file are the item (the tensors of a PyTorch checkpoint,
+        # without its pickled header). Hashed here from exactly those bytes.
+        start, end = src["byteRange"]
+        sha, size = sha256_of_url(url, (start, end))
+        if size != end - start:
+            raise LookupError(f"{repo}: range {start}-{end} gave {size} bytes")
+        return {"url": url, "fileName": src["saveAs"], "size": size, "sha256": sha, "revision": rev,
+                "origin": f"hf:{repo}@{rev}/{file}#bytes={start}-{end - 1}", "offset": start,
+                "sourceSha256": lfs.get("sha256")}
     if lfs.get("sha256"):
         sha, size = lfs["sha256"], int(lfs.get("size") or sib.get("size"))
     else:

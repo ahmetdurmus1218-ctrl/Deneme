@@ -23,6 +23,15 @@ data class LockedItem(
     val license: String? = null,
     val minRamGb: Int? = null,
     val minVramGb: Int? = null,
+    /**
+     * The item is the bytes `offset until offset + size` of the file at [url] (D79): only that part is
+     * downloaded, and [size] / [sha256] are those of the part. yazgı-tts-1 is published only as PyTorch
+     * checkpoints; their tensors are stored uncompressed, so the weights can be taken without the
+     * pickled header that would otherwise come with them.
+     */
+    val offset: Long = 0,
+    /** SHA-256 of the whole file at [url] when only a part of it is the item (for the record). */
+    val sourceSha256: String? = null,
 )
 
 @Serializable
@@ -73,7 +82,8 @@ class ModelRegistry(val lock: ModelLock) {
         val groups = buildList {
             add(llmGroup)
             add("stt-whisper-small")
-            add("tts-piper-tr")
+            // Rick's voice: yazgı-tts-1 (D79) when this build locks it, else Piper.
+            add(if (items.any { it.group == "tts-yazgi" }) "tts-yazgi" else "tts-piper-tr")
             add("wiki-tr")
             if (p == Platform.DESKTOP) { add("bin-llama"); add("bin-kiwix") }
         }

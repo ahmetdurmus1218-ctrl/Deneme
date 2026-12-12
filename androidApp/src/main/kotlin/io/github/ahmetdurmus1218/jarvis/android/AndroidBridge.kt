@@ -210,6 +210,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             }.getOrNull()
         },
         audioFocus = { take -> speechFocus.set(take) },
+        // Two threads like the other voices: the language model keeps the other cores while Rick speaks.
+        openYazgi = { folder -> YazgiFiles.open(app.assets, folder, threads = 2) },
     ).also { it.warmUp() }
 
     /** Lowers other apps' music while Rick speaks and gives the focus back afterwards. */

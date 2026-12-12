@@ -1500,3 +1500,29 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Dört secret'ı GitHub'a eklemek. `release.yml` bunlar varsa onları kullanır.
 - Sürüm sayfasındaki v1.16.0 dosyaları hâlâ test anahtarıyla imzalı. 1.16.1'den sonraki sürümler secret'larla imzalanır.
 - `ci-test.keystore` depoda yalnız CI test derlemeleri için kalıyor. O anahtarla imzalı bir dosya artık Rick sayılmamalı.
+
+## D79 — yazgı-tts-1 Rick'in ana sesi (telefon ve PC, v1.17.0)
+- Kullanıcı D74'te ana ses olarak yazgı-tts-1'i seçti (`erkamk/yazgi-tts-1`, revizyon `87c89ad8…`, Apache-2.0).
+- Sorun: Model yalnız PyTorch `.pt` dosyası olarak yayımlanıyor. `.pt` bir pickle; açılırken kod çalıştırabilir. Böyle bir dosya cihaza gitmemeli.
+- Çözüm: Cihaz `.pt` dosyasını hiç almıyor, yalnız ağırlık baytlarını alıyor.
+  - torch zip kayıtları sıkıştırılmamış, art arda dizili fp32 dizileri. Bu dizilerin dosya içindeki yeri sabit.
+  - Kilit dosyasında iki öğe dosyanın yalnız bir bayt aralığını gösteriyor (`offset` + `size`). Kapı ve PC indiricisi yalnız `Range: bytes=a-b` ister; `data.pkl` (pickle) hiç indirilmez.
+    - `model.pt` [28352, 225051456) → `yazgi-tts-1-model.tensors` (225.023.104 bayt).
+    - `codec.pt` [287110400, 387558984) → `yazgi-tts-1-codec.tensors` (100.448.584 bayt).
+  - Sunucu parça yerine bütün dosyayı (200) gönderirse indirme reddedilir. Parçalı indirmede her istek öğenin aralığında kalır; bunun için testler var (Kapı, PC, core).
+  - SHA-256 indirilen parçanın özeti. `tools/lock-models.py` Hugging Face'ten aynı aralığı indirip özetledi; yereldeki kesimle birebir aynı çıktı.
+  - `.tensors` yalnız `offset` taşıyan öğelerde kabul ediliyor (`check-lock-schema.py`).
+- Model, ONNX grafiklerine elle aktarıldı (`tools/yazgi/build_onnx.py`, `onnx.helper` ile). Yazarların Python kodu hiç çalıştırılmadı. Pickle yalnız kendi kısıtlı okuyucumuzla (`tools/safe-pt-to-safetensors.py`) okundu.
+  - Üç grafik uygulamanın içinde (toplam ~320 KB). Ağırlıkları `.tensors` dosyalarının içinden dış veri olarak okuyorlar.
+  - `talker`: 12 katman, önbellekli; her karede bir çağrı.
+  - `levels`: 15 kod seviyesi tek çağrıda. Örnekleme grafiğin içinde yapılıyor; rastgele sayılar Kotlin'den geliyor.
+  - `decoder`: kodlardan 24 kHz ses (ISTFT dahil).
+  - Ses kimlikleri (4 erkek, 4 kadın) önceden hesaplanıp `assets/yazgi/yazgi-tts-1.json` içine yazıldı.
+- Türkçe ön işleme `core/tts/YazgiFrontend.kt`'de: tarih, saat, para, sayı, yüzde, kısaltma, birim okunuşları; cümlelere bölme; cümle sonunda 0,35 sn, virgülde 0,2 sn sessizlik.
+- Akış: ilk 6 kare (≈0,5 sn ses) hazır olunca çalmaya başlıyor, sonra 25'er kare. Pencere sınırları sol 16, sağ 4 kare bağlamla çözülüyor; tık sesi olmuyor.
+- Doğrulama (bu ortamda):
+  - numpy referansı ↔ ONNX: logit farkı 1,2e-5; çözücü farkı 3,2e-6; açgözlü kodlar birebir aynı.
+  - PC'nin Kotlin yolu, 4 iş parçacığı: 6,9 sn konuşma 4,6 sn'de (RTF ≈ 0,67); ilk ses 0,53 sn'de.
+  - Whisper hakem: "Merhaba efendim. Ben Rick. Toplantınız yarın saat 14.30'da ücret 1250 lira." (girdi: aynı cümle, sayılarla yazılmış).
+- Telefonda 2 iş parçacığı kullanılıyor. Gerçek telefondaki hız henüz ölçülmedi. Yavaş kalırsa Ahenk Cep Ayarlar → Ses'ten seçilebilir.
+- Varsayılan ses: yazgı indirilmişse yazgı (Erkek 1), değilse Ahenk Cep, o da yoksa Piper ve sistem sesi. Sohbetteki "Rick'in sesini indir" düğmesi artık yazgıyı (≈325 MB) öneriyor.

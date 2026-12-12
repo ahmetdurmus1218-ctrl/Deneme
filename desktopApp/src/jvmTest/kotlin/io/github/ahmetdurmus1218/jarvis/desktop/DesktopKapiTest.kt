@@ -101,6 +101,25 @@ class DesktopKapiTest {
                 ex.close()
             }
         }
+        server.createContext("/upstream") { ex ->
+            val range = ex.requestHeaders.getFirst("Range")
+            upstreamRanges += range.orEmpty()
+            val m = range?.let { Regex("bytes=(\\d+)-(\\d*)").find(it) }
+            if (m == null) {
+                ex.sendResponseHeaders(200, upstream.size.toLong())
+                ex.responseBody.use { it.write(upstream) }
+            } else {
+                val a = m.groupValues[1].toInt()
+                val b = m.groupValues[2].toIntOrNull()?.coerceAtMost(upstream.size - 1) ?: (upstream.size - 1)
+                ex.responseHeaders.add("Content-Range", "bytes $a-$b/${upstream.size}")
+                ex.sendResponseHeaders(206, (b - a + 1).toLong())
+                ex.responseBody.use { it.write(upstream, a, b - a + 1) }
+            }
+        }
+        server.createContext("/whole") { ex ->
+            ex.sendResponseHeaders(200, upstream.size.toLong())
+            ex.responseBody.use { it.write(upstream) }
+        }
         server.createContext("/missing") { ex ->
             ex.sendResponseHeaders(404, -1)
             ex.close()
@@ -175,6 +194,53 @@ class DesktopKapiTest {
         val out = splitKapi(dir).download(bigItem()) {}
         assertIs<DownloadOutcome.Done>(out)
         assertContentEquals(big, File(out.path).readBytes())
+    }
+
+    // ---- items that are a byte range of a bigger upstream file (D79) ----
+
+    /** The upstream file: [big] sits at byte 300 between bytes Rick never wants. */
+    private val upstream = ByteArray(300) { 7 } + big + ByteArray(200) { 9 }
+    private val upstreamRanges = Collections.synchronizedList(mutableListOf<String>())
+    private fun sliceItem(path: String = "/upstream") = bigItem().copy(id = "slice", url = base + path, fileName = "s.tensors", offset = 300)
+
+    @Test
+    fun aSlicedItemAsksOnlyForItsOwnBytes() = runTest {
+        val out = kapi().download(sliceItem()) {}
+        assertIs<DownloadOutcome.Done>(out)
+        assertEquals(bigSha, out.sha256)
+        assertContentEquals(big, File(out.path).readBytes())
+        assertEquals(listOf("bytes=300-1299"), upstreamRanges.toList())
+    }
+
+    @Test
+    fun aSlicedItemResumesInsideItsRange() = runTest {
+        val dir = Files.createTempDirectory("kapi").toFile()
+        val k = kapi(dir)
+        val it = sliceItem()
+        k.partialFile(it).apply { parentFile.mkdirs(); writeBytes(big.copyOfRange(0, 400)) }
+        val out = k.download(it) {}
+        assertIs<DownloadOutcome.Done>(out)
+        assertContentEquals(big, File(out.path).readBytes())
+        assertEquals(listOf("bytes=700-1299"), upstreamRanges.toList())
+    }
+
+    @Test
+    fun aSlicedItemRefusesAServerSendingTheWholeFile() = runTest {
+        val out = kapi().download(sliceItem("/whole")) {}
+        assertIs<DownloadOutcome.Failed>(out)
+        assertTrue(out.message.contains("parçasını"), out.message)
+    }
+
+    @Test
+    fun aSlicedItemComesInPiecesFromInsideItsRange() = runTest {
+        val out = splitKapi(Files.createTempDirectory("kapi").toFile()).download(sliceItem()) {}
+        assertIs<DownloadOutcome.Done>(out)
+        assertContentEquals(big, File(out.path).readBytes())
+        assertTrue(upstreamRanges.size > 2, upstreamRanges.toString())
+        for (r in upstreamRanges) {
+            val (a, b) = Regex("bytes=(\\d+)-(\\d+)").find(r)!!.destructured
+            assertTrue(a.toLong() >= 300 && b.toLong() <= 1299, "range $r leaves the item")
+        }
     }
 
     private fun item(path: String, kind: String = "llm", name: String = "m.gguf") =

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T16:25:11Z",
+  "generatedAt": "2026-12-12T17:55:24Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -196,6 +196,46 @@
       "revision": "tts-models",
       "origin": "github:k2-fsa/sherpa-onnx@tts-models/vits-piper-tr_TR-dfki-medium.tar.bz2",
       "host": "github.com"
+    },
+    {
+      "id": "tts-yazgi-model",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "yazgı-tts-1 ses modeli (konuşma ve kod tahmini; yalnız ağırlıklar)",
+      "group": "tts-yazgi",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/erkamk/yazgi-tts-1/resolve/87c89ad84556fb3f1c171f7f88a37ddc0f806b04/model.pt",
+      "fileName": "yazgi-tts-1-model.tensors",
+      "size": 225023104,
+      "sha256": "2e7a1bcebb336d2437455f2d9596d989b44d76bb05872df57d7072e59fa3b403",
+      "revision": "87c89ad84556fb3f1c171f7f88a37ddc0f806b04",
+      "origin": "hf:erkamk/yazgi-tts-1@87c89ad84556fb3f1c171f7f88a37ddc0f806b04/model.pt#bytes=28352-225051455",
+      "offset": 28352,
+      "sourceSha256": "ba8acbd3831062a5ed8a7bd0822fc21f6c97bbb9c7992df7afd20958a2fd3041",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "tts-yazgi-codec",
+      "kind": "tts",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "yazgı-tts-1 ses çözücüsü (yalnız ağırlıklar)",
+      "group": "tts-yazgi",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/erkamk/yazgi-tts-1/resolve/87c89ad84556fb3f1c171f7f88a37ddc0f806b04/codec.pt",
+      "fileName": "yazgi-tts-1-codec.tensors",
+      "size": 100448584,
+      "sha256": "a486947c915215bcb26bae6f89e74b7e3d7bc9b475daf616d4262bd491779ec9",
+      "revision": "87c89ad84556fb3f1c171f7f88a37ddc0f806b04",
+      "origin": "hf:erkamk/yazgi-tts-1@87c89ad84556fb3f1c171f7f88a37ddc0f806b04/codec.pt#bytes=287110400-387558983",
+      "offset": 287110400,
+      "sourceSha256": "34bb58a62d31341a800ec57569036c044bb8882693a4990fa6675c1d0787c70b",
+      "host": "huggingface.co"
     },
     {
       "id": "tts-ahenk-cep-manifest",
