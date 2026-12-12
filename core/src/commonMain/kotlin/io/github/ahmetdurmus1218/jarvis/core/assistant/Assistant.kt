@@ -526,11 +526,41 @@ class Assistant(
             ChatMessage(Role.SYSTEM, SystemPrompt.vision(now.now())),
             ChatMessage(Role.USER, question),
         )
+        emitScenes(vision.streamWithImage(messages, jpeg, GenerationConfig(maxTokens = 600)))
+    }
+
+    /** True when the model in use hears sound by itself (D81). */
+    fun canHear(): Boolean = runCatching {
+        ((engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.vision
+            ?: (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm))?.canHear() == true
+    }.getOrDefault(false)
+
+    /**
+     * A question about a video or a sound file (D81). [prompt] already holds what the clip is (frame times,
+     * the transcript); [sheet] is the frames as one picture, [wav] the busiest 30 s for a model that hears.
+     * Without a vision model a sound file is still answered from its transcript by the ordinary model.
+     */
+    fun askAboutMedia(prompt: String, sheet: ByteArray?, wav: ByteArray?): Flow<AssistantEvent> = flow {
+        val vision = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.vision
+            ?: (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm)?.takeIf { it.canSee() }
+        val real = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.current ?: engine
+        val messages = listOf(ChatMessage(Role.SYSTEM, SystemPrompt.media(now.now())), ChatMessage(Role.USER, prompt))
+        val config = GenerationConfig(maxTokens = 900)
+        when {
+            vision != null && (sheet != null || (wav != null && vision.canHear())) ->
+                emitScenes(vision.streamWithMedia(messages, sheet, wav?.takeIf { vision.canHear() }, config))
+            sheet == null && real.id != "mock" -> emitScenes(engine.stream(messages, config))
+            else -> emit(finish(listOf(Sahne(NO_VISION_TEXT, Gorsel(GorselTip.BASLIK, baslik = "Görme kurulu değil"))), null, emptyList(), emptyList(), false, ""))
+        }
+    }
+
+    /** Streams a model's JSON answer as verified scenes (shared by the picture and media questions). */
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AssistantEvent>.emitScenes(tokens: Flow<String>) {
         val pending = mutableListOf<Sahne>()
         val emitted = mutableListOf<VerifiedScene>()
         val parser = SceneStreamParser { pending += it }
         val stripper = ThinkStripper()
-        vision.streamWithImage(messages, jpeg, GenerationConfig(maxTokens = 600)).collect { token ->
+        tokens.collect { token ->
             parser.feed(stripper.feed(token))
             while (pending.isNotEmpty()) {
                 val v = Verifier.verifyScene(pending.removeAt(0), emptyList(), false)

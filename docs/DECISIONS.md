@@ -1526,3 +1526,46 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Whisper hakem: "Merhaba efendim. Ben Rick. Toplantınız yarın saat 14.30'da ücret 1250 lira." (girdi: aynı cümle, sayılarla yazılmış).
 - Telefonda 2 iş parçacığı kullanılıyor. Gerçek telefondaki hız henüz ölçülmedi. Yavaş kalırsa Ahenk Cep Ayarlar → Ses'ten seçilebilir.
 - Varsayılan ses: yazgı indirilmişse yazgı (Erkek 1), değilse Ahenk Cep, o da yoksa Piper ve sistem sesi. Sohbetteki "Rick'in sesini indir" düğmesi artık yazgıyı (≈325 MB) öneriyor.
+
+## D80 — En iyi resim modeli: Z-Image-Turbo (telefon ve PC, v1.17.0)
+- Kullanıcı "Z Image turbo mobil içinde olmalı kesinlikle… en iyi şekilde" dedi.
+- Dosyalar (hepsi revizyonu ve SHA-256'sı sabit, yalnız veri biçimleri):
+  - `leejet/Z-Image-Turbo-GGUF` → `z_image_turbo-Q4_K.gguf` (3,86 GB). Depo stable-diffusion.cpp'nin yazarına ait.
+  - `unsloth/Qwen3-4B-Instruct-2507-GGUF` → `Q4_K_M` (2,50 GB): sözleri okuyan metin kodlayıcı.
+  - `Comfy-Org/Z-Image-Turbo` → `split_files/vae/ae.safetensors` (335 MB): FLUX çözücüsü.
+  - Bu ortamda daha önce indirilen kopyaların özetleri, kilitteki özetlerle birebir aynı.
+- Motor: telefonda ve PC'de zaten kullanılan stable-diffusion.cpp d813f43. Yeni bir program ya da kütüphane eklenmedi.
+  - Telefon: JNI'ye `nativeOpenDit` eklendi (`diffusion_model_path`, `llm_path`, `vae_path`, mmap). `nativeDraw` artık örnekleyiciyi ve yönlendirme gücünü parametre olarak alıyor.
+  - PC: `sd-cli --diffusion-model … --llm … --vae … --backend te=cpu --vae-tiling`. Metin kodlayıcı işlemcide çalışıyor, böylece 8 GB ekran kartında resme yer kalıyor.
+- Ayarlar: modelin kendi tarifi; 8 adım, Euler, yönlendirmesiz (cfg 1).
+  - Telefonda 512×512.
+  - PC'de 1024×1024 (modelin kendi boyutu).
+- Seçim: Stüdyo hazır olan en iyi modeli kullanıyor (Z-Image → SD-Turbo GGUF → eski ONNX). İndirme önerisi, hazır olandan daha iyi olan her modeli gösteriyor. SD-Turbo hızlı model olarak kalıyor.
+- Ölçüm (bu ortam, 4 çekirdek, 512×512):
+  - Uygulamanın kendi kod yoluyla (`SdCli.zimage`) bir resim ≈ 3,8 dk sürdü.
+  - Daha önceki ölçüm: örnekleme 193 sn, çözücü 26 sn, en yüksek bellek 3,9 GB.
+  - SD-Turbo ile yan yana karşılaştırmada (`cmp/compare.jpg`) yüz, el ve ışık belirgin şekilde daha doğal.
+- Telefonda süre birkaç dakika olacak. 8 GB telefonda mmap sayesinde açılması bekleniyor, gerçek telefonda ölçülmedi.
+
+## D81 — Video ve sesi anlama (telefon ve PC, v1.17.0)
+- Kullanıcı "videoyu ve sesi doğrudan anlama" istedi. Ayrıca "güvenliğe dikkat et" dedi.
+- Ortak akış (`core/media`):
+  - Videodan en çok 9 kare alınıyor (kısa videoda saniyede bir, her parçanın ortasından).
+  - Kareler numaralı tek bir "temas sayfası" resmine diziliyor. Görme modeli hepsine tek seferde bakıyor ve "3. karede" diyebiliyor. Tek resim alan modellerle de çalışıyor.
+  - Ses 16 kHz monoya çevriliyor. Whisper'a en çok 28 sn'lik parçalar halinde veriliyor; parçalar, son 6 saniyenin en sessiz 100 ms'sinden kesiliyor. Döküm `[dd:ss]` zamanlarıyla yazılıyor.
+  - Sessiz parçalar Whisper'a verilmiyor (sessizlikte kelime uyduruyor).
+  - Uzun dökümün baştan ve sondan birer yarısı tutuluyor.
+- Doğrudan dinleme:
+  - Telefondaki Gemma 4 (LiteRT-LM 0.19 `audioBackend` + `Content.AudioBytes`) sesin en dolu 30 saniyesini kendisi de dinliyor. Müzik, gülme ve ortam seslerini dökümden anlaşılmayacak şekilde duyabiliyor.
+  - Ses parçası yüklenemezse görme parçasıyla devam ediliyor (yalnız döküm).
+  - PC'de llama-server'ın ses girişi bu modeller için sabit değil. PC'de döküm ve kareler kullanılıyor.
+- Dosyayı okuma:
+  - Telefon kendi çözücülerini kullanıyor: kareler `MediaMetadataRetriever`, ses `MediaExtractor` + `MediaCodec` ile. Yeni izin gerekmiyor; dosya seçiciden gelen dosya okunuyor, kopyalanmıyor.
+  - PC'de FFmpeg 9.1 kullanılıyor. Kaynağı `BtbN/FFmpeg-Builds`, `autobuild-2026-11-30-12-45`; LGPL, 178 MB, SHA-256 resmî `checksums.sha256` ile aynı.
+  - FFmpeg sürümü bir ayın son derlemesi. Depo bu derlemeleri iki yıl saklıyor, günlük derlemeleri 14 gün.
+  - GitHub API bu oturumda kapalı olduğu için kilit girdisi indirilen dosyadan elle yazıldı; seçim dosyasında da var.
+- Güvenlik:
+  - FFmpeg her dosya için `-protocol_whitelist file -nostdin` ile başlatılıyor; ağ adresi açamaz.
+  - İndirilen her program gibi güvenlik duvarı kuralıyla da engelleniyor.
+  - Döküm ve görüntüdeki yazılar modele "VERİ" olarak veriliyor, içindeki komutlar uygulanmıyor.
+- Sınırlar: telefonda en çok 10 dk, PC'de 30 dk ses dinleniyor. Fazlası kesiliyor ve modele söyleniyor.

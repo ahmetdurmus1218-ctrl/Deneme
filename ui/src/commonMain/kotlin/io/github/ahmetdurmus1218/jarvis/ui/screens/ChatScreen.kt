@@ -107,6 +107,8 @@ class VisionActions(
     val screenshot: suspend () -> ByteArray?,
     val pickImage: suspend () -> ByteArray?,
     val desktop: Boolean,
+    /** A video or sound file to ask about (D81); null where the device cannot read one. */
+    val pickMedia: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.media.MediaClip?)? = null,
 )
 
 @Composable
@@ -340,6 +342,16 @@ private fun VisionButton(vision: VisionActions, typed: String, controller: Jarvi
             }
             DropdownMenuItem(text = { Text("Resim seç") }, onClick = { menu = false; ask(QUESTION_WHAT, vision.pickImage) })
             DropdownMenuItem(text = { Text("☕ Kahve falı (fincan fotoğrafı)") }, onClick = { menu = false; ask(QUESTION_FORTUNE, vision.pickImage) })
+            vision.pickMedia?.let { pick ->
+                DropdownMenuItem(text = { Text("🎬 Video ya da ses seç") }, onClick = {
+                    menu = false
+                    scope.launch {
+                        val clip = pick() ?: return@launch
+                        controller.askAboutMedia(typed.ifBlank { if (clip.isVideo) QUESTION_VIDEO else QUESTION_SOUND }, clip)
+                        onUsed()
+                    }
+                })
+            }
             vision.openCamera?.let { open -> DropdownMenuItem(text = { Text(if (vision.desktop) "✋ El kontrolü (demo)" else "Kamera · el kontrolü") }, onClick = { menu = false; open() }) }
         }
     }

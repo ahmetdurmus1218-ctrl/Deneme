@@ -7,6 +7,7 @@ import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import io.github.ahmetdurmus1218.jarvis.ui.PictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.PictureOffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,6 +44,13 @@ class GgufPictureModel(
     )
 
     override val group = GROUP
+
+    override val offer = PictureOffer(
+        text = "Ne derseniz gerçek bir resim olarak çizmem için resim modeli gerekiyor (SD-Turbo). Hızlıdır: PC'de birkaç saniye, telefonda yarım dakika kadar. Cihazda çalışır, istekleriniz dışarı çıkmaz.",
+        button = "Hızlı resim modelini indir",
+        reason = "Stüdyo: sözden resim için hızlı resim modeli (SD-Turbo). İstekleriniz ve resimler cihazdan çıkmaz.",
+        alsoIds = listOf(GgufVideoModel.ENGINE_ID),
+    )
 
     private val lock = Mutex()
 
@@ -88,14 +96,18 @@ class GgufPictureModel(
 }
 
 /**
- * The picture model the Studio uses: [primary] (GGUF, D71) when it is ready, else [fallback] (ONNX, D69)
- * for people who already downloaded it. Offers the primary's files for download.
+ * The picture model the Studio uses: the first of [models] that is ready (best first: Z-Image-Turbo,
+ * SD-Turbo GGUF, then the ONNX model for those who already downloaded it). Each can be offered for download.
  */
-class PreferredPictureModel(private val primary: PictureModel, private val fallback: PictureModel?) : PictureModel {
-    override val group: String get() = primary.group
-    override fun ready(): Boolean = primary.ready() || fallback?.ready() == true
+class PreferredPictureModel(private val models: List<PictureModel>) : PictureModel {
+    constructor(primary: PictureModel, fallback: PictureModel?) : this(listOfNotNull(primary, fallback))
+
+    init { require(models.isNotEmpty()) }
+
+    override val group: String get() = models.first().group
+    override val choices: List<PictureModel> get() = models.flatMap { it.choices }
+    override fun ready(): Boolean = models.any { it.ready() }
     override val maker = PictureMaker { prompt, seed, onStage ->
-        val use = if (primary.ready()) primary else fallback?.takeIf { it.ready() }
-        use?.maker?.make(prompt, seed, onStage)
+        models.firstOrNull { it.ready() }?.maker?.make(prompt, seed, onStage)
     }
 }

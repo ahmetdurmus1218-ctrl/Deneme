@@ -34,6 +34,14 @@ interface VisionLlm {
     fun canSee(): Boolean
     /** [messages] ends with the user's question; [jpeg] is the picture it is about. */
     fun streamWithImage(messages: List<ChatMessage>, jpeg: ByteArray, config: GenerationConfig): Flow<String>
+    /** True when the model also hears sound by itself (Gemma 4 on the phone, D81). */
+    fun canHear(): Boolean = false
+    /**
+     * A question about a picture and/or a sound ([wav]: mono 16-bit WAV, at most 30 s). A model that
+     * cannot hear gets the picture only; the sound then reaches it as a transcript in the question.
+     */
+    fun streamWithMedia(messages: List<ChatMessage>, jpeg: ByteArray?, wav: ByteArray?, config: GenerationConfig): Flow<String> =
+        streamWithImage(messages, jpeg ?: error("no picture"), config)
 }
 
 /**

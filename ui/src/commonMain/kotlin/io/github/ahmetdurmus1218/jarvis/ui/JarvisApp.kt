@@ -507,6 +507,21 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                 else -> graph.settings.update { it.copy(handNav = true) }
             }
         }
+        // D81: a video or sound file to ask about. The PC first needs FFmpeg, offered here once.
+        val pickMedia: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.media.MediaClip?)? = graph.bridge.media?.let { reader ->
+            suspend {
+                if (reader.ready()) reader.pick()
+                else {
+                    val group = reader.group
+                    val items = graph.registry.forPlatform(graph.bridge.platform).filter { it.group == group }
+                    if (items.isNotEmpty()) {
+                        graph.installer.installInBackground(items, "Video ve ses dosyalarını okumak için FFmpeg (yalnızca bu bilgisayarda çalışır, dosyalarınız dışarı çıkmaz).")
+                        controller.showNotice("Video okuyucu (FFmpeg) indiriliyor. Bitince dosyayı yeniden seçin.")
+                    }
+                    null
+                }
+            }
+        }
         // The Araçlar tab: titles are the guide's section names (Guide.Place.section).
         val toolCards = listOf(
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🆘", "Acil durum", "112 ve ilk yardım, internetsiz", urgent = true) { emergencyOpen = true },
@@ -518,6 +533,13 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📷", "Kamera", if (phone) "Rick'e bir şey gösterin" else "Bir resim seçin, Rick anlatsın") {
                 if (phone) cameraOpen = true
                 else scope.launch { graph.bridge.pickImageJpeg()?.let { tab = Tab.RICK; controller.askAboutImage(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, it) } }
+            },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🎬", "Video ve ses", "Bir video ya da kayıt seçin, Rick anlatsın") {
+                pickMedia?.let { pick ->
+                    scope.launch {
+                        pick()?.let { tab = Tab.RICK; controller.askAboutMedia(if (it.isVideo) io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_VIDEO else io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_SOUND, it) }
+                    }
+                } ?: controller.showNotice("Bu cihaz video okuyamıyor.")
             },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler") { cameraOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖐", if (settings.handNav) "El ile yönetimi kapat" else "El ile yönet", "Uygulamayı elinizle gezin") { handNavToggle() },
@@ -627,6 +649,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                 pickImage = { graph.bridge.pickImageJpeg() },
                                 // The PC has no live camera: it shows the screen or an image instead.
                                 desktop = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP,
+                                pickMedia = pickMedia,
                             )
                             val chat: @Composable () -> Unit = {
                                 // The ☰ menu became the Araçlar tab (v1.9).
@@ -638,7 +661,10 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                             controller, graph.bridge, graph.bridge.speechInput != null, studioSection,
                             installer = graph.installer,
                             depthItems = graph.bridge.depth?.let { d -> graph.registry.forPlatform(graph.bridge.platform).filter { it.group == d.group } }.orEmpty(),
-                            pictureItems = graph.bridge.pictures?.let { d -> graph.registry.forPlatform(graph.bridge.platform).filter { it.group == d.group } }.orEmpty(),
+                            pictureItems = { p ->
+                                val also = p.offer?.alsoIds.orEmpty()
+                                graph.registry.forPlatform(graph.bridge.platform).filter { it.group == p.group || (it.id in also && !graph.bridge.models.isInstalled(it)) }
+                            },
                             videoItems = graph.bridge.videos?.let { v ->
                                 graph.registry.forPlatform(graph.bridge.platform).filter { it.group == v.group || it.id == io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel.ENGINE_ID }
                             }.orEmpty(),

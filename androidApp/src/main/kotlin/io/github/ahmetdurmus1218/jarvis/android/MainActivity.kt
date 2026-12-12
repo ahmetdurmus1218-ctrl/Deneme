@@ -83,6 +83,9 @@ class MainActivity : FragmentActivity() {
 
     suspend fun pickImage(): Uri? = documentResult.await { documentLauncher.launch(arrayOf("image/*")) }
 
+    /** A video or sound file (D81). */
+    suspend fun pickMedia(): Uri? = documentResult.await { documentLauncher.launch(arrayOf("video/*", "audio/*")) }
+
     /** A folder the user grants read access to (for example Download, where model files were copied). */
     suspend fun pickFolder(): Uri? = folderResult.await { folderLauncher.launch(null) }
 

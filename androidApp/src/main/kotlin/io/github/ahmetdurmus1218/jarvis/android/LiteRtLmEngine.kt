@@ -53,6 +53,12 @@ class LiteRtLmEngine(
     /** Whether the loaded engine has Gemma's vision part (null until the first load). */
     @Volatile private var visionLoaded: Boolean? = null
 
+    /** True when the loaded engine also has Gemma's audio part (D81). */
+    @Volatile private var audioLoaded = false
+
+    /** The audio part could not be loaded on this phone (or the model has none). */
+    @Volatile private var audioNotPossible = false
+
     private val warmScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     /** Loads the model right after start, so the first question is not kept waiting for it. */
@@ -81,7 +87,7 @@ class LiteRtLmEngine(
 
     override fun contextTokens(): Int = loadedWindow ?: DEFAULT_WINDOW
 
-    private fun load(attempts: List<Pair<Boolean, Backend>>, window: Int? = maxNumTokens): Engine? {
+    private fun load(attempts: List<Pair<Boolean, Backend>>, window: Int? = maxNumTokens, audio: Boolean = false): Engine? {
         for ((withVision, backend) in attempts) {
             var e: Engine? = null
             try {
@@ -90,6 +96,8 @@ class LiteRtLmEngine(
                         modelPath = modelPath,
                         backend = backend,
                         visionBackend = if (withVision) backend else null,
+                        // Gemma's audio encoder runs on the CPU; loaded only for a sound question.
+                        audioBackend = if (withVision && audio) Backend.CPU() else null,
                         maxNumTokens = window,
                         maxNumImages = if (withVision) 1 else null,
                         cacheDir = context.cacheDir.path,
@@ -100,6 +108,7 @@ class LiteRtLmEngine(
                 loadedWindow = window
                 backendName = backend.name
                 visionLoaded = withVision
+                audioLoaded = withVision && audio
                 return e
             } catch (t: Throwable) {
                 // Free whatever a half-initialised engine holds before the next attempt.
@@ -127,6 +136,61 @@ class LiteRtLmEngine(
                     ?: throw IllegalStateException("${item.title} yeniden yüklenemedi", lastError))
         }
     }
+
+    /**
+     * An engine with the vision part and, when [hear], Gemma's audio part (D81): reloads on the CPU when the
+     * loaded one lacks them. A phone that cannot load the audio part keeps the vision part.
+     */
+    private suspend fun ensureMedia(hear: Boolean): Engine {
+        if (!hear || audioNotPossible) return ensureVision()
+        val e = ensureLoaded()
+        if (visionLoaded == true && audioLoaded) return e
+        return lock.withLock {
+            engine?.takeIf { visionLoaded == true && audioLoaded }?.let { return it }
+            val until = System.currentTimeMillis() + 10_000
+            while (inUse.get() > 0 && System.currentTimeMillis() < until) kotlinx.coroutines.delay(50)
+            conversationLock.withLock { closeLive() }
+            runCatching { engine?.close() }
+            engine = null
+            load(listOf(true to Backend.CPU()), loadedWindow, audio = true)
+                ?: (load(listOf(true to Backend.CPU()), loadedWindow).also { audioNotPossible = true })
+                ?: (load(listOf(false to Backend.GPU(), false to Backend.CPU()), loadedWindow).also { visionNotPossible = true }
+                    ?: throw IllegalStateException("${item.title} yeniden yüklenemedi", lastError))
+        }
+    }
+
+    override fun canHear(): Boolean = !audioNotPossible && !visionNotPossible
+
+    override fun streamWithMedia(messages: List<ChatMessage>, jpeg: ByteArray?, wav: ByteArray?, config: GenerationConfig): Flow<String> = flow {
+        val e = ensureMedia(hear = wav != null)
+        if (visionLoaded != true) error("Bu model bu telefonda görüntüyle çalışamadı")
+        conversationLock.withLock {
+            closeLive()
+            val system = messages.firstOrNull { it.role == Role.SYSTEM }?.content
+            val question = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
+            val conversation = e.createConversation(
+                ConversationConfig(
+                    systemInstruction = system?.let { Contents.of(it) },
+                    samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
+                    maxOutputToken = config.maxTokens,
+                ),
+            )
+            try {
+                val parts = listOfNotNull(
+                    jpeg?.let { Content.ImageBytes(it) },
+                    wav?.takeIf { audioLoaded }?.let { Content.AudioBytes(it) },
+                    Content.Text(question),
+                )
+                val deltas = DeltaTracker()
+                conversation.sendMessageAsync(Message.user(Contents.of(*parts.toTypedArray()))).collect { m ->
+                    val delta = deltas.next(m.toString())
+                    if (delta.isNotEmpty()) emit(delta)
+                }
+            } finally {
+                runCatching { conversation.close() }
+            }
+        }
+    }.flowOn(Dispatchers.IO)
 
     private val inUse = java.util.concurrent.atomic.AtomicInteger(0)
 

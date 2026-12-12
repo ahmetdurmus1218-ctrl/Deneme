@@ -103,6 +103,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     )
     override val depth = AndroidDepth(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     /** Words → a picture (D69), on the phone's CPU. */
+    override val media = AndroidMedia(app) { activity?.pickMedia() }
     override val pictures = AndroidPictures.model(app, models)
     /** Words → a short clip (D76), on the phone's CPU. */
     override val videos = AndroidPictures.videos(app, models)

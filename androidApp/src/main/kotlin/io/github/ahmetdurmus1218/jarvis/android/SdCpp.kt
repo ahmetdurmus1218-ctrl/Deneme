@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.ZImagePictureModel
 
 /**
  * stable-diffusion.cpp on the phone (D71) through librickpicture.so. Only the arm64 build has the
@@ -27,9 +28,30 @@ object SdCpp {
         }
         try {
             val dims = IntArray(3)
-            val rgb = nativeDraw(ctx, request.prompt, request.seed, request.steps, request.width, request.height, dims)
+            val rgb = nativeDraw(ctx, request.prompt, request.seed, request.steps, request.width, request.height, "euler_a", 1f, dims)
             if (rgb == null) {
                 Log.w(TAG, "draw failed: ${nativeLastError()}")
+                return null
+            }
+            return GgufPictureModel.pixelsFromRgb(rgb, dims[0], dims[1], dims[2])
+        } finally {
+            nativeClose(ctx)
+        }
+    }
+
+    /** One Z-Image-Turbo picture (D80): the model, its text encoder and the FLUX decoder are read, used and freed. */
+    fun zimage(job: ZImagePictureModel.Job, threads: Int): ImageTo3D.Pixels? {
+        if (!available) return null
+        val ctx = nativeOpenDit(job.modelPath, job.textEncoderPath, job.vaePath, threads)
+        if (ctx == 0L) {
+            Log.w(TAG, "z-image open failed: ${nativeLastError()}")
+            return null
+        }
+        try {
+            val dims = IntArray(3)
+            val rgb = nativeDraw(ctx, job.prompt, job.seed, job.steps, job.width, job.height, job.method, job.cfg, dims)
+            if (rgb == null) {
+                Log.w(TAG, "z-image draw failed: ${nativeLastError()}")
                 return null
             }
             return GgufPictureModel.pixelsFromRgb(rgb, dims[0], dims[1], dims[2])
@@ -70,7 +92,10 @@ object SdCpp {
     }
 
     private external fun nativeOpen(model: String, tinyDecoder: String?, threads: Int): Long
-    private external fun nativeDraw(ctx: Long, prompt: String, seed: Long, steps: Int, width: Int, height: Int, out: IntArray): ByteArray?
+    private external fun nativeDraw(
+        ctx: Long, prompt: String, seed: Long, steps: Int, width: Int, height: Int, method: String, cfg: Float, out: IntArray,
+    ): ByteArray?
+    private external fun nativeOpenDit(model: String, textEncoder: String, vae: String, threads: Int): Long
     private external fun nativeOpenVideo(model: String, textEncoder: String, decoder: String, tiny: Boolean, threads: Int): Long
     private external fun nativeVideo(
         ctx: Long, prompt: String, negative: String, seed: Long, steps: Int, width: Int, height: Int, frames: Int, fps: Int,

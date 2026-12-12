@@ -101,7 +101,8 @@ fun StudioScreen(
     installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller? = null,
     depthItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
     /** Downloads the picture model (D69) when the device has none yet. */
-    pictureItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
+    /** The lock items to download for a picture model's group (and its offer's extra ids) on this device. */
+    pictureItems: (io.github.ahmetdurmus1218.jarvis.ui.PictureModel) -> List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = { emptyList() },
     videoItems: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem> = emptyList(),
 ) {
     val model = controller.studio ?: return
@@ -318,23 +319,37 @@ private fun DepthOffer(depth: io.github.ahmetdurmus1218.jarvis.ui.DepthEstimator
     }
 }
 
-/** Words → a real picture needs the picture model (D69): offered on the "Resim" section, downloaded through the Kapı. */
+/**
+ * Words → a real picture needs a picture model (D69): offered on the "Resim" section, downloaded through the Kapı.
+ * Every model better than the best one installed is offered (D80): Z-Image-Turbo first, SD-Turbo as the quick one.
+ */
 @Composable
-private fun PictureOffer(pictures: io.github.ahmetdurmus1218.jarvis.ui.PictureModel, installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller, items: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem>) {
-    if (items.isEmpty()) return
+private fun PictureOffer(
+    pictures: io.github.ahmetdurmus1218.jarvis.ui.PictureModel,
+    installer: io.github.ahmetdurmus1218.jarvis.ui.ModelInstaller,
+    itemsOf: (io.github.ahmetdurmus1218.jarvis.ui.PictureModel) -> List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem>,
+) {
     val queued by installer.queued.collectAsState()
-    val busy = items.any { it.id in queued }
-    val ready = remember(queued) { pictures.ready() }
-    if (ready) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
-        Text(
-            "Ne derseniz gerçek bir resim olarak çizmem için resim modeli gerekiyor (SD-Turbo). Cihazda çalışır, istekleriniz dışarı çıkmaz. Telefonda bir resim yarım dakika ile birkaç dakika sürebilir.",
-            color = JarvisColors.TextDim, fontSize = 12.sp,
-        )
-        OutlinedButton(enabled = !busy, onClick = {
-            installer.installInBackground(items, "Stüdyo: sözden resim için resim modeli (SD-Turbo). İstekleriniz ve resimler cihazdan çıkmaz.")
-        }) { Text(if (busy) "İndiriliyor…" else "Resim modelini indir (${io.github.ahmetdurmus1218.jarvis.core.models.formatBytes(items.sumOf { it.size })})", color = JarvisColors.Cyan) }
+    // Checked again whenever a download starts or ends.
+    val offers = remember(queued) { picturesToOffer(pictures.choices) }
+    for (choice in offers) {
+        val offer = choice.offer ?: continue
+        val items = itemsOf(choice)
+        if (items.isEmpty()) continue
+        val busy = items.any { it.id in queued }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+            Text(offer.text, color = JarvisColors.TextDim, fontSize = 12.sp)
+            OutlinedButton(enabled = !busy, onClick = { installer.installInBackground(items, offer.reason) }) {
+                Text(if (busy) "İndiriliyor…" else "${offer.button} (${io.github.ahmetdurmus1218.jarvis.core.models.formatBytes(items.sumOf { it.size })})", color = JarvisColors.Cyan)
+            }
+        }
     }
+}
+
+/** The picture models worth offering: those with an offer that are better (earlier) than the best one ready. */
+internal fun picturesToOffer(choices: List<io.github.ahmetdurmus1218.jarvis.ui.PictureModel>): List<io.github.ahmetdurmus1218.jarvis.ui.PictureModel> {
+    val best = choices.indexOfFirst { runCatching { it.ready() }.getOrDefault(false) }
+    return (if (best < 0) choices else choices.take(best)).filter { it.offer != null }
 }
 
 /** Words → a short clip needs the video model (D76), offered under the picture model. */

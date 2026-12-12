@@ -76,4 +76,52 @@ class SdCliTest {
         assertEquals("7", after("-s"))
         kotlin.test.assertFalse(a.any { "fox" in it }, "the words travel in a file, never on the command line")
     }
+
+    @Test
+    fun zImageReadsTheWordsOnTheCpuAndDrawsEightSteps() {
+        val j = io.github.ahmetdurmus1218.jarvis.ui.studio.ZImagePictureModel.Job("C:/m/z.gguf", "C:/m/q.gguf", "C:/m/ae.safetensors", "a fox; rm -rf", 7, 1024, 1024)
+        val a = io.github.ahmetdurmus1218.jarvis.desktop.picture.SdCli.zimageArgs("sd-cli.exe", j, "p.txt", "o.png")
+        fun after(flag: String) = a[a.indexOf(flag) + 1]
+        assertEquals("C:/m/z.gguf", after("--diffusion-model"))
+        assertEquals("C:/m/q.gguf", after("--llm"))
+        assertEquals("C:/m/ae.safetensors", after("--vae"))
+        assertEquals("te=cpu", after("--backend"))
+        assertEquals("8", after("--steps"))
+        assertEquals("euler", after("--sampling-method"))
+        assertEquals("1.0", after("--cfg-scale"))
+        assertEquals("1024", after("-W"))
+        assertTrue("--vae-tiling" in a)
+        kotlin.test.assertFalse(a.any { "fox" in it }, "the words travel in a file, never on the command line")
+    }
+
+    /**
+     * The real Z-Image-Turbo files through the app's own sd-cli path (D80). Set JARVIS_ZIMAGE_DIR (z.gguf,
+     * q.gguf, ae.safetensors), JARVIS_SDCLI_ZIP (a zip holding an sd-cli built for this machine) and
+     * optionally RICK_ZIMAGE_PROMPTS (name<TAB>prompt lines) and RICK_PICTURE_OUT.
+     */
+    @Test
+    fun zImageDrawsRealPictures() {
+        val d = System.getenv("JARVIS_ZIMAGE_DIR")?.let(::File) ?: return
+        val zip = System.getenv("JARVIS_SDCLI_ZIP")?.let(::File) ?: return
+        val out = File(System.getenv("RICK_PICTURE_OUT") ?: "build/pictures").apply { mkdirs() }
+        val bin = kotlin.io.path.createTempDirectory("sdbin").toFile()
+        val prompts = (System.getenv("RICK_ZIMAGE_PROMPTS")?.let { File(it).readLines() } ?: listOf("z1\ta red apple on a wooden table, professional photograph, realistic"))
+            .filter { it.contains('\t') }
+        val size = System.getenv("RICK_ZIMAGE_SIZE")?.toInt() ?: 512
+        for (line in prompts) {
+            val (name, prompt) = line.split('\t', limit = 2)
+            val job = io.github.ahmetdurmus1218.jarvis.ui.studio.ZImagePictureModel.Job(
+                File(d, "z.gguf").path, File(d, "q.gguf").path, File(d, "ae.safetensors").path, prompt, 11, size, size,
+            )
+            val t0 = System.currentTimeMillis()
+            val px = io.github.ahmetdurmus1218.jarvis.desktop.picture.SdCli.zimage(zip, bin, job)!!
+            println("ZIMAGE $name ${System.currentTimeMillis() - t0}ms $prompt")
+            assertEquals(size, px.width)
+            File(out, "$name.jpg").writeBytes(DesktopPictures.jpeg(px))
+            val lum = px.argb.map { ((it shr 16 and 255) + (it shr 8 and 255) + (it and 255)) / 3 }
+            val mean = lum.average()
+            val sd = kotlin.math.sqrt(lum.sumOf { (it - mean) * (it - mean) } / lum.size)
+            assertTrue(sd > 12, "$name looks flat (sd $sd)")
+        }
+    }
 }

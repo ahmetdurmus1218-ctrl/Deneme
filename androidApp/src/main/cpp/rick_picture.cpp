@@ -81,20 +81,21 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeOpen(JNIEnv* env, jobj
 // Returns packed RGB (width * height * 3 bytes, row by row) or null; [out] receives width, height, channels.
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeDraw(JNIEnv* env, jobject, jlong handle, jstring prompt, jlong seed,
-                                                              jint steps, jint width, jint height, jintArray out) {
+                                                              jint steps, jint width, jint height, jstring method, jfloat cfg,
+                                                              jintArray out) {
     auto* ctx = reinterpret_cast<sd_ctx_t*>(handle);
     if (!ctx) { set_error("no context"); return nullptr; }
     sd_img_gen_opt_t* opt = sd_img_gen_opt_create();
     if (!opt) { set_error("no memory for options"); return nullptr; }
     auto* o = reinterpret_cast<sd_opt_t*>(opt);
-    const std::string p = str(env, prompt);
+    const std::string p = str(env, prompt), sm = str(env, method);
     sd_status_t st = sd_opt_set_string(o, "prompt", p.c_str());
     if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "seed", seed);
     if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "width", width);
     if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "height", height);
     if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "sample.steps", steps);
-    if (st == SD_STATUS_OK) st = sd_opt_set_float(o, "sample.guidance.txt_cfg", 1.0);
-    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, "sample.method", "euler_a");
+    if (st == SD_STATUS_OK) st = sd_opt_set_float(o, "sample.guidance.txt_cfg", cfg);
+    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, "sample.method", sm.c_str());
     if (st != SD_STATUS_OK) {
         set_error(last_sd_error("options", st));
         sd_opt_free(o);
@@ -124,6 +125,40 @@ Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeDraw(JNIEnv* env, jobj
     env->SetIntArrayRegion(out, 0, 3, dims);
     sd_result_free(result);
     return arr;
+}
+
+// D80: Z-Image-Turbo. The diffusion model GGUF + Qwen3 4B GGUF (reads the words) + the FLUX VAE.
+extern "C" JNIEXPORT jlong JNICALL
+Java_io_github_ahmetdurmus1218_jarvis_android_SdCpp_nativeOpenDit(JNIEnv* env, jobject, jstring model, jstring textEncoder,
+                                                                 jstring vae, jint threads) {
+    sd_set_log_callback(log_cb, nullptr, false);
+    const std::string m = str(env, model), t = str(env, textEncoder), v = str(env, vae);
+    for (const std::string* path : {&m, &t, &v}) {
+        if (access(path->c_str(), R_OK) != 0) { set_error("file not readable: " + *path); return 0; }
+    }
+    sd_ctx_opt_t* opt = sd_ctx_opt_create();
+    if (!opt) { set_error("no memory for options"); return 0; }
+    auto* o = reinterpret_cast<sd_opt_t*>(opt);
+    sd_status_t st = sd_opt_set_string(o, "diffusion_model_path", m.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, "llm_path", t.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_string(o, "vae_path", v.c_str());
+    if (st == SD_STATUS_OK) st = sd_opt_set_int(o, "n_threads", threads);
+    // Weights read straight from the files: clean pages the phone can reclaim (the text encoder's are
+    // not touched again once the words are read).
+    if (st == SD_STATUS_OK) st = sd_opt_set_bool(o, "enable_mmap", true);
+    if (st != SD_STATUS_OK) {
+        set_error(last_sd_error("options", st));
+        sd_opt_free(o);
+        return 0;
+    }
+    sd_ctx_t* ctx = nullptr;
+    st = sd_ctx_create(opt, &ctx);
+    sd_opt_free(o);
+    if (st != SD_STATUS_OK || !ctx) {
+        set_error(last_sd_error("load", st));
+        return 0;
+    }
+    return reinterpret_cast<jlong>(ctx);
 }
 
 // D76: the video model. Self-Forcing (Wan 2.1 1.3B) GGUF + umT5 text encoder GGUF + TAEHV decoder.

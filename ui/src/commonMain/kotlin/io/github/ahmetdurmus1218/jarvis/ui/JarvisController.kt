@@ -644,6 +644,71 @@ class JarvisController(
         }
     }
 
+    /**
+     * A question about a video or a sound file (D81). The frames become one numbered picture, the speech is
+     * written out by Whisper with timestamps, and the model that hears (the phone's Gemma 4) also gets the
+     * busiest 30 seconds. Shown as a normal turn; the file is not kept.
+     */
+    fun askAboutMedia(question: String, clip: io.github.ahmetdurmus1218.jarvis.core.media.MediaClip) {
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, "${if (clip.isVideo) "🎬" else "🎧"} ${clip.name}: $question")
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                val prepared = prepareMedia(question, clip) { _partial.value = it }
+                _partial.value = ""
+                assistant.askAboutMedia(prepared.prompt, prepared.sheet, prepared.wav).collect { ev -> handle(id, ev) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateTurn(id) { it.copy(done = true, error = e.message ?: "Beklenmeyen hata") }
+            } finally {
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+    }
+
+    /** What the model gets about a clip: the prompt with the transcript, the contact sheet, the sound. */
+    class PreparedMedia(val prompt: String, val sheet: ByteArray?, val wav: ByteArray?)
+
+    internal suspend fun prepareMedia(
+        question: String,
+        clip: io.github.ahmetdurmus1218.jarvis.core.media.MediaClip,
+        progress: (String) -> Unit,
+    ): PreparedMedia = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val sheet = if (clip.isVideo) {
+            progress("Videonun karelerine bakıyorum…")
+            val pixels = io.github.ahmetdurmus1218.jarvis.core.media.ContactSheet.compose(clip.frames.map { it.second })
+            bridge.media?.jpeg(pixels)
+        } else null
+        val stt = bridge.speechInput?.takeIf { it.canTranscribe }
+        val segments = mutableListOf<io.github.ahmetdurmus1218.jarvis.core.media.Segment>()
+        val audio = clip.audio
+        if (audio != null && stt != null) {
+            val pieces = io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.split(audio)
+            pieces.forEachIndexed { i, (start, samples) ->
+                progress("Sesi dinliyorum… ${i + 1}/${pieces.size}")
+                if (!io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.quiet(samples)) {
+                    stt.transcribe(samples)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith(NOTHING_HEARD) }?.let {
+                        segments += io.github.ahmetdurmus1218.jarvis.core.media.Segment(start, it)
+                    }
+                }
+            }
+        }
+        val hears = assistant.canHear()
+        val wav = if (audio != null && hears && !io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.quiet(audio)) io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.wav(io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.busiest(audio)) else null
+        progress("Düşünüyorum…")
+        PreparedMedia(
+            io.github.ahmetdurmus1218.jarvis.core.media.MediaPrompt.build(question, clip, clip.frames.map { it.first }, segments, heardDirectly = wav != null, transcribed = stt != null),
+            sheet,
+            wav,
+        )
+    }
+
     /** Shows a feeling on Rick's face for a few seconds (NONE: nothing changes). */
     fun feel(e: io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion, ms: Long = EMOTION_MS) {
         if (e == io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion.NONE) return

@@ -40,6 +40,9 @@ interface PlatformBridge {
     /** The Studio's video model, words → a short clip (D76); null where there is none. */
     val videos: VideoModel? get() = null
 
+    /** Reads a video or sound file the user picks, for "what happens in this video?" (D81); null where there is none. */
+    val media: MediaReader? get() = null
+
     /** A clip as a file to keep: the phone writes an MP4, the PC a Motion-JPEG AVI. Returns (extension, mime, bytes). */
     suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =
         runCatching { Triple("avi", "video/x-msvideo", io.github.ahmetdurmus1218.jarvis.core.studio.MjpegAvi.write(jpegFrames, width, height, fps)) }.getOrNull()
@@ -433,7 +436,20 @@ interface PictureModel {
     fun ready(): Boolean
     /** Makes the picture; slow (seconds on a PC, up to a minute or two on a phone). */
     val maker: io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
+    /** The models behind this one, best first; each is offered for download on its own (D80). */
+    val choices: List<PictureModel> get() = listOf(this)
+    /** How the Studio offers it for download; null: never offered (an older model kept for those who have it). */
+    val offer: PictureOffer? get() = null
 }
+
+/** The Studio's download offer for one picture model: what it is, the button, and the reason on the approval screen. */
+data class PictureOffer(
+    val text: String,
+    val button: String,
+    val reason: String,
+    /** Lock items downloaded with the group when missing (the PC's sd-cli). */
+    val alsoIds: List<String> = emptyList(),
+)
 
 /** How far each pixel of a photo is, from a depth model on the device (D65). */
 interface DepthEstimator {
@@ -467,4 +483,16 @@ interface LinkSpeaker {
 
     /** Plays [pcm] (mono, 16-bit) and returns when it has finished. */
     suspend fun play(pcm: ShortArray)
+}
+
+/** A video or sound file → frames and 16 kHz sound, on the device (D81). */
+interface MediaReader {
+    /** Lock-file group it needs (the PC's FFmpeg); null when the device reads videos by itself. */
+    val group: String? get() = null
+    /** True when files can be read now. */
+    fun ready(): Boolean = true
+    /** Shows the file picker and reads the chosen file; null when cancelled or unreadable. */
+    suspend fun pick(): io.github.ahmetdurmus1218.jarvis.core.media.MediaClip?
+    /** The contact sheet as JPEG. */
+    fun jpeg(p: io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels): ByteArray
 }

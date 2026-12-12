@@ -84,6 +84,10 @@ private val BONES = listOf(
 private val TIPS = listOf(4, 8, 12, 16, 20)
 
 const val QUESTION_WHAT = "Bu ne? Gördüğünü kısaca anlat."
+
+/** Default questions about a video or a sound file (D81), when nothing was typed. */
+const val QUESTION_VIDEO = "Bu videoda ne oluyor? Kısaca anlat; konuşma varsa ne söylendiğini de özetle."
+const val QUESTION_SOUND = "Bu kayıtta ne anlatılıyor? Kısaca özetle."
 const val QUESTION_READ = "Buradaki yazıyı oku."
 const val QUESTION_FORTUNE = "Bu bir Türk kahvesi fincanı. Telvede gerçekten gördüğün şekillerden esprili, kısa bir kahve falı yorumla; bunun bilim olmadığını bir kez söyle."
 const val THUMB_COFFEE = "Rick, bana bol köpüklü bir Türk kahvesi yap"

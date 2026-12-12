@@ -21,6 +21,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.LockedPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.PreferredPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.ZImagePictureModel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.FloatBuffer
@@ -36,8 +37,20 @@ import java.nio.ShortBuffer
 object AndroidPictures {
     private const val TAG = "RickPicture"
 
-    /** The 8-bit GGUF model on stable-diffusion.cpp (D71) first; the ONNX model (D69) for those who have it. */
+    /**
+     * Z-Image-Turbo (D80) when installed, then the 8-bit SD-Turbo GGUF (D71), then the ONNX model (D69) for
+     * those who have it. Z-Image draws 512x512 here: eight steps take minutes on a phone's CPU.
+     */
     fun model(context: Context, storage: ModelStorage, registry: ModelRegistry = ModelRegistry.bundled): PictureModel = PreferredPictureModel(
+        listOf(
+        ZImagePictureModel(
+            storage, registry,
+            size = 512,
+            engineAvailable = { SdCpp.available },
+            draw = { SdCpp.zimage(it, threads()) },
+            jpeg = ::jpeg,
+            log = { m, t -> Log.w(TAG, m, t) },
+        ),
         GgufPictureModel(
             storage, registry,
             tinyDecoder = true,
@@ -47,6 +60,7 @@ object AndroidPictures {
             log = { m, t -> Log.w(TAG, m, t) },
         ),
         onnx(storage, registry),
+        ),
     )
 
     private fun onnx(storage: ModelStorage, registry: ModelRegistry): LockedPictureModel = LockedPictureModel(

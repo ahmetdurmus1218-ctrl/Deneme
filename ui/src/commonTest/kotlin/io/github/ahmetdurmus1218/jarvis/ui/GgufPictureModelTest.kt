@@ -8,6 +8,8 @@ import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.PreferredPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.ZImagePictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.picturesToOffer
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -102,5 +104,57 @@ class GgufPictureModelTest {
         gguf.isReady = false
         assertFalse(both.ready())
         assertNull(both.maker.make("x", 1) {})
+    }
+
+    // ---- Z-Image-Turbo (D80) ----
+
+    private fun zItem(id: String, name: String) = item.copy(id = id, group = ZImagePictureModel.GROUP, fileName = name)
+    private val zItems = listOf(
+        zItem(ZImagePictureModel.MODEL, "z.gguf"), zItem(ZImagePictureModel.TEXT, "q.gguf"), zItem(ZImagePictureModel.VAE, "ae.safetensors"),
+    )
+
+    private fun zimage(engine: Boolean = true, draw: suspend (ZImagePictureModel.Job) -> ImageTo3D.Pixels? = { ImageTo3D.Pixels(3, 3, IntArray(9)) }) =
+        ZImagePictureModel(storage, ModelRegistry(ModelLock(1, items = zItems)), size = 512, engineAvailable = { engine }, draw = draw, jpeg = { p -> byteArrayOf(p.width.toByte()) })
+
+    @Test
+    fun zImageNeedsAllThreeFilesAndDrawsEightEulerSteps() = runTest {
+        assertFalse(zimage().ready())
+        installed += ZImagePictureModel.MODEL
+        installed += ZImagePictureModel.TEXT
+        assertFalse(zimage().ready(), "the decoder is missing")
+        installed += ZImagePictureModel.VAE
+        assertTrue(zimage().ready())
+        assertFalse(zimage(engine = false).ready())
+        var seen: ZImagePictureModel.Job? = null
+        assertContentEquals(byteArrayOf(3), zimage(draw = { seen = it; ImageTo3D.Pixels(3, 3, IntArray(9)) }).maker.make("a red fox", 42) {})
+        assertEquals(ZImagePictureModel.Job("/models/z.gguf", "/models/q.gguf", "/models/ae.safetensors", "a red fox", 42, 512, 512, 8, "euler", 1f), seen)
+        assertNull(zimage(draw = { error("out of memory") }).maker.make("x", 1) {})
+    }
+
+    @Test
+    fun theBestReadyModelDrawsAndOnlyBetterOnesAreOffered() = runTest {
+        val z = object : PictureModel {
+            var isReady = false
+            override val group = ZImagePictureModel.GROUP
+            override fun ready() = isReady
+            override val maker = PictureMaker { _, _, _ -> byteArrayOf(9) }
+            override val offer = PictureOffer("z", "z", "z")
+        }
+        val sd = object : PictureModel {
+            var isReady = false
+            override val group = GgufPictureModel.GROUP
+            override fun ready() = isReady
+            override val maker = PictureMaker { _, _, _ -> byteArrayOf(1) }
+            override val offer = PictureOffer("sd", "sd", "sd")
+        }
+        val onnx = Fixed("picture-sd-turbo", false, byteArrayOf(2))
+        val all = PreferredPictureModel(listOf(z, sd, onnx))
+        assertEquals(listOf<PictureModel>(z, sd), picturesToOffer(all.choices), "nothing ready: both offered, the old ONNX model never")
+        sd.isReady = true
+        assertContentEquals(byteArrayOf(1), all.maker.make("x", 1) {})
+        assertEquals(listOf<PictureModel>(z), picturesToOffer(all.choices), "SD-Turbo ready: Z-Image is still offered")
+        z.isReady = true
+        assertContentEquals(byteArrayOf(9), all.maker.make("x", 1) {}, "the best one draws")
+        assertEquals(emptyList(), picturesToOffer(all.choices))
     }
 }

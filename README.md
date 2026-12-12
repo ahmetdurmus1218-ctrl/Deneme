@@ -360,6 +360,8 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Ahenk Cep (ikinci ses) | `ozgurguler/ahenk-cep-tr` (Hugging Face); EMA Lightning (`canberkkkkkk/ema-lightning`, Apache-2.0) tabanlı | CC BY 4.0. Atıf: "Ahenk Cep, Ahenk (https://github.com/ozguradmin/ahenk-turkish-tts), CC BY 4.0"; Alania Turkish Synthetic Speech ve Alania Turkish Domain Text by PatientDesk AI, CC BY 4.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |
 | Video modeli Self-Forcing (Wan 2.1 T2V 1.3B, Q8_0 GGUF) | `Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF`; ağırlıklar yazarların `gdhe17/Self-Forcing` dosyasıyla birebir karşılaştırıldı (D76) | Yazarlar Apache-2.0 diyor, GGUF deposu ve `self-forcing` organizasyonu CC BY-NC-SA 4.0 diyor: **yalnız kişisel, ticari olmayan kullanım**. |
 | Video metin kodlayıcı umT5-XXL (Q3_K_S GGUF), Wan 2.1 VAE | `city96/umt5-xxl-encoder-gguf`, `Comfy-Org/Wan_2.1_ComfyUI_repackaged` | Apache-2.0 |
+| Z-Image-Turbo (en iyi resim modeli, Q4_K GGUF) | `leejet/Z-Image-Turbo-GGUF` (stable-diffusion.cpp'nin yazarı; aslı Tongyi-MAI/Z-Image-Turbo) | Apache-2.0 |
+| Z-Image metin kodlayıcısı Qwen3 4B Instruct 2507 (Q4_K_M GGUF), FLUX VAE | `unsloth/Qwen3-4B-Instruct-2507-GGUF`, `Comfy-Org/Z-Image-Turbo` | Apache-2.0 |
 | TAEHV (küçük video çözücü) | `OzzyGT/taew2_1` (aslı `madebyollin/taehv`) | MIT |
 | Piper `tr_TR-dfki-medium` | `k2-fsa/sherpa-onnx` `tts-models` (kaynak: `rhasspy/piper-voices`) | piper-voices deposu MIT; sesin eğitim verisi DFKI'nin Türkçe ses verisidir — ayrıntı için model kartına bakın: <https://huggingface.co/rhasspy/piper-voices/blob/main/tr/tr_TR/dfki/medium/MODEL_CARD> |
 | Türkçe Wikipedia (ZIM) | Kiwix | CC BY-SA 4.0 |
@@ -369,6 +371,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Vikikitap Türkçe (ZIM) | Kiwix / Wikibooks | CC BY-SA 4.0 |
 | llama.cpp `llama-server` | `ggml-org/llama.cpp` | MIT |
 | kiwix-tools | Kiwix | GPL-3.0 |
+| FFmpeg 9.1 (yalnızca PC; video ve ses dosyalarını okur) | `BtbN/FFmpeg-Builds` (aylık kalıcı derleme, LGPL sürümü) | LGPL-2.1 |
 | MediaPipe el/yüz modelleri (hand_landmarker, BlazeFace) | Google (`storage.googleapis.com/mediapipe-models`) | Apache-2.0 |
 | Görme eklentileri (mmproj GGUF) | `unsloth` / `ggml-org` | Apache-2.0 |
 

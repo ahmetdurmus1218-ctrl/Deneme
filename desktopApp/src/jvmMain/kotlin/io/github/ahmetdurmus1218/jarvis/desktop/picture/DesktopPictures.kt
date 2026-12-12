@@ -18,6 +18,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.LockedPictureModel
 import io.github.ahmetdurmus1218.jarvis.ui.studio.PreferredPictureModel
+import io.github.ahmetdurmus1218.jarvis.ui.studio.ZImagePictureModel
 import java.util.concurrent.TimeUnit
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -36,6 +37,16 @@ import javax.imageio.ImageWriteParam
  */
 object DesktopPictures {
     fun model(storage: ModelStorage, binDir: File, registry: ModelRegistry = ModelRegistry.bundled): PictureModel = PreferredPictureModel(
+        listOf(
+        // D80: the best model first, at its own size (1024) on the graphics card.
+        ZImagePictureModel(
+            storage, registry,
+            size = 1024,
+            engineAvailable = { cliZip(storage, registry) != null },
+            draw = { j -> SdCli.zimage(cliZip(storage, registry) ?: error("sd-cli missing"), binDir, j) },
+            jpeg = ::jpeg,
+            log = { m, t -> System.err.println("RickPicture: $m: $t") },
+        ),
         GgufPictureModel(
             storage, registry,
             // The graphics card decodes the full VAE in a moment; TAESD is for phones.
@@ -46,6 +57,7 @@ object DesktopPictures {
             log = { m, t -> System.err.println("RickPicture: $m: $t") },
         ),
         onnx(storage, registry),
+        ),
     )
 
     /**
@@ -167,12 +179,38 @@ object SdCli {
         return dir.walkTopDown().firstOrNull { it.isFile && (it.name == "sd-cli.exe" || it.name == "sd-cli") } ?: error("sd-cli not in ${zip.name}")
     }
 
-    fun draw(zip: File, binDir: File, r: GgufPictureModel.Request): ImageTo3D.Pixels? {
+    /**
+     * Z-Image-Turbo (D80): the diffusion model on the graphics card, Qwen3 (the words) on the CPU so the
+     * 8 GB card keeps room for the picture, the FLUX decoder in tiles.
+     */
+    fun zimageArgs(exe: String, j: ZImagePictureModel.Job, promptFile: String, out: String): List<String> = listOf(
+        exe, "--mmap",
+        "--diffusion-model", j.modelPath,
+        "--llm", j.textEncoderPath,
+        "--vae", j.vaePath,
+        "--backend", "te=cpu",
+        "--prompt-file", promptFile,
+        "-o", out,
+        "-W", j.width.toString(), "-H", j.height.toString(),
+        "--steps", j.steps.toString(),
+        "--cfg-scale", j.cfg.toString(),
+        "--sampling-method", j.method,
+        "-s", j.seed.toString(),
+        "--vae-tiling",
+    )
+
+    fun zimage(zip: File, binDir: File, j: ZImagePictureModel.Job): ImageTo3D.Pixels? =
+        run(zip, binDir) { exe, prompt, out -> prompt.writeText(j.prompt); zimageArgs(exe, j, prompt.absolutePath, out.absolutePath) }
+
+    fun draw(zip: File, binDir: File, r: GgufPictureModel.Request): ImageTo3D.Pixels? =
+        run(zip, binDir) { exe, prompt, out -> prompt.writeText(r.prompt); args(exe, r, prompt.absolutePath, out.absolutePath) }
+
+    private fun run(zip: File, binDir: File, command: (exe: String, prompt: File, out: File) -> List<String>): ImageTo3D.Pixels? {
         val exe = exe(zip, binDir).also { it.setExecutable(true) }
         val work = File(binDir, "sd-work").apply { mkdirs() }
-        val prompt = File(work, "prompt.txt").apply { writeText(r.prompt) }
+        val prompt = File(work, "prompt.txt")
         val out = File(work, "out.png").apply { delete() }
-        val p = ProcessBuilder(args(exe.absolutePath, r, prompt.absolutePath, out.absolutePath))
+        val p = ProcessBuilder(command(exe.absolutePath, prompt, out))
             .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "sd-cli.log")).start()
         if (!p.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
             p.descendants().forEach { it.destroy() }
