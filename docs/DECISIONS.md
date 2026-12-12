@@ -1546,6 +1546,7 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Daha önceki ölçüm: örnekleme 193 sn, çözücü 26 sn, en yüksek bellek 3,9 GB.
   - SD-Turbo ile yan yana karşılaştırmada (`cmp/compare.jpg`) yüz, el ve ışık belirgin şekilde daha doğal.
 - Telefonda süre birkaç dakika olacak. 8 GB telefonda mmap sayesinde açılması bekleniyor, gerçek telefonda ölçülmedi.
+- Kalite kapısı: üç resimlik Z-Image galerisi (kedi, İstanbul, dağ) hakemden geçti. Kullanıcı 2026-12-12'de onayladı ("Evet").
 
 ## D81 — Video ve sesi anlama (telefon ve PC, v1.17.0)
 - Kullanıcı "videoyu ve sesi doğrudan anlama" istedi. Ayrıca "güvenliğe dikkat et" dedi.
