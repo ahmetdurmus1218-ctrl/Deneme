@@ -1444,7 +1444,7 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   | 416×240, 4 bit, TAEHV | 180 sn | 3,4 GB | aynı |
   | 416×240, 8 bit, VAE, gerçekçi istem | 343 sn | 5,0 GB | belirgin şekilde doğal |
   | 832×480, 4 bit, TAEHV, tek parça | çizim 794 sn, çözücü 13,8 GB istedi, bellek yetmedi | — | — |
-  | 832×480, 8 bit, VAE, parça parça | ÖLÇÜM | ÖLÇÜM | ÖLÇÜM |
+  | 832×480, 8 bit, VAE, parça parça (aynı anda derleme de çalışıyordu) | çizim 825 sn + çözücü 1024 sn = 31 dk | **3,5 GB** | gerçek çekime çok yakın |
 
 - **Model dosyası ve güvenlik:**
   - Kullanılan dosya: `Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF` @58fa15e8, Q8_0, SHA-256 `b075ad9c…`.
@@ -1459,6 +1459,7 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Güvenli tarafta kalındı: kişisel, ticari olmayan kullanım. README'de belirtiliyor.
   - Wan 2.1 VAE ve umT5: Apache-2.0. TAEHV: MIT.
 - **Elenen:** FastWan 2.2 5B. 480×288'de bozuk, 832×480'de vasat görüntü verdi; bellek 4,5 GB.
+- 16 GB telefonda bellek sorun değil (3,5 GB). Asıl maliyet süre: parça parça çözme, çizimden uzun sürüyor. Telefonda gerçek süre kullanıcının denemesiyle ölçülecek; çok uzunsa varsayılan süre 2 saniyeye ya da çözücü TAEHV'ye (parça parça) indirilebilir.
 - **Kayıt:** Telefonda MP4 (MediaCodec H.264, galeride açılır). PC'de Motion-JPEG AVI.
 
 ## D77 — Rick'in parçacık küresi duyguları gösteriyor (v1.16.0)
