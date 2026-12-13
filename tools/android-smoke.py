@@ -225,18 +225,19 @@ def tab(name):
 TAB_MARKERS = {
     "Modeller": "Her dosyanın SHA-256",
     "Ağ": "Rick'in yaptığı her internet isteği",
-    "Sohbet": "R.I.C.K",
+    "Sohbet": "Rick'e yazın",
 }
 
-# v1.9: five tabs (Rick · Stüdyo · Araçlar · Hafıza · Sistem); Models, the network log and Settings are
-# sections of Sistem. The old names stay in the steps below and are mapped here.
+# v1.20 (D87): three tabs (Rick · Stüdyo · Ayarlar). Ayarlar is a list whose rows open pages; the tools
+# are under the + button of the Rick tab. The names used in the steps below are mapped here.
 NAV = {
-    "Modeller": ("Sistem", "Modeller"),
-    "Ağ": ("Sistem", "Ağ kaydı"),
-    "Ayarlar": ("Sistem", "Ayarlar"),
+    "Modeller": ("Ayarlar", "Modeller"),
+    "Ağ": ("Ayarlar", "Ağ kaydı"),
+    "Ses": ("Ayarlar", "Ses ve dinleme"),
+    "Görünüm": ("Ayarlar", "Görünüm"),
     "Sohbet": ("Rick", None),
 }
-NAV_BAR = "Sistem"
+NAV_BAR = "Ayarlar"
 
 
 def nav_item(name):
@@ -277,7 +278,7 @@ def open_tab(name):
         tap(nav_item(bar))
         if section is not None:
             time.sleep(1)
-            tap(wait_for(text_is(section), f"{section} section"))
+            tap(scroll_find(text_is(section), f"{section} row"))
         if marker is None:
             return
         end = time.time() + 10
@@ -459,9 +460,7 @@ def canvas_stats(png):
 def studio_on_screen():
     wake_if_asleep()
     tap(nav_item("Stüdyo"))
-    # The Studio opens on the Picture tab when a picture model can be offered; the house is a 3D drawing.
-    # It is typed, not tapped: its example chip sits off screen in the scrolling row.
-    tap(wait_for(text_is("3D"), "Studio 3D tab"))
+    # One box draws every kind (D87). The house is typed, not tapped: its chip may sit off screen.
     type_into(lambda n: n.get("class") == "android.widget.EditText", "bir ev ciz")  # adb types ASCII only; the Studio reads it the same
     # The first tap can land while the soft keyboard is still moving the layout: then try the keyboard's
     # Send key, then the button once more, before calling it a failure.
@@ -709,8 +708,8 @@ def main():
         step("camera: open → permission → tracking models through Kapı (storage.googleapis.com) → 'BU NE?'")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
         open_tab("Sohbet")
-        tap(wait_for(text_is("Kamera"), "camera button"))
-        tap(wait_for(text_is("Kamera · el kontrolü"), "camera menu item"))
+        tap(wait_for(text_is("Araçlar"), "+ tools button"))
+        tap(wait_for(text_is("Kamera"), "camera tile"))
         # The permission question may come late or miss a tap while it slides in: keep answering it
         # until the camera screen itself is in front.
         for _ in range(25):
@@ -758,7 +757,7 @@ def main():
         open_tab("Sohbet")
         mic_feedback()
         shot("11-kale-mikrofon-whisper")
-        open_tab("Ayarlar")
+        open_tab("Ses")
         scroll_find(text_has("Ses tanıma: Whisper small"), "Whisper is the active recognizer")
         check_no_crash()
 
@@ -800,9 +799,10 @@ def main():
         wait_for(text_has("Günün haberleri (BBC Türkçe)"), "news read in the network log")
         check_no_crash()
 
-        step("hand navigation: Araçlar → 'El ile yönet' → full-screen camera behind Rick + cursor layer, small window, no crash, then off")
-        tap(nav_item("Araçlar"))
-        tap(scroll_find(text_has("El ile yönet"), "hand navigation card"))
+        step("hand navigation: + → 'El ile yönet' → full-screen camera behind Rick + cursor layer, small window, no crash, then off")
+        open_tab("Sohbet")
+        tap(wait_for(text_is("Araçlar"), "+ tools button"))
+        tap(scroll_find(text_has("El ile yönet"), "hand navigation row"))
         wait_for(text_has("El ile yönetim · kapat"), "hand navigation layer", timeout=20)
         time.sleep(3)
         shot("18c-el-ile-yonet")
@@ -821,7 +821,7 @@ def main():
 
         step("floating Rick: overlay permission → Settings toggle → face over the home screen → tap / hold")
         adb("shell", "appops", "set", KALE, "SYSTEM_ALERT_WINDOW", "allow")
-        open_tab("Ayarlar")
+        open_tab("Görünüm")
         row = scroll_find(text_is("Ekranda Rick'i göster"), "floating Rick toggle")
         y = (bounds(row)[1] + bounds(row)[3]) // 2
         sw = find(lambda n: n.get("checkable") == "true" and bounds(n)[1] <= y <= bounds(n)[3])
