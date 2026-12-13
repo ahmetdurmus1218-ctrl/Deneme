@@ -54,6 +54,19 @@ class WideUiTest {
         return g
     }
 
+    /** A full-HD monitor: the core grows with the window and the answer keeps a readable width (v1.20.1). */
+    @Test
+    fun aBigMonitorGetsABigCore() = runDesktopComposeUiTest(1920, 1040) {
+        val graph = graph()
+        setContent { Box(Modifier.fillMaxSize().testTag("app")) { JarvisApp(graph) { "" } } }
+        waitForText("Hazır · internetsiz")
+        shot("29a-pc-buyuk-ekran-bekliyor")
+        onNode(hasSetTextAction()).performTextInput("12 çarpı 7 kaç")
+        onNodeWithText("Gönder").performClick()
+        waitForText("84")
+        shot("29b-pc-buyuk-ekran-cevap")
+    }
+
     @Test
     fun theTourAndTheSidePanel() = runDesktopComposeUiTest(1280, 760) {
         val graph = graph()
