@@ -1630,3 +1630,4 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **Sonuç:** PC'de 6 beyin seçeneği oluyor: Qwen 3.5 9B (önerilen), Qwen 3.5 4B, Gemma 4 E4B, Gemma 4 12B, Gemma 4 26B-A4B, Qwen4 35B-A3B. Kurulum sihirbazı yine yalnız önerilen modeli kuruyor (testli).
 - README'ye "Hangi beyin (model)?" tablosu eklendi; lisans tablosu tamamlandı.
 - Ekran galerisi: `build/gallery/52-model-aciklamalari.jpg` (`AppUiTest`: 05-modeller, 05b-modeller-beyinler, 08-ayarlar). Beyinler Ayarlar'da 9B → 4B → E4B → 12B → 26B → 35B sırasıyla listeleniyor.
+- Kalite kapısı: galeri hakemden geçti. Kullanıcı 2026-12-13'te onayladı ("Onaylı").
