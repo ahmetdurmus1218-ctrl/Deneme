@@ -1665,3 +1665,10 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - **Yükleme koruması:** Bellek yetmezse Android, Rick'i hata yakalanamadan kapatabiliyor. Rick yüklemeden önce hangi modeli yüklediğini not ediyor (`llm-guard`, `commit()`). Bir sonraki açılışta not hâlâ duruyorsa o model atlanıp sıradaki kullanılıyor. Kullanıcı Ayarlar'dan yeniden model seçene kadar bu böyle kalıyor. Kurulu başka model yoksa aynı model yeniden deneniyor.
 - Test: `PolicyTest.everyBrainSaysWhatItIs` (12B kilitte, yalnız telefonda, `.litertlm`, 16 GB, ilk kurulum paketinde değil).
 - Görsel değişiklik yok: Modeller ve Ayarlar listesine bir satır daha ekleniyor, ekranların düzeni aynı.
+- **Ek: telefonda Qwen karşılaştırması** (kullanıcı "önce karşılaştır" dedi; aynı altı soru, aynı ayarlar, `litert-community` dosyaları SHA-256 ile doğrulandı):
+  - **Qwen 3.5 4B, 4 bit** (`mixed_int4_gpu_composite_v0190`, 2,7 GB): düşünme kapalı 1/6. Eş/zıt anlam sorusunda soruyu geri yazdı. Düşünme açık 0/6, altı cevabın altısı boş.
+  - **Qwen 3.5 4B, 8 bit** (`int8_gpu_composite_v0190`, 4,4 GB): düşünme kapalı 2/6. Varış saati sorusunu geri yazdı. Düşünme açık 2/6, dört cevap boş.
+  - **Qwen 3.5 9B, 4 bit** (`mixed_int4_gpu_composite_v0190`, 6 GB): düşünme kapalı 4/6 (tren "104", nehir yanlış). Düşünme açık 0/6: cevaplar boş, bir cevap `</think>` tekrarıyla doldu. En fazla bellek 6,7 GB.
+  - Düşünme açıkken LiteRT-LM 0.19 bu Qwen dosyalarında boş cevap veriyor. Rick zor sorularda düşünmeyi açtığı için bu ciddi bir sorun.
+  - Düşünme kapalıyken en iyisi (9B), aynı boydaki Gemma 4 12B ile aynı puanı aldı. Ama ses duymuyor.
+  - **Sonuç:** Telefona Qwen eklenmedi; karar kullanıcıya bırakıldı.
