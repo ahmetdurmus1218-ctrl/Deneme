@@ -257,11 +257,12 @@ karekodun okunma hızı); gerekirse ses seviyesi ve sembol süresi ayarı. v1.8.
 İstek: "Rick'le kod yazıp program oluşturalım; yapılanın görüntüsü ve nasıl kullanıldığının test yeri olsun; GitHub'a iznimle bağlanıp yalnız oraya özgü iş yapsın; kontrol/test aşamaları olsun; telefonda da PC'de de; yapılanı istersem APK ve MSI olarak alayım."
 
 - [ ] **v1.21 — Kod atölyesi** (telefon + PC, internetsiz)
-  - Stüdyo'da "Kod" bölümü: Türkçe istek → Rick tek sayfalık bir web uygulaması yazar (HTML/CSS/JS: hesap makinesi, oyun, liste, form...).
-  - Üç sekme: **Önizleme** (uygulama çalışır, kullanılır), **Kod** (okunur, kopyalanır), **Kontrol** (otomatik denetimler + Rick'in yazdığı küçük testler, geçti/kaldı listesi).
-  - Kapalı kutu: kod, Stüdyo'nun ağı kapalı WebView'unda çalışır (telefonda INTERNET izni yok + `blockNetworkLoads`; PC'de güvenlik duvarı + CSP `connect-src 'none'`). Dosya, kamera, mikrofon erişimi yok.
-  - Konuşarak düzenleme ("butonu kırmızı yap", "skor ekle"), sürüm geçmişi, geri al.
-  - Projeler şifreli depoda; "Dosyaya kaydet" ile .html dışa aktarılır.
+  - Claude gibi çalışır: kullanıcı ne istediğini söyler, Rick **programı verir**. Kod görmek zorunlu değil ("Ayrıntılar" altında durur).
+  - **Ajan döngüsü:** plan → dosyaları yaz → çalıştır → hataları ve test sonuçlarını oku → düzelt → tekrar (en çok N tur). Kontrol aşamaları otomatik; sonuç: "Hazır, 12/12 test geçti" ve **Aç** düğmesi.
+  - **Diller:** web (HTML/CSS/JavaScript/TypeScript) ve **Python** (Pyodide: WebAssembly'de gerçek CPython; numpy, pandas, matplotlib gibi paketlerle). İkisi de telefonda ve PC'de aynı kapalı kutuda (ağı kapalı WebView) çalışır. Pyodide bir kez, onayla ve SHA-256 kilitli indirilir. Sonra ek diller (SQL: sql.js, Lua, Ruby/PHP wasm) aynı yoldan eklenebilir.
+  - **Arka planda sürer:** telefonda ön plan hizmeti (bildirim: "Rick program yazıyor · 3/8"), PC'de pencere kapansa da sistem tepsisinde çalışır. Her adım diske yazılır; Rick ya da telefon kapanırsa kaldığı adımdan devam eder.
+  - Konuşarak değiştirme ("skor ekle"), sürüm geçmişi, geri al. Projeler şifreli depoda.
+  - Dürüst sınır: yerel beyin Claude kadar güçlü değil; yaz-çalıştır-düzelt döngüsü ve testler kaliteyi yükseltir. En iyi sonuç PC'de 26B-A4B ile.
 - [ ] **v1.22 — GitHub, izinle ve tek depoyla sınırlı**
   - Kullanıcı GitHub'da **yalnız bir depoya** yetkili, ince taneli (fine-grained) bir anahtar oluşturur ve Rick'e girer. Anahtar sohbete yazılmaz; Keystore/şifreli depoda durur. Rick o deponun adını kilitler, başka depoya istek yapmaz (hem kodda hem GitHub tarafında sınırlı).
   - Kapı'nın izin listesine `api.github.com` eklenir, yalnız bu iş için ve onayla.
@@ -270,4 +271,3 @@ karekodun okunma hızı); gerekirse ses seviyesi ve sembol süresi ayarı. v1.8.
 - [ ] **v1.23 — Projeden APK ve MSI**
   - İş akışı web uygulamasını sarar: Android WebView kabuğu → APK; Windows WebView2 kabuğu + jpackage → MSI. GitHub Release'e yüklenir.
   - Rick .apk/.exe indirmez (Kapı kuralı). İndirme sayfasını tarayıcıda açar, kullanıcı oradan alır.
-- Sınırlar: kod kalitesi beyne bağlı (PC'de 26B-A4B en iyisi; telefonda E4B küçük işler). Cihazda Python vb. yok; atölye web uygulamalarıyla çalışır.
