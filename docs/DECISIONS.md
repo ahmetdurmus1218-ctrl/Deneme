@@ -1603,4 +1603,5 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
     - Resim 47,9 sn'de bitti.
   - "Durdur" motoru adımın sonunda durduruyor; burada 4,9 sn sürdü (bir adım). Telefonda bir adım daha uzun olabilir. Bu arada ekranda "Durduruyorum…" yazıyor.
 - Ekran galerisi: `build/gallery/51-resim-ilerleme.jpg` (Stüdyo arayüz testi `PictureProgressUiTest` ve gerçek ilk bakış şeridi).
+- Kalite kapısı: galeri hakemden geçti. Kullanıcı 2026-12-13'te onayladı ("Evet").
 
