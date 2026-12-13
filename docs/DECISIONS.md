@@ -1642,3 +1642,26 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **Sınır:** Rick kaldırılırsa Android onun klasörünü siler; yarım dosyalar da gider. Güncelleme (üstüne kurma) yarım dosyaları korur.
 - Test: `GateDownloaderTest.rickKeepsThePieceRecordSoAClearedGateStillContinues` (Kapı'nın kaydı boşken yalnız eksik parça yeniden iner), `theRecordThatTrustsMoreOfTheFileWins`.
 - Görsel değişiklik yok; galeri gerekmiyor.
+
+## D85 — Telefona isteğe bağlı Gemma 4 12B (v1.19.0)
+- Kullanıcı sordu: "Telde Gemma 4 E4B'den iyi, sıkıştırılmış model var mı? Varsa ekleyelim, indirip indirmemek bize kalsın."
+- **Adaylar** (`litert-community`, Hugging Face API, 2026-12-13; telefon Rick'in kullandığı LiteRT-LM biçimini okuyabiliyor):
+  - **Gemma 4 12B** (`gemma-4-12B-it.litertlm`, 6,88 GB, Apache-2.0): metin, resim ve ses; LiteRT-LM 0.17 ve üstü. **Denendi, eklendi.**
+  - **Gemma 4 26B-A4B** (16,9 GB): 16 GB'lık telefonun belleğine sığmaz. Eklenmedi.
+  - **NVIDIA Nemotron 3.5 Bolt E4B** (4,4 GB): E4B'nin üstüne eğitilmiş. Model kartına göre yalnız İngilizce, bağlam 2.048 parça (Rick 8.192 kullanıyor), resim ve ses yok, araç cevaplarında bilinen sorunları var. Eklenmedi.
+  - **Qwen 3.5 9B:** D83'te denenmişti, eklenmedi.
+- **Bu ortamda ölçüm** (`litert-lm` 0.19.2, işlemci, 4 çekirdek; Rick'in ayarları: temperature 0,3, top-k 40; altı Türkçe soru: tren hesabı (136), en uzun nehir, İstanbul'un fethi, sıralama bulmacası (Can), varış saati (13:30), eş/zıt anlam):
+  - **E4B, düşünme kapalı:** 6 sorudan 2'si doğru (tren 115, bulmaca "Mehmet", varış "12:00", nehir yanlış).
+  - **E4B, düşünme açık:** 5 doğru. Nehir için olmayan bir isim uydurdu ("Seyitgazi Nehri").
+  - **12B, düşünme kapalı:** 4 doğru (tren 128; nehir Fırat ama kaynağı uydurma).
+  - **12B, düşünme açık:** 5 doğru; nehirde yine Fırat dedi.
+  - Kısa cevaplarda (Rick'in çoğu cevabı) 12B açıkça daha iyi. Düşünme açıkken ikisi aynı puanı aldı, ama 12B uydurmadı. Bilgi soruları Rick'te zaten Wikipedia'dan cevaplanıyor.
+  - Hız: işlemcide 12B yaklaşık 2–3 kat yavaş. Model kartında telefon ölçümü yok; telefonda ekran kartıyla E4B'nin yarısı kadar hız bekleniyor. Bunun kullanıcının telefonunda ölçülmesi gerekiyor.
+  - Bellek: işlemcide, ağırlık önbelleğiyle en fazla 6,8–7,2 GB. Model kartına göre ekran kartında yaklaşık 7,8 GB. Önbelleksiz yüklemede bu makinenin 15 GB'ı yetmedi.
+  - Rick'in telefonda kullandığı ağırlık önbelleği (`cacheDir`) ilk yüklemede yaklaşık 5,6 GB yer tutuyor. Bu durum açıklamada yazıyor.
+- **Uygulamada:**
+  - `llm-gemma4-12b-litertlm`, grup `llm-android-12b`, `minRamGb` 16, isteğe bağlı. Kurulum sihirbazı yine E4B'yi (ya da E2B'yi) kuruyor. 12B yalnız Ayarlar → Model'den seçilince kullanılıyor.
+  - Kilit dosyası: revizyon `b1a0eaf6…`, SHA-256 `58fd31b7…`. Bu ortamda indirilen dosyanın SHA-256'sıyla aynı. Başka hiçbir öğe değişmedi.
+  - **Yükleme koruması:** Bellek yetmezse Android, Rick'i hata yakalanamadan kapatabiliyor. Rick yüklemeden önce hangi modeli yüklediğini not ediyor (`llm-guard`, `commit()`). Bir sonraki açılışta not hâlâ duruyorsa o model atlanıp sıradaki kullanılıyor. Kullanıcı Ayarlar'dan yeniden model seçene kadar bu böyle kalıyor. Kurulu başka model yoksa aynı model yeniden deneniyor.
+- Test: `PolicyTest.everyBrainSaysWhatItIs` (12B kilitte, yalnız telefonda, `.litertlm`, 16 GB, ilk kurulum paketinde değil).
+- Görsel değişiklik yok: Modeller ve Ayarlar listesine bir satır daha ekleniyor, ekranların düzeni aynı.

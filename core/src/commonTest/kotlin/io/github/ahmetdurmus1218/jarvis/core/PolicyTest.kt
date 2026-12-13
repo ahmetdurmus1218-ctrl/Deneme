@@ -83,10 +83,16 @@ class PolicyTest {
             assertNotNull(about, "${b.id} has a description")
             assertTrue(about.length in 40..400, "${b.id}: ${about.length} characters")
         }
-        // The new PC choices (D83) are in the lock.
-        for (id in listOf("llm-qwen35-4b-q4km", "llm-gemma4-26b-a4b-qat")) {
+        // The new PC choices (D83) and the phone's 12B (D85) are in the lock.
+        for (id in listOf("llm-qwen35-4b-q4km", "llm-gemma4-26b-a4b-qat", "llm-gemma4-12b-litertlm")) {
             assertNotNull(ModelRegistry.bundled.byId(id), id)
         }
+        // The phone's 12B runs only on the phone, in LiteRT-LM's format, and asks for a 16 GB phone.
+        val phone12 = ModelRegistry.bundled.byId("llm-gemma4-12b-litertlm")!!
+        assertEquals(listOf("android"), phone12.platforms)
+        assertTrue(phone12.fileName.endsWith(".litertlm"))
+        assertEquals(16, phone12.minRamGb)
+        assertTrue(ModelRegistry.bundled.recommendedBundle(Platform.ANDROID, 16.0).none { it.id == phone12.id })
         // Optional brains never slip into the first-run bundle: the wizard still offers one model.
         for (ram in listOf(8.0, 12.0, 16.0)) {
             for (p in Platform.entries) {

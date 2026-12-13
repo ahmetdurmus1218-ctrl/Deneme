@@ -19,6 +19,24 @@
       "about": "Google'ın telefon için yaptığı Gemma 4 E4B, 4 bit sıkıştırılmış. Resim görür, sesi kendisi duyar. 12 GB ve üstü RAM'li telefonlar için önerilen beyin."
     },
     {
+      "id": "llm-gemma4-12b-litertlm",
+      "kind": "llm",
+      "platforms": [
+        "android"
+      ],
+      "title": "Gemma 4 12B (LiteRT-LM, güçlü ama yavaş)",
+      "group": "llm-android-12b",
+      "minRamGb": 16,
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "litert-community/gemma-4-12B-it-litert-lm",
+        "file": "gemma-4-12B-it.litertlm"
+      },
+      "about": "Google'ın Gemma 4 12B modeli, telefon için 4 bit sıkıştırılmış. E4B'den daha bilgili ve hesapta daha dikkatli; resim görür, sesi duyar. Yaklaşık iki kat yavaş cevap verir. 16 GB RAM'li telefonlar için; ilk açılışta birkaç GB ek geçici yer kullanır."
+    },
+    {
       "id": "llm-gemma4-e2b-litertlm",
       "kind": "llm",
       "platforms": [

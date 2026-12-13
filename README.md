@@ -154,6 +154,7 @@ Hepsi sıkıştırılmış (4 bit ya da 2 bit) dosyalardır; boyutlar diskte kap
 | PC | Gemma 4 26B-A4B | 14,4 GB | Daha da bilgili; uzman karışımı olduğu için boyuna göre hızlı; 16 GB RAM ister |
 | PC | Qwen4 35B-A3B | 16,2 + 11,5 GB | Bilgisi en geniş, en yavaşı |
 | Telefon | Gemma 4 E4B (önerilen, 12 GB+ RAM) | 3,7 GB | Resim görür, ses duyar |
+| Telefon | Gemma 4 12B | 6,9 GB | Daha bilgili, hesapta daha dikkatli; yaklaşık iki kat yavaş; 16 GB RAM ister |
 | Telefon | Gemma 4 E2B | 2,6 GB | Daha az RAM'li telefonlar |
 
 Resim gören PC modellerinin küçük bir "görme eklentisi" (0,2–1,2 GB) vardır; resim sormayacaksanız indirmeniz gerekmez.
@@ -374,6 +375,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Gemma 4 E4B / E2B (LiteRT-LM) | `litert-community` (Hugging Face) | Apache-2.0 |
 | Qwen 3.5 9B Q4_K_M (GGUF) | `unsloth/Qwen3.5-9B-GGUF` | Apache-2.0 |
 | Gemma 4 E4B Q4_0 (GGUF) | `ggml-org/gemma-4-E4B-it-GGUF` | Apache-2.0 |
+| Gemma 4 12B (LiteRT-LM, telefonda isteğe bağlı) | `litert-community/gemma-4-12B-it-litert-lm` | Apache-2.0 |
 | Gemma 4 12B QAT Q4_0 ve Gemma 4 26B-A4B QAT Q4_0 (GGUF, PC'de isteğe bağlı) | `google/gemma-4-12B-it-qat-q4_0-gguf`, `google/gemma-4-26B-A4B-it-qat-q4_0-gguf` (Google'ın kendi dosyaları) | Apache-2.0 |
 | Qwen 3.5 4B Q4_K_M, Qwen4 35B-A3B UD-Q2_K_XL (GGUF, PC'de isteğe bağlı) | `unsloth/Qwen3.5-4B-GGUF`, `unsloth/Qwen4-35B-A3B-GGUF` | Apache-2.0 |
 | Whisper small (sherpa-onnx) | `csukuangfj/sherpa-onnx-whisper-small` | MIT (OpenAI Whisper) |

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T08:32:07Z",
+  "generatedAt": "2026-12-13T10:12:24Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -21,6 +21,25 @@
       "origin": "hf:litert-community/gemma-4-E4B-it-litert-lm@e6a3892a8c22cf87ff99583996149cf3cb32452b/gemma-4-E4B-it.litertlm",
       "host": "huggingface.co",
       "about": "Google'ın telefon için yaptığı Gemma 4 E4B, 4 bit sıkıştırılmış. Resim görür, sesi kendisi duyar. 12 GB ve üstü RAM'li telefonlar için önerilen beyin."
+    },
+    {
+      "id": "llm-gemma4-12b-litertlm",
+      "kind": "llm",
+      "platforms": [
+        "android"
+      ],
+      "title": "Gemma 4 12B (LiteRT-LM, güçlü ama yavaş)",
+      "group": "llm-android-12b",
+      "minRamGb": 16,
+      "license": "apache-2.0",
+      "about": "Google'ın Gemma 4 12B modeli, telefon için 4 bit sıkıştırılmış. E4B'den daha bilgili ve hesapta daha dikkatli; resim görür, sesi duyar. Yaklaşık iki kat yavaş cevap verir. 16 GB RAM'li telefonlar için; ilk açılışta birkaç GB ek geçici yer kullanır.",
+      "url": "https://huggingface.co/litert-community/gemma-4-12B-it-litert-lm/resolve/b1a0eaf69dc0e624ba7372a3e9a83d75f08a449d/gemma-4-12B-it.litertlm",
+      "fileName": "gemma-4-12B-it.litertlm",
+      "size": 6883278368,
+      "sha256": "58fd31b778ca2c21c80d634fb34fc5a89d11d563a38dfd3cbf1b40dbf252a8b6",
+      "revision": "b1a0eaf69dc0e624ba7372a3e9a83d75f08a449d",
+      "origin": "hf:litert-community/gemma-4-12B-it-litert-lm@b1a0eaf69dc0e624ba7372a3e9a83d75f08a449d/gemma-4-12B-it.litertlm",
+      "host": "huggingface.co"
     },
     {
       "id": "llm-gemma4-e2b-litertlm",

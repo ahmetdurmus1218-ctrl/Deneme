@@ -42,7 +42,18 @@ class LiteRtLmEngine(
     private val onLoadFailed: (LockedItem, Throwable) -> Unit,
     /** The window asked of LiteRT-LM (Gemma 4 E-models take up to 32k); null = the model file's default. */
     private val maxNumTokens: Int? = null,
+    /** Called around every load, so a phone that kills Rick for lack of memory mid-load is remembered. */
+    private val loadGuard: LoadGuard = LoadGuard.None,
 ) : LlmEngine, VisionLlm {
+    interface LoadGuard {
+        fun starting(item: LockedItem)
+        fun finished(item: LockedItem)
+        object None : LoadGuard {
+            override fun starting(item: LockedItem) {}
+            override fun finished(item: LockedItem) {}
+        }
+    }
+
     @Volatile private var engine: Engine? = null
     @Volatile private var backendName: String = ""
     private val lock = Mutex()
@@ -88,6 +99,15 @@ class LiteRtLmEngine(
     override fun contextTokens(): Int = loadedWindow ?: DEFAULT_WINDOW
 
     private fun load(attempts: List<Pair<Boolean, Backend>>, window: Int? = maxNumTokens, audio: Boolean = false): Engine? {
+        loadGuard.starting(item)
+        try {
+            return loadAny(attempts, window, audio)
+        } finally {
+            loadGuard.finished(item)
+        }
+    }
+
+    private fun loadAny(attempts: List<Pair<Boolean, Backend>>, window: Int?, audio: Boolean): Engine? {
         for ((withVision, backend) in attempts) {
             var e: Engine? = null
             try {
@@ -326,10 +346,34 @@ class LiteRtLmEngine(
 
 /**
  * Chooses the Android model: the one picked in Settings, else Gemma 4 E4B when the phone has at
- * least 12 GB RAM, else E2B. A model that failed to load is skipped for the rest of the session.
+ * least 12 GB RAM, else E2B. A model that failed to load is skipped for the rest of the session;
+ * one that took Rick down while loading is skipped until the user picks a model again.
  */
 class AndroidLlm(private val context: Context, private val storage: AndroidModelStorage) {
     private val failed = mutableSetOf<String>()
+
+    /**
+     * A big model (Gemma 4 12B) can need more memory than a phone has; Android then kills Rick while
+     * it loads, before any error can be caught. The model being loaded is written down first; if the
+     * mark is still there at the next start, that model is skipped (the next one is used) until the
+     * user picks a model again in Settings.
+     */
+    private val guardPrefs = context.getSharedPreferences("llm-guard", Context.MODE_PRIVATE)
+    private val crashed: MutableSet<String> = guardPrefs.getStringSet("crashed", emptySet()).orEmpty().toMutableSet().apply {
+        guardPrefs.getString("loading", null)?.let { add(it) }
+        guardPrefs.edit().remove("loading").putStringSet("crashed", toSet()).commit()
+    }
+    private val guard = object : LiteRtLmEngine.LoadGuard {
+        // commit(): on disk before the load starts, since the process may not survive it.
+        override fun starting(item: LockedItem) { guardPrefs.edit().putString("loading", item.id).commit() }
+        override fun finished(item: LockedItem) { guardPrefs.edit().remove("loading").apply() }
+    }
+
+    private fun noteChoice(chosenId: String?) {
+        if (guardPrefs.getString("chosen", null) == chosenId) return
+        crashed.clear()
+        guardPrefs.edit().putString("chosen", chosenId).putStringSet("crashed", emptySet()).apply()
+    }
     private var cached: LiteRtLmEngine? = null
     private var cachedWindow: Int? = null
 
@@ -340,8 +384,11 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
 
     @Synchronized
     fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false): LlmEngine? {
-        val installed = registry.forPlatform(Platform.ANDROID)
+        noteChoice(chosenId)
+        val usable = registry.forPlatform(Platform.ANDROID)
             .filter { it.kind == "llm" && it.id !in failed && storage.isInstalled(it) }
+        // Nothing else is installed: the model is tried again rather than having no brain at all.
+        val installed = usable.filter { it.id !in crashed }.ifEmpty { usable }
         if (installed.isEmpty()) return null
         val choice = installed.firstOrNull { it.id == chosenId }
             ?: installed.firstOrNull { it.group == "llm-android-e4b" && ramGb >= 11.5 }
@@ -356,7 +403,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
                     failed += item.id
                     cached = null
                 }
-            }, maxNumTokens = window)
+            }, maxNumTokens = window, loadGuard = guard)
         }
         return cached
     }
