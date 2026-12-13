@@ -49,7 +49,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  * for claps here, on the device; nothing is recorded or kept.
  */
 @Composable
-fun SleepScreen(bridge: PlatformBridge, settings: Settings, onWake: () -> Unit) {
+fun SleepScreen(
+    bridge: PlatformBridge,
+    settings: Settings,
+    /** Something big is running (a picture, a download): only claps and taps wake, no speech model is loaded. */
+    light: Boolean = false,
+    onWake: () -> Unit,
+) {
     var phase by remember { mutableStateOf(Phase.SLEEP) }
     var micOk by remember { mutableStateOf<Boolean?>(null) }
     var heard by remember { mutableStateOf("") }
@@ -67,7 +73,8 @@ fun SleepScreen(bridge: PlatformBridge, settings: Settings, onWake: () -> Unit) 
     }
     LaunchedEffect(Unit) {
         // Load speech recognition now, so "uyan" is understood right after the claps.
-        if (settings.wakeMode != WAKE_CLAP_ONLY) bridge.speechInput?.warmUp()
+        val clapOnly = light || settings.wakeMode == WAKE_CLAP_ONLY
+        if (!clapOnly) bridge.speechInput?.warmUp()
         val mic = bridge.micStream
         while (true) {
             if (mic == null) { micOk = false; return@LaunchedEffect }
@@ -82,7 +89,7 @@ fun SleepScreen(bridge: PlatformBridge, settings: Settings, onWake: () -> Unit) 
             if (micOk != true) return@LaunchedEffect
             claps.await()
             mic.stop()
-            if (settings.wakeMode == WAKE_CLAP_ONLY) { onWake(); return@LaunchedEffect }
+            if (clapOnly) { onWake(); return@LaunchedEffect }
             // Claps heard: now "uyan" (the recognizer itself gives up after ~8 s of silence).
             phase = Phase.PHRASE
             status = "Dinliyorum…"
@@ -143,6 +150,15 @@ fun SleepScreen(bridge: PlatformBridge, settings: Settings, onWake: () -> Unit) 
 }
 
 private enum class Phase { SLEEP, PHRASE }
+
+/** When sleep may start and what waking may load (D86). */
+object SleepPolicy {
+    fun mayStartTimer(sleeping: Boolean, waking: Boolean, wizard: Boolean, downloading: Boolean, drawing: Boolean, afterMin: Int): Boolean =
+        !sleeping && !waking && !wizard && !downloading && !drawing && afterMin > 0
+
+    /** The spoken greeting loads the voice model: not next to a picture model at work. */
+    fun mayGreetAloud(drawing: Boolean): Boolean = !drawing
+}
 
 const val WAKE_CLAP_AND_PHRASE = "alkis+soz"
 const val WAKE_CLAP_ONLY = "alkis"

@@ -375,6 +375,8 @@ class JarvisController(
             delay(OPEN_LISTEN_DELAY_MS)
             val present = if (appVisible) appAwake else floating
             if (!present || _mode.value != CoreMode.IDLE || askJob?.isActive == true || queued > 0 || MicUse.taken) return@launch
+            // A picture is being drawn: the speech model is not loaded next to the picture model (D86).
+            if (studio?.busy?.value == true) return@launch
             if (bridge.micStream?.permitted != true) return@launch
             if (bridge.speechInput?.isAvailable() != true) return@launch
             startListening(quiet = true)
@@ -861,7 +863,7 @@ class JarvisController(
             showGuide(
                 clean, null, tour,
                 "Kısaca: Rick sekmesinde konuşursunuz, Stüdyo'da sesle ya da fotoğraftan 3D çizim, şema ve grafik yaparım, " +
-                    "Araçlar'da yapılacaklar, kitaplık ve bağlantı var, Hafıza'da bildiklerim, Sistem'de modeller ve ayarlar. Birine dokunun, açayım.",
+                    "yazı kutusunun yanındaki ＋ düğmesinde kamera, kitaplık ve diğer araçlar var, Ayarlar'da modeller, hafıza ve gizlilik. Birine dokunun, açayım.",
             )
             return
         }

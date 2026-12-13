@@ -1672,3 +1672,42 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Düşünme açıkken LiteRT-LM 0.19 bu Qwen dosyalarında boş cevap veriyor. Rick zor sorularda düşünmeyi açtığı için bu ciddi bir sorun.
   - Düşünme kapalıyken en iyisi (9B), aynı boydaki Gemma 4 12B ile aynı puanı aldı. Ama ses duymuyor.
   - **Sonuç:** Telefona Qwen eklenmedi; karar kullanıcıya bırakıldı.
+
+## D86 — Resim çizilirken uyku yok; uyanınca Rick kapanmasın (v1.20.0)
+- Kullanıcının bildirdiği: uzun bir resim çizimi sırasında uyku ekranı açılıyordu. Alkışla ya da dokunarak uyandırınca Rick kapanıyor, yarım kalan resim de gidiyordu.
+- **Neden:**
+  - Uyku zamanlayıcısı yalnız sohbete ve indirmelere bakıyordu, Stüdyo'daki çizimi görmüyordu.
+  - Uyku ekranı Whisper'ı ısıtıyor. Uyanış da ses tanıma ve sesi yüklüyor.
+  - Bu modeller, belleği dolduran resim modelinin yanına yükleniyor. Android bellek yetmeyince uygulamayı kapatıyor; bu bir hata değil, Android'in kendi kararı. Ayarlar → Rick hakkında → "Rick neden kapandı?" bölümü bu nedeni gösteriyor.
+- **Düzeltme:**
+  - `SleepPolicy.mayStartTimer`: çizim ya da indirme sürerken uyku zamanlayıcısı hiç başlamıyor. Zaman dolduğunda da bir kez daha kontrol ediliyor.
+  - Kullanıcı çizim sırasında kendisi "uyu" derse uyku ekranı hafif açılıyor (`light`): yalnız alkış dinleniyor, Whisper yüklenmiyor. Uyanınca selam yalnız ekranda gösteriliyor, seslendirilmiyor (`SleepPolicy.mayGreetAloud`).
+  - Çizim sürerken "açılınca hemen dinle" de çalışmıyor.
+- Test: `SleepPolicyTest`.
+
+## D87 — Sade arayüz: üç sekme, araçlar ＋ altında, Ayarlar bir liste (v1.20.0)
+- Kullanıcı: "Uygulama daha sade olmalı, çok karışık, göz yoruyor; sekmeler bile." Üç taslak çizildi (A: üç sekme, B: tek ekran, C: beş sekme, sade). Kullanıcı A'yı seçti.
+- En çok kullandıkları: Kamera / video, el kontrolü / uyku, kitaplık / belgeler.
+- **Sekmeler:** Rick · Stüdyo · Ayarlar (`Guide.Tab`). Araçlar, Hafıza ve Sistem sekmeleri kaldırıldı.
+- **Rick sekmesi:**
+  - Yazı kutusunun solunda ＋ düğmesi var; alttan bir sayfa açıyor (`ToolsSheet`).
+  - Sayfanın üstünde altı büyük kutu var: Kamera, Video ve ses, Kitaplık, El kontrolü, Uyku modu, Belge ekle.
+  - Altta "Diğer" listesi var. Acil durum en üstte ve kırmızı.
+  - Eski 🆘, 📷 ve ☰ düğmeleri bu sayfaya taşındı: Resim seç, Ekranı göster (PC), Kahve falı.
+  - Üst satır sadeleşti: "Rick" ve altında "● Hazır · internetsiz", sağda sürekli dinleme düğmesi ve geçmiş.
+  - Saat, SOHBET çipi, büyük "HAZIR" yazısı ve "Model:" satırı kaldırıldı. Sohbet modu Ayarlar → Ses ve dinleme'de, model adı Ayarlar → Beyin'de.
+  - Yazı varken "Gönder", yokken mikrofon düğmesi görünüyor.
+- **Stüdyo:**
+  - Bölüm çubuğu (Resim · 3D · Şema · Grafik · Görselden) kaldırıldı. Tek kutu her şeyi çiziyor; `Studio.draw` zaten kendisi yönlendiriyordu.
+  - Boş Stüdyo'da her türden örnek gösteriliyor.
+  - Yazı kutusunun üstünde "🖼 Fotoğraftan" düğmesi var (PC'de ayrıca "🖥 Ekrandan").
+  - Resim kalitesi seçimi ve indirme teklifleri yalnız resim çizilebilecekken görünüyor. Derinlik modeli teklifi yalnız fotoğraftan çizim yapılınca görünüyor.
+- **Ayarlar:** gruplu, sade bir liste (`SettingsHome`, `SettingsPage`):
+  - RICK: Beyin, Modeller, Ses ve dinleme, Görünüm, Uyanış.
+  - SİZ: Hakkımda, Öğrendikleri, Belgeler.
+  - GİZLİLİK: Ağ kaydı, İnternet ve güvenlik, ve listenin üstünde doğrudan "Tam offline mod" anahtarı.
+  - DİĞER: Rick hakkında.
+  - Her satır kendi sayfasını açıyor, "‹ Ayarlar" ile geri dönülüyor. `SettingsScreen` aynı blokları sayfalara bölüyor; `page = null` hepsini gösteriyor.
+- **Rehber (D62):** yerlerin yolları yeni düzene göre değişti ("Rick → Yapılacaklar", "Stüdyo → Fotoğraftan", "Ayarlar → Ses ve dinleme"). Adımlar da öyle: "…yazı kutusunun yanındaki ＋ düğmesine, oradan "X" satırına dokunun." "Aç ve başlat" aracı doğrudan açıyor.
+- Tema renkleri değişmedi (kullanıcının seçimi). Daha az çerçeve, daha büyük yazı, tek vurgu rengi.
+- Test: `GuideTest.stepsNameTheTabAndSection`, masaüstü arayüz testleri (yeni galeri: `26-arac-menusu`, `27-ayarlar-listesi`, `28-ogrendikleri`, `08-ayarlar`, `08g-ayarlar-ses`).

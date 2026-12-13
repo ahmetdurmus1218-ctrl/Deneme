@@ -50,13 +50,15 @@ import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene
 import io.github.ahmetdurmus1218.jarvis.ui.CoreMode
 import io.github.ahmetdurmus1218.jarvis.ui.JarvisController
 import io.github.ahmetdurmus1218.jarvis.ui.PlatformBridge
-import io.github.ahmetdurmus1218.jarvis.ui.components.Segments
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The Studio's four sections (D61). */
+/**
+ * The kinds of drawing (D61). Since D87 the Studio has no section bar: one box draws any of them
+ * (the core routes), and these only give the example ideas; [IMAGE] means "start from a photo".
+ */
 enum class StudioSection(val label: String, val placeholder: String, val examples: List<String>) {
     PICTURE("Resim", "Ne çizeyim? Ne derseniz çizerim…", listOf("Gün batımında sahilde koşan beyaz bir at", "Karlı dağlarda ahşap bir kulübe", "Uzayda süzülen bir astronot", "Yağmurlu gecede İstanbul sokakları", "Kedinin yağlı boya portresi", "Fütüristik bir şehir")),
     THREE_D("3D", "Ne çizeyim? (ör. güneş sistemi, DNA, ev…)", listOf("Güneş sistemini çiz", "DNA'yı 3D çiz", "Oksijen atomu çiz", "Su molekülünü göster", "Bir ev çiz", "3 kırmızı küp çiz")),
@@ -74,6 +76,11 @@ enum class StudioSection(val label: String, val placeholder: String, val example
         }
     }
 }
+
+/** The ideas on an empty Studio: pictures first where a picture model can be had, then one of every other kind. */
+internal fun firstIdeas(pictures: Boolean): List<String> =
+    (if (pictures) StudioSection.PICTURE.examples.take(3) else emptyList()) +
+        listOf("Güneş sistemini çiz", "Su döngüsünü şemayla çiz", "elma 3, armut 5, muz 2,5 grafiği", "DNA'yı 3D çiz")
 
 /** What to tweak once something is drawn. */
 private fun editsFor(scene: StudioScene?): List<String> = when {
@@ -115,10 +122,8 @@ fun StudioScreen(
     val mode by controller.mode.collectAsState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    var section by remember { mutableStateOf(initial ?: if (scene == null && bridge.pictures != null) StudioSection.PICTURE else StudioSection.of(scene?.mode)) }
-    LaunchedEffect(initial) { if (initial != null) section = initial }
-    // A new drawing shows its own section (a chart switches to "Grafik").
-    LaunchedEffect(scene?.mode) { if (scene != null && section != StudioSection.IMAGE) section = StudioSection.of(scene?.mode) }
+    // "Fotoğraftan" was asked for (the guide, D87): the photo button is lit until it is used.
+    var photoAsked by remember(initial) { mutableStateOf(initial == StudioSection.IMAGE) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var fps by remember { mutableStateOf<Int?>(null) }
@@ -179,12 +184,10 @@ fun StudioScreen(
     }
 
     Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
-        Segments(StudioSection.entries.map { it.label }, section.ordinal, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { section = StudioSection.entries[it] }
         // The canvas.
         Box(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)
-                .background(JarvisColors.Background, RoundedCornerShape(16.dp))
-                .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(16.dp)),
+            Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                .background(JarvisColors.Surface, RoundedCornerShape(20.dp)),
         ) {
             if (scene?.mode == StudioScene.MODE_VIDEO) {
                 StudioVideo(scene!!, bridge, Modifier.fillMaxSize().padding(4.dp))
@@ -203,8 +206,8 @@ fun StudioScreen(
                 Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Ne çizelim?", color = JarvisColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (section == StudioSection.IMAGE) "Kâğıda çizdiğiniz bir şeyin ya da bir nesnenin fotoğrafını verin." else "Söyleyin ya da yazın; aşağıdaki örneklerden birine de dokunabilirsiniz.",
-                        color = JarvisColors.TextDim, fontSize = 13.sp,
+                        if (photoAsked) "Kâğıda çizdiğiniz bir şeyin ya da bir nesnenin fotoğrafını verin: aşağıdaki \"Fotoğraftan\" düğmesi." else "Bir resim, 3D model, şema ya da grafik: söyleyin ya da yazın. Fotoğraftan da çizebilirim.",
+                        color = JarvisColors.TextDim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }
@@ -265,42 +268,47 @@ fun StudioScreen(
         (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.PICTURE -> " · resim modeli"; Studio.How.NONE -> "" } + (if (e.ms > 0) " · ${e.ms} ms" else "") })?.let {
             Text(it, color = if (message != null) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
-        // Ideas: what to draw, or what to change in this drawing.
-        val ideas = if (section == StudioSection.IMAGE) emptyList() else (editsFor(scene).takeIf { scene != null && StudioSection.of(scene?.mode) == section } ?: section.examples)
+        // Ideas: what to draw (a few of every kind), or what to change in this drawing.
+        val ideas = if (scene != null) editsFor(scene) else firstIdeas(bridge.pictures != null)
         if (ideas.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ideas.forEach { idea ->
                     Text(
-                        idea, color = JarvisColors.Text, fontSize = 12.sp,
-                        modifier = Modifier.background(JarvisColors.SurfaceHigh, RoundedCornerShape(50)).border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(50))
-                            .clickable(enabled = !busy) { send(idea) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                        idea, color = JarvisColors.Text, fontSize = 13.sp,
+                        modifier = Modifier.background(JarvisColors.SurfaceHigh, RoundedCornerShape(50))
+                            .clickable(enabled = !busy) { send(idea) }.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
             }
         }
-        if (section == StudioSection.IMAGE) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !busy, onClick = {
-                    scope.launch { bridge.pickImageJpeg()?.let { controller.studioFromImage(it, input.trim()); input = "" } }
-                }) { Text("🖼 Fotoğraf seç") }
-                if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) {
-                    OutlinedButton(enabled = !busy, onClick = {
-                        scope.launch { bridge.screenshotJpeg()?.let { controller.studioFromImage(it, input.trim()); input = "" } }
-                    }) { Text("🖥 Ekrandan") }
-                }
+        // A picture's quality and the models to download, only where a picture is (or can be) drawn.
+        val pictureTime = scene == null || flat
+        if (pictureTime) bridge.pictures?.takeIf { it.quickChoice }?.let { p -> QuickChoice(p, enabled = !busy) }
+        if (pictureTime) bridge.pictures?.let { p -> if (installer != null) PictureOffer(p, installer, pictureItems) }
+        if (pictureTime) bridge.videos?.let { v -> if (installer != null) VideoOffer(v, installer, videoItems) }
+        // From a photo: the photo button (and the screen on the PC); the depth model once photos are used.
+        val fromPhoto = photoAsked || history.lastOrNull()?.how.let { it == Studio.How.TRACE || it == Studio.How.DEPTH }
+        if (fromPhoto) bridge.depth?.let { depth -> if (installer != null) DepthOffer(depth, installer, depthItems) }
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val pick: () -> Unit = {
+                scope.launch { bridge.pickImageJpeg()?.let { photoAsked = false; controller.studioFromImage(it, input.trim()); input = "" } }
             }
-            bridge.depth?.let { depth -> if (installer != null) DepthOffer(depth, installer, depthItems) }
+            if (photoAsked) Button(enabled = !busy, onClick = pick) { Text("🖼 Fotoğraftan") }
+            else OutlinedButton(enabled = !busy, onClick = pick) { Text("🖼 Fotoğraftan") }
+            if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) {
+                OutlinedButton(enabled = !busy, onClick = {
+                    scope.launch { bridge.screenshotJpeg()?.let { photoAsked = false; controller.studioFromImage(it, input.trim()); input = "" } }
+                }) { Text("🖥 Ekrandan") }
+            }
         }
-        if (section == StudioSection.PICTURE) bridge.pictures?.takeIf { it.quickChoice }?.let { p -> QuickChoice(p, enabled = !busy) }
-        if (section == StudioSection.PICTURE) bridge.pictures?.let { p -> if (installer != null) PictureOffer(p, installer, pictureItems) }
-        if (section == StudioSection.PICTURE) bridge.videos?.let { v -> if (installer != null) VideoOffer(v, installer, videoItems) }
         // The box: type, or press the microphone and say it.
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, singleLine = true,
-                placeholder = { Text(section.placeholder, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(if (photoAsked) "Ne olduğunu yazın (isteğe bağlı)" else "Ne çizeyim?", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (section != StudioSection.IMAGE) send(input) }),
+                keyboardActions = KeyboardActions(onSend = { send(input) }),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f).semantics { contentDescription = "Stüdyo isteği" },
             )
             if (micAvailable) {
@@ -311,7 +319,7 @@ fun StudioScreen(
                     contentAlignment = Alignment.Center,
                 ) { Text("🎙", fontSize = 18.sp) }
             }
-            if (section != StudioSection.IMAGE) Button(enabled = !busy && input.isNotBlank(), onClick = { send(input) }) { Text("Çiz") }
+            Button(enabled = !busy && input.isNotBlank(), onClick = { send(input) }) { Text("Çiz") }
         }
     }
 }

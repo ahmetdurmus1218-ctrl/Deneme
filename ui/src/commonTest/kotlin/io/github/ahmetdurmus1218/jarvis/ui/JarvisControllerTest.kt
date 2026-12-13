@@ -228,7 +228,7 @@ class JarvisControllerTest {
         advanceUntilIdle()
         val card = c.turns.value.last()
         assertEquals(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS, card.guide)
-        assertTrue(card.scenes.single().sahne.ses.startsWith("Bunun yeri: Sistem → Modeller"))
+        assertTrue(card.scenes.single().sahne.ses.startsWith("Bunun yeri: Ayarlar → Modeller"))
         c.send("göster")
         advanceUntilIdle()
         assertEquals(GuideNav.Show(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS), navs.last())

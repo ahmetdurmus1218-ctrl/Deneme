@@ -170,7 +170,7 @@ class AppUiTest {
         click("Sohbete geç")
 
         // 2. Chat: greeting, quick command, tool call with a verified number, knowledge question without sources
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
         waitForText("efendim.", substring = true)
         shot("02c-sohbet-karsilama")
         ask("Saat kaç?")
@@ -189,7 +189,8 @@ class AppUiTest {
         waitForText("Peki, yapmıyorum.")
 
         // 2b. 🆘 opens the built-in emergency screen (no model, no book, no network); KAPAT closes it.
-        click(rule.onNodeWithContentDescription("Acil durum"))
+        click(rule.onNodeWithContentDescription("Araçlar"))
+        click("Acil durum")
         waitForText("🆘 ACİL DURUM")
         waitForText("Acil çağrı: ambulans, itfaiye, polis, jandarma")
         waitForText("ÇÖK – KAPAN – TUTUN", substring = true)
@@ -197,9 +198,9 @@ class AppUiTest {
         click("KAPAT")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("🆘 ACİL DURUM").fetchSemanticsNodes().isEmpty() }
 
-        // 3. Sistem → Modeller → approval screen → reject
-        rule.onNodeWithText("Sistem").performClick()
-        rule.onNodeWithText("Modeller").performClick()
+        // 3. Ayarlar → Modeller → approval screen → reject
+        rule.onNodeWithText("Ayarlar").performClick()
+        rule.onNodeWithText("Modeller").performScrollTo().performClick()
         waitForText("İndirme yolu: rick-kapi (test)")
         shot("05-modeller")
         // Every brain says what it is before it is downloaded (D83): the PC's optional models are listed with it.
@@ -215,18 +216,19 @@ class AppUiTest {
         waitForText("Onay verilmedi: Onay ekranında reddedildi")
 
         // 4. Network log shows the refused request; nothing was downloaded
-        rule.onNodeWithText("Ağ kaydı").performClick()
+        rule.onNodeWithText("‹ Ayarlar").performClick()
+        rule.onNodeWithText("Ağ kaydı").performScrollTo().performClick()
         waitForText("Sonuç: reddedildi", substring = true)
         shot("07-ag-kayit-defteri")
 
         // 5. Smart home by voice: the coffee machine starts, a notice appears; the Ev panel shows it.
         rule.onNodeWithText("Rick").performClick()
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
         ask("Rick, bana bol köpüklü bir Türk kahvesi yap")
         waitForText("Hemen efendim.", substring = true)
         waitForText("TÜRK KAHVESİ · PİŞİYOR", substring = true)
         shot("08a-ev-kahve")
-        rule.onNodeWithText("Araçlar").performClick()
+        click(rule.onNodeWithContentDescription("Araçlar"))
         click("Ev")
         waitForText("SİMÜLASYON")
         waitForText("Hazırlanıyor…", substring = true)
@@ -234,10 +236,9 @@ class AppUiTest {
         click("KAPAT")
 
         // Library by voice, then the panel.
-        rule.onNodeWithText("Rick").performClick()
         ask("Rick, kitaplığıma Davranış'ı ekle")
         waitForText("Tamamdır efendim, Davranış kitaplığınıza eklendi.")
-        rule.onNodeWithText("Araçlar").performClick()
+        click(rule.onNodeWithContentDescription("Araçlar"))
         click("Kitaplık")
         waitForText("📚 KİTAPLIK")
         waitForText("okunacak", substring = true)
@@ -245,10 +246,9 @@ class AppUiTest {
         click("KAPAT")
 
         // To-do by voice and the offline daily briefing (its card goes back to Rick and asks).
-        rule.onNodeWithText("Rick").performClick()
         ask("Rick, not al: süt al")
         waitForText("Listeye ekledim: Süt al.")
-        rule.onNodeWithText("Araçlar").performClick()
+        click(rule.onNodeWithContentDescription("Araçlar"))
         shot("08c2-araclar")
         click("Günlük brifing")
         waitForText("Hepsi bu kadar. İyi bir gün dilerim.", substring = true)
@@ -274,12 +274,18 @@ class AppUiTest {
         waitForText("EFEKTLER")
         shot("16-el-efekt-ayarlari")
         click("← GERİ")
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
 
-        // 7. Sistem → Ayarlar
-        rule.onNodeWithText("Sistem").performClick()
+        // 7. Ayarlar: a plain list (D87), each row its own page.
         rule.onNodeWithText("Ayarlar").performClick()
-        waitForText("Tam offline mod (tüm indirmeler kapalı)")
+        waitForText("Tam offline mod")
+        waitForText("Hakkımda")
         shot("08-ayarlar")
+        rule.onNodeWithText("Ses ve dinleme").performScrollTo().performClick()
+        waitForText("Sesli yanıt")
+        shot("08g-ayarlar-ses")
+        rule.onNodeWithText("‹ Ayarlar").performClick()
+        rule.onNodeWithText("İnternet ve güvenlik").performScrollTo().performClick()
+        waitForText("Tam offline mod (tüm indirmeler kapalı)")
     }
 }

@@ -58,14 +58,14 @@ class WideUiTest {
     fun theTourAndTheSidePanel() = runDesktopComposeUiTest(1280, 760) {
         val graph = graph()
         setContent { Box(Modifier.fillMaxSize().testTag("app")) { JarvisApp(graph) { "" } } }
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
         // The side panel of a wide window.
         waitForText("SON ÇİZİM")
         onNode(hasSetTextAction()).performTextInput("Ne yapabilirim burada?")
         onNodeWithText("Gönder").performClick()
         waitForText("Nereden başlamak istersiniz?")
         shot("29-pc-genis-tur")
-        onNodeWithText("Araçlar → Yapılacaklar").performClick()
+        onNodeWithText("Rick → Yapılacaklar").performClick()
         waitForText("Yapılacaklar", substring = true)
         shot("30-pc-yapilacaklar")
     }

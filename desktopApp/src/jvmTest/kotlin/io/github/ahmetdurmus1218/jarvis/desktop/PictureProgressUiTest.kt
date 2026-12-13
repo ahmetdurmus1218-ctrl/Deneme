@@ -113,7 +113,7 @@ class PictureProgressUiTest {
         val graph = AppGraph(bridge, MockLlmEngine(tokenDelayMs = 0))
         graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
         rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
         rule.onNodeWithText("Stüdyo").performClick()
         waitForText("✨ En iyi (birkaç dk)")
         shot("29-studyo-resim-secimi")

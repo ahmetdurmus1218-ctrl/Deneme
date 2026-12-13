@@ -13,6 +13,9 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -74,7 +77,7 @@ class StudioGuideUiTest {
     fun aDrawingFromTheChatOpensTheStudio() {
         val graph = graph()
         rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
         shot("20-rick-3d-cekirdek")
 
         rule.onNode(hasSetTextAction()).performTextInput("Güneş sistemini çiz")
@@ -92,8 +95,7 @@ class StudioGuideUiTest {
         assertEquals(2, graph.studio.history.value.size)
         waitForText("hızlı düzenleme", substring = true)
 
-        // Charts from the user's own numbers.
-        rule.onNodeWithText("Grafik").performClick()
+        // Charts from the user's own numbers, in the same box (no section bar since D87).
         rule.onNode(hasSetTextAction() and hasContentDescription("Stüdyo isteği")).performTextInput("elma 3, armut 5, muz 2 grafiği")
         rule.onNodeWithText("Çiz").performClick()
         rule.waitUntil(5_000) { graph.studio.scene.value?.bars?.size == 3 }
@@ -104,10 +106,10 @@ class StudioGuideUiTest {
     fun rickShowsWhereThingsAreDone() {
         val graph = graph()
         rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
         rule.onNode(hasSetTextAction()).performTextInput("Kağıda çizdiğim şeyin fotoğrafından çizim yapmak istiyorum ama nasıl?")
         rule.onNodeWithText("Gönder").performClick()
-        waitForText("🧭 Stüdyo → Görselden")
+        waitForText("🧭 Stüdyo → Fotoğraftan")
         waitForText("Aç ve başlat")
         shot("23-rehber-karti")
 
@@ -116,19 +118,25 @@ class StudioGuideUiTest {
         waitForText("1. Alttaki 2. sekmeye, Stüdyo'ya dokunun.")
         shot("24-rehber-yerini-goster")
         rule.onNodeWithText("Oraya git").performClick()
-        waitForText("🖼 Fotoğraf seç")
+        waitForText("Ne olduğunu yazın (isteğe bağlı)")
         shot("25-studyo-gorselden")
 
-        // The other tabs.
-        rule.onNodeWithText("Araçlar").performClick()
+        // The tools under ＋ and the Ayarlar list (D87).
+        rule.onNodeWithText("Rick").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Araçlar").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Araçlar").performClick()
         waitForText("Yapılacaklar")
-        shot("26-araclar")
-        rule.onNodeWithText("Hafıza").performClick()
+        waitForText("Diğer")
+        shot("26-arac-menusu")
+        // The phone's back button closes the sheet.
+        rule.runOnIdle { io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.backHandler?.invoke() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Diğer").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Ayarlar").performClick()
+        waitForText("Hakkımda")
+        shot("27-ayarlar-listesi")
+        rule.onNodeWithText("Öğrendikleri").performScrollTo().performClick()
         waitForText("Seviye 1")
-        shot("27-hafiza")
-        rule.onNodeWithText("Sistem").performClick()
-        waitForText("Ağ kaydı")
-        shot("28-sistem")
+        shot("28-ogrendikleri")
     }
 
     /** Text without a colour of its own (the Settings headings) must be readable on the dark page. */
@@ -136,10 +144,10 @@ class StudioGuideUiTest {
     fun settingsTextIsReadable() {
         val graph = graph()
         rule.setContent { Box(Modifier.size(420.dp, 760.dp).testTag("app")) { JarvisApp(graph) { "" } } }
-        waitForText("Gönder")
-        rule.onNodeWithText("Sistem").performClick()
-        waitForText("Ayarlar")
+        waitForText("Hazır · internetsiz")
         rule.onNodeWithText("Ayarlar").performClick()
+        waitForText("Beyin")
+        rule.onNodeWithText("Beyin").performScrollTo().performClick()
         waitForText("Model")
         rule.waitForIdle()
         val img = rule.onNodeWithText("Model").captureToImage().toAwtImage()
@@ -172,12 +180,10 @@ class StudioGuideUiTest {
         val bridge = AppUiTest.UiTestBridge().apply { picked = bytes }
         val graph = graph(bridge)
         rule.setContent { Box(Modifier.size(420.dp, 760.dp).testTag("app")) { JarvisApp(graph) { "" } } }
-        waitForText("Gönder")
+        waitForText("Hazır · internetsiz")
         rule.onNodeWithText("Stüdyo").performClick()
-        waitForText("Görselden")
-        rule.onNodeWithText("Görselden").performClick()
-        waitForText("🖼 Fotoğraf seç")
-        rule.onNodeWithText("🖼 Fotoğraf seç").performClick()
+        waitForText("🖼 Fotoğraftan")
+        rule.onNodeWithText("🖼 Fotoğraftan").performClick()
         rule.waitUntil(10_000) { graph.studio.scene.value?.objects?.any { it.shape == "extrude" } == true }
         waitForText("modelsiz", substring = true)
         val scene = graph.studio.scene.value!!

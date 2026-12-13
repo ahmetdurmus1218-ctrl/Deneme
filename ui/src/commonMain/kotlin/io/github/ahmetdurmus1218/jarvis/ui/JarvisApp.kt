@@ -60,6 +60,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.screens.HomePanel
 import io.github.ahmetdurmus1218.jarvis.ui.screens.LibraryPanel
 import io.github.ahmetdurmus1218.jarvis.ui.screens.SleepScreen
 import io.github.ahmetdurmus1218.jarvis.ui.screens.WakeSequence
+import io.github.ahmetdurmus1218.jarvis.ui.screens.SleepPolicy
 import io.github.ahmetdurmus1218.jarvis.core.stt.WakePhrase
 import io.github.ahmetdurmus1218.jarvis.ui.screens.notice
 import io.github.ahmetdurmus1218.jarvis.ui.screens.VisionActions
@@ -74,7 +75,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisTheme
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
 
-/** The five tabs (D62's order, so the guide's "2. sekme" is right). */
+/** The three tabs (D87; the guide's "2. sekme" counts them in this order). */
 private typealias Tab = io.github.ahmetdurmus1218.jarvis.core.router.Guide.Tab
 private typealias Place = io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place
 
@@ -82,13 +83,10 @@ private val Tab.icon: io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon
     get() = when (this) {
         Tab.RICK -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.CORE
         Tab.STUDIO -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.PEN
-        Tab.TOOLS -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.GRID
-        Tab.MEMORY -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.MEMORY
-        Tab.SYSTEM -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.GEAR
+        Tab.SETTINGS -> io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon.GEAR
     }
 
-private val MEMORY_SECTIONS = listOf(io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_FACTS, io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_LEARNED, io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_DOCS)
-private val SYSTEM_SECTIONS = listOf("Modeller", "Ağ kaydı", "Ayarlar")
+private typealias SettingsPage = io.github.ahmetdurmus1218.jarvis.ui.screens.SettingsPage
 
 /** The photo a drawing is made from is decoded this small (the tracer works at 200 pixels). */
 private const val IMAGE_SIDE = 480
@@ -344,8 +342,9 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         var tab by remember { mutableStateOf(Tab.RICK) }
         // The section inside a tab, set by the user or by the guide ("Aç ve başlat").
         var studioSection by remember { mutableStateOf<io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection?>(null) }
-        var memorySection by remember { mutableStateOf(0) }
-        var systemSection by remember { mutableStateOf(0) }
+        // The open page of the Ayarlar tab (null: its list) and the ＋ sheet of the Rick tab (D87).
+        var settingsPage by remember { mutableStateOf<SettingsPage?>(null) }
+        var toolsOpen by remember { mutableStateOf(false) }
         var toolsHighlight by remember { mutableStateOf<String?>(null) }
         // "Yerini göster": the tab to press is lit, the rest of the screen dimmed (D62).
         var spotlight by remember { mutableStateOf<Place?>(null) }
@@ -366,6 +365,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         fun goBack(): Boolean = when {
             approval != null -> { graph.installer.answerApproval(false); true }
             spotlight != null -> { spotlight = null; true }
+            toolsOpen -> { toolsOpen = false; true }
             emergencyOpen -> { emergencyOpen = false; true }
             cameraOpen -> { cameraOpen = false; true }
             homeOpen -> { homeOpen = false; true }
@@ -374,6 +374,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             linkOpen -> { linkOpen = false; true }
             sleeping -> { sleeping = false; true }
             controller.mode.value == CoreMode.LISTENING || controller.mode.value == CoreMode.SPEAKING -> { controller.stopEverything(); true }
+            tab == Tab.SETTINGS && settingsPage != null -> { settingsPage = null; true }
             tab != Tab.RICK -> { tab = Tab.RICK; true }
             else -> false
         }
@@ -386,6 +387,8 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             todoOpen = false
             linkOpen = false
             emergencyOpen = false
+            toolsOpen = false
+            settingsPage = null
             sleeping = false
             spotlight = null
             tab = Tab.RICK
@@ -397,13 +400,18 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         val turnsNow by controller.turns.collectAsState()
         val modeNow by controller.mode.collectAsState()
         val downloading by graph.installer.busy.collectAsState()
+        // A picture or video being drawn: minutes on a phone, with a model of several GB in memory.
+        val drawing by (controller.studio?.busy ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
         // Sleep after a while without use (any question, answer, tab or panel restarts the wait). Never
-        // while a download runs: the progress stays in view, and the microphone and speech models the
-        // sleep screen loads would only compete with it for memory.
-        LaunchedEffect(turnsNow.size, modeNow, tab, cameraOpen, homeOpen, linkOpen, sleeping, waking, wizard, settings.sleepAfterMin, downloading) {
-            if (sleeping || waking || wizard || downloading || settings.sleepAfterMin <= 0) return@LaunchedEffect
+        // while a download runs or a picture is drawn: the progress stays in view, and the microphone and
+        // speech models the sleep screen loads would only compete with them for memory (D86: on a phone
+        // that made Android close Rick when it woke, losing the picture).
+        LaunchedEffect(turnsNow.size, modeNow, tab, toolsOpen, settingsPage, cameraOpen, homeOpen, linkOpen, sleeping, waking, wizard, settings.sleepAfterMin, downloading, drawing) {
+            if (!SleepPolicy.mayStartTimer(sleeping, waking, wizard, downloading, drawing, settings.sleepAfterMin)) return@LaunchedEffect
             kotlinx.coroutines.delay(settings.sleepAfterMin * 60_000L)
-            if (controller.mode.value == CoreMode.IDLE && !cameraOpen && !linkOpen && approval == null && !graph.installer.busy.value) sleeping = true
+            if (controller.mode.value == CoreMode.IDLE && !cameraOpen && !linkOpen && approval == null &&
+                !graph.installer.busy.value && controller.studio?.busy?.value != true
+            ) sleeping = true
         }
         LaunchedEffect(sleeping) { graph.bridge.keepScreenOn(sleeping) }
         // Hands-free standby only in normal use: not asleep (the sleep screen listens itself), waking or in the wizard.
@@ -501,7 +509,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                 settings.handNav -> graph.settings.update { it.copy(handNav = false) }
                 cam == null -> controller.showNotice("Bu cihazda kamera yok.")
                 !cam.trackingReady() -> {
-                    controller.showNotice("Önce el takibini indirin (8 MB); sonra Araçlar → El ile yönet.")
+                    controller.showNotice("Önce el takibini indirin (8 MB); sonra ＋ → El ile yönet.")
                     cameraOpen = true
                 }
                 else -> graph.settings.update { it.copy(handNav = true) }
@@ -522,65 +530,56 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                 }
             }
         }
-        // The Araçlar tab: titles are the guide's section names (Guide.Place.section).
-        val toolCards = listOf(
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🆘", "Acil durum", "112 ve ilk yardım, internetsiz", urgent = true) { emergencyOpen = true },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☀", "Günlük brifing", "Günün özeti, yapılacaklar") { tab = Tab.RICK; controller.send("Rick, brifing ver") },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✅", "Yapılacaklar", "Listeniz; \"not al\" demeniz yeter") { todoOpen = true },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📚", "Kitaplık", "Kitaplarınız ve notlarınız") { libraryOpen = true },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard(if (phone) "💻" else "📱", "Bağlantı", if (phone) "PC ile ses üzerinden" else "Telefon ile ses üzerinden") { linkRequest = null; linkOpen = true },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🏠", "Ev", "Işıklar ve kahve (simülasyon)") { homeOpen = true },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📷", "Kamera", if (phone) "Rick'e bir şey gösterin" else "Bir resim seçin, Rick anlatsın") {
-                if (phone) cameraOpen = true
-                else scope.launch { graph.bridge.pickImageJpeg()?.let { tab = Tab.RICK; controller.askAboutImage(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, it) } }
+        // The ＋ sheet (D87): titles are the guide's section names (Guide.Place.section); the five the
+        // user asked for first are the big tiles.
+        val ask: (String, suspend () -> ByteArray?) -> Unit = { question, source ->
+            scope.launch { source()?.let { tab = Tab.RICK; controller.askAboutImage(question, it) } }
+        }
+        val toolCards = listOfNotNull(
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📷", "Kamera", if (phone) "Rick'e bir şey gösterin" else "Bir resim seçin, Rick anlatsın", favourite = true) {
+                if (phone) cameraOpen = true else ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, graph.bridge::pickImageJpeg)
             },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🎬", "Video ve ses", "Bir video ya da kayıt seçin, Rick anlatsın") {
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🎬", "Video ve ses", "Bir video ya da kayıt seçin, Rick anlatsın", favourite = true) {
                 pickMedia?.let { pick ->
                     scope.launch {
                         pick()?.let { tab = Tab.RICK; controller.askAboutMedia(if (it.isVideo) io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_VIDEO else io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_SOUND, it) }
                     }
                 } ?: controller.showNotice("Bu cihaz video okuyamıyor.")
             },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler") { cameraOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📚", "Kitaplık", "Kitaplarınız ve notlarınız", favourite = true) { libraryOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler", favourite = true) { cameraOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🌙", "Uyku modu", "İki alkışla uyanır", favourite = true) { sleeping = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📄", "Belge ekle", "PDF, TXT, MD: Rick onlara dayanarak cevaplar", favourite = true) { tab = Tab.SETTINGS; settingsPage = SettingsPage.DOCS },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🆘", "Acil durum", "112 ve ilk yardım, internetsiz", urgent = true) { emergencyOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖼", "Resim seç", "Bir fotoğrafı Rick'e sorun") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, graph.bridge::pickImageJpeg) },
+            if (phone) null else io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖥", "Ekranı göster", "Ekranda ne var, Rick anlatsın") { ask("Ekranda ne var? Kısaca anlat.", graph.bridge::screenshotJpeg) },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☕", "Kahve falı", "Fincan fotoğrafını seçin") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_FORTUNE, graph.bridge::pickImageJpeg) },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☀", "Günlük brifing", "Günün özeti, yapılacaklar") { tab = Tab.RICK; controller.send("Rick, brifing ver") },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✅", "Yapılacaklar", "Listeniz; \"not al\" demeniz yeter") { todoOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard(if (phone) "💻" else "📱", "Bağlantı", if (phone) "PC ile ses üzerinden" else "Telefon ile ses üzerinden") { linkRequest = null; linkOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🏠", "Ev", "Işıklar ve kahve (simülasyon)") { homeOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖐", if (settings.handNav) "El ile yönetimi kapat" else "El ile yönet", "Uygulamayı elinizle gezin") { handNavToggle() },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🌙", "Uyku modu", "İki alkışla uyanır") { sleeping = true },
         )
         // Go to a place and start there ("Aç ve başlat", a chip of the tour, a drawing from the chat).
         fun open(place: Place) {
             spotlight = null
             toolsHighlight = null
+            tab = place.tab
             when (place.tab) {
-                Tab.RICK -> tab = Tab.RICK
-                Tab.STUDIO -> {
-                    tab = Tab.STUDIO
-                    studioSection = when (place) {
-                        Place.STUDIO_DIAGRAM -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection.DIAGRAM
-                        Place.STUDIO_CHART -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection.CHART
-                        Place.STUDIO_IMAGE -> io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection.IMAGE
-                        else -> null
-                    }
-                }
-                Tab.TOOLS -> {
-                    tab = Tab.TOOLS
+                Tab.RICK -> {
+                    settingsPage = null
                     val card = toolCards.firstOrNull { it.title == place.section || (place == Place.HAND && it.title == "El kontrolü") }
-                    toolsHighlight = card?.title
                     card?.onClick?.invoke()
                 }
-                Tab.MEMORY -> {
-                    tab = Tab.MEMORY
-                    memorySection = when (place) { Place.MEMORY_LEARNED -> 1; Place.MEMORY_DOCS -> 2; else -> 0 }
-                }
-                Tab.SYSTEM -> {
-                    tab = Tab.SYSTEM
-                    systemSection = when (place) { Place.MODELS -> 0; Place.NETLOG -> 1; else -> 2 }
-                }
+                Tab.STUDIO -> studioSection = if (place == Place.STUDIO_IMAGE) io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSection.IMAGE else null
+                Tab.SETTINGS -> settingsPage = SettingsPage.byTitle(place.section)
             }
         }
         LaunchedEffect(controller) {
             controller.guideNav.collect { nav ->
                 when (nav) {
                     // A drawing from the chat: the Studio shows it in its own section (a chart in "Grafik").
-                    is GuideNav.Open -> if (nav.place == Place.STUDIO_3D) { studioSection = null; tab = Tab.STUDIO; spotlight = null } else open(nav.place)
+                    is GuideNav.Open -> open(nav.place)
                     is GuideNav.Show -> spotlight = nav.place
                 }
             }
@@ -603,7 +602,8 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             } else {
                 RickShell(
                     tab = tab,
-                    onTab = { t -> tab = t; spotlight = null; toolsHighlight = null },
+                    // A tab always opens at its start (Ayarlar at its list).
+                    onTab = { t -> settingsPage = null; tab = t; spotlight = null; toolsHighlight = null },
                     spotlight = spotlight?.tab,
                     onTabBounds = { t, r -> tabBounds[t] = r },
                     // Mark 2 has panels of its own.
@@ -653,7 +653,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                             )
                             val chat: @Composable () -> Unit = {
                                 // The ☰ menu became the Araçlar tab (v1.9).
-                                ChatScreen(controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer, onEmergency = { emergencyOpen = true })
+                                ChatScreen(controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer, onTools = { toolsOpen = true })
                             }
                             if (settings.hudMark == 2) Mark2(graph, settings.city, chat) else chat()
                         }
@@ -669,27 +669,32 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                 graph.registry.forPlatform(graph.bridge.platform).filter { it.group == v.group || it.id == io.github.ahmetdurmus1218.jarvis.ui.studio.GgufVideoModel.ENGINE_ID }
                             }.orEmpty(),
                         )
-                        Tab.TOOLS -> io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsScreen(toolCards, toolsHighlight)
-                        Tab.MEMORY -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
-                            MemoryHeader(graph)
-                            io.github.ahmetdurmus1218.jarvis.ui.components.Segments(MEMORY_SECTIONS, memorySection, Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { memorySection = it }
-                            Box(Modifier.weight(1f)) {
-                                MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = MEMORY_SECTIONS[memorySection])
-                            }
-                        }
-                        Tab.SYSTEM -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
-                            io.github.ahmetdurmus1218.jarvis.ui.components.Segments(SYSTEM_SECTIONS, systemSection, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { systemSection = it }
-                            Box(Modifier.weight(1f)) {
-                                when (systemSection) {
-                                    0 -> ModelsScreen(graph.bridge, graph.registry, graph.installer, titled = false)
-                                    1 -> NetworkLogScreen(netEvents, formatTime, titled = false)
-                                    else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false) { wizard = true }
+                        Tab.SETTINGS -> io.github.ahmetdurmus1218.jarvis.ui.screens.SettingsHome(
+                            settingsPage, onPage = { settingsPage = it },
+                            fullOffline = settings.fullOffline, onFullOffline = { v -> graph.settings.update { it.copy(fullOffline = v) } },
+                            version = graph.bridge.appVersion,
+                        ) { page ->
+                            when (page) {
+                                SettingsPage.MODELS -> ModelsScreen(graph.bridge, graph.registry, graph.installer, titled = false)
+                                SettingsPage.NETLOG -> NetworkLogScreen(netEvents, formatTime, titled = false)
+                                SettingsPage.FACTS, SettingsPage.LEARNED, SettingsPage.DOCS -> Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
+                                    if (page == SettingsPage.LEARNED) MemoryHeader(graph)
+                                    Box(Modifier.weight(1f)) {
+                                        val section = when (page) {
+                                            SettingsPage.FACTS -> io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_FACTS
+                                            SettingsPage.LEARNED -> io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_LEARNED
+                                            else -> io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_DOCS
+                                        }
+                                        MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = section)
+                                    }
                                 }
+                                else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page) { wizard = true }
                             }
                         }
                     }
                 }
             }
+            if (toolsOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsSheet(toolCards, toolsHighlight) { toolsOpen = false; toolsHighlight = null }
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
             if (todoOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TodoPanel(graph.todos) { todoOpen = false }
             if (linkOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.LinkPanel(graph, controller, linkRequest) { linkOpen = false; linkRequest = null }
@@ -706,7 +711,8 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                 io.github.ahmetdurmus1218.jarvis.ui.screens.EmergencyPanel(dial) { emergencyOpen = false }
             }
             if (sleeping) {
-                SleepScreen(graph.bridge, settings) { sleeping = false; waking = true }
+                // Asked to sleep while drawing ("uyu"): no speech models are loaded next to the picture model.
+                SleepScreen(graph.bridge, settings, light = drawing || downloading) { sleeping = false; waking = true }
             } else if (waking) {
                 val checks = remember {
                     listOf(
@@ -720,7 +726,12 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     )
                 }
                 val hour = remember { NowProvider.System.now().hour }
-                WakeSequence(checks, WakePhrase.greeting(hour), onGreet = { g -> if (graph.webReady()) controller.offerNews(g) else controller.speakTest(g) }) { waking = false }
+                WakeSequence(checks, WakePhrase.greeting(hour), onGreet = { g ->
+                    // While a picture is drawn the greeting is only shown: the voice model would need memory too.
+                    if (SleepPolicy.mayGreetAloud(controller.studio?.busy?.value == true)) {
+                        if (graph.webReady()) controller.offerNews(g) else controller.speakTest(g)
+                    }
+                }) { waking = false }
             }
             notice?.let { n ->
                 Text(

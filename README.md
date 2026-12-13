@@ -112,12 +112,12 @@ süre konuşmazsanız uyur, **iki alkışla** uyanır ve günün haberlerini oku
 BBC Türkçe başlıklarını okur (Kapı gerekir, her seferinde onay ister). Başka uygulamaların içinde işlem yapmaz:
 WhatsApp'tan mesaj göndermez, bankaya girmez.
 
-**Rick'i elinizle yönetin:** Araçlar → **El ile yönet** (köşede küçük kamera). Açık elinizi savurunca sayfa kayar; müzik
+**Rick'i elinizle yönetin:** ＋ → **El ile yönet** (köşede küçük kamera). Açık elinizi savurunca sayfa kayar; müzik
 çalarken sonraki/önceki şarkıya geçer; elinizi açık bekletince durur/devam eder; 🤏 dokundurup bileği çevirince ses
 değişir; 👍 bekletince Rick dinler; ✌️ bekletince geri gider; el sallayınca (👋) her şeyi kapatıp ana ekrana döner.
 Sesle de "geri", "kapat", "ana ekran", "aşağı kaydır" diyebilirsiniz; Rick hiçbir yerde takılı kalmaz. Ayarlar → Ekranda Rick → "El hareketleri" ile başka uygulamadayken de çalışır.
 
-Kamerada (📷 → el kontrolü) **elinizle havada** kontrol edebilirsiniz: ☝️ işaret parmağınız imleçtir; başparmakla
+Kamerada (＋ → El kontrolü) **elinizle havada** kontrol edebilirsiniz: ☝️ işaret parmağınız imleçtir; başparmakla
 dokundurmak (🤏) ya da parmağı bir düğmede bekletmek tıklar; 🤏 ile çekmek kaydırır, bileği çevirmek döndürür; açık
 eli sola/sağa savurmak sonraki/önceki karta geçer. Rick'in "…ayım mı?" sorularına Evet/Hayır havada tıklanır.
 
@@ -186,7 +186,7 @@ Resim gören PC modellerinin küçük bir "görme eklentisi" (0,2–1,2 GB) vard
 - **Yer kontrolü:** İndirmeden önce Rick telefonda yer olup olmadığına bakar. Telefonun kendisi için her zaman
   1 GB boş bırakır, yetmiyorsa ne kadar yer açmanız gerektiğini söyler. Boş alan 2 GB'ın altına inince Rick sizi
   uyarır.
-- **Belgeleriniz:** Hafıza → "Belge ekle (PDF / TXT / MD)". Sonra "kira sözleşmemde depozito ne kadar?" gibi sorun.
+- **Belgeleriniz:** ＋ → "Belge ekle" (ya da Ayarlar → Belgeler). Sonra "kira sözleşmemde depozito ne kadar?" gibi sorun.
   Belgeler yalnızca cihazınızda saklanır.
 
 ## 4b-2. 🆘 Acil durum
@@ -208,8 +208,8 @@ Telefon ile PC birbirine **internet, Wi-Fi, kablo ya da karekod olmadan** bağla
 sesleri çalar, öbürü mikrofonla dinler.
 
 **Bir kez eşleştirin**
-1. Telefonda Rick → **Araçlar** → **Bağlantı** kartını açın.
-2. PC'de Rick → **Araçlar** → **Bağlantı** → **Telefonu bağla**.
+1. Telefonda Rick → **＋** → **Bağlantı** satırına dokunun.
+2. PC'de Rick → **＋** → **Bağlantı** → **Telefonu bağla**.
 3. Telefonu PC'nin yanına koyun (bir karış), iki cihazın da sesi açık olsun. Birkaç saniye bip sesi duyulur.
    Ardından iki ekranda da **aynı 4 haneli kod** ve "Bağlandı" çıkar. Kodlar farklıysa "Bağlantıyı kes"e basıp
    tekrar deneyin.
@@ -232,8 +232,12 @@ saniye sürebilir.
 
 ## 4b2. Sekmeler, Stüdyo ve rehber (v1.9)
 
-Altta (PC'de solda) beş sekme var: **Rick** (sohbet) · **Stüdyo** (çizim) · **Araçlar** · **Hafıza** · **Sistem**
-(Modeller, Ağ kaydı, Ayarlar). Eski "Modeller ekranı" Sistem → Modeller, "Ayarlar" Sistem → Ayarlar oldu.
+Altta (PC'de solda) üç sekme var (v1.20'den beri): **Rick** (sohbet) · **Stüdyo** (çizim) · **Ayarlar**.
+- **＋ düğmesi** (yazı kutusunun solunda): tüm araçlar. Üstte büyük kutular: Kamera, Video ve ses, Kitaplık,
+  El kontrolü, Uyku modu, Belge ekle. Altta "Diğer": Acil durum, Resim seç, Kahve falı, Günlük brifing,
+  Yapılacaklar, Bağlantı, Ev, El ile yönet.
+- **Ayarlar** düz bir liste: Beyin, Modeller, Ses ve dinleme, Görünüm, Uyanış · Hakkımda, Öğrendikleri, Belgeler ·
+  Ağ kaydı, İnternet ve güvenlik, Tam offline mod · Rick hakkında. Bir satıra dokunun; "‹ Ayarlar" ile geri dönün.
 
 **Stüdyo:** Söyleyin, yazın ya da fotoğraf verin; Rick çizsin.
 - **3D:** "Güneş sistemini çiz", "DNA'yı 3D çiz", "oksijen atomu çiz", "bir ev çiz". Parmağınızla (PC'de fareyle)
@@ -241,12 +245,12 @@ Altta (PC'de solda) beş sekme var: **Rick** (sohbet) · **Stüdyo** (çizim) ·
 - **Değiştirme:** "Mars'ı mavi yap", "Dünya'yı büyüt", "bahçeye havuz ekle", "gece yap", "durdur". ↶ geri alır.
 - **Şema:** "Fotosentezi şemayla anlat" ya da "fikir -> taslak -> test".
 - **Grafik:** "Elma 3, armut 5, muz 2 grafiği". Söylemediğiniz bir sayı "?" ile işaretlenir.
-- **Görselden:** Kâğıda çizdiğiniz şeyin fotoğrafını seçin; çizimdeki şekiller 3D'ye kalkar, iç içe olanlar öne
+- **Fotoğraftan** (Stüdyo'da yazı kutusunun üstündeki düğme): Kâğıda çizdiğiniz şeyin fotoğrafını seçin; çizimdeki şekiller 3D'ye kalkar, iç içe olanlar öne
   çıkar. Bir fotoğraf seçerseniz renkli bir 3D kabartmaya dönüşür. İkisi de modelsiz çalışır. Görebilen bir model
   kuruluysa fotoğraftaki nesneleri tanıyıp ayrı ayrı çizer. Kendi çizginizi istiyorsanız "çizimimi kaldır",
   kabartma istiyorsanız "kabartma yap" yazın. En iyi sonuç için beyaz kâğıda koyu ya da renkli kalemle çizin ve
   yukarıdan, gölgesiz çekin.
-- **Telefonda fotoğraf için en iyisi:** Görselden bölümündeki "Derinlik modelini indir (55 MB)" düğmesine bir kez
+- **Telefonda fotoğraf için en iyisi:** fotoğraftan çizdikten sonra çıkan "Derinlik modelini indir (55 MB)" düğmesine bir kez
   basın. Sonra seçtiğiniz fotoğraf gerçek 3D olur: yakın yerler öne çıkar, öndeki şey arka plandan ayrılır.
 - **PNG** (resim) ya da **GLB** (3D model) olarak kaydedin: telefonda İndirilenler/Rick, PC'de Belgeler\Rick.
 - Rick sekmesinde "… çiz" demeniz de yeter; Stüdyo kendiliğinden açılır.
@@ -259,12 +263,12 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
 
 ## 4c. Eğlenceli özellikler
 
-- **El kontrolü:** 📷 → "Kamera · el kontrolü" (bilgisayarda "El kontrolü (demo)"). İlk seferde küçük el/yüz takibi
+- **El kontrolü:** ＋ → "El kontrolü" (bilgisayarda demo). İlk seferde küçük el/yüz takibi
   paketini indirin. ✋ ateş, ✋✋ mühür halkaları, 🤏 gezegen ("Rick, Mars yap"), ✊→✋ patlatma, ☝️☝️ şimşek, ☝️ ışık izi.
   Basılı tutun: 👍 dinle, ✌️ "bu ne?", ✊ sus. ⚙ ile efektleri tek tek kapatın, adınızı yazın (yüz kilidi).
-- **Kahve falı:** 📷 → "☕ Kahve falı" ile fincan fotoğrafını seçin (görebilen model gerekir).
-- **Araçlar sekmesi:** acil durum, günlük brifing, yapılacaklar, kitaplık, bağlantı, ev, kamera, el kontrolü, uyku
-  modu (eskiden ☰ menüsündeydi).
+- **Kahve falı:** ＋ → "Kahve falı" ile fincan fotoğrafını seçin (görebilen model gerekir).
+- **＋ düğmesi:** acil durum, günlük brifing, yapılacaklar, kitaplık, bağlantı, ev, kamera, el kontrolü, uyku
+  modu (v1.20'ye kadar Araçlar sekmesindeydi).
 - **Günlük brifing:** "Rick, brifing ver" ya da "aydınlat beni": tarih, gün ışığı, yapılacaklar, okuduğunuz kitap, ev.
 - **Yapılacaklar (✅):** "not al: süt al", "yapılacaklarım neler?", "fatura tamam".
 - **Temalar:** Ayarlar → Görünüm: yedi tema, yazı boyutu, "Hareketi azalt".
@@ -312,7 +316,7 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   sabitlemeli HTTPS'tir. Kapı'yı kaldırırsanız Rick tamamen çevrimdışı çalışmaya devam eder.
 - **Her indirilen dosya doğrulanır:** SHA-256 özeti, uygulamanın içine gömülü `models.lock.json` ile karşılaştırılır
   (Kapı bir kez, Rick bir kez daha). Uyuşmazsa dosya silinir ve kırmızı uyarı gösterilir.
-- **Her ağ olayı kayıt altındadır:** Rick → **Sistem → Ağ kaydı**: zaman, alan adı, bayt, onay şekli.
+- **Her ağ olayı kayıt altındadır:** Rick → **Ayarlar → Ağ kaydı**: zaman, alan adı, bayt, onay şekli.
 - **Telemetri, analitik, reklam ve çökme raporu yoktur.** Yedekleme/cihazlar arası aktarım da kapalıdır.
 - **Hafıza, belgeler, kitaplık, ayarlar ve ağ kaydı şifrelidir** (AES-256-GCM). Telefonda anahtar Android Keystore'da
   üretilir ve dışarı çıkamaz; bilgisayarda anahtar Windows hesabınıza bağlı (DPAPI). Kamera görüntüleri hiçbir yere

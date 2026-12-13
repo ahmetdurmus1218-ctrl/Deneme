@@ -9,43 +9,54 @@ import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
  */
 object Guide {
 
-    /** The five tabs, in the order of the bottom bar (index = position, 0-based). */
-    enum class Tab(val label: String, val dative: String) { RICK("Rick", "Rick'e"), STUDIO("Stüdyo", "Stüdyo'ya"), TOOLS("Araçlar", "Araçlar'a"), MEMORY("Hafıza", "Hafıza'ya"), SYSTEM("Sistem", "Sistem'e") }
+    /** The three tabs, in the order of the bottom bar (index = position, 0-based). D87: tools went under ＋. */
+    enum class Tab(val label: String, val dative: String) { RICK("Rick", "Rick'e"), STUDIO("Stüdyo", "Stüdyo'ya"), SETTINGS("Ayarlar", "Ayarlar'a") }
 
-    /** A place in the app: the tab, the section inside it, and how to say what it is for. */
+    /**
+     * A place in the app: the tab, what to press inside it ([section]: a tool under ＋ on the Rick
+     * tab, a button in the Studio, a row in Ayarlar), and how to say what it is for.
+     */
     enum class Place(val tab: Tab, val section: String?, val use: String, val tip: String) {
-        STUDIO_3D(Tab.STUDIO, "3D", "3D çizim", "\"Güneş sistemini çiz\" gibi söyleyin ya da yazın; sonra \"Mars'ı kırmızı yap\" diyerek değiştirin."),
-        STUDIO_DIAGRAM(Tab.STUDIO, "Şema", "şema ve akış çizimi", "Adımları söyleyin: \"fikir -> taslak -> test\" ya da \"fotosentezi şemayla anlat\"."),
-        STUDIO_CHART(Tab.STUDIO, "Grafik", "grafik", "Sayıları söyleyin: \"elma 3, armut 5, muz 2 grafiği\"."),
-        STUDIO_IMAGE(Tab.STUDIO, "Görselden", "görselden çizim", "Kâğıda çizip fotoğrafını atın ya da bir nesnenin fotoğrafını seçin, ben 3D'ye çeviririm."),
-        TODO(Tab.TOOLS, "Yapılacaklar", "yapılacaklar listesi", "\"Not al, yarın dişçi\" demeniz de yeter."),
-        BRIEFING(Tab.TOOLS, "Günlük brifing", "günün özeti", "\"Rick, brifing ver\" deyin."),
-        LIBRARY(Tab.TOOLS, "Kitaplık", "kitaplarınız ve notlarınız", "\"Kitaplığıma Dune ekle\" diyebilir ya da raf fotoğrafı çekebilirsiniz."),
-        HOME(Tab.TOOLS, "Ev", "ışıklar ve kahve makinesi", "\"Salon ışığını kapat\" demeniz de yeter."),
-        LINK(Tab.TOOLS, "Bağlantı", "telefon ile PC arasında bağlantı", "İki cihazda da bağlantı ekranını açın; bip sesleriyle eşleşirler."),
-        CAMERA(Tab.TOOLS, "Kamera", "Rick'e bir şey göstermek", "Kamerayı açıp gösterin ya da bir fotoğraf seçin."),
-        HAND(Tab.TOOLS, "El kontrolü", "elle yönetim ve efektler", "Kamera elinizi görür; işaret parmağı imleç, tutam tıklama."),
-        SLEEP(Tab.TOOLS, "Uyku modu", "uyku modu", "İki alkış ve \"uyan Rick\" ile uyanır."),
-        EMERGENCY(Tab.TOOLS, "Acil durum", "acil numaralar ve ilk yardım", "İnternetsiz çalışır; 112'yi tek dokunuşla arar."),
-        MEMORY_FACTS(Tab.MEMORY, "Hakkımda", "Rick'in sizin hakkınızda hatırladıkları", "Yanlış olanı silebilir, hafızayı tamamen kapatabilirsiniz."),
-        MEMORY_LEARNED(Tab.MEMORY, "Öğrendikleri", "Rick'in öğrendikleri ve seviyesi", "Teşekkür etmeniz ya da düzeltmeniz Rick'i geliştirir."),
-        MEMORY_DOCS(Tab.MEMORY, "Belgeler", "belgeleriniz (PDF, TXT, MD)", "Belge ekleyin; Rick sorularınızı onlara dayanarak cevaplar."),
-        MODELS(Tab.SYSTEM, "Modeller", "model, ses ve Wikipedia indirme", "Her indirme sizin onayınızla olur ve özetle doğrulanır."),
-        NETLOG(Tab.SYSTEM, "Ağ kaydı", "internet kayıtları", "Rick'in yaptığı her internet isteği burada; normalde boştur."),
-        SETTINGS(Tab.SYSTEM, "Ayarlar", "ayarlar", "Gizlilik, görünüm, ses ve uyanış ayarları burada."),
-        THEME(Tab.SYSTEM, "Ayarlar → Görünüm", "tema ve görünüm", "Renk temasını ve Rick'in görünüşünü buradan seçin."),
-        VOICE(Tab.SYSTEM, "Ayarlar → Ses", "Rick'in sesi ve konuşma hızı", "Erkek ya da kadın sesi ve hızı buradan seçin."),
-        WAKE(Tab.SYSTEM, "Ayarlar → Uyanış", "uyku ve uyanma ayarları", "Alkış, gizli ritim ve ne zaman uyuyacağı burada."),
+        STUDIO_3D(Tab.STUDIO, null, "3D çizim", "\"Güneş sistemini çiz\" gibi söyleyin ya da yazın; sonra \"Mars'ı kırmızı yap\" diyerek değiştirin."),
+        STUDIO_DIAGRAM(Tab.STUDIO, null, "şema ve akış çizimi", "Adımları söyleyin: \"fikir -> taslak -> test\" ya da \"fotosentezi şemayla anlat\"."),
+        STUDIO_CHART(Tab.STUDIO, null, "grafik", "Sayıları söyleyin: \"elma 3, armut 5, muz 2 grafiği\"."),
+        STUDIO_IMAGE(Tab.STUDIO, "Fotoğraftan", "fotoğraftan çizim", "Kâğıda çizip fotoğrafını verin ya da bir nesnenin fotoğrafını seçin, ben 3D'ye çeviririm."),
+        TODO(Tab.RICK, "Yapılacaklar", "yapılacaklar listesi", "\"Not al, yarın dişçi\" demeniz de yeter."),
+        BRIEFING(Tab.RICK, "Günlük brifing", "günün özeti", "\"Rick, brifing ver\" deyin."),
+        LIBRARY(Tab.RICK, "Kitaplık", "kitaplarınız ve notlarınız", "\"Kitaplığıma Dune ekle\" diyebilir ya da raf fotoğrafı çekebilirsiniz."),
+        HOME(Tab.RICK, "Ev", "ışıklar ve kahve makinesi", "\"Salon ışığını kapat\" demeniz de yeter."),
+        LINK(Tab.RICK, "Bağlantı", "telefon ile PC arasında bağlantı", "İki cihazda da bağlantı ekranını açın; bip sesleriyle eşleşirler."),
+        CAMERA(Tab.RICK, "Kamera", "Rick'e bir şey göstermek", "Kamerayı açıp gösterin ya da bir fotoğraf seçin."),
+        HAND(Tab.RICK, "El kontrolü", "elle yönetim ve efektler", "Kamera elinizi görür; işaret parmağı imleç, tutam tıklama."),
+        SLEEP(Tab.RICK, "Uyku modu", "uyku modu", "İki alkış ve \"uyan Rick\" ile uyanır."),
+        EMERGENCY(Tab.RICK, "Acil durum", "acil numaralar ve ilk yardım", "İnternetsiz çalışır; 112'yi tek dokunuşla arar."),
+        MEMORY_FACTS(Tab.SETTINGS, "Hakkımda", "Rick'in sizin hakkınızda hatırladıkları", "Yanlış olanı silebilir, hafızayı tamamen kapatabilirsiniz."),
+        MEMORY_LEARNED(Tab.SETTINGS, "Öğrendikleri", "Rick'in öğrendikleri ve seviyesi", "Teşekkür etmeniz ya da düzeltmeniz Rick'i geliştirir."),
+        MEMORY_DOCS(Tab.SETTINGS, "Belgeler", "belgeleriniz (PDF, TXT, MD)", "Belge ekleyin; Rick sorularınızı onlara dayanarak cevaplar."),
+        MODELS(Tab.SETTINGS, "Modeller", "model, ses ve Wikipedia indirme", "Her indirme sizin onayınızla olur ve özetle doğrulanır."),
+        NETLOG(Tab.SETTINGS, "Ağ kaydı", "internet kayıtları", "Rick'in yaptığı her internet isteği burada; normalde boştur."),
+        SETTINGS(Tab.SETTINGS, null, "ayarlar", "Beyin, ses, görünüm, uyanış ve gizlilik ayarları burada."),
+        THEME(Tab.SETTINGS, "Görünüm", "tema ve görünüm", "Renk temasını ve Rick'in görünüşünü buradan seçin."),
+        VOICE(Tab.SETTINGS, "Ses ve dinleme", "Rick'in sesi ve konuşma hızı", "Erkek ya da kadın sesi ve hızı buradan seçin."),
+        WAKE(Tab.SETTINGS, "Uyanış", "uyku ve uyanma ayarları", "Alkış, gizli ritim ve ne zaman uyuyacağı burada."),
         CHAT(Tab.RICK, null, "sohbet ve sorular", "Yazın ya da mikrofona dokunup konuşun."),
         ;
 
-        /** "Stüdyo → Görselden", "Araçlar → Yapılacaklar". */
+        /** "Stüdyo → Fotoğraftan", "Rick → Yapılacaklar", "Ayarlar → Görünüm". */
         val path: String get() = if (section == null) tab.label else "${tab.label} → $section"
 
         /** Spoken steps to get there by hand ("Alttaki 2. sekmeye dokunun…"). */
         fun steps(): List<String> = buildList {
             add("Alttaki ${tab.ordinal + 1}. sekmeye, ${tab.dative} dokunun.")
-            section?.let { sec -> add(if (tab == Tab.TOOLS) "Sonra \"$sec\" kartını seçin." else "Sonra üstten \"${sec.substringBefore(" →")}\" bölümünü seçin.") }
+            section?.let { sec ->
+                add(
+                    when (tab) {
+                        Tab.RICK -> "Sonra yazı kutusunun yanındaki ＋ düğmesine, oradan \"$sec\" satırına dokunun."
+                        Tab.STUDIO -> "Sonra yazı kutusunun üstündeki \"$sec\" düğmesine dokunun."
+                        Tab.SETTINGS -> "Sonra \"$sec\" satırına dokunun."
+                    },
+                )
+            }
         }
     }
 

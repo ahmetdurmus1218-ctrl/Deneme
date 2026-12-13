@@ -150,9 +150,13 @@ class GuideTest {
 
     @Test
     fun stepsNameTheTabAndSection() {
-        assertEquals(listOf("Alttaki 2. sekmeye, Stüdyo'ya dokunun.", "Sonra üstten \"Görselden\" bölümünü seçin."), Guide.Place.STUDIO_IMAGE.steps())
-        assertEquals("Araçlar → Yapılacaklar", Guide.Place.TODO.path)
-        assertEquals(listOf("Alttaki 5. sekmeye, Sistem'e dokunun.", "Sonra üstten \"Ayarlar\" bölümünü seçin."), Guide.Place.VOICE.steps())
+        assertEquals(listOf("Alttaki 2. sekmeye, Stüdyo'ya dokunun.", "Sonra yazı kutusunun üstündeki \"Fotoğraftan\" düğmesine dokunun."), Guide.Place.STUDIO_IMAGE.steps())
+        assertEquals("Rick → Yapılacaklar", Guide.Place.TODO.path)
+        assertEquals(listOf("Alttaki 1. sekmeye, Rick'e dokunun.", "Sonra yazı kutusunun yanındaki ＋ düğmesine, oradan \"Yapılacaklar\" satırına dokunun."), Guide.Place.TODO.steps())
+        assertEquals(listOf("Alttaki 1. sekmeye, Rick'e dokunun."), Guide.Place.CHAT.steps())
+        assertEquals(listOf("Alttaki 3. sekmeye, Ayarlar'a dokunun.", "Sonra \"Ses ve dinleme\" satırına dokunun."), Guide.Place.VOICE.steps())
+        assertEquals("Ayarlar → Görünüm", Guide.Place.THEME.path)
+        assertEquals(3, Guide.Tab.entries.size, "three tabs (D87)")
     }
 
     @Test

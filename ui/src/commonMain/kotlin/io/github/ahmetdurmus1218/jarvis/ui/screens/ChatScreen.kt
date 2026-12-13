@@ -126,6 +126,8 @@ fun ChatScreen(
     menu: List<Pair<String, () -> Unit>> = emptyList(),
     /** The always-visible 🆘 button (emergency numbers and first steps). */
     onEmergency: (() -> Unit)? = null,
+    /** The ＋ button next to the text box (D87): every tool in one sheet. Replaces 🆘, 📷 and ☰. */
+    onTools: (() -> Unit)? = null,
 ) {
     val turns by controller.turns.collectAsState()
     val mode by controller.mode.collectAsState()
@@ -143,10 +145,7 @@ fun ChatScreen(
     Column(Modifier.fillMaxSize().hudBackground(accent)) {
         StatusBar(
             mode = mode,
-            conversationMode = settings.conversationMode,
-            historyCount = turns.size,
             showHistory = showHistory,
-            onConversationMode = { on -> controller.settings.update { it.copy(conversationMode = on) } },
             onHistory = { showHistory = !showHistory },
             // Continuous listening has its own on/off button, always in sight (null: no microphone here).
             handsFree = if (micAvailable) settings.handsFree else null,
@@ -222,6 +221,7 @@ fun ChatScreen(
             vision = vision,
             menu = menu,
             onEmergency = onEmergency,
+            onTools = onTools,
             controller = controller,
             onSend = {
                 controller.send(input)
@@ -249,6 +249,7 @@ private fun InputBar(
     vision: VisionActions?,
     menu: List<Pair<String, () -> Unit>>,
     onEmergency: (() -> Unit)? = null,
+    onTools: (() -> Unit)? = null,
     controller: JarvisController,
     onSend: () -> Unit,
 ) {
@@ -257,12 +258,12 @@ private fun InputBar(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp)
-            .background(JarvisColors.Glass, RoundedCornerShape(28.dp))
-            .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(28.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(JarvisColors.Surface, RoundedCornerShape(30.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         // Buttons need about 300 dp of text-sized room; the text box at least 160 dp more.
-        val stacked = maxWidth < (460 * fontScale.coerceAtLeast(1f)).dp
+        // With ＋ (D87) there are at most three small buttons, so only very large text stacks them.
+        val stacked = maxWidth < ((if (onTools != null) 240 else 460) * fontScale.coerceAtLeast(1f)).dp
         val field: @Composable (Modifier) -> Unit = { m ->
             OutlinedTextField(
                 value = input,
@@ -273,13 +274,31 @@ private fun InputBar(
                 shape = RoundedCornerShape(22.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = accent.copy(alpha = 0.7f),
-                    unfocusedBorderColor = if (stacked) JarvisColors.GlassBorder else Color.Transparent,
+                    unfocusedBorderColor = if (stacked && onTools == null) JarvisColors.GlassBorder else Color.Transparent,
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
                 ),
             )
         }
-        val buttons: @Composable RowScope.() -> Unit = {
+        val plus: @Composable () -> Unit = {
+            if (onTools != null) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(JarvisColors.SurfaceHigh, CircleShape)
+                        .clickable(onClick = onTools).semantics { contentDescription = "Araçlar" },
+                    contentAlignment = Alignment.Center,
+                ) { Text("＋", color = JarvisColors.Text, fontSize = 22.sp) }
+            }
+        }
+        val buttons: @Composable RowScope.() -> Unit = if (onTools != null) ({
+            if (mode == CoreMode.SPEAKING) TextButton(onClick = controller::stopSpeaking) { Text("Sus", color = JarvisColors.Amber, maxLines = 1) }
+            if (stacked) Spacer(Modifier.weight(1f))
+            // One round button: send while something is typed, otherwise the microphone.
+            if (input.isNotBlank() || !micAvailable) {
+                Button(onClick = onSend, enabled = input.isNotBlank(), shape = RoundedCornerShape(22.dp)) { Text("Gönder", maxLines = 1) }
+            } else {
+                MicButton(mode == CoreMode.LISTENING, level, onTap = controller::toggleListening, onHoldStart = controller::startListening, onHoldEnd = controller::stopListening)
+            }
+        }) else ({
             if (onEmergency != null) {
                 TextButton(onClick = onEmergency, modifier = Modifier.semantics { contentDescription = "Acil durum" }) {
                     Text("🆘", fontSize = 18.sp, maxLines = 1)
@@ -301,14 +320,15 @@ private fun InputBar(
             if (stacked) Spacer(Modifier.weight(1f))
             Button(onClick = onSend, enabled = input.isNotBlank(), shape = RoundedCornerShape(22.dp)) { Text("Gönder", maxLines = 1) }
             if (micAvailable) MicButton(mode == CoreMode.LISTENING, level, onTap = controller::toggleListening, onHoldStart = controller::startListening, onHoldEnd = controller::stopListening)
-        }
+        })
         if (stacked) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 field(Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { buttons() }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { plus(); buttons() }
             }
         } else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                plus()
                 field(Modifier.weight(1f))
                 buttons()
             }
@@ -357,63 +377,54 @@ private fun VisionButton(vision: VisionActions, typed: String, controller: Jarvi
     }
 }
 
-/** Top line of the HUD: name, privacy state, conversation mode, history and the clock. */
+/**
+ * Top line of the chat (D87, plain): the name, what Rick is doing and that it is offline; on the
+ * right the continuous-listening switch and the history. The clock and the conversation-mode chip
+ * moved out (the phone shows the time; the mode is in Ayarlar → Ses ve dinleme).
+ */
 @Composable
 private fun StatusBar(
     mode: CoreMode,
-    conversationMode: Boolean,
-    historyCount: Int,
     showHistory: Boolean,
-    onConversationMode: (Boolean) -> Unit,
     onHistory: () -> Unit,
     handsFree: Boolean?,
     listening: Boolean,
     onHandsFree: () -> Unit,
 ) {
-    val tick = rememberInfiniteTransition().animateFloat(0f, 60f, infiniteRepeatable(tween(60_000, easing = LinearEasing)))
-    // Recomposes only when the minute changes, not on every animation frame.
-    val minute by remember { derivedStateOf { (tick.value / 20f).toInt() } }
-    val clock = remember(minute, mode) { NowProvider.System.now().hhmm() }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        // A phone with large text: short chip labels and no clock (the phone's own bar shows the time).
-        val compact = maxWidth < (520 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                // With the sidebar (a wide window) the name and the offline pill are already at its top.
-                if (!io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar.current) {
-                    Text(AssistantName.DOTTED, color = JarvisColors.Cyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, fontSize = 15.sp, maxLines = 1, softWrap = false)
-                    io.github.ahmetdurmus1218.jarvis.ui.components.OfflinePill(Modifier.padding(top = 3.dp))
-                }
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            // With the sidebar (a wide window) the name is already at its top.
+            if (!io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar.current) {
+                Text(AssistantName.SHORT, color = JarvisColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, softWrap = false)
             }
-            if (handsFree != null) {
-                // Continuous listening's own switch: green while the microphone really is open; a tap turns it off or on.
-                ListenSwitch(handsFree, listening, compact, onHandsFree)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val c = mode.accent()
+                androidx.compose.foundation.Canvas(Modifier.size(8.dp)) { drawCircle(if (mode == CoreMode.IDLE) JarvisColors.Green else c) }
                 Spacer(Modifier.width(6.dp))
-            }
-            // The conversation-mode chip only where there is room (it is in Settings everywhere).
-            if (!compact || handsFree == null) {
-                val talk = if (compact) "SOHBET" else "SOHBET MODU"
-                HudChip(if (conversationMode) "$talk ✓" else talk, conversationMode) { onConversationMode(!conversationMode) }
-                Spacer(Modifier.width(6.dp))
-            }
-            if (compact && handsFree != null && !showHistory) {
-                // On a phone the history is an icon, so the switch keeps its room.
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .border(1.dp, JarvisColors.CyanDim, CircleShape)
-                        .clickable(onClick = onHistory)
-                        .semantics { contentDescription = "Geçmiş" }
-                        .padding(7.dp),
-                ) { RickIconView(RickIcon.HISTORY, JarvisColors.TextDim, size = 16.dp) }
-            } else {
-                HudChip(if (showHistory) "GERİ" else if (compact) "GEÇMİŞ" else "GEÇMİŞ $historyCount", showHistory, onClick = onHistory)
-            }
-            if (!compact) {
-                Spacer(Modifier.width(10.dp))
-                Text(clock, color = JarvisColors.Text, fontFamily = FontFamily.Monospace, fontSize = 16.sp, maxLines = 1)
+                Text(
+                    when (mode) {
+                        CoreMode.IDLE -> "Hazır · internetsiz"
+                        CoreMode.LISTENING -> "Dinliyorum"
+                        CoreMode.THINKING -> "Düşünüyorum"
+                        CoreMode.SPEAKING -> "Konuşuyor"
+                    },
+                    color = JarvisColors.TextDim, fontSize = 13.sp, maxLines = 1,
+                )
             }
         }
+        if (handsFree != null) {
+            // Continuous listening's own switch: green while the microphone really is open; a tap turns it off or on.
+            ListenSwitch(handsFree, listening, compact = true, onHandsFree)
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .background(if (showHistory) JarvisColors.Cyan.copy(alpha = 0.18f) else JarvisColors.Surface, CircleShape)
+                .clickable(onClick = onHistory)
+                .semantics { contentDescription = if (showHistory) "Geri" else "Geçmiş" }
+                .padding(9.dp),
+        ) { RickIconView(RickIcon.HISTORY, if (showHistory) JarvisColors.Cyan else JarvisColors.TextDim, size = 18.dp) }
     }
 }
 
@@ -492,24 +503,6 @@ private fun VoiceBars(mode: CoreMode, level: Float, standby: Boolean, accent: Co
     }
 }
 
-@Composable
-private fun HudChip(text: String, active: Boolean, color: Color = JarvisColors.Amber, onClick: () -> Unit) {
-    val c = if (active) color else JarvisColors.CyanDim
-    Text(
-        text,
-        color = if (active) color else JarvisColors.TextDim,
-        fontFamily = FontFamily.Monospace,
-        fontSize = 10.sp,
-        letterSpacing = 1.sp,
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier
-            .border(1.dp, c, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
-    )
-}
-
 /**
  * The stage: the living core in the middle, its state below, then the latest exchange — what you
  * said, Rick's words as they are spoken (typewriter), and the answer's scene cards.
@@ -550,16 +543,7 @@ private fun Stage(
         } else {
             HudCore(mode, level, coreModifier, size = coreSize)
         }
-        Text(
-            when (mode) {
-                CoreMode.IDLE -> "HAZIR"
-                CoreMode.LISTENING -> "DİNLİYORUM"
-                CoreMode.THINKING -> "DÜŞÜNÜYORUM"
-                CoreMode.SPEAKING -> "KONUŞUYOR"
-            },
-            color = mode.accent(), fontFamily = FontFamily.Monospace, letterSpacing = 4.sp, fontSize = 13.sp,
-        )
-        Text("Model: $engineLabel", color = JarvisColors.TextDim, fontSize = 11.sp)
+        // What Rick is doing is in the top line (D87); the model's name is in Ayarlar → Beyin.
         // The voice in light; once there is an answer to read it only shows while something is said or heard.
         if (last == null || mode != CoreMode.IDLE) VoiceBars(mode, level, standby, mode.accent())
         if (last == null) {
@@ -610,8 +594,8 @@ private fun Greeting() {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Typewriter(hello, Modifier.fillMaxWidth())
         Text(
-            "Çekirdeğe ya da mikrofona dokunun ve konuşun; isterseniz yazın.",
-            color = JarvisColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center,
+            "Mikrofona dokunup konuşun ya da yazın.",
+            color = JarvisColors.TextDim, fontSize = 15.sp, textAlign = TextAlign.Center,
         )
     }
 }

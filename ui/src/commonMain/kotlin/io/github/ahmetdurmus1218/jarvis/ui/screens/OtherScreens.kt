@@ -261,6 +261,8 @@ fun SettingsScreen(
     installer: ModelInstaller,
     speed: io.github.ahmetdurmus1218.jarvis.core.assistant.SpeedLog? = null,
     titled: Boolean = true,
+    /** One page of the Ayarlar tab (D87); null: every block, one after another. */
+    page: SettingsPage? = null,
     onRunWizard: () -> Unit,
 ) {
     val s by settings.state.collectAsState()
@@ -269,61 +271,73 @@ fun SettingsScreen(
     var packNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { pack = bridge.speechInput?.languagePack() }
     ScreenColumn("Ayarlar".takeIf { titled }) {
-        Text("Model", fontWeight = FontWeight.SemiBold)
-        val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" }
-        Text("Kurulu modellerden biri seçilmezse cihaza uygun olan kendiliğinden kullanılır. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)
-        llms.forEach { m ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(m.title)
-                    val installed = remember(m.id) { bridge.models.isInstalled(m) }
-                    Text(
-                        (if (installed) "✓ Kurulu" else "Kurulu değil · Modeller'den indirilir") + " · ${formatBytes(m.size)}",
-                        color = if (installed) JarvisColors.Green else JarvisColors.TextDim, fontSize = 12.sp,
-                    )
-                }
-                Switch(checked = s.llmId == m.id, onCheckedChange = { on -> settings.update { it.copy(llmId = if (on) m.id else null) } })
-            }
-        }
-        Toggle("Sesli yanıt", s.voiceEnabled) { v -> settings.update { it.copy(voiceEnabled = v) } }
-        Toggle("Sürekli dinleme: “Rick, saat kaç” deyince ya da iki alkışla dinler (mikrofon yalnızca cihazda dinler, kayıt tutulmaz)", s.handsFree) { v -> settings.update { it.copy(handsFree = v) } }
-        Toggle("Açılınca hemen dinle (uygulama açılınca ya da Rick ekranda belirince söylemeye başlayabilirsiniz)", s.listenOnOpen) { v -> settings.update { it.copy(listenOnOpen = v) } }
-        Toggle("Sohbet modu (cevaptan sonra adını söylemeden yeniden dinler)", s.conversationMode) { v -> settings.update { it.copy(conversationMode = v) } }
-        Text("Konuşma hızı: ${(s.speechRate * 100).toInt()}%")
-        Slider(value = s.speechRate, onValueChange = { v -> settings.update { it.copy(speechRate = v) } }, valueRange = 0.6f..1.6f)
-        Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap, birkaç saniye daha uzun)", s.council ?: true) { v -> settings.update { it.copy(council = v) } }
-        Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
-        Toggle("Uzun belgeler için geniş bağlam (bir kitabın büyük kısmını aynı anda okur; daha çok bellek kullanır, model yeniden yüklenir)", s.wideContext) { v -> settings.update { it.copy(wideContext = v) } }
-        Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
-        Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }
-        Text("Ses tanıma: ${bridge.speechInput?.engineName ?: "yok"}", color = JarvisColors.TextDim, fontSize = 12.sp)
-        when (pack) {
-            SpeechInput.LanguagePack.READY -> Text("✓ Türkçe ses paketi telefonda yüklü", color = JarvisColors.Green, fontSize = 12.sp)
-            SpeechInput.LanguagePack.DOWNLOADABLE -> {
-                Text("Türkçe ses paketi yüklü değil: mikrofon bu yüzden çalışmıyor.", color = JarvisColors.Amber, fontSize = 12.sp)
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        packNote = installer.downloadSpeechPack()
-                        pack = bridge.speechInput?.languagePack()
+        if (page.shows(SettingsPage.BRAIN)) {
+            Text("Model", fontWeight = FontWeight.SemiBold)
+            val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" }
+            Text("Kurulu modellerden biri seçilmezse cihaza uygun olan kendiliğinden kullanılır. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)
+            llms.forEach { m ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(m.title)
+                        val installed = remember(m.id) { bridge.models.isInstalled(m) }
+                        Text(
+                            (if (installed) "✓ Kurulu" else "Kurulu değil · Modeller'den indirilir") + " · ${formatBytes(m.size)}",
+                            color = if (installed) JarvisColors.Green else JarvisColors.TextDim, fontSize = 12.sp,
+                        )
                     }
-                }) { Text("Türkçe ses paketini indir") }
+                    Switch(checked = s.llmId == m.id, onCheckedChange = { on -> settings.update { it.copy(llmId = if (on) m.id else null) } })
+                }
             }
-            SpeechInput.LanguagePack.UNSUPPORTED ->
-                Text("Telefonun cihaz içi ses tanıması Türkçe'yi desteklemiyor. Modeller ekranından Rick'in kendi ses tanımasını (Whisper) indirin; o zamana kadar yazarak kullanabilirsiniz.", color = JarvisColors.Amber, fontSize = 12.sp)
-            else -> {}
+            Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap, birkaç saniye daha uzun)", s.council ?: true) { v -> settings.update { it.copy(council = v) } }
+            Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
+            Toggle("Uzun belgeler için geniş bağlam (bir kitabın büyük kısmını aynı anda okur; daha çok bellek kullanır, model yeniden yüklenir)", s.wideContext) { v -> settings.update { it.copy(wideContext = v) } }
         }
-        packNote?.let { Text(it, fontSize = 12.sp) }
-        FloatingSettings(bridge, settings)
-        VoicePicker(bridge, settings)
-        Text("Ses sentezi: ${bridge.speechOutput?.engineName ?: "yok"}", color = JarvisColors.TextDim, fontSize = 12.sp)
-        VoiceTest(bridge, s.speechRate)
-        DisplaySettings(settings)
-        WakeSettings(bridge, settings)
-        FirewallSettings(bridge)
-        speed?.let { SpeedHistory(it) }
-        ExitHistory(bridge)
-        Button(onClick = onRunWizard) { Text("Kurulum sihirbazını aç") }
-        Text("Rick ${bridge.appVersion}", color = JarvisColors.TextDim, fontSize = 12.sp)
+        if (page.shows(SettingsPage.VOICE)) {
+            Toggle("Sesli yanıt", s.voiceEnabled) { v -> settings.update { it.copy(voiceEnabled = v) } }
+            Toggle("Sürekli dinleme: “Rick, saat kaç” deyince ya da iki alkışla dinler (mikrofon yalnızca cihazda dinler, kayıt tutulmaz)", s.handsFree) { v -> settings.update { it.copy(handsFree = v) } }
+            Toggle("Açılınca hemen dinle (uygulama açılınca ya da Rick ekranda belirince söylemeye başlayabilirsiniz)", s.listenOnOpen) { v -> settings.update { it.copy(listenOnOpen = v) } }
+            Toggle("Sohbet modu (cevaptan sonra adını söylemeden yeniden dinler)", s.conversationMode) { v -> settings.update { it.copy(conversationMode = v) } }
+            Text("Konuşma hızı: ${(s.speechRate * 100).toInt()}%")
+            Slider(value = s.speechRate, onValueChange = { v -> settings.update { it.copy(speechRate = v) } }, valueRange = 0.6f..1.6f)
+        }
+        if (page.shows(SettingsPage.PRIVACY)) {
+            Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
+            Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }
+        }
+        if (page.shows(SettingsPage.VOICE)) {
+            Text("Ses tanıma: ${bridge.speechInput?.engineName ?: "yok"}", color = JarvisColors.TextDim, fontSize = 12.sp)
+            when (pack) {
+                SpeechInput.LanguagePack.READY -> Text("✓ Türkçe ses paketi telefonda yüklü", color = JarvisColors.Green, fontSize = 12.sp)
+                SpeechInput.LanguagePack.DOWNLOADABLE -> {
+                    Text("Türkçe ses paketi yüklü değil: mikrofon bu yüzden çalışmıyor.", color = JarvisColors.Amber, fontSize = 12.sp)
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            packNote = installer.downloadSpeechPack()
+                            pack = bridge.speechInput?.languagePack()
+                        }
+                    }) { Text("Türkçe ses paketini indir") }
+                }
+                SpeechInput.LanguagePack.UNSUPPORTED ->
+                    Text("Telefonun cihaz içi ses tanıması Türkçe'yi desteklemiyor. Modeller ekranından Rick'in kendi ses tanımasını (Whisper) indirin; o zamana kadar yazarak kullanabilirsiniz.", color = JarvisColors.Amber, fontSize = 12.sp)
+                else -> {}
+            }
+            packNote?.let { Text(it, fontSize = 12.sp) }
+        }
+        if (page.shows(SettingsPage.LOOK)) FloatingSettings(bridge, settings)
+        if (page.shows(SettingsPage.VOICE)) {
+            VoicePicker(bridge, settings)
+            Text("Ses sentezi: ${bridge.speechOutput?.engineName ?: "yok"}", color = JarvisColors.TextDim, fontSize = 12.sp)
+            VoiceTest(bridge, s.speechRate)
+        }
+        if (page.shows(SettingsPage.LOOK)) DisplaySettings(settings)
+        if (page.shows(SettingsPage.WAKE)) WakeSettings(bridge, settings)
+        if (page.shows(SettingsPage.PRIVACY)) FirewallSettings(bridge)
+        if (page.shows(SettingsPage.ABOUT)) {
+            speed?.let { SpeedHistory(it) }
+            ExitHistory(bridge)
+            Button(onClick = onRunWizard) { Text("Kurulum sihirbazını aç") }
+            Text("Rick ${bridge.appVersion}", color = JarvisColors.TextDim, fontSize = 12.sp)
+        }
     }
 }
 
