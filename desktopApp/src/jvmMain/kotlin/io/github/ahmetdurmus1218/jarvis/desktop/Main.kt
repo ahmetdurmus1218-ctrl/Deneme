@@ -4,6 +4,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -60,13 +61,35 @@ fun main() {
                 }
             }
         }
+        fun quit() {
+            graph.bridge.speechOutput?.stop()
+            llm.close()
+            bridge.zim.close()
+            exitApplication()
+        }
+        // Closing the window while the workshop writes a program (D90): Rick goes to the tray and goes on;
+        // it says when the program is ready. Quitting from the tray stops the job (it resumes next start).
+        var inTray by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        val coding by graph.workshop.busy.collectAsState()
+        if (inTray) {
+            val tray = androidx.compose.ui.window.rememberTrayState()
+            androidx.compose.runtime.LaunchedEffect(coding) {
+                if (!coding) tray.sendNotification(androidx.compose.ui.window.Notification("Rick", "Program hazır. Atölye'de açabilirsiniz.", androidx.compose.ui.window.Notification.Type.Info))
+            }
+            Tray(
+                icon = TrayIcon,
+                state = tray,
+                tooltip = if (coding) "Rick program yazıyor" else "Rick",
+                onAction = { inTray = false },
+                menu = {
+                    Item("Rick'i aç", onClick = { inTray = false })
+                    Item("Çık", onClick = { quit() })
+                },
+            )
+        }
         Window(
-            onCloseRequest = {
-                graph.bridge.speechOutput?.stop()
-                llm.close()
-                bridge.zim.close()
-                exitApplication()
-            },
+            onCloseRequest = { if (graph.workshop.busy.value) inTray = true else quit() },
+            visible = !inTray,
             title = "Rick",
             state = mainState,
         ) {
@@ -104,5 +127,14 @@ private fun androidx.compose.ui.window.FrameWindowScope.FloatingFace(controller:
                 )
             }
         }
+    }
+}
+
+/** Rick in the tray: a red dot with a white light, like the core. */
+private object TrayIcon : androidx.compose.ui.graphics.painter.Painter() {
+    override val intrinsicSize = androidx.compose.ui.geometry.Size(256f, 256f)
+    override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() {
+        drawCircle(androidx.compose.ui.graphics.Color(0xFFEF2D38), radius = size.minDimension * 0.46f)
+        drawCircle(androidx.compose.ui.graphics.Color.White, radius = size.minDimension * 0.16f)
     }
 }

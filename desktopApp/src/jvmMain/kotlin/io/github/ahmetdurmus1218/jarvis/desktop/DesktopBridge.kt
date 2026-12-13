@@ -102,6 +102,15 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         if (!DesktopStudioSurface.supported()) null
         else DesktopStudioSurface.pageFile(root, bundledText(io.github.ahmetdurmus1218.jarvis.ui.studio.WebStudioSurface.PAGE))?.let(::DesktopStudioSurface)
 
+    /** The workshop's closed box (D90): a loopback-only server and WebView2, started on first use. */
+    override val workshopBox: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform? by lazy {
+        runCatching {
+            io.github.ahmetdurmus1218.jarvis.desktop.workshop.DesktopBox(
+                io.github.ahmetdurmus1218.jarvis.desktop.workshop.BoxServer(), DesktopStudioSurface.supported(),
+            )
+        }.getOrNull()
+    }
+
     override suspend fun saveExport(name: String, mime: String, bytes: ByteArray): String? = DesktopStudioSurface.save(name, bytes)
     override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)
     override val files: AppFiles = DesktopFiles(File(root, "app"))

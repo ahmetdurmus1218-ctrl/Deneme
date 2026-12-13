@@ -10,8 +10,12 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const [samplesFile, pyodideDir] = process.argv.slice(2);
-if (!samplesFile || !pyodideDir) { console.error('usage: workshop-box-check.cjs samples.json pyodideDir'); process.exit(2); }
+//   node tools/workshop-box-check.cjs --served served.json
+// checks pages someone else serves (the PC app's BoxServer, from its JVM test): [{name, nonce, url}].
+const args = process.argv.slice(2);
+const served = args[0] === '--served';
+const [samplesFile, pyodideDir] = served ? [args[1], null] : args;
+if (!samplesFile || (!served && !pyodideDir)) { console.error('usage: workshop-box-check.cjs samples.json pyodideDir | --served served.json'); process.exit(2); }
 const samples = JSON.parse(fs.readFileSync(samplesFile, 'utf8'));
 const allowed = ['pyodide.js', 'pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
 const mime = { js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', zip: 'application/zip', json: 'application/json' };
@@ -51,6 +55,7 @@ const expectations = {
   'web-leak': m => {
     const r = report(m);
     ok(r.blocked.some(b => b.includes('example.com')), 'blocked ' + JSON.stringify(r.blocked));
+    ok(r.output.includes('rtc-blocked') && r.output.includes('iframe-true'), 'WebRTC and frame windows taken out: ' + r.output);
   },
   'web-use': m => { ok(m.some(x => x.type === 'ready'), 'ready'); ok(!m.some(x => x.type === 'report'), 'no report in use mode'); },
   'py-pass': m => {
@@ -80,12 +85,14 @@ function eq(a, b, what) { if (a !== b) throw new Error(`${what}: expected ${b}, 
 function ok(c, what) { if (!c) throw new Error(what); }
 
 (async () => {
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  if (!served) await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = served ? null : `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   let failed = 0;
   for (const s of samples) {
     const page = await browser.newPage();
+    const pageUrl = served ? s.url : `${base}/${s.name}/run.html`;
+    const origin = new URL(pageUrl).origin;
     const outside = [];
     // A request the CSP stops still shows up as a request that failed with ERR_BLOCKED_BY_CSP: that one never left.
     const local = u => u.startsWith(origin) || u.startsWith('data:') || u.startsWith('blob:');
@@ -94,7 +101,7 @@ function ok(c, what) { if (!c) throw new Error(what); }
     const t0 = Date.now();
     let messages = [];
     try {
-      await page.goto(`${origin}/${s.name}/run.html`);
+      await page.goto(pageUrl);
       const until = Date.now() + 90000;
       while (Date.now() < until) {
         const got = await page.evaluate(() => window.__rickSent ? window.__rickSent() : []);
@@ -114,6 +121,6 @@ function ok(c, what) { if (!c) throw new Error(what); }
     await page.close();
   }
   await browser.close();
-  server.close();
+  if (!served) server.close();
   process.exit(failed ? 1 : 0);
 })();

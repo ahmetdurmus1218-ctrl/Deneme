@@ -61,6 +61,29 @@ class DownloadKeeper : Service() {
         private const val EXTRA_DOWNLOADING = "downloading"
         private const val EXTRA_CODING = "coding"
 
+        /** "Program hazır": the workshop finished while Rick may be out of sight (D90). */
+        fun workshopDone(context: Context, text: String) {
+            runCatching {
+                val nm = context.getSystemService(NotificationManager::class.java)
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, "İndirmeler ve programlar", NotificationManager.IMPORTANCE_LOW))
+                val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                    android.app.PendingIntent.getActivity(context, 1, it, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+                }
+                nm.notify(
+                    DONE_ID,
+                    NotificationCompat.Builder(context, CHANNEL)
+                        .setSmallIcon(android.R.drawable.ic_menu_edit)
+                        .setContentTitle("Rick'in programı bitti")
+                        .setContentText(text)
+                        .setContentIntent(open)
+                        .setAutoCancel(true)
+                        .build(),
+                )
+            }.onFailure { Log.w(TAG, "done note: ${it.message}") }
+        }
+
+        private const val DONE_ID = 44
+
         /** Keeps Rick in the foreground while a download runs and/or the workshop has a job (D90). */
         fun keep(context: Context, downloading: Boolean, coding: Boolean = false) {
             val i = Intent(context, DownloadKeeper::class.java).putExtra(EXTRA_DOWNLOADING, downloading).putExtra(EXTRA_CODING, coding)

@@ -213,6 +213,11 @@ pre{margin:0;padding:14px 16px;white-space:pre-wrap;word-break:break-word}
 "use strict";
 var MODE=__RICK_MODE__, NONCE=__RICK_NONCE__, SCOPE=__RICK_SCOPE__;
 var me=document.currentScript; if(me&&me.parentNode) me.parentNode.removeChild(me);
+// WebRTC is not covered by the CSP: it is taken out, here and in any frame's window.
+["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate","RTCRtpSender","RTCRtpReceiver"].forEach(function(n){
+  try{ Object.defineProperty(window,n,{value:undefined,configurable:false,writable:false}); }catch(e){} });
+try{ ["contentWindow","contentDocument"].forEach(function(p){ Object.defineProperty(HTMLIFrameElement.prototype,p,{get:function(){ return null; },configurable:false}); }); }catch(e){}
+try{ HTMLIFrameElement.prototype.getSVGDocument=function(){ return null; }; }catch(e){}
 var A=window.RickWorkshop, B=window.rickPost, sent=[];
 function post(o){ o.nonce=NONCE; var s=JSON.stringify(o);
   var a=A||window.RickWorkshop, b=B||window.rickPost;

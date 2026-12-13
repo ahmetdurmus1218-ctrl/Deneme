@@ -27,6 +27,8 @@ object CodeSafety {
         Rule(Regex("""(?i)\b(location(\.href)?\s*=|location\.(assign|replace)\s*\()\s*["'`]?\s*(https?:)?//"""), "başka bir siteye gitmeye çalışıyor"),
         Rule(Regex("""(?i)<(a|form)[^>]+(href|action)\s*=\s*["']?\s*(https?:)?//"""), "dışarıdaki bir siteye bağlantı veriyor"),
         Rule(Regex("""\b(navigator\.serviceWorker|importScripts)\b"""), "kapalı kutuda çalışmayan bir özellik kullanıyor"),
+        Rule(Regex("""(?i)<\s*(iframe|frame|object|embed)\b|createElement\s*\(\s*["'`](iframe|frame|object|embed)|\bcontentWindow\b|\bwindow\.frames\b"""),
+            "sayfanın içinde başka bir sayfa (iframe) açıyor; kapalı kutuda yasak, dışarıya kapı olabilir"),
     )
 
     private val python = listOf(

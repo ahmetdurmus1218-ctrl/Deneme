@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.android
 
 import android.app.Application
 import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
+import io.github.ahmetdurmus1218.jarvis.ui.workshop.label
 import kotlinx.coroutines.launch
 
 class JarvisApplication : Application() {
@@ -19,7 +20,14 @@ class JarvisApplication : Application() {
             kotlinx.coroutines.MainScope().launch {
                 var was = false to false
                 kotlinx.coroutines.flow.combine(g.installer.busy, g.workshop.busy) { d, c -> d to c }.collect { now ->
-                    if (now != was) { was = now; DownloadKeeper.keep(this@JarvisApplication, now.first, now.second) }
+                    if (now != was) {
+                        val finished = was.second && !now.second
+                        was = now
+                        DownloadKeeper.keep(this@JarvisApplication, now.first, now.second)
+                        if (finished) g.workshop.projects.value.firstOrNull()?.let { p ->
+                            DownloadKeeper.workshopDone(this@JarvisApplication, "${p.title}: ${p.stage.label()}" + (if (p.summary.isNotBlank()) " · ${p.summary}" else ""))
+                        }
+                    }
                 }
             }
         }
