@@ -105,11 +105,16 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating assistant face over other apps, started and stopped by the user" />
         </service>
-        <!-- Keeps Rick alive during a long approved download (the transfer itself runs in Rick Kapı). -->
+        <!-- Keeps Rick alive during a long approved download (the transfer itself runs in Rick Kapı)
+             and while the code workshop writes and tries a program on the device (D90). -->
         <service
             android:name=".android.DownloadKeeper"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-device code workshop: the local language model writes and tests a program the user asked for, until it is done" />
+        </service>
         <!-- Hands drive the chosen apps (never banks / messengers); it does not read the screen. -->
         <service
             android:name=".android.RickAccessibility"

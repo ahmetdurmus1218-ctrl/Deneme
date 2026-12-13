@@ -69,6 +69,11 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         runCatching { app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW) }.getOrDefault(false)
             .takeIf { it }?.let { AndroidStudioSurface() }
 
+    override val workshopBox: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform? by lazy {
+        runCatching { app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_WEBVIEW) }.getOrDefault(false)
+            .takeIf { it }?.let { AndroidBox(app) }
+    }
+
     override fun decodeImage(bytes: ByteArray, maxSide: Int) = AndroidStudioSurface.decode(bytes, maxSide)
     override suspend fun saveExport(name: String, mime: String, bytes: ByteArray): String? =
         AndroidStudioSurface.save(app, name, mime, bytes)

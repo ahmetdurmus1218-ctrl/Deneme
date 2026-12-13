@@ -19,6 +19,9 @@ interface PlatformBridge {
      */
     fun studioSurface(): io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSurface? = null
 
+    /** The code workshop's closed box (D90): hidden checks and the live program; null where there is no WebView. */
+    val workshopBox: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform? get() = null
+
     /** Saves an exported drawing (PNG, GLB) where the user can find it; returns where it went, or null. */
     suspend fun saveExport(name: String, mime: String, bytes: ByteArray): String? = null
 

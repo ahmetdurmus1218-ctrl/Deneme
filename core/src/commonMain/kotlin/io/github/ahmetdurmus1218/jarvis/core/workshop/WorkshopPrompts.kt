@@ -34,6 +34,10 @@ object WorkshopPrompts {
           type(selector, text)      sets an input's value and fires input/change events
           wait(ms)                  await wait(100)
           text(selector)            the element's visible text, trimmed
+          val(selector)             an input's value
+          key(selector, "Enter")    sends a key press to the element
+        - Do not define your own global names test, expect, ${'$'}, click, type, wait, text, val or key.
+        - Avoid alert/confirm/prompt dialogs: show messages inside the page.
         - Write 4 to 10 tests that check what the user asked for actually works (click buttons, check results).
           Test names are short Turkish sentences.
     """.trimIndent()
@@ -46,8 +50,7 @@ object WorkshopPrompts {
         Rules:
         - No network modules (requests, urllib, socket, http), no micropip, no subprocess, no input().
           Put example data directly in the code.
-        - Only the standard library, plus numpy, pandas and matplotlib if they are needed (they may be missing;
-          prefer the standard library for small jobs).
+        - Only the Python standard library (no numpy, pandas or matplotlib: they are not installed).
         - Everything printed is Turkish, clearly formatted (headings, aligned tables).
         - Put the logic in functions so tests can import them: tests.py does `from main import ...`
           (main.py must guard its printing part with `if __name__ == "__main__":`).

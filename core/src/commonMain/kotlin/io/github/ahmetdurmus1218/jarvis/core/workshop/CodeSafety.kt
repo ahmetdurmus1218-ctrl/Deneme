@@ -22,6 +22,11 @@ object CodeSafety {
         Rule(Regex("""(?i)@import\s+url\(\s*["']?(https?:)?//"""), "CSS'te dışarıdan dosya yüklüyor"),
         Rule(Regex("""(?i)\bimport\s[^;\n]*from\s*["'](https?:)?//"""), "JavaScript'te dışarıdan modül yüklüyor"),
         Rule(Regex("""(?i)url\(\s*["']?https?://"""), "dışarıdan resim/yazı tipi yüklüyor"),
+        Rule(Regex("""\b(RTCPeerConnection|webkitRTCPeerConnection|RTCDataChannel)\b"""), "WebRTC ile dışarıya bağlanmaya çalışıyor"),
+        Rule(Regex("""\bwindow\.open\s*\("""), "yeni pencere açmaya çalışıyor; her şey tek sayfada kalsın"),
+        Rule(Regex("""(?i)\b(location(\.href)?\s*=|location\.(assign|replace)\s*\()\s*["'`]?\s*(https?:)?//"""), "başka bir siteye gitmeye çalışıyor"),
+        Rule(Regex("""(?i)<(a|form)[^>]+(href|action)\s*=\s*["']?\s*(https?:)?//"""), "dışarıdaki bir siteye bağlantı veriyor"),
+        Rule(Regex("""\b(navigator\.serviceWorker|importScripts)\b"""), "kapalı kutuda çalışmayan bir özellik kullanıyor"),
     )
 
     private val python = listOf(
@@ -32,6 +37,16 @@ object CodeSafety {
         Rule(Regex("""(?m)^\s*(import|from)\s+subprocess\b|\bos\.system\s*\("""), "başka program çalıştırmaya çalışıyor (kapalı kutuda yok)"),
         Rule(Regex("""\binput\s*\("""), "input() kullanıyor; kapalı kutuda klavyeden okuma yok, değerleri koda yazın"),
     )
+
+    /**
+     * The findings that mean "this code tries to leave the box": such a program is never opened for the user
+     * (D90), whatever its tests say. Missing files and input() are ordinary problems, not this.
+     */
+    fun leaves(findings: List<String>): Boolean = findings.any { f -> outward.any { f.endsWith(it) } }
+
+    private val outward: List<String> by lazy {
+        (web + python).map { it.text }.filter { "internet" in it || "dışarı" in it || "başka bir site" in it || "başka program" in it }
+    }
 
     /** What is wrong with [project] before running it; empty when nothing. */
     fun check(project: WorkshopProject): List<String> = buildList {

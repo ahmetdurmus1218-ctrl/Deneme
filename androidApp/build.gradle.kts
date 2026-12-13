@@ -156,6 +156,8 @@ android {
 
     // Rick's eye (photos, shared with the PC app): assets/rick-eye.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("assets"))
+    // Python for the code workshop (D90): workshop/pyodide, fetched and hash-checked by :fetchPyodide.
+    sourceSets.getByName("main").assets.srcDir(rootProject.layout.buildDirectory.dir("generated/pyodide").get().asFile)
 
     // One APK per CPU type: rick.apk is the arm64 build (every Android 12+ phone is 64-bit ARM);
     // the x86_64 build exists only for the CI emulator. Shipping both in one APK doubled its size.
@@ -243,3 +245,6 @@ dependencies {
     // The Studio's picture model (D69).
     implementation(libs.onnxruntime.android)
 }
+
+// The workshop's Python runtime must be in place before the assets are merged.
+tasks.named("preBuild") { dependsOn(":fetchPyodide") }

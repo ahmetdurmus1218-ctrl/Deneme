@@ -75,7 +75,11 @@ class WorkshopAgent(
 
     private suspend fun check(p: WorkshopProject): WorkshopProject {
         val checks = CodeSafety.check(p)
-        val ran = if (p.file(p.entry) == null) RunReport() else runCatchingRun(p)
+        val ran = try {
+            if (p.file(p.entry) == null) RunReport() else runCatchingRun(p)
+        } catch (e: BoxUnavailable) {
+            return p.copy(stage = Stage.FAILED).step(now(), "Kapalı kutu açılamadı: ${e.message}")
+        }
         val report = ran.copy(checks = checks + ran.checks)
         val version = Version(p.versions.size + 1, p.change ?: "İlk sürüm", p.files, report)
         val checked = p.copy(report = report, versions = (p.versions + version).takeLast(WorkshopProject.MAX_VERSIONS))
@@ -90,6 +94,8 @@ class WorkshopAgent(
     private suspend fun runCatchingRun(p: WorkshopProject): RunReport = try {
         runner.run(p)
     } catch (e: CancellationException) {
+        throw e
+    } catch (e: BoxUnavailable) {
         throw e
     } catch (e: Throwable) {
         RunReport(errors = listOf("Kapalı kutu çalıştıramadı: ${e.message ?: e::class.simpleName}"))

@@ -14,10 +14,13 @@ class JarvisApplication : Application() {
     private val llm: AndroidLlm by lazy { AndroidLlm(this, bridge.models) }
     val graph: AppGraph by lazy {
         AppGraph(bridge, realEngine = { g -> llm.pick(g.registry, g.settings.state.value.llmId, g.settings.state.value.wideContext) }, appScope = kotlinx.coroutines.MainScope()).also { g ->
-            // While a download runs, a foreground notification keeps Rick from being killed or frozen.
+            // While a download runs or the workshop writes a program (D90), a foreground notification keeps
+            // Rick from being killed or frozen. Creating the workshop also resumes jobs cut off last time.
             kotlinx.coroutines.MainScope().launch {
-                var was = false
-                g.installer.busy.collect { busy -> if (busy != was) { was = busy; DownloadKeeper.keep(this@JarvisApplication, busy) } }
+                var was = false to false
+                kotlinx.coroutines.flow.combine(g.installer.busy, g.workshop.busy) { d, c -> d to c }.collect { now ->
+                    if (now != was) { was = now; DownloadKeeper.keep(this@JarvisApplication, now.first, now.second) }
+                }
             }
         }
     }

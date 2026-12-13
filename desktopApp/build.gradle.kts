@@ -66,6 +66,8 @@ kotlin {
     sourceSets {
         // Rick's eye (photos, shared with the phone app): assets/rick-eye on the classpath.
         jvmMain.get().resources.srcDir(rootProject.file("assets"))
+        // Python for the code workshop (D90): workshop/pyodide, fetched and hash-checked by :fetchPyodide.
+        jvmMain.get().resources.srcDir(rootProject.layout.buildDirectory.dir("generated/pyodide"))
         jvmMain.dependencies {
             implementation(project(":ui"))
             implementation(compose.desktop.currentOs)
@@ -190,3 +192,6 @@ val jarvisMsiWithKapi = tasks.register("jarvisMsiWithKapi") {
     }
 }
 tasks.matching { it.name == "packageMsi" }.configureEach { finalizedBy(jarvisMsiWithKapi) }
+
+// The workshop's Python runtime must be in place before the resources are copied.
+tasks.matching { it.name == "jvmProcessResources" }.configureEach { dependsOn(":fetchPyodide") }

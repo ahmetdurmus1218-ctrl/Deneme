@@ -1,0 +1,418 @@
+package io.github.ahmetdurmus1218.jarvis.core.workshop
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+
+/**
+ * The closed box's page (D90): one HTML document that holds the whole program, a small harness that
+ * catches its errors and runs its tests, and a strict Content-Security-Policy (no fetch, no outside
+ * file, no form, no frame). Platforms load it in a WebView whose network is off as well (the phone app
+ * has no INTERNET permission; on the PC the WebView's proxy is a dead port and the firewall holds Rick).
+ *
+ * Python programs run in Pyodide (CPython in WebAssembly) served by the platform from the bundled
+ * runtime under [PYODIDE] next to the page; nothing else is served.
+ *
+ * The page tells the app what happened through one bridge call per message (a JSON text, see [parse]).
+ * Every message carries a nonce the program cannot read (the harness removes its own script element),
+ * so a program cannot fake its own test results by accident.
+ */
+object WorkshopBox {
+    enum class Mode { CHECK, USE }
+
+    /** The page's own name and the runtime's folder, both relative to the page. */
+    const val PAGE = "run.html"
+    const val PYODIDE = "pyodide/"
+
+    /** The runtime files a platform may serve (nothing else; see [mime]). */
+    val pyodideFiles = listOf("pyodide.js", "pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
+
+    fun mime(name: String): String = when (name.substringAfterLast('.')) {
+        "html" -> "text/html"
+        "js", "mjs" -> "text/javascript"
+        "wasm" -> "application/wasm"
+        "zip" -> "application/zip"
+        "json" -> "application/json"
+        else -> "application/octet-stream"
+    }
+
+    /** Also sent as a real header by the platforms (a header cannot be removed by the page). */
+    const val WEB_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; " +
+        "img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; child-src blob:; " +
+        "connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; manifest-src 'none'"
+
+    const val PYTHON_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
+        "connect-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; worker-src 'self' blob:; " +
+        "frame-src 'none'; form-action 'none'; base-uri 'none'"
+
+    fun csp(language: CodeLanguage) = if (language == CodeLanguage.PYTHON) PYTHON_CSP else WEB_CSP
+
+    fun page(project: WorkshopProject, mode: Mode, nonce: String): String =
+        if (project.language == CodeLanguage.PYTHON) python(project, mode, nonce) else web(project, mode, nonce)
+
+    // ---- web ----
+
+    private val linkTag = Regex("""(?is)<link\b([^>]*)>""")
+    private val hrefAttr = Regex("""(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+    private val scriptTag = Regex("""(?is)<script\b([^>]*)\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>\s*</script\s*>""")
+    private val headOpen = Regex("""(?i)<head\b[^>]*>""")
+    private val htmlOpen = Regex("""(?i)<html\b[^>]*>""")
+    private val doctype = Regex("""(?i)^\s*<!doctype[^>]*>""")
+    private val bodyClose = Regex("""(?i)</body\s*>""")
+
+    private fun local(project: WorkshopProject, ref: String): CodeFile? {
+        val path = ref.trim().removePrefix("./").substringBefore('?').substringBefore('#')
+        if (path.isEmpty() || path.contains("//") || path.startsWith("/")) return null
+        return project.file(path)
+    }
+
+    /** index.html with its local CSS and JS put inside it (the box serves no other file). */
+    fun inline(project: WorkshopProject, html: String): String {
+        var out = linkTag.replace(html) { m ->
+            val attrs = m.groupValues[1]
+            if (!Regex("(?i)\\brel\\s*=\\s*[\"']?stylesheet").containsMatchIn(attrs)) return@replace m.value
+            val href = hrefAttr.find(attrs)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: return@replace m.value
+            val f = local(project, href) ?: return@replace m.value
+            "<style data-file=\"${f.path}\">\n" + f.text.replace(Regex("(?i)</style")) { "<\\/style" } + "\n</style>"
+        }
+        out = scriptTag.replace(out) { m ->
+            val src = m.groupValues.subList(2, 5).firstOrNull { it.isNotEmpty() } ?: return@replace m.value
+            val f = local(project, src) ?: return@replace m.value
+            "<script${m.groupValues[1]}${m.groupValues[5]} data-file=\"${f.path}\">\n" + scriptSafe(f.text) + "\n</script>"
+        }
+        return out
+    }
+
+    /** "</script" inside code would end the tag early; "<\/script" means the same to JavaScript. */
+    fun scriptSafe(code: String): String = code.replace(Regex("(?i)</(script)")) { "<\\/" + it.groupValues[1] }.replace("<!--", "<\\!--")
+
+    private fun web(project: WorkshopProject, mode: Mode, nonce: String): String {
+        val index = project.file("index.html")?.text ?: "<!doctype html><html><head></head><body></body></html>"
+        val head = "<meta charset=\"utf-8\">" +
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"$WEB_CSP\">" +
+            (if (Regex("(?i)name\\s*=\\s*[\"']?viewport").containsMatchIn(index)) "" else "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">") +
+            "<script>" + harness(mode, nonce, project.id) + "</script>"
+        var html = inline(project, index)
+        fun after(m: MatchResult, add: String) = html.substring(0, m.range.last + 1) + add + html.substring(m.range.last + 1)
+        html = headOpen.find(html)?.let { after(it, head) }
+            ?: htmlOpen.find(html)?.let { after(it, "<head>$head</head>") }
+            ?: doctype.find(html)?.let { after(it, "<head>$head</head>") }
+            ?: "<!doctype html><head>$head</head>$html"
+        if (mode == Mode.CHECK) {
+            val tests = project.file(project.testFile)?.text.orEmpty()
+            val block = "<script data-file=\"${project.testFile}\">\n" + scriptSafe(tests) + "\n</script>"
+            html = if (bodyClose.containsMatchIn(html)) {
+                val last = bodyClose.findAll(html).last()
+                html.substring(0, last.range.first) + block + html.substring(last.range.first)
+            } else html + block
+        }
+        return html
+    }
+
+    private fun jsString(s: String) = JsonPrimitive(s).toString().replace("<", "\\u003c")
+
+    /** The harness: errors, console, blocked requests, dialogs, test helpers and the test run. */
+    fun harness(mode: Mode, nonce: String, scope: String): String = HARNESS
+        .replace("__RICK_MODE__", jsString(mode.name.lowercase()))
+        .replace("__RICK_NONCE__", jsString(nonce))
+        .replace("__RICK_SCOPE__", jsString(scope))
+
+    // ---- python ----
+
+    private fun python(project: WorkshopProject, mode: Mode, nonce: String): String {
+        val files = buildJsonArray {
+            for (f in project.files) {
+                if (mode == Mode.USE && f.path == project.testFile) continue
+                add(buildJsonObject { put("path", f.path); put("text", f.text) })
+            }
+        }.toString().replace("</", "<\\/").replace("<!--", "<\\u0021--")
+        val title = htmlText(project.title)
+        return """<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="$PYTHON_CSP">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>$title</title>
+<script>${harness(mode, nonce, project.id)}</script>
+<style>
+html,body{margin:0;background:#0E0F11;color:#F5F5F7;font:15px/1.45 ui-monospace,Consolas,"Cascadia Mono",Menlo,monospace}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #202125;font-family:system-ui,sans-serif}
+header b{flex:1;font-weight:600}
+button{background:#EF2D38;color:#fff;border:0;border-radius:10px;padding:10px 16px;font:600 14px system-ui,sans-serif}
+#state{color:#9A9BA3;font:13px system-ui,sans-serif}
+pre{margin:0;padding:14px 16px;white-space:pre-wrap;word-break:break-word}
+.err{color:#FF4D57}
+</style></head><body>
+<header><b>$title</b><span id="state">Python hazırlanıyor…</span><button id="again" hidden>Tekrar çalıştır</button></header>
+<pre id="out"></pre>
+<script type="application/json" id="rick-files">$files</script>
+<script src="${PYODIDE}pyodide.js"></script>
+<script>${PY_DRIVER.replace("__RICK_PY__", jsString(if (mode == Mode.CHECK) PY_CHECK else PY_USE))}</script>
+</body></html>"""
+    }
+
+    private fun htmlText(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    // ---- messages from the page ----
+
+    sealed interface Message {
+        data object Ready : Message
+        data class Error(val text: String) : Message
+        data class Report(val report: RunReport) : Message
+        /** The box itself could not start (e.g. Python's runtime failed to load). */
+        data class Unavailable(val text: String) : Message
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** One bridge message; null when it is not for this run ([nonce]) or not understood. */
+    fun parse(text: String, nonce: String): Message? = runCatching {
+        var el = json.parseToJsonElement(text)
+        // the PC's webview passes callback arguments as a JSON array of JS strings
+        if (el is JsonArray) el = json.parseToJsonElement((el[0] as JsonPrimitive).content)
+        val o = el as JsonObject
+        if (o.str("nonce") != nonce) return null
+        when (o.str("type")) {
+            "ready" -> Message.Ready
+            "error" -> Message.Error(o.str("message").orEmpty().take(MAX_LINE))
+            "unavailable" -> Message.Unavailable(o.str("message").orEmpty().take(MAX_LINE))
+            "report" -> Message.Report(
+                RunReport(
+                    errors = o.list("errors").take(MAX_ITEMS).map { it.take(MAX_LINE) },
+                    tests = (o["tests"] as? JsonArray).orEmpty().take(MAX_TESTS).mapNotNull { t ->
+                        val to = t as? JsonObject ?: return@mapNotNull null
+                        TestResult(
+                            to.str("name").orEmpty().take(200).ifBlank { "Adsız test" },
+                            (to["passed"] as? JsonPrimitive)?.booleanOrNull == true,
+                            to.str("message").orEmpty().take(MAX_LINE),
+                        )
+                    },
+                    output = o.str("output").orEmpty().takeLast(MAX_OUTPUT),
+                    blocked = o.list("blocked").take(MAX_ITEMS).map { it.take(MAX_LINE) },
+                ),
+            )
+            else -> null
+        }
+    }.getOrNull()
+
+    private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.list(k: String) = (this[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+
+    const val MAX_LINE = 800
+    const val MAX_ITEMS = 30
+    const val MAX_TESTS = 60
+    const val MAX_OUTPUT = 4000
+
+    // The harness runs first in the page, before any of the program's code.
+    private val HARNESS = """
+(function(){
+"use strict";
+var MODE=__RICK_MODE__, NONCE=__RICK_NONCE__, SCOPE=__RICK_SCOPE__;
+var me=document.currentScript; if(me&&me.parentNode) me.parentNode.removeChild(me);
+var A=window.RickWorkshop, B=window.rickPost, sent=[];
+function post(o){ o.nonce=NONCE; var s=JSON.stringify(o);
+  var a=A||window.RickWorkshop, b=B||window.rickPost;
+  try{ if(a&&a.post) a.post(s); else if(typeof b==="function") b(s); else sent.push(s); }catch(e){} }
+Object.defineProperty(window,"__rickSent",{value:function(){ return sent.splice(0); }});
+// Storage: a check gets an empty one of its own (tests never touch the user's data); a program in use
+// gets its own corner of the real one (programs do not see each other's data).
+(function(){
+  function make(real,prefix){
+    var mem={};
+    function k(x){ return prefix+String(x); }
+    var api={
+      getItem:function(x){ if(!real) return Object.prototype.hasOwnProperty.call(mem,x)?mem[x]:null; var v=real.getItem(k(x)); return v; },
+      setItem:function(x,v){ if(!real){ mem[x]=String(v); return; } real.setItem(k(x),String(v)); },
+      removeItem:function(x){ if(!real){ delete mem[x]; return; } real.removeItem(k(x)); },
+      clear:function(){ if(!real){ mem={}; return; } keys().forEach(function(x){ real.removeItem(k(x)); }); },
+      key:function(i){ return keys()[i]===undefined?null:keys()[i]; }
+    };
+    function keys(){ if(!real) return Object.keys(mem); var out=[]; for(var i=0;i<real.length;i++){ var n=real.key(i); if(n&&n.indexOf(prefix)===0) out.push(n.slice(prefix.length)); } return out; }
+    Object.defineProperty(api,"length",{get:function(){ return keys().length; }});
+    return api;
+  }
+  var real=null; try{ real=window.localStorage; }catch(e){}
+  var local=MODE==="check"||!real?make(null,""):make(real,"rick:"+SCOPE+":");
+  try{ Object.defineProperty(window,"localStorage",{value:local,configurable:false}); }catch(e){}
+  try{ Object.defineProperty(window,"sessionStorage",{value:make(null,""),configurable:false}); }catch(e){}
+})();
+var errors=[], logs=[], blocked=[], outLen=0, tests=[];
+function str(v){ if(typeof v==="string") return v; try{ var j=JSON.stringify(v); return j===undefined?String(v):j; }catch(e){ return String(v); } }
+function addErr(m){ m=String(m).slice(0,800); if(errors.indexOf(m)<0&&errors.length<30){ errors.push(m); if(MODE==="use") post({type:"error",message:m}); } }
+function log(s){ if(outLen>8000) return; s=String(s); outLen+=s.length+1; logs.push(s); }
+window.addEventListener("error",function(e){
+  var t=e.target;
+  if(t&&t!==window&&t.getAttribute){ addErr("Dosya yüklenemedi: "+(t.getAttribute("src")||t.getAttribute("href")||t.tagName)); return; }
+  var m=e.message||"Hata"; if(e.error&&e.error.name&&m.indexOf(e.error.name)<0) m=e.error.name+": "+m;
+  addErr(m);
+},true);
+window.addEventListener("unhandledrejection",function(e){ var r=e.reason; addErr("Yakalanmamış hata (async): "+(r&&r.message||str(r))); });
+document.addEventListener("securitypolicyviolation",function(e){
+  var m=(e.blockedURI||"?")+" ("+(e.effectiveDirective||e.violatedDirective)+")";
+  if(blocked.indexOf(m)<0&&blocked.length<20) blocked.push(m);
+});
+["log","info","warn","error","debug"].forEach(function(k){
+  var o=console[k];
+  console[k]=function(){ var s=[].map.call(arguments,str).join(" "); if(k==="error") addErr(s); else log(s); try{ o.apply(console,arguments); }catch(e){} };
+});
+function toast(s){
+  if(MODE!=="use"||!document.body) return;
+  var d=document.createElement("div"); d.textContent=String(s);
+  d.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:86%;background:#202125;color:#F5F5F7;padding:12px 16px;border-radius:12px;font:15px system-ui,sans-serif;z-index:2147483647;box-shadow:0 8px 30px #0008";
+  document.body.appendChild(d); setTimeout(function(){ d.remove(); },3500);
+}
+window.alert=function(m){ log("alert: "+str(m)); toast(m); };
+window.confirm=function(m){ log("confirm: "+str(m)); return true; };
+window.prompt=function(m,d){ log("prompt: "+str(m)); return d===undefined?"":String(d); };
+function fail(m){ var e=new Error(m); e.rick=true; throw e; }
+function show(v){ return str(v); }
+function check(a,neg){
+  function t(ok,m){ if(ok===!!neg) fail((neg?"değil bekleniyordu: ":"")+m); }
+  var x={
+    toBe:function(b){ t(Object.is(a,b),"beklenen "+show(b)+", gelen "+show(a)); },
+    toEqual:function(b){ t(show(a)===show(b),"beklenen "+show(b)+", gelen "+show(a)); },
+    toBeTruthy:function(){ t(!!a,"doğru değer bekleniyordu, gelen "+show(a)); },
+    toBeFalsy:function(){ t(!a,"yanlış değer bekleniyordu, gelen "+show(a)); },
+    toBeDefined:function(){ t(a!==undefined,"tanımlı değil"); },
+    toBeUndefined:function(){ t(a===undefined,"tanımsız bekleniyordu, gelen "+show(a)); },
+    toBeNull:function(){ t(a===null,"null bekleniyordu, gelen "+show(a)); },
+    toContain:function(b){ t(a!=null&&a.indexOf(b)>=0,show(a)+" içinde "+show(b)+" yok"); },
+    toHaveLength:function(n){ t(a!=null&&a.length===n,"uzunluk "+n+" bekleniyordu, gelen "+(a&&a.length)); },
+    toBeGreaterThan:function(n){ t(a>n,show(a)+" > "+n+" değil"); },
+    toBeGreaterThanOrEqual:function(n){ t(a>=n,show(a)+" >= "+n+" değil"); },
+    toBeLessThan:function(n){ t(a<n,show(a)+" < "+n+" değil"); },
+    toBeLessThanOrEqual:function(n){ t(a<=n,show(a)+" <= "+n+" değil"); },
+    toBeCloseTo:function(n,d){ var p=Math.pow(10,-(d===undefined?2:d))/2; t(Math.abs(a-n)<p,show(a)+" ≈ "+n+" değil"); },
+    toMatch:function(r){ t(new RegExp(r).test(String(a)),show(a)+" "+r+" ile eşleşmiyor"); },
+    toThrow:function(){ var th=false; try{ a(); }catch(e){ th=true; } t(th,"hata fırlatmadı"); }
+  };
+  if(!neg) x.not=check(a,true);
+  return x;
+}
+function el(s){ var e=typeof s==="string"?document.querySelector(s):s; if(!e) fail("Öğe bulunamadı: "+s); return e; }
+function def(n,f){ window[n]=f; }
+def("test",function(n,f){ tests.push({name:String(n),fn:f}); });
+def("it",window.test);
+def("describe",function(n,f){ try{ f(); }catch(e){ addErr("describe("+n+"): "+(e&&e.message)); } });
+def("expect",function(a){ return check(a,false); });
+def("assert",function(c,m){ if(!c) fail(m||"assert tutmadı"); });
+def("$",function(s){ return document.querySelector(s); });
+def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
+def("click",function(s){ el(s).click(); });
+def("type",function(s,v){
+  var e=el(s); if(e.focus) e.focus();
+  var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value");
+  if(d&&d.set) d.set.call(e,String(v)); else e.value=String(v);
+  e.dispatchEvent(new Event("input",{bubbles:true})); e.dispatchEvent(new Event("change",{bubbles:true}));
+});
+def("key",function(s,k){ var e=el(s); ["keydown","keypress","keyup"].forEach(function(t){ e.dispatchEvent(new KeyboardEvent(t,{key:k,code:k,bubbles:true,cancelable:true})); }); });
+def("wait",function(ms){ return new Promise(function(r){ setTimeout(r,ms||0); }); });
+def("text",function(s){ var e=el(s); return String(e.innerText!==undefined?e.innerText:e.textContent).trim(); });
+def("val",function(s){ return el(s).value; });
+function msg(e){ return e&&e.message?String(e.message):str(e); }
+function run(){
+  var res=[], i=0, t0=Date.now();
+  function done(){ post({type:"report",errors:errors,tests:res,output:logs.join("\n").slice(-4000),blocked:blocked}); }
+  function next(){
+    if(i>=tests.length) return done();
+    if(Date.now()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
+    var t=tests[i++], fin=false, tm;
+    function end(ok,m){ if(fin) return; fin=true; clearTimeout(tm); res.push({name:t.name,passed:ok,message:m||""}); setTimeout(next,0); }
+    tm=setTimeout(function(){ end(false,"Süre doldu (5 sn)"); },5000);
+    try{ var r=typeof t.fn==="function"?t.fn():undefined; if(r&&typeof r.then==="function") r.then(function(){ end(true); },function(e){ end(false,msg(e)); }); else end(true); }
+    catch(e){ end(false,msg(e)); }
+  }
+  next();
+}
+Object.defineProperty(window,"__rickPython",{value:{
+  done:function(r){ r.errors=errors.concat(r.errors||[]); r.blocked=blocked; post(r); },
+  unavailable:function(m){ post({type:"unavailable",message:String(m)}); },
+  error:addErr, log:log, mode:MODE
+}});
+window.addEventListener("load",function(){
+  if(document.getElementById("rick-files")) return;
+  if(MODE==="check") setTimeout(run,300); else post({type:"ready"});
+});
+})();
+""".trimIndent()
+
+    // Python: load the runtime, write the files, run main.py (and the tests when checking).
+    private val PY_DRIVER = """
+(async function(){
+var H=window.__rickPython, out=document.getElementById("out"), state=document.getElementById("state"), again=document.getElementById("again");
+function put(s,c){ var sp=document.createElement("span"); if(c) sp.className=c; sp.textContent=s+"\n"; out.appendChild(sp); H.log(s); }
+again.onclick=function(){ location.reload(); };
+var py;
+try{
+  py=await loadPyodide({indexURL:new URL("${PYODIDE}",location.href).href,stdout:function(s){ put(s); },stderr:function(s){ put(s,"err"); }});
+}catch(e){ state.textContent="Python başlatılamadı"; put(String(e&&e.message||e),"err"); H.unavailable(e&&e.message||e); return; }
+try{
+  var files=JSON.parse(document.getElementById("rick-files").textContent);
+  files.forEach(function(f){
+    var p="/home/pyodide/"+f.path, parts=p.split("/"), d="";
+    for(var i=1;i<parts.length-1;i++){ d+="/"+parts[i]; try{ py.FS.mkdir(d); }catch(e){} }
+    py.FS.writeFile(p,f.text);
+  });
+  state.textContent="Çalışıyor…";
+  await new Promise(function(r){ setTimeout(r,30); });
+  var res=JSON.parse(py.runPython(__RICK_PY__));
+  state.textContent=res.errors.length?"Hata verdi":"Bitti";
+  res.errors.forEach(function(e){ put(e,"err"); });
+  if(H.mode==="check") H.done({type:"report",errors:res.errors,tests:res.tests,output:out.textContent.slice(-4000)});
+  else { again.hidden=false; res.errors.forEach(H.error); H.done({type:"ready"}); }
+}catch(e){ state.textContent="Hata verdi"; put(String(e&&e.message||e),"err"); H.error(String(e&&e.message||e));
+  H.done({type:H.mode==="check"?"report":"ready",errors:[],tests:[],output:out.textContent.slice(-4000)}); }
+})();
+""".trimIndent()
+
+    private val PY_COMMON = """
+import sys, os, runpy, traceback, json
+os.chdir("/home/pyodide")
+if "/home/pyodide" not in sys.path: sys.path.insert(0, "/home/pyodide")
+_errors = []
+def _short(e):
+    lines = traceback.format_exception(type(e), e, e.__traceback__)
+    keep = [l for l in lines if "/lib/python" not in l and "<exec>" not in l and "runpy" not in l]
+    return "".join(keep).strip()[-800:]
+def _main():
+    try:
+        runpy.run_path("main.py", run_name="__main__")
+    except SystemExit:
+        pass
+    except BaseException as e:
+        _errors.append("main.py: " + _short(e))
+""".trimIndent()
+
+    private val PY_CHECK = PY_COMMON + "\n" + """
+_main()
+_tests = []
+try:
+    import tests as _t
+    _fns = [(n, getattr(_t, n)) for n in dir(_t) if n.startswith("test") and callable(getattr(_t, n))]
+    _fns.sort(key=lambda p: getattr(getattr(p[1], "__code__", None), "co_firstlineno", 0))
+    for _n, _f in _fns:
+        _name = ((_f.__doc__ or "").strip().splitlines() or [_n])[0][:200]
+        try:
+            _f()
+            _tests.append({"name": _name, "passed": True, "message": ""})
+        except AssertionError as e:
+            tb = traceback.extract_tb(e.__traceback__)
+            line = (tb[-1].line or "") if tb else ""
+            m = str(e) or "assert tutmadı"
+            _tests.append({"name": _name, "passed": False, "message": (m + (" — " + line if line else ""))[:800]})
+        except BaseException as e:
+            _tests.append({"name": _name, "passed": False, "message": _short(e)})
+except BaseException as e:
+    _errors.append("tests.py: " + _short(e))
+json.dumps({"errors": _errors, "tests": _tests})
+""".trimIndent()
+
+    private val PY_USE = PY_COMMON + "\n" + """
+_main()
+json.dumps({"errors": _errors, "tests": []})
+""".trimIndent()
+}

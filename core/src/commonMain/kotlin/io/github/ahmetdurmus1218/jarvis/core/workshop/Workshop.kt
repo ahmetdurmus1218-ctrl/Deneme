@@ -51,20 +51,26 @@ data class RunReport(
     val timedOut: Boolean = false,
     /** Problems found by reading the code (see [CodeSafety]), before it ran. */
     val checks: List<String> = emptyList(),
+    /** What the box stopped while the program ran (an outside address, with the rule that stopped it). */
+    val blocked: List<String> = emptyList(),
 ) {
     val passed: Int get() = tests.count { it.passed }
     val failed: Int get() = tests.count { !it.passed }
 
     /** Everything is fine: no error, no failed check, and at least one test, all passed. */
-    val ok: Boolean get() = errors.isEmpty() && checks.isEmpty() && !timedOut && tests.isNotEmpty() && failed == 0
+    val ok: Boolean get() = errors.isEmpty() && checks.isEmpty() && blocked.isEmpty() && !timedOut && tests.isNotEmpty() && failed == 0
+
+    /** The program tried to reach outside the box: it is never opened for the user (D90). */
+    val leaves: Boolean get() = CodeSafety.leaves(checks) || blocked.any { "http:" in it || "https:" in it || "ws:" in it || "wss:" in it }
 
     /** Lower is better: used to keep the best version when the rounds run out. */
-    val badness: Int get() = checks.size * 3 + errors.size * 2 + failed + (if (timedOut) 3 else 0) + (if (tests.isEmpty()) 2 else 0)
+    val badness: Int get() = checks.size * 3 + blocked.size * 3 + errors.size * 2 + failed + (if (timedOut) 3 else 0) + (if (tests.isEmpty()) 2 else 0)
 
     /** The problems in words, for the fix prompt and the screen. */
     fun problems(): List<String> = buildList {
         checks.forEach { add("Kontrol: $it") }
         errors.forEach { add("Hata: $it") }
+        blocked.forEach { add("Kapalı kutu engelledi: $it (internete ya da dışarıdaki bir dosyaya erişmeye çalıştı)") }
         tests.filter { !it.passed }.forEach { add("Test kaldı: ${it.name}" + if (it.message.isNotBlank()) " — ${it.message}" else "") }
         if (timedOut) add("Program zamanında bitmedi (sonsuz döngü ya da çok uzun iş)")
         if (tests.isEmpty() && checks.none { it.startsWith(CodeSafety.NO_TESTS) }) add("Hiç test çalışmadı")

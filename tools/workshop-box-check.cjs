@@ -1,0 +1,119 @@
+// Loads the workshop box's sample pages (written by WorkshopBoxSamples, a :core JVM test) in Chromium,
+// with the bundled Pyodide runtime served next to them, and checks what each page reports (D90).
+//
+//   node tools/workshop-box-check.cjs core/build/workshop-box/samples.json build/generated/pyodide/workshop/pyodide
+//
+// The page is served the way the apps serve it: run.html with its CSP as a header, the runtime files
+// from an allowlist, nothing else. Any request that leaves the local server fails the check.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const [samplesFile, pyodideDir] = process.argv.slice(2);
+if (!samplesFile || !pyodideDir) { console.error('usage: workshop-box-check.cjs samples.json pyodideDir'); process.exit(2); }
+const samples = JSON.parse(fs.readFileSync(samplesFile, 'utf8'));
+const allowed = ['pyodide.js', 'pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
+const mime = { js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', zip: 'application/zip', json: 'application/json' };
+
+const server = http.createServer((req, res) => {
+  const [, name, ...rest] = decodeURIComponent(req.url.split('?')[0]).split('/');
+  const s = samples.find(x => x.name === name);
+  const file = rest.join('/');
+  if (s && file === 'run.html') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': s.csp });
+    return res.end(s.html);
+  }
+  if (s && rest[0] === 'pyodide' && rest.length === 2 && allowed.includes(rest[1])) {
+    const ext = rest[1].split('.').pop();
+    res.writeHead(200, { 'content-type': mime[ext] || 'application/octet-stream' });
+    return fs.createReadStream(path.join(pyodideDir, rest[1])).pipe(res);
+  }
+  res.writeHead(404); res.end();
+});
+
+const expectations = {
+  'web-pass': m => {
+    const r = report(m);
+    eq(r.tests.length, 5, 'tests'); eq(r.tests.filter(t => t.passed).length, 5, 'passed ' + JSON.stringify(r.tests));
+    eq(r.errors.length, 0, 'errors ' + JSON.stringify(r.errors)); eq(r.blocked.length, 0, 'blocked');
+    ok(r.output.includes('başladı 9'), 'output ' + r.output);
+  },
+  'web-fail': m => {
+    const r = report(m);
+    ok(r.errors.some(e => e.includes('undefinedFunction')), 'runtime error caught ' + JSON.stringify(r.errors));
+    eq(r.tests.length, 4, 'tests');
+    ok(!r.tests[0].passed && r.tests[0].message.includes('beklenen'), 'expect message ' + r.tests[0].message);
+    ok(!r.tests[1].passed && r.tests[1].message.includes('bulunamadı'), 'missing element ' + r.tests[1].message);
+    ok(!r.tests[2].passed && r.tests[2].message.includes('patladı'), 'async throw ' + r.tests[2].message);
+    ok(!r.tests[3].passed && r.tests[3].message.includes('Süre doldu'), 'timeout ' + r.tests[3].message);
+  },
+  'web-leak': m => {
+    const r = report(m);
+    ok(r.blocked.some(b => b.includes('example.com')), 'blocked ' + JSON.stringify(r.blocked));
+  },
+  'web-use': m => { ok(m.some(x => x.type === 'ready'), 'ready'); ok(!m.some(x => x.type === 'report'), 'no report in use mode'); },
+  'py-pass': m => {
+    const r = report(m);
+    eq(r.errors.length, 0, 'errors ' + JSON.stringify(r.errors));
+    eq(r.tests.map(t => t.name).join('|'), 'Yüzde 20 KDV|test_on', 'names/order');
+    ok(r.tests.every(t => t.passed), 'passed ' + JSON.stringify(r.tests));
+    ok(r.output.includes('KDV dahil: 120.0') && r.output.includes('çğıöşü'), 'output ' + r.output);
+  },
+  'py-fail': m => {
+    const r = report(m);
+    ok(r.errors.some(e => e.includes('ZeroDivisionError') && e.includes('main.py')), 'main error ' + JSON.stringify(r.errors));
+    ok(!r.errors.some(e => e.includes('/lib/python')), 'internal frames hidden');
+    ok(!r.tests[0].passed && r.tests[0].message.includes('toplama yanlış'), 'assert ' + r.tests[0].message);
+    ok(!r.tests[1].passed && r.tests[1].message.includes('ValueError'), 'raise ' + r.tests[1].message);
+  },
+  'py-syntax': m => {
+    const r = report(m);
+    ok(r.errors.some(e => e.includes('SyntaxError')), 'syntax ' + JSON.stringify(r.errors));
+    ok(r.errors.some(e => e.startsWith('tests.py')), 'tests import ' + JSON.stringify(r.errors));
+  },
+  'py-use': (m, text) => { ok(m.some(x => x.type === 'ready'), 'ready'); ok(text.includes('Satır 2'), 'printed ' + text); },
+};
+
+function report(m) { const r = m.find(x => x.type === 'report'); if (!r) throw new Error('no report: ' + JSON.stringify(m)); return r; }
+function eq(a, b, what) { if (a !== b) throw new Error(`${what}: expected ${b}, got ${a}`); }
+function ok(c, what) { if (!c) throw new Error(what); }
+
+(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  let failed = 0;
+  for (const s of samples) {
+    const page = await browser.newPage();
+    const outside = [];
+    // A request the CSP stops still shows up as a request that failed with ERR_BLOCKED_BY_CSP: that one never left.
+    const local = u => u.startsWith(origin) || u.startsWith('data:') || u.startsWith('blob:');
+    page.on('requestfinished', req => { if (!local(req.url())) outside.push(req.url() + ' (finished)'); });
+    page.on('requestfailed', req => { if (!local(req.url()) && !/BLOCKED_BY_CSP|blocked:csp|^csp$/i.test(req.failure()?.errorText || '')) outside.push(req.url() + ' (' + req.failure()?.errorText + ')'); });
+    const t0 = Date.now();
+    let messages = [];
+    try {
+      await page.goto(`${origin}/${s.name}/run.html`);
+      const until = Date.now() + 90000;
+      while (Date.now() < until) {
+        const got = await page.evaluate(() => window.__rickSent ? window.__rickSent() : []);
+        messages.push(...got.map(x => JSON.parse(x)));
+        if (messages.some(x => ['report', 'unavailable', 'ready'].includes(x.type))) break;
+        await page.waitForTimeout(200);
+      }
+      ok(messages.every(x => x.nonce === s.nonce), 'nonce');
+      ok(!messages.some(x => x.type === 'unavailable'), 'box unavailable: ' + JSON.stringify(messages));
+      ok(outside.length === 0, 'requests left the box: ' + outside.join(', '));
+      expectations[s.name](messages, await page.evaluate(() => document.body.innerText));
+      console.log(`ok   ${s.name} (${Date.now() - t0} ms)`);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL ${s.name}: ${e.message}`);
+    }
+    await page.close();
+  }
+  await browser.close();
+  server.close();
+  process.exit(failed ? 1 : 0);
+})();

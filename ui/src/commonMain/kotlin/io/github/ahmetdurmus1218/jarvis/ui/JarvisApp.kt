@@ -161,6 +161,21 @@ class AppGraph(
         override fun read(name: String) = files.read(name)
         override fun write(name: String, text: String) = files.write(name, text)
     }
+    private val boxRunner by lazy { bridge.workshopBox?.let { io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner(it.host) } }
+
+    /**
+     * The code workshop (D90). Its jobs run in the app's scope (the PC keeps it in the tray, Android with a
+     * foreground notification); creating it resumes jobs that Rick's closing cut off.
+     */
+    val workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel by lazy {
+        io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel(
+            appScope ?: kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
+            io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopStore(textStore),
+            engine = { engine.current.takeIf { it.id != "mock" } },
+            runner = { boxRunner },
+        ) { NowProvider.System.now().epochMillis }
+    }
+
     /** The user's books (kitaplık), sealed like the rest of the app's data. */
     val library = io.github.ahmetdurmus1218.jarvis.core.library.Library(textStore) { NowProvider.System.now().epochMillis }
     /** The user's to-do list ("not al: …", "yapılacaklarım neler"). */
@@ -353,6 +368,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         // "Rick, el kontrolünü aç" (closing is handled by the camera screen itself).
         var homeOpen by remember { mutableStateOf(false) }
         var libraryOpen by remember { mutableStateOf(false) }
+        var workshopOpen by remember { mutableStateOf(false) }
         var todoOpen by remember { mutableStateOf(false) }
         // Phone ↔ PC link (D58), with what the chat asked for ("PC'ye sor …", "eşitle").
         var linkOpen by remember { mutableStateOf(false) }
@@ -370,6 +386,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             cameraOpen -> { cameraOpen = false; true }
             homeOpen -> { homeOpen = false; true }
             libraryOpen -> { libraryOpen = false; true }
+            workshopOpen -> { if (graph.workshop.open.value != null) graph.workshop.hide() else workshopOpen = false; true }
             todoOpen -> { todoOpen = false; true }
             linkOpen -> { linkOpen = false; true }
             sleeping -> { sleeping = false; true }
@@ -384,6 +401,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             cameraOpen = false
             homeOpen = false
             libraryOpen = false
+            workshopOpen = false
             todoOpen = false
             linkOpen = false
             emergencyOpen = false
@@ -401,7 +419,10 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         val modeNow by controller.mode.collectAsState()
         val downloading by graph.installer.busy.collectAsState()
         // A picture or video being drawn: minutes on a phone, with a model of several GB in memory.
-        val drawing by (controller.studio?.busy ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+        val drawingNow by (controller.studio?.busy ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+        // The workshop writing a program (the model is busy for minutes), or open with a program in use.
+        val coding by graph.workshop.busy.collectAsState()
+        val drawing = drawingNow || coding || workshopOpen
         // Sleep after a while without use (any question, answer, tab or panel restarts the wait). Never
         // while a download runs or a picture is drawn: the progress stays in view, and the microphone and
         // speech models the sleep screen loads would only compete with them for memory (D86: on a phone
@@ -410,7 +431,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             if (!SleepPolicy.mayStartTimer(sleeping, waking, wizard, downloading, drawing, settings.sleepAfterMin)) return@LaunchedEffect
             kotlinx.coroutines.delay(settings.sleepAfterMin * 60_000L)
             if (controller.mode.value == CoreMode.IDLE && !cameraOpen && !linkOpen && approval == null &&
-                !graph.installer.busy.value && controller.studio?.busy?.value != true
+                !graph.installer.busy.value && controller.studio?.busy?.value != true && !graph.workshop.busy.value
             ) sleeping = true
         }
         LaunchedEffect(sleeping) { graph.bridge.keepScreenOn(sleeping) }
@@ -546,6 +567,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     }
                 } ?: controller.showNotice("Bu cihaz video okuyamıyor.")
             },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🛠", "Atölye", "Program yazdırın: Rick yazar, dener, düzeltir", favourite = true) { workshopOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📚", "Kitaplık", "Kitaplarınız ve notlarınız", favourite = true) { libraryOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler", favourite = true) { cameraOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🌙", "Uyku modu", "İki alkışla uyanır", favourite = true) { sleeping = true },
@@ -698,6 +720,10 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
             if (todoOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TodoPanel(graph.todos) { todoOpen = false }
             if (linkOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.LinkPanel(graph, controller, linkRequest) { linkOpen = false; linkRequest = null }
+            if (workshopOpen) io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopPanel(
+                graph.workshop, graph.bridge.workshopBox,
+                phone = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID, formatTime = formatTime,
+            ) { graph.workshop.hide(); workshopOpen = false }
             if (libraryOpen) LibraryPanel(graph.library, graph.assistant, pickPhoto = { graph.bridge.pickImageJpeg() }) { libraryOpen = false }
             if (emergencyOpen) {
                 // The phone opens its dialer with the number (the user presses call); the PC cannot call.
