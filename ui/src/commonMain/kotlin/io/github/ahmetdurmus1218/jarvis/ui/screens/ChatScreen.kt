@@ -1,6 +1,8 @@
 package io.github.ahmetdurmus1218.jarvis.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -531,29 +533,42 @@ private fun Stage(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    // The core grows with the window (a PC monitor is not a phone): large while waiting, smaller once
-    // there is an answer to read. Text keeps a readable width in the middle of a wide window.
+    // The core fills the screen (the user's wish, v1.20.1): almost the whole room while waiting, still
+    // most of it with an answer, dimmed so the small text over it stays readable. Text keeps a readable
+    // width in the middle of a wide window and sits low, over the lower part of the core.
     val room = minOf(maxWidth, maxHeight)
-    val waitingSize = (room * 0.5f).coerceIn(220.dp, 460.dp)
-    val answerSize = (room * 0.3f).coerceIn(150.dp, 300.dp)
+    val coreSize by animateDpAsState(if (last == null) (room * 0.92f).coerceAtLeast(220.dp) else (room * 0.78f).coerceAtLeast(200.dp), tween(600))
+    val dim by animateFloatAsState(if (last != null && mode == CoreMode.IDLE) 0.45f else 1f, tween(600))
+    val viewport = maxHeight
+    val density = LocalDensity.current
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = dim },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
+            io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(mode, level, Modifier, size = coreSize)
+        } else {
+            HudCore(mode, level, Modifier, size = coreSize)
+        }
+    }
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)
+            // A tap on the core (not on a card or a button over it) listens.
+            .then(
+                if (onCoreTap == null) Modifier else Modifier.pointerInput(onCoreTap, coreSize) {
+                    detectTapGestures { p ->
+                        val c = androidx.compose.ui.geometry.Offset(size.width / 2f, with(density) { viewport.toPx() } / 2f + scroll.value)
+                        if ((p - c).getDistance() < with(density) { coreSize.toPx() } / 2f) onCoreTap()
+                    }
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Column(
-        Modifier.widthIn(max = 820.dp).fillMaxWidth(),
+        Modifier.widthIn(max = 760.dp).fillMaxWidth().heightIn(min = viewport),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
       ) {
-        Spacer(Modifier.height(4.dp))
-        val coreModifier = if (onCoreTap != null) Modifier.clip(CircleShape).clickable(onClick = onCoreTap) else Modifier
-        val coreSize by animateDpAsState(if (last == null) waitingSize else answerSize, tween(600))
-        if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
-            io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(mode, level, coreModifier, size = coreSize)
-        } else {
-            HudCore(mode, level, coreModifier, size = coreSize)
-        }
         // What Rick is doing is in the top line (D87); the model's name is in Ayarlar → Beyin.
         // The voice in light; once there is an answer to read it only shows while something is said or heard.
         if (last == null || mode != CoreMode.IDLE) VoiceBars(mode, level, standby, mode.accent())
@@ -563,7 +578,7 @@ private fun Stage(
             Text(
                 "› ${last.user}",
                 color = JarvisColors.TextDim,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -608,7 +623,7 @@ private fun Greeting() {
         Typewriter(hello, Modifier.fillMaxWidth())
         Text(
             "Mikrofona dokunup konuşun ya da yazın.",
-            color = JarvisColors.TextDim, fontSize = 15.sp, textAlign = TextAlign.Center,
+            color = JarvisColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
     }
 }
@@ -627,8 +642,8 @@ private fun Typewriter(text: String, modifier: Modifier = Modifier) {
         text.take(shown),
         modifier = modifier,
         color = JarvisColors.Text,
-        fontSize = 21.sp,
-        lineHeight = 28.sp,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.Light,
         textAlign = TextAlign.Center,
     )
