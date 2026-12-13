@@ -1,6 +1,8 @@
 package io.github.ahmetdurmus1218.jarvis.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -537,12 +539,13 @@ private fun Stage(
     // most of it with an answer, dimmed so the small text over it stays readable. Text keeps a readable
     // width in the middle of a wide window and sits low, over the lower part of the core.
     val room = minOf(maxWidth, maxHeight)
-    val coreSize by animateDpAsState(if (last == null) (room * 0.92f).coerceAtLeast(220.dp) else (room * 0.78f).coerceAtLeast(200.dp), tween(600))
+    // The particles fill about two thirds of their box, so the box is larger than the room (clipped).
+    val coreSize by animateDpAsState(if (last == null) (room * 1.3f).coerceAtLeast(260.dp) else (room * 1.1f).coerceAtLeast(240.dp), tween(600))
     val dim by animateFloatAsState(if (last != null && mode == CoreMode.IDLE) 0.45f else 1f, tween(600))
     val viewport = maxHeight
     val density = LocalDensity.current
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = dim },
+        Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = dim }.wrapContentSize(unbounded = true),
         contentAlignment = Alignment.Center,
     ) {
         if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
@@ -558,7 +561,7 @@ private fun Stage(
                 if (onCoreTap == null) Modifier else Modifier.pointerInput(onCoreTap, coreSize) {
                     detectTapGestures { p ->
                         val c = androidx.compose.ui.geometry.Offset(size.width / 2f, with(density) { viewport.toPx() } / 2f + scroll.value)
-                        if ((p - c).getDistance() < with(density) { coreSize.toPx() } / 2f) onCoreTap()
+                        if ((p - c).getDistance() < with(density) { coreSize.toPx() } / 3f) onCoreTap()
                     }
                 },
             ),
