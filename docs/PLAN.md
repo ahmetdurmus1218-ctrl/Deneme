@@ -251,3 +251,23 @@ yapılabileceğini sordu ("veri çok düşük kalmalı"), sonra "hepsini birlikt
 istedi (PC'nin kamerası yok, bağlantı her şeyi yapabilmeli), sonra "ikisi de sesle olsun" "konuşmalar sesli de olabilmeli" ve "Kompişko gibi duygulu ve doğal olsun", "PC ve telefon aynı gelişmiş olsun, yer kaplamadan sürekli kendini geliştirsin" (D59), "ben uğraşamam, kendi öğrensin" (D60) dedi: v1.8.0 = D58 (iki
 yönde ses modemi, sesle eşleşme + 4 haneli kod, PC'ye sor, eşitleme, bağlantıyı kesme). Sıradaki: kullanıcının gerçek odadaki geri bildirimi (sesin PC'ye ulaşıp ulaşmadığı,
 karekodun okunma hızı); gerekirse ses seviyesi ve sembol süresi ayarı. v1.8.0 yayımlandı. Sıradaki: gerçek odada telefon ↔ PC bağlantısının geri bildirimi (sesin ulaşması, hız), kendi kendine öğrenmenin gerçek kullanımdaki etkisi.
+
+## Kod atölyesi ve GitHub (kullanıcının isteği, 2026-12-13)
+
+İstek: "Rick'le kod yazıp program oluşturalım; yapılanın görüntüsü ve nasıl kullanıldığının test yeri olsun; GitHub'a iznimle bağlanıp yalnız oraya özgü iş yapsın; kontrol/test aşamaları olsun; telefonda da PC'de de; yapılanı istersem APK ve MSI olarak alayım."
+
+- [ ] **v1.21 — Kod atölyesi** (telefon + PC, internetsiz)
+  - Stüdyo'da "Kod" bölümü: Türkçe istek → Rick tek sayfalık bir web uygulaması yazar (HTML/CSS/JS: hesap makinesi, oyun, liste, form...).
+  - Üç sekme: **Önizleme** (uygulama çalışır, kullanılır), **Kod** (okunur, kopyalanır), **Kontrol** (otomatik denetimler + Rick'in yazdığı küçük testler, geçti/kaldı listesi).
+  - Kapalı kutu: kod, Stüdyo'nun ağı kapalı WebView'unda çalışır (telefonda INTERNET izni yok + `blockNetworkLoads`; PC'de güvenlik duvarı + CSP `connect-src 'none'`). Dosya, kamera, mikrofon erişimi yok.
+  - Konuşarak düzenleme ("butonu kırmızı yap", "skor ekle"), sürüm geçmişi, geri al.
+  - Projeler şifreli depoda; "Dosyaya kaydet" ile .html dışa aktarılır.
+- [ ] **v1.22 — GitHub, izinle ve tek depoyla sınırlı**
+  - Kullanıcı GitHub'da **yalnız bir depoya** yetkili, ince taneli (fine-grained) bir anahtar oluşturur ve Rick'e girer. Anahtar sohbete yazılmaz; Keystore/şifreli depoda durur. Rick o deponun adını kilitler, başka depoya istek yapmaz (hem kodda hem GitHub tarafında sınırlı).
+  - Kapı'nın izin listesine `api.github.com` eklenir, yalnız bu iş için ve onayla.
+  - Her gönderimde onay ekranı: hangi dosyalar, değişikliğin tamamı (diff), hedef depo → parmak izi/PIN (PC'de UAC).
+  - Kontrol aşamaları GitHub Actions'ta: Rick depoya bir iş akışı koyar (testler + derleme). Sonuçlar Rick'te "Kontroller" ekranında görünür.
+- [ ] **v1.23 — Projeden APK ve MSI**
+  - İş akışı web uygulamasını sarar: Android WebView kabuğu → APK; Windows WebView2 kabuğu + jpackage → MSI. GitHub Release'e yüklenir.
+  - Rick .apk/.exe indirmez (Kapı kuralı). İndirme sayfasını tarayıcıda açar, kullanıcı oradan alır.
+- Sınırlar: kod kalitesi beyne bağlı (PC'de 26B-A4B en iyisi; telefonda E4B küçük işler). Cihazda Python vb. yok; atölye web uygulamalarıyla çalışır.
