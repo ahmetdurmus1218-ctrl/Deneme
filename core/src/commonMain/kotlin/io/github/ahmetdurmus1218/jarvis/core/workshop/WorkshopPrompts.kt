@@ -1,0 +1,102 @@
+package io.github.ahmetdurmus1218.jarvis.core.workshop
+
+import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
+import io.github.ahmetdurmus1218.jarvis.core.llm.Role
+
+/**
+ * What the model is told. The instructions are in English (local models write code best from English
+ * instructions); everything the program shows its user is Turkish. The box's rules are spelled out:
+ * no network, no external libraries, tests in a fixed small format the runner understands.
+ */
+object WorkshopPrompts {
+    private val format = """
+        Answer ONLY with files, each in exactly this form (no Markdown fences, no text between files):
+        <<<FILE path/name.ext>>>
+        full file content
+        <<<END>>>
+    """.trimIndent()
+
+    private val web = """
+        You build a small, complete, working web application for a non-programmer.
+        Files: index.html (required; the app starts here), optional style.css and app.js (linked from index.html
+        with <link rel="stylesheet" href="style.css"> and <script src="app.js"></script>), and tests.js (required).
+        Rules:
+        - The app runs in a closed box with NO internet: no CDN, no external fonts, images or libraries, no fetch,
+          no XMLHttpRequest, no WebSocket. Write everything yourself in plain HTML, CSS and JavaScript.
+        - All text the user sees is Turkish. Make it look clean and modern, readable on a phone and a PC
+          (responsive layout, large touch targets, dark background #0E0F11, white text, accent #EF2D38).
+        - Give important elements an id so tests can find them. Keep state in variables (localStorage is allowed).
+        - tests.js runs after the page has loaded, in the same page. It can use these helpers:
+          test(name, fn)            fn may be async; throw or fail an expect to fail the test
+          expect(v).toBe(x) .toEqual(x) .toBeTruthy() .toBeFalsy() .toContain(x) .toBeGreaterThan(n) .toBeLessThan(n)
+          ${'$'}(selector)               document.querySelector
+          click(selector)           clicks the element
+          type(selector, text)      sets an input's value and fires input/change events
+          wait(ms)                  await wait(100)
+          text(selector)            the element's visible text, trimmed
+        - Write 4 to 10 tests that check what the user asked for actually works (click buttons, check results).
+          Test names are short Turkish sentences.
+    """.trimIndent()
+
+    private val python = """
+        You write a small, complete, working Python 3 program for a non-programmer. It runs in Pyodide
+        (CPython in WebAssembly) in a closed box with NO internet.
+        Files: main.py (required; runs from top to bottom, prints its results), optional helper modules,
+        and tests.py (required).
+        Rules:
+        - No network modules (requests, urllib, socket, http), no micropip, no subprocess, no input().
+          Put example data directly in the code.
+        - Only the standard library, plus numpy, pandas and matplotlib if they are needed (they may be missing;
+          prefer the standard library for small jobs).
+        - Everything printed is Turkish, clearly formatted (headings, aligned tables).
+        - Put the logic in functions so tests can import them: tests.py does `from main import ...`
+          (main.py must guard its printing part with `if __name__ == "__main__":`).
+        - tests.py: 4 to 10 functions named test_* using plain assert; each checks a real result.
+    """.trimIndent()
+
+    fun system(language: CodeLanguage): String =
+        (if (language == CodeLanguage.PYTHON) python else web) + "\n\n" + format
+
+    /** The first build. */
+    fun build(project: WorkshopProject): List<ChatMessage> = listOf(
+        ChatMessage(Role.SYSTEM, system(project.language)),
+        ChatMessage(Role.USER, "The user asked (in Turkish): \"${project.request}\"\nWrite the complete program and its tests now."),
+    )
+
+    /** A change the user asked for, on the current files. */
+    fun change(project: WorkshopProject, budgetChars: Int): List<ChatMessage> = listOf(
+        ChatMessage(Role.SYSTEM, system(project.language)),
+        ChatMessage(
+            Role.USER,
+            "The program was made for this request: \"${project.request}\"\n" +
+                (if (project.changes.size > 1) "Earlier changes: " + project.changes.dropLast(1).joinToString("; ") { "\"$it\"" } + "\n" else "") +
+                "Current files:\n" + filesWithin(project.files, budgetChars) +
+                "\n\nThe user now asks (in Turkish): \"${project.change}\"\n" +
+                "Make this change. Return every file you change in full (unchanged files may be left out), " +
+                "and update tests.${if (project.language == CodeLanguage.PYTHON) "py" else "js"} so it also checks the change.",
+        ),
+    )
+
+    /** A fix after a failed check. */
+    fun fix(project: WorkshopProject, report: RunReport, budgetChars: Int): List<ChatMessage> = listOf(
+        ChatMessage(Role.SYSTEM, system(project.language)),
+        ChatMessage(
+            Role.USER,
+            "Request: \"${project.change ?: project.request}\"\nCurrent files:\n" + filesWithin(project.files, budgetChars) +
+                "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
+                (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
+                "\n\nFix the program so every problem is gone. If a test itself is wrong (it checks something the user " +
+                "did not ask for), fix the test instead. Return every changed file in full.",
+        ),
+    )
+
+    /** The files, shortened from the end when they do not fit the model's window. */
+    fun filesWithin(files: List<CodeFile>, budgetChars: Int): String {
+        val full = FileBlocks.render(files)
+        if (full.length <= budgetChars) return full
+        val each = (budgetChars / files.size.coerceAtLeast(1)).coerceAtLeast(400)
+        return FileBlocks.render(files.map { f ->
+            if (f.text.length <= each) f else f.copy(text = f.text.take(each) + "\n/* … (kısaltıldı) */")
+        })
+    }
+}

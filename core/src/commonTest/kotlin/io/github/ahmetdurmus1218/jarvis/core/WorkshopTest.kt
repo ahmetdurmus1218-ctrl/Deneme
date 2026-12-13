@@ -1,0 +1,227 @@
+package io.github.ahmetdurmus1218.jarvis.core
+
+import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
+import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
+import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeLanguage
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeRunner
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeSafety
+import io.github.ahmetdurmus1218.jarvis.core.workshop.FileBlocks
+import io.github.ahmetdurmus1218.jarvis.core.workshop.RunReport
+import io.github.ahmetdurmus1218.jarvis.core.workshop.Stage
+import io.github.ahmetdurmus1218.jarvis.core.workshop.TestResult
+import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopAgent
+import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WorkshopTest {
+    // ---- reading files out of an answer ----
+
+    @Test
+    fun filesComeOutOfTheMarkers() {
+        val answer = """
+            Tamam, işte program:
+            <<<FILE index.html>>>
+            <!doctype html><html><body><button id="b">Bas</button><script src="app.js"></script></body></html>
+            <<<END>>>
+            <<<FILE app.js>>>
+            let n = 0;
+            <<<END>>>
+        """.trimIndent()
+        val files = FileBlocks.parse(answer, CodeLanguage.WEB)
+        assertEquals(listOf("index.html", "app.js"), files.map { it.path })
+        assertEquals("let n = 0;", files[1].text)
+    }
+
+    @Test
+    fun markdownFencesAreUnderstoodToo() {
+        val answer = "index.html\n```html\n<html><body>x</body></html>\n```\n\n```js tests.js\ntest('a', () => {})\n```"
+        val files = FileBlocks.parse(answer, CodeLanguage.WEB)
+        assertEquals(listOf("index.html", "tests.js"), files.map { it.path })
+    }
+
+    @Test
+    fun unsafePathsAreDropped() {
+        val answer = listOf("../../etc/passwd.txt", "/abs.js", "C:/x.js", "ok/fine.js", "evil.exe", "a..b.js")
+            .joinToString("\n") { "<<<FILE $it>>>\nx\n<<<END>>>" }
+        assertEquals(listOf("ok/fine.js"), FileBlocks.parse(answer, CodeLanguage.WEB).map { it.path })
+        assertNull(FileBlocks.cleanPath("main.js", CodeLanguage.PYTHON), "a Python project takes no JavaScript")
+    }
+
+    @Test
+    fun mergeReplacesAndDeletes() {
+        val old = listOf(CodeFile("a.js", "1"), CodeFile("b.js", "2"))
+        val merged = FileBlocks.merge(old, listOf(CodeFile("b.js", "DELETE"), CodeFile("c.js", "3"), CodeFile("a.js", "9")))
+        assertEquals(listOf(CodeFile("a.js", "9"), CodeFile("c.js", "3")), merged)
+    }
+
+    // ---- reading the code before it runs ----
+
+    private fun web(vararg files: Pair<String, String>) =
+        WorkshopProject("p", "t", "r", CodeLanguage.WEB, files.map { CodeFile(it.first, it.second) })
+
+    @Test
+    fun networkAndCdnAreFlagged() {
+        val p = web(
+            "index.html" to "<html><script src=\"https://cdn.example.com/lib.js\"></script></html>",
+            "app.js" to "fetch('/api')",
+            "tests.js" to "test('x', () => {})",
+        )
+        val problems = CodeSafety.check(p)
+        assertTrue(problems.any { "CDN" in it }, problems.toString())
+        assertTrue(problems.any { "fetch" in it }, problems.toString())
+    }
+
+    @Test
+    fun missingStartFileAndTestsAreFlagged() {
+        val problems = CodeSafety.check(web("app.js" to "let a = 1"))
+        assertTrue(problems.any { it.startsWith("index.html yok") }, problems.toString())
+        assertTrue(problems.any { it.startsWith(CodeSafety.NO_TESTS) }, problems.toString())
+    }
+
+    @Test
+    fun pythonNetworkAndInputAreFlagged() {
+        val p = WorkshopProject(
+            "p", "t", "r", CodeLanguage.PYTHON,
+            listOf(CodeFile("main.py", "import requests\nx = input('?')"), CodeFile("tests.py", "def test_a(): assert True")),
+        )
+        val problems = CodeSafety.check(p)
+        assertTrue(problems.any { "internete" in it }, problems.toString())
+        assertTrue(problems.any { "input()" in it }, problems.toString())
+    }
+
+    @Test
+    fun pythonIsPickedForDataWork() {
+        assertEquals(CodeLanguage.PYTHON, CodeLanguage.guess("Bu CSV'deki satışların istatistiğini çıkar"))
+        assertEquals(CodeLanguage.PYTHON, CodeLanguage.guess("python ile asal sayı bulan program"))
+        assertEquals(CodeLanguage.WEB, CodeLanguage.guess("Bana bir yılan oyunu yap"))
+    }
+
+    // ---- the loop: write → run → fix ----
+
+    /** Answers in order; records what it was asked. */
+    private class Scripted(vararg answers: String) : LlmEngine {
+        val queue = ArrayDeque(answers.toList())
+        val asked = mutableListOf<List<ChatMessage>>()
+        override val id = "scripted"
+        override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
+            asked += messages
+            emit(queue.removeFirstOrNull() ?: "")
+        }
+    }
+
+    /** Passes when app.js has no "BUG"; counts runs. */
+    private class Runner : CodeRunner {
+        var runs = 0
+        override fun available(language: CodeLanguage) = true
+        override suspend fun run(project: WorkshopProject): RunReport {
+            runs++
+            val bug = project.file("app.js")?.text?.contains("BUG") == true
+            return RunReport(tests = listOf(TestResult("Toplama doğru", !bug, if (bug) "2 bekleniyordu, 3 geldi" else ""), TestResult("Sayfa açılıyor", true)))
+        }
+    }
+
+    private val page = "<<<FILE index.html>>>\n<!doctype html><html><body><script src=\"app.js\"></script></body></html>\n<<<END>>>\n" +
+        "<<<FILE tests.js>>>\ntest('Toplama doğru', () => expect(1).toBe(1))\n<<<END>>>\n"
+    private val buggy = page + "<<<FILE app.js>>>\nconst add = (a, b) => a + b + 1 // BUG\n<<<END>>>"
+    private val fixed = "<<<FILE app.js>>>\nconst add = (a, b) => a + b\n<<<END>>>"
+
+    private fun agent(engine: LlmEngine, runner: CodeRunner, saved: MutableList<WorkshopProject> = mutableListOf(), rounds: Int = 6): WorkshopAgent {
+        var t = 1000L
+        return WorkshopAgent(engine, runner, { saved += it }, { t++ }, maxRounds = rounds)
+    }
+
+    @Test
+    fun aFailingTestIsFixedAndTheProgramIsReady() = runTest {
+        val engine = Scripted(buggy, fixed)
+        val runner = Runner()
+        val a = agent(engine, runner)
+        val done = a.run(a.start("p1", "İki sayıyı toplayan hesap makinesi yap"))
+        assertEquals(Stage.READY, done.stage)
+        assertEquals(2, runner.runs)
+        assertEquals(1, done.round)
+        assertTrue(done.file("app.js")!!.text.contains("a + b\n") || done.file("app.js")!!.text.endsWith("a + b"))
+        assertEquals("2/2 test geçti", done.report!!.summary())
+        // The fix prompt carried the failed test and its message.
+        val fixPrompt = engine.asked[1].last().content
+        assertTrue("Toplama doğru" in fixPrompt && "2 bekleniyordu" in fixPrompt, fixPrompt)
+        assertEquals(2, done.versions.size)
+    }
+
+    @Test
+    fun whenRoundsRunOutTheBestVersionIsKept() = runTest {
+        // Never fixed; the second answer even breaks the page (no index.html check passes, but fewer tests).
+        val engine = Scripted(buggy, "<<<FILE app.js>>>\nconst add = 0 // BUG\n<<<END>>>", "<<<FILE app.js>>>\nBUG BUG\n<<<END>>>")
+        val a = agent(engine, Runner(), rounds = 2)
+        val done = a.run(a.start("p2", "hesap makinesi"))
+        assertEquals(Stage.NEEDS_WORK, done.stage)
+        assertEquals(2, done.round)
+        assertTrue(done.report!!.problems().isNotEmpty())
+    }
+
+    @Test
+    fun aChangeIsWrittenOnTheCurrentFilesAndChecked() = runTest {
+        val engine = Scripted(page + "<<<FILE app.js>>>\nconst add = (a, b) => a + b\n<<<END>>>", "<<<FILE style.css>>>\nbutton { color: red }\n<<<END>>>")
+        val a = agent(engine, Runner())
+        val first = a.run(a.start("p3", "hesap makinesi"))
+        assertEquals(Stage.READY, first.stage)
+        val changed = a.run(a.change(first, "butonlar kırmızı olsun"))
+        assertEquals(Stage.READY, changed.stage)
+        assertEquals(setOf("index.html", "tests.js", "app.js", "style.css"), changed.files.map { it.path }.toSet())
+        val prompt = engine.asked[1].last().content
+        assertTrue("butonlar kırmızı olsun" in prompt && "<<<FILE app.js>>>" in prompt, prompt)
+        assertEquals(listOf("butonlar kırmızı olsun"), changed.changes)
+    }
+
+    @Test
+    fun noFilesAtAllFailsWithAClearWord() = runTest {
+        val a = agent(Scripted("Üzgünüm, yapamam."), Runner())
+        val done = a.run(a.start("p4", "bir şey yap"))
+        assertEquals(Stage.FAILED, done.stage)
+        assertTrue(done.steps.last().text.contains("tekrar deneyin"))
+    }
+
+    @Test
+    fun aStoppedJobContinuesFromItsStep() = runTest {
+        // The runner is interrupted (Rick closed while checking): the saved project is at CHECKING with files.
+        val saved = mutableListOf<WorkshopProject>()
+        val engine = Scripted(page + "<<<FILE app.js>>>\nconst add = (a, b) => a + b\n<<<END>>>")
+        val stopping = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject): RunReport = throw CancellationException("closed")
+        }
+        val a = agent(engine, stopping, saved)
+        assertFailsWith<CancellationException> { a.run(a.start("p5", "hesap makinesi")) }
+        val last = saved.last()
+        assertEquals(Stage.CHECKING, last.stage)
+        assertTrue(last.files.isNotEmpty())
+        // Next start (a new Rick): no new writing, straight to the check.
+        val again = WorkshopProject.decode(last.encode())!!
+        val runner = Runner()
+        val b = agent(Scripted(), runner)
+        val done = b.run(again)
+        assertEquals(Stage.READY, done.stage)
+        assertEquals(1, runner.runs)
+    }
+
+    @Test
+    fun aProjectSurvivesSavingAndLoading() {
+        val p = WorkshopProject("id", "Hesap makinesi", "hesap makinesi", CodeLanguage.PYTHON, listOf(CodeFile("main.py", "print('merhaba')")))
+        assertEquals(p, WorkshopProject.decode(p.encode()))
+    }
+
+    @Test
+    fun titlesAreShort() {
+        assertEquals("Bana bir yılan oyunu yap", WorkshopProject.titleOf("bana bir yılan oyunu yap"))
+        assertEquals("Bir iki üç dört beş altı…", WorkshopProject.titleOf("bir iki üç dört beş altı yedi sekiz"))
+    }
+}
