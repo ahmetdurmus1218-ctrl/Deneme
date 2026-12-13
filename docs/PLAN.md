@@ -210,7 +210,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.18.0 (kod, D83): her modelin açıklaması (`about`), Ayarlar'da kurulu/boyut. PC'ye Qwen 3.5 4B ve Gemma 4 26B-A4B eklendi (bu ortamda denendi). Qwen3.8 27B ve telefonda Qwen 3.5 9B denendi, eklenmedi. Yarım indirmelerin parça kaydı Rick'te de tutuluyor; Kapı'nın kaydı kaybolsa da indirme baştan başlamaz (D84).
 - [x] v1.19.0 (D85): telefona isteğe bağlı Gemma 4 12B (LiteRT-LM, 6,9 GB, 16 GB RAM). Bu ortamda E4B ile karşılaştırıldı. Bellek yetmeyip Rick kapanırsa model bir sonraki açılışta atlanıyor. Telefondaki hızı kullanıcıda ölçülecek.
 - [x] v1.20.0 (D86, D87): sade arayüz (Rick · Stüdyo · Ayarlar; araçlar ＋ altında; Ayarlar gruplu liste; Stüdyo tek kutu). Resim çizilirken uyku yok, uyanınca ses modelleri resim modelinin yanına yüklenmiyor.
-- [x] v1.20.1: sohbet küresi pencereyle büyüyor (büyük monitör), cevaplar okunur genişlikte.
+- [x] v1.20.1: sohbet küresi ekranı dolduruyor, yazılar küçük ve üstünde; yeni varsayılan renk "gece kırmızı" (D88).
 - [ ] Sıradaki: Gerçek telefonda yazgı, Z-Image ve video hızının ölçülmesi; telefon–PC eşitlik denetimi.
 - [ ] Bekleyen: gerçek 3D varlık kütüphanesi (Poly Haven CC0, gezegen dokuları). Telefonda resim modeli belleği yetmezse: 8-bit ağırlıklı UNet (barındırma sorunu çözülmeli). GitHub Actions ödeme engelinde (depo özel): CI, emülatör testi ve MSI bekliyor.
 - [x] v1.10.0 yayımlandı (2026-12-08): CI tamamen yeşil (emülatör dahil). Sıradaki aday (kullanıcı henüz seçmedi): EmbeddingGemma ile anlamına göre belge arama, "Rick" sesle uyandırma (sherpa-onnx KWS), Gradle bağımlılık doğrulaması (verification-metadata.xml). MCP / eklenti mağazası önerilmedi (güvenlik).

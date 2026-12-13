@@ -68,7 +68,7 @@ class ParticleState(
 
 /** The fixed cloud: positions, colour classes and phases, the same on every start (seeded). */
 object ParticleCloud {
-    const val COUNT = 1600
+    const val COUNT = 2200
 
     val x = FloatArray(COUNT)
     val y = FloatArray(COUNT)
@@ -76,6 +76,8 @@ object ParticleCloud {
     /** 0 white, 1 accent, 2 second colour. */
     val tone = IntArray(COUNT)
     val phase = FloatArray(COUNT)
+    /** A few points are larger, so the cloud reads as lights of many sizes. */
+    val big = BooleanArray(COUNT)
 
     init {
         val r = Random(1218)
@@ -89,8 +91,17 @@ object ParticleCloud {
             x[i] = cos(th) * ring * depth
             y[i] = fy * depth
             z[i] = sin(th) * ring * depth
+            // Mostly white; the accent gathers in a patch on one side (it turns with the sphere), a few
+            // accent points elsewhere, and a sprinkle of the second colour.
+            val patch = (x[i] * 0.62f + y[i] * 0.12f + z[i] * 0.77f) / depth
             val c = r.nextFloat()
-            tone[i] = if (c < 0.66f) 0 else if (c < 0.9f) 1 else 2
+            tone[i] = when {
+                c < 0.035f -> 2
+                patch > 0.5f && r.nextFloat() < (patch - 0.5f) * 2.2f -> 1
+                c < 0.085f -> 1
+                else -> 0
+            }
+            big[i] = r.nextFloat() < if (tone[i] == 1) 0.35f else 0.12f
             phase[i] = r.nextFloat()
         }
     }
@@ -117,7 +128,7 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
     tint = lerp(tint, ANGRY_RED, f.angry)
     tint = lerp(tint, SURPRISE_VIOLET, f.surprised * 0.8f)
     tint = lerp(tint, NIGHT, 0.6f * s.asleep)
-    val second = lerp(lerp(Color(0xFF4F8BFF), ANGRY_RED, f.angry * 0.5f), NIGHT, 0.6f * s.asleep)
+    val second = lerp(lerp(Color(0xFF4D5BFF), ANGRY_RED, f.angry * 0.5f), NIGHT, 0.6f * s.asleep)
     val white = lerp(lerp(WHITE, SAD_BLUE, f.sad * 0.35f), NIGHT, 0.55f * s.asleep)
 
     // Shape of the whole: breathing, laughing bounce, surprise burst, sleepy shrink.
@@ -134,7 +145,7 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
     // Glow behind, never past the core's own square (a cut glow shows as a box).
     val glow = min(r * (1.7f + 0.3f * s.listen * s.voice + 0.2f * f.surprised), w * 0.5f - abs(bounce))
     drawCircle(
-        Brush.radialGradient(listOf(tint.copy(alpha = 0.16f + 0.12f * s.voice + 0.1f * f.strength - 0.08f * s.asleep), Color.Transparent), center, glow),
+        Brush.radialGradient(listOf(tint.copy(alpha = 0.035f + 0.12f * s.voice + 0.1f * f.strength - 0.05f * s.asleep), Color.Transparent), center, glow),
         glow, center,
     )
 
@@ -151,7 +162,7 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
 
     // Batches: 3 colours x 4 depth bands; the points that leave the sphere (sparks, tears, the ring)
     // in 3 fading steps.
-    val batches = Array(12) { ArrayList<Offset>(n / 8) }
+    val batches = Array(24) { ArrayList<Offset>(n / 12) }
     val loose = Array(3) { ArrayList<Offset>(48) }
     val rnd = Random((s.t * 30f).toInt())
     val limit = w * 0.48f
@@ -212,17 +223,17 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
         }
         val tone = if (heart > 0.05f && rz > 0.15f && ph < 0.75f * heart * rz) 1 else ParticleCloud.tone[i]
         val band = min(3, (depth * 4f).toInt())
-        batches[tone * 4 + band] += at
+        batches[(if (ParticleCloud.big[i]) 12 else 0) + tone * 4 + band] += at
     }
 
-    val unit = w * 0.0062f
-    for (tone in 0..2) {
+    val unit = w * 0.0042f
+    for (size in 0..1) for (tone in 0..2) {
         val base = when (tone) { 0 -> white; 1 -> tint; else -> second }
         for (band in 0..3) {
-            val pts = batches[tone * 4 + band]
+            val pts = batches[size * 12 + tone * 4 + band]
             if (pts.isEmpty()) continue
-            val a = 0.18f + 0.27f * band
-            val big = if (tone == 1) 1.25f else 1f
+            val a = 0.22f + 0.26f * band
+            val big = (if (size == 1) 1.7f else 0.75f) * (if (tone == 1) 1.15f else 1f)
             drawPoints(pts, PointMode.Points, base.copy(alpha = a), strokeWidth = unit * big * (0.55f + 0.3f * band), cap = StrokeCap.Round)
         }
     }

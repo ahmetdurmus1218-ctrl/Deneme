@@ -190,32 +190,8 @@ private fun DrawScope.arc(color: Color, c: Offset, radius: Float, start: Float, 
 
 private fun rad(deg: Float): Float = (deg / 180f * PI).toFloat()
 
-/** Deep-space backdrop: a soft central glow, a faint grid and a vignette. */
+/** The chat backdrop: plain, the theme's own background (D88: no glow or grid, the core's lights stand alone). */
+@Suppress("UNUSED_PARAMETER")
 fun Modifier.hudBackground(accent: Color = JarvisColors.Cyan): Modifier = drawBehind {
     drawRect(JarvisColors.Background)
-    drawCircle(
-        Brush.radialGradient(
-            listOf(accent.copy(alpha = 0.10f), Color.Transparent),
-            center = Offset(size.width / 2f, size.height * 0.36f), radius = size.maxDimension * 0.6f,
-        ),
-        radius = size.maxDimension * 0.6f, center = Offset(size.width / 2f, size.height * 0.36f),
-    )
-    val step = 28.dp.toPx()
-    val grid = accent.copy(alpha = 0.035f)
-    var x = 0f
-    while (x < size.width) {
-        drawLine(grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-        x += step
-    }
-    var y = 0f
-    while (y < size.height) {
-        drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-        y += step
-    }
-    drawRect(
-        Brush.radialGradient(
-            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-            center = center, radius = size.maxDimension * 0.75f,
-        ),
-    )
 }

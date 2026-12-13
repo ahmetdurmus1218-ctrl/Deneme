@@ -34,8 +34,14 @@ data class Palette(
 )
 
 object Themes {
+    /** The default (v1.20.1): near-black, white type, a red accent and a little blue, like a cloud of lights. */
     val JARVIS = Palette(
-        "jarvis", "R.I.C.K · mavi", Color(0xFF05080D), Color(0xFF0C121B), Color(0xFF131C28),
+        "jarvis", "Rick · gece kırmızı", Color(0xFF0E0F11), Color(0xFF17181B), Color(0xFF202125),
+        Color(0xFFEF2D38), Color(0xFFFF5C64), Color(0xFF7A1C22), Color(0xFF4D5BFF), Color(0x14FFFFFF), Color(0x55FFFFFF),
+        Color(0xFFFFB547), Color(0xFFFF4D57), Color(0xFF5CD99A), Color(0xFFF5F5F7), Color(0xFF9A9BA3),
+    )
+    val BLUE = Palette(
+        "mavi", "R.I.C.K · mavi", Color(0xFF05080D), Color(0xFF0C121B), Color(0xFF131C28),
         Color(0xFF38D6FF), Color(0xFF7DF3FF), Color(0xFF1B6F8A), Color(0xFF9D7CFF), Color(0x2216324A), Color(0x5538D6FF),
         Color(0xFFFFB547), Color(0xFFFF5A5F), Color(0xFF4CD99A), Color(0xFFE6F1FA), Color(0xFF8AA0B4),
     )
@@ -69,7 +75,7 @@ object Themes {
         Color(0xFF0077B6), Color(0xFF0096C7), Color(0xFF90B8D0), Color(0xFF6A4CFF), Color(0x220077B6), Color(0x550077B6),
         Color(0xFFB86E00), Color(0xFFD62839), Color(0xFF138A4F), Color(0xFF0B1B2B), Color(0xFF516579), light = true,
     )
-    val all = listOf(JARVIS, MARK3, FRIDAY, ULTRON, MATRIX, VIBRANIUM, DAYLIGHT)
+    val all = listOf(JARVIS, BLUE, MARK3, FRIDAY, ULTRON, MATRIX, VIBRANIUM, DAYLIGHT)
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: JARVIS
 }
 

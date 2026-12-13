@@ -1711,3 +1711,10 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **Rehber (D62):** yerlerin yolları yeni düzene göre değişti ("Rick → Yapılacaklar", "Stüdyo → Fotoğraftan", "Ayarlar → Ses ve dinleme"). Adımlar da öyle: "…yazı kutusunun yanındaki ＋ düğmesine, oradan "X" satırına dokunun." "Aç ve başlat" aracı doğrudan açıyor.
 - Tema renkleri değişmedi (kullanıcının seçimi). Daha az çerçeve, daha büyük yazı, tek vurgu rengi.
 - Test: `GuideTest.stepsNameTheTabAndSection`, masaüstü arayüz testleri (yeni galeri: `26-arac-menusu`, `27-ayarlar-listesi`, `28-ogrendikleri`, `08-ayarlar`, `08g-ayarlar-ses`).
+
+## D88 — Büyük küre ve "gece kırmızı" renkler (v1.20.1)
+- **İstek:** "Küre çok büyük kaplamalı ekranı, yazılar küçük kalmalı." Kullanıcı ayrıca bir ekran görüntüsü gönderdi ve renklerin ona benzemesini istedi: siyah zemin, beyaz ışık noktalarından bir küre, bir yanında kırmızı kümelenme, seyrek mavi noktalar.
+- **Küre:** sohbette arka plan katmanı oldu. Kutusu odadan büyük (bekleme 1,3×, cevapta 1,1×), çünkü noktalar kutunun ancak üçte ikisini dolduruyor. Kenarlar kırpılıyor. Cevap varken %45 görünürlüğe iniyor. Yazılar 760 dp genişlikte bir sütunda, alta yaslı, küçük (13–18 sp). Küreye dokunmak merkezine yakınsa (yarıçapın üçte biri) dinlemeyi açıp kapatıyor.
+- **Renk:** varsayılan tema (`jarvis` kimliği korunarak) "Rick · gece kırmızı" oldu: zemin `#0E0F11`, yazı `#F5F5F7`, vurgu `#EF2D38`, ikinci renk mavi `#4D5BFF`, beyaz çerçeveler. Kimlik aynı kaldığı için varsayılanı kullanan herkes yeni görünüme geçiyor. Eski mavi tema `mavi` kimliğiyle listede.
+- **Noktalar:** vurgu rengi rastgele değil, kürenin bir yanında bir yamada toplanıyor (küreyle birlikte dönüyor), %3,5 nokta ikinci renk. Noktaların bir kısmı büyük (vurguda %45, beyazda %18). Arkadaki parıltı zayıfladı; sohbet zemini düz renk oldu (eski ızgara ve hale kalktı), çünkü örnekte sis yok, yalnız noktalar var.
+- Test: masaüstü arayüz testleri (`29a`, `29b` büyük ekran, `02c`, `03` sohbet çekimleri).
