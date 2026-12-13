@@ -283,14 +283,17 @@ class DesktopKapiTest {
     }
 
     @Test
-    fun restartsWhenTheServerIgnoresRange() = runTest {
+    fun neverStartsOverWhenTheServerIgnoresRange() = runTest {
+        // A user lost 16 GB this way: the partial file is kept, the next try continues from it.
         val dir = Files.createTempDirectory("kapi").toFile()
         val k = kapi(dir)
         val it = item("/norange")
-        k.partialFile(it).apply { parentFile.mkdirs(); writeBytes("HELLO".toByteArray()) }
+        val partial = k.partialFile(it).apply { parentFile.mkdirs(); writeBytes("HELLO".toByteArray()) }
         val out = k.download(it) {}
-        assertIs<DownloadOutcome.Done>(out)
-        assertContentEquals(body, File(out.path).readBytes())
+        assertIs<DownloadOutcome.Failed>(out)
+        assertEquals(DesktopKapi.RESUME_LATER, out.message)
+        assertEquals(5L, out.bytes)
+        assertContentEquals("HELLO".toByteArray(), partial.readBytes())
     }
 
     @Test
@@ -301,13 +304,51 @@ class DesktopKapiTest {
     }
 
     @Test
-    fun invalidRangeDropsThePartialFile() = runTest {
+    fun anInvalidRangeKeepsThePartialFile() = runTest {
         val dir = Files.createTempDirectory("kapi").toFile()
         val k = kapi(dir)
         val it = item("/gone")
         val partial = k.partialFile(it).apply { parentFile.mkdirs(); writeBytes("hel".toByteArray()) }
         assertIs<DownloadOutcome.Failed>(k.download(it) {})
-        assertTrue(!partial.exists())
+        assertContentEquals("hel".toByteArray(), partial.readBytes())
+    }
+
+    @Test
+    fun finishedPiecesSurviveWhenTheServerStopsServingPieces() = runTest {
+        // Pieces 0 and 2 (of 64 bytes) are done, piece 1 is not; the server now ignores ranges.
+        val dir = Files.createTempDirectory("kapi").toFile()
+        val item = bigItem().copy(url = "$base/norange")
+        val kept = big.copyOfRange(0, 64) + ByteArray(64) + big.copyOfRange(128, 192)
+        File(dir, "$bigSha.part").writeBytes(kept)
+        File(dir, "$bigSha.prefix").writeText("64|64|128")
+        val out = splitKapi(dir).download(item) {}
+        assertIs<DownloadOutcome.Failed>(out)
+        assertEquals(128L, out.bytes)
+        assertContentEquals(kept, File(dir, "$bigSha.part").readBytes())
+        assertEquals("64|64|128", File(dir, "$bigSha.prefix").readText())
+    }
+
+    @Test
+    fun twoDownloadsNeverWriteTheSameFile() = runTest {
+        // An old rick-kapi still running after Rick was closed holds the file: the new one does not touch it.
+        val dir = Files.createTempDirectory("kapi").toFile()
+        val k = DesktopKapi(dir, HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(), lockTries = 2) { DownloadPolicy.Verdict.Allowed }
+        val one = item("/file")
+        val partial = k.partialFile(one).apply { parentFile.mkdirs(); writeBytes(body.copyOfRange(0, 5)) }
+        java.nio.channels.FileChannel.open(File(dir, one.sha256 + ".lock").toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE).use { ch ->
+            ch.lock().use {
+                val out = k.download(one) {}
+                assertIs<DownloadOutcome.Failed>(out)
+                assertEquals(DesktopKapi.BUSY, out.message)
+                assertTrue(ranges.isEmpty(), "no request while another writer holds the file")
+            }
+        }
+        // Once the other writer is gone, it continues from byte 5.
+        val out = k.download(one) {}
+        assertIs<DownloadOutcome.Done>(out)
+        assertEquals(listOf<String?>("bytes=5-"), ranges)
+        assertContentEquals(body, File(out.path).readBytes())
+        assertTrue(partial.exists())
     }
 
     // ---- pins checked against the real certificate authorities in the JDK trust store ----

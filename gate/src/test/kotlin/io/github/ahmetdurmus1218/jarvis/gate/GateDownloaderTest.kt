@@ -115,11 +115,13 @@ class GateDownloaderTest {
     }
 
     @Test
-    fun serverIgnoringRangeRestartsFromScratch() {
+    fun serverIgnoringRangeNeverStartsOver() {
+        // The partial file is kept (never thrown away for a fresh start); the next try continues from it.
         val gate = GateDownloader(registry, client { req -> respond(req, 200, body) })
         val (file, raf) = target("HELLO".toByteArray())
-        raf.use { gate.download(item, it.fd, AtomicBoolean(false)) { _, _ -> } }
-        assertContentEquals(body, file.readBytes())
+        val e = assertFailsWith<GateException> { raf.use { gate.download(item, it.fd, AtomicBoolean(false)) { _, _ -> } } }
+        assertEquals(GateDownloader.RESUME_LATER, e.message)
+        assertContentEquals("HELLO".toByteArray(), file.readBytes())
     }
 
     @Test

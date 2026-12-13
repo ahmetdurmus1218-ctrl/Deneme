@@ -76,6 +76,8 @@ class GateDownloader(
     }
 
     companion object {
+        /** A failed try that keeps every downloaded byte: the next try continues from there. */
+        const val RESUME_LATER = "Sunucu şu an kaldığı yerden vermedi; indirilen kısım duruyor, tekrar denenince sürer"
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .followRedirects(false)
             .followSslRedirects(false)
@@ -120,7 +122,10 @@ class GateDownloader(
             val split = minParallel > 0 && (state.done.isNotEmpty() || remaining >= minParallel)
             val viaPieces = if (split) fetchParallel(item, out, state, cancelled, progressStore, progress) else null
             host = viaPieces ?: run {
-                // One stream from the gap-free part (pieces past a gap cannot be used this way).
+                // Finished pieces past a gap are never thrown away for a one-stream fallback: the server
+                // did not answer piece requests just now; the next try continues with the pieces.
+                if (state.done.isNotEmpty()) throw GateException(RESUME_LATER, state.completeBytes(item.size))
+                // One stream from the gap-free part.
                 if (out.size() > state.prefix) out.truncate(state.prefix)
                 progressStore.clear(item.sha256)
                 fetch(item, out, state.prefix, cancelled, progress)
@@ -139,12 +144,9 @@ class GateDownloader(
 
     /** What of the partial file can be kept: the recorded pieces, or (no record) all of it, written in one stream. */
     private fun startingPoint(item: LockedItem, out: java.nio.channels.FileChannel, progressStore: ProgressStore): PieceProgress {
+        // Longer than the file can be: only the tail is wrong; what fits stays (the hash checks it at the end).
+        if (out.size() > item.size) out.truncate(item.size)
         val length = out.size()
-        if (length > item.size) {
-            out.truncate(0)
-            progressStore.clear(item.sha256)
-            return PieceProgress(0, chunk)
-        }
         val saved = progressStore.get(item.sha256) ?: return PieceProgress(length, chunk)
         val prefix = minOf(saved.prefix, length)
         val done = saved.done.filter { it >= prefix && minOf(it + saved.chunk, item.size) <= length }.toSet()
@@ -321,12 +323,13 @@ class GateDownloader(
             when (r.code) {
                 // The whole file instead of a part of it (D79) would be the wrong bytes: never written.
                 200 -> if (item.offset > 0) throw GateException("Sunucu dosyanın yalnızca bir parçasını göndermedi", existing)
-                    else if (existing > 0) { out.truncate(0); existing = 0 }
+                    // The server ignored the range: never start over (that threw gigabytes away); try again later.
+                    else if (existing > 0) throw GateException(RESUME_LATER, existing)
                 206 -> {
                     val startOk = r.header("Content-Range")?.let { Regex("bytes (\\d+)-").find(it)?.groupValues?.get(1)?.toLongOrNull() } == item.offset + existing
                     if (!startOk) throw GateException("Sunucu devam ettirmeyi desteklemedi; tekrar deneyin", existing)
                 }
-                416 -> if (existing == item.size) return r.request.url.host else { out.truncate(0); throw GateException("Kısmi dosya geçersizdi, tekrar deneyin", 0) }
+                416 -> if (existing == item.size) return r.request.url.host else throw GateException(RESUME_LATER, existing)
                 else -> throw GateException("HTTP ${r.code}", existing)
             }
             val body = r.body

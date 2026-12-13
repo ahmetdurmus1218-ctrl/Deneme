@@ -48,8 +48,12 @@ fun main(args: Array<String>) {
         println("FAIL 0 kilit dosyasında olmayan öğe: $id")
         exitProcess(2)
     }
+    val kapi = DesktopKapi(File(partial))
+    // Rick closed (an update, the window shut, the PC going down): stop cleanly with the progress saved,
+    // never go on writing in the background where a new download would meet this one.
+    ProcessHandle.current().parent().ifPresent { parent -> parent.onExit().thenRun { kapi.cancel() } }
     val outcome = runBlocking {
-        DesktopKapi(File(partial)).download(item) { p -> println("P ${p.bytes} ${p.total}"); System.out.flush() }
+        kapi.download(item) { p -> println("P ${p.bytes} ${p.total}"); System.out.flush() }
     }
     when (outcome) {
         is DownloadOutcome.Done -> { println("DONE ${outcome.bytes} ${outcome.sha256} ${outcome.host} ${outcome.path}"); exitProcess(0) }
@@ -77,7 +81,13 @@ class KapiProcessDownloader(
 
     override fun cancel() { current?.destroy() }
 
+    init {
+        // Rick closing ends its download helper too (it saves its progress and stops).
+        Runtime.getRuntime().addShutdownHook(Thread { current?.destroy() })
+    }
+
     override suspend fun download(item: LockedItem, onProgress: (DownloadProgress) -> Unit): DownloadOutcome = withContext(Dispatchers.IO) {
+        stopLeftovers(kapiExe)
         val p = try {
             ProcessBuilder(kapiExe.absolutePath, "--item", item.id, "--partial", partialDir.absolutePath).redirectErrorStream(true).start()
         } catch (e: Exception) {
@@ -118,6 +128,24 @@ class KapiProcessDownloader(
     }
 
     companion object {
+        /**
+         * Download helpers left from an earlier Rick session (Rick was killed, e.g. by an update, before
+         * 1.20.2 helpers stopped by themselves): asked to stop, so only one writer ever touches a file.
+         */
+        fun stopLeftovers(kapiExe: File) {
+            val me = ProcessHandle.current()
+            val myStart = me.info().startInstant().orElse(null) ?: return
+            ProcessHandle.allProcesses()
+                .filter { it.pid() != me.pid() }
+                .filter { ph -> ph.info().command().map { File(it).name.equals(kapiExe.name, ignoreCase = true) }.orElse(false) }
+                .filter { ph -> ph.info().startInstant().map { it.isBefore(myStart) }.orElse(false) }
+                .forEach { ph ->
+                    ph.destroy()
+                    runCatching { ph.onExit().get(15, java.util.concurrent.TimeUnit.SECONDS) }
+                    if (ph.isAlive) ph.destroyForcibly()
+                }
+        }
+
         fun parseQuery(lines: List<String>): io.github.ahmetdurmus1218.jarvis.ui.WebFetch {
             for (line in lines) {
                 val parts = line.trim().split(' ', limit = 3)

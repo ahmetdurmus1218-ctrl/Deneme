@@ -55,6 +55,8 @@ class DesktopKapi(
     /** Other addresses of the same file (Kiwix mirrors); each is checked before use. */
     private val mirrors: (String) -> List<String> = KiwixMirrors::mirrorsFor,
     private val retryDelayMs: Long = ParallelRanges.RETRY_DELAY_MS,
+    /** How long to wait for another writer of the same file to stop (tries of half a second). */
+    private val lockTries: Int = LOCK_TRIES,
     /** Checked for the first URL and every redirect hop. Tests replace it to talk to a local server. */
     private val urlCheck: (String) -> DownloadPolicy.Verdict = ::productionUrlCheck,
 ) : Downloader {
@@ -75,17 +77,30 @@ class DesktopKapi(
      */
     private fun progressFile(item: LockedItem) = File(partialDir, item.sha256 + ".prefix")
     private fun savedProgress(item: LockedItem): PieceProgress? = runCatching { PieceProgress.decode(progressFile(item).readText()) }.getOrNull()
-    private fun saveProgress(item: LockedItem, progress: PieceProgress) {
+    /**
+     * Replaces the record atomically. On Windows an antivirus scan can hold the file for a moment: a few
+     * tries, and if it still fails the older record stays (it claims less than is done, which is safe).
+     */
+    private fun saveProgress(item: LockedItem, progress: PieceProgress): Boolean {
         val tmp = File(partialDir, item.sha256 + ".prefix.tmp")
-        tmp.writeText(progress.encode())
-        java.nio.file.Files.move(tmp.toPath(), progressFile(item).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        repeat(6) { attempt ->
+            try {
+                tmp.writeText(progress.encode())
+                java.nio.file.Files.move(tmp.toPath(), progressFile(item).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                return true
+            } catch (e: java.io.IOException) {
+                Thread.sleep(100L * (attempt + 1))
+            }
+        }
+        return false
     }
     private fun clearProgress(item: LockedItem) { progressFile(item).delete() }
 
     /** What of the partial file can be kept: the recorded pieces, or (no record) all of it, written in one stream. */
     private fun startingPoint(item: LockedItem, dest: File): PieceProgress {
+        // Longer than the file can be: only the tail is wrong; what fits stays (the hash checks it at the end).
+        if (dest.length() > item.size) RandomAccessFile(dest, "rw").use { it.setLength(item.size) }
         val length = dest.length()
-        if (length > item.size) { dest.delete(); clearProgress(item); return PieceProgress(0, chunk) }
         val saved = savedProgress(item) ?: return PieceProgress(length, chunk)
         val prefix = minOf(saved.prefix, length)
         val done = saved.done.filter { it >= prefix && minOf(it + saved.chunk, item.size) <= length }.toSet()
@@ -206,7 +221,8 @@ class DesktopKapi(
                     lane
                 }
             }
-            saveProgress(item, plan.progress)
+            // The record must exist before pieces are written side by side: without it a gap would be trusted.
+            if (!saveProgress(item, plan.progress)) throw KapiFailure("İlerleme kaydı yazılamadı; tekrar deneyin", start.completeBytes(item.size))
             try {
                 withContext(Dispatchers.IO) {
                     plan.runLanes(lanes, onProgress = { saveProgress(item, it) }, fatal = { cancelled.get() }, retryDelayMs = retryDelayMs)
@@ -228,6 +244,33 @@ class DesktopKapi(
             DownloadPolicy.Verdict.Allowed -> {}
         }
         partialDir.mkdirs()
+        // One writer per file: two downloads into the same partial file (an old rick-kapi still running
+        // after Rick was closed, and a new one) overwrite each other's record and spoil gigabytes.
+        val lockChannel = java.nio.channels.FileChannel.open(
+            File(partialDir, item.sha256 + ".lock").toPath(),
+            java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
+        )
+        lockChannel.use { ch ->
+            val lock = acquire(ch) ?: return@withContext DownloadOutcome.Failed(BUSY, partialFile(item).length())
+            try {
+                downloadLocked(item, onProgress)
+            } finally {
+                runCatching { lock.release() }
+            }
+        }
+    }
+
+    /** Waits a little for the file's lock (an old writer that was just told to stop needs a moment). */
+    private suspend fun acquire(ch: java.nio.channels.FileChannel): java.nio.channels.FileLock? {
+        repeat(lockTries) {
+            val l = try { ch.tryLock() } catch (e: java.nio.channels.OverlappingFileLockException) { null }
+            if (l != null) return l
+            kotlinx.coroutines.delay(LOCK_WAIT_MS)
+        }
+        return null
+    }
+
+    private suspend fun downloadLocked(item: LockedItem, onProgress: (DownloadProgress) -> Unit): DownloadOutcome = withContext(Dispatchers.IO) {
         val dest = partialFile(item)
         try {
             val state = startingPoint(item, dest)
@@ -246,7 +289,10 @@ class DesktopKapi(
                 host = split
                 existing = item.size
             } else {
-                // One stream from the gap-free part (pieces past a gap cannot be used this way).
+                // Finished pieces past a gap are never thrown away for a one-stream fallback: the server
+                // did not answer piece requests just now; the next try continues with the pieces.
+                if (state.done.isNotEmpty()) return@withContext DownloadOutcome.Failed(RESUME_LATER, state.completeBytes(item.size))
+                // One stream from the gap-free part.
                 if (dest.length() > existing) RandomAccessFile(dest, "rw").use { it.setLength(existing) }
                 clearProgress(item)
             }
@@ -277,7 +323,11 @@ class DesktopKapi(
                     200 -> if (item.offset > 0) {
                         r.body().close()
                         return@withContext DownloadOutcome.Failed("Sunucu dosyanın yalnızca bir parçasını göndermedi", existing)
-                    } else if (existing > 0) { dest.delete(); existing = 0 }
+                    } else if (existing > 0) {
+                        // The server ignored the range: never start over (that threw gigabytes away); try again later.
+                        r.body().close()
+                        return@withContext DownloadOutcome.Failed(RESUME_LATER, existing)
+                    }
                     206 -> {
                         val start = r.headers().firstValue("content-range").orElse("")
                             .let { Regex("bytes (\\d+)-").find(it)?.groupValues?.get(1)?.toLongOrNull() }
@@ -288,8 +338,7 @@ class DesktopKapi(
                     }
                     416 -> {
                         r.body().close()
-                        dest.delete()
-                        return@withContext DownloadOutcome.Failed("Kısmi dosya geçersizdi; tekrar deneyin", 0)
+                        return@withContext DownloadOutcome.Failed(RESUME_LATER, existing)
                     }
                     else -> { r.body().close(); return@withContext DownloadOutcome.Failed("HTTP ${r.statusCode()}", existing) }
                 }
@@ -359,6 +408,12 @@ class DesktopKapi(
     }
 
     companion object {
+        /** A failed try that keeps every downloaded byte: the next try continues from there. */
+        const val RESUME_LATER = "Sunucu şu an kaldığı yerden vermedi; indirilen kısım duruyor, tekrar denenince sürer"
+        const val BUSY = "Bu dosya başka bir indirmede açık; indirilen kısım duruyor, birazdan tekrar deneyin"
+        private const val LOCK_TRIES = 40
+        private const val LOCK_WAIT_MS = 500L
+
         /** A mirror that does not answer quickly is left out; the others carry the download. */
         private const val PROBE_MS = 15_000L
 

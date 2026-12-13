@@ -1718,3 +1718,16 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - **Renk:** varsayılan tema (`jarvis` kimliği korunarak) "Rick · gece kırmızı" oldu: zemin `#0E0F11`, yazı `#F5F5F7`, vurgu `#EF2D38`, ikinci renk mavi `#4D5BFF`, beyaz çerçeveler. Kimlik aynı kaldığı için varsayılanı kullanan herkes yeni görünüme geçiyor. Eski mavi tema `mavi` kimliğiyle listede.
 - **Noktalar:** vurgu rengi rastgele değil, kürenin bir yanında bir yamada toplanıyor (küreyle birlikte dönüyor), %3,5 nokta ikinci renk. Noktaların bir kısmı büyük (vurguda %45, beyazda %18). Arkadaki parıltı zayıfladı; sohbet zemini düz renk oldu (eski ızgara ve hale kalktı), çünkü örnekte sis yok, yalnız noktalar var.
 - Test: masaüstü arayüz testleri (`29a`, `29b` büyük ekran, `02c`, `03` sohbet çekimleri).
+
+## D89 — Yarım indirme asla baştan başlamaz (v1.20.2)
+- **Olay:** kullanıcı PC'de yaklaşık 16 GB indirdi. 1.20.1'i kurduktan sonra indirme baştan başladı.
+- **Neden (kodda bulunan):** Rick kapanınca `rick-kapi.exe` durmuyordu. Windows'ta alt süreç ebeveyniyle birlikte ölmez. Güncelleme Rick'i kapatınca yardımcı arkada yazmaya devam ediyordu. Yeni Rick'te "İndir"e basılınca ikinci bir yardımcı aynı `.part` dosyasını ve `.prefix` kaydını açıyordu. Biri tek akışa düşüp dosyayı kesince (`setLength`) diğerinin "tamam" dediği parçalar sıfır kalıyordu. Sonunda SHA-256 tutmuyor, dosya siliniyordu. Ayrıca üç yol kısmi dosyayı kendisi siliyordu: sunucu Range'e 200 döndüğünde, 416 döndüğünde ve parça sunucusu bir an yanıt vermediğinde (tamamlanmış parçalar kesilip atılıyordu).
+- **Çözüm:**
+  - Her dosya için `<sha>.lock` (FileChannel kilidi). Aynı dosyaya ikinci yazıcı giremez, yarım dosyaya dokunmadan "başka bir indirmede açık" der.
+  - `rick-kapi` ebeveyn sürecini izler. Rick kapanınca iptal eder, ilerlemeyi kaydeder ve çıkar. Rick kapanırken de yardımcıyı durdurur (shutdown hook).
+  - Rick her indirmeden önce, kendisinden önce başlamış `rick-kapi.exe` süreçlerini durdurur (1.20.1 ve öncesinden kalanlar).
+  - 200, 416 ve parça sunucusu yanıtsız: kısmi dosya ve kayıt olduğu gibi kalır. "Sunucu şu an kaldığı yerden vermedi; indirilen kısım duruyor" denir, sonraki deneme kaldığı yerden sürer. Telefondaki Kapı'da da aynısı geçerli.
+  - Dosya kilit boyutundan uzunsa yalnız fazlası kesilir, dosyanın tamamı silinmez.
+  - İlerleme kaydı Windows'ta virüs tarayıcısı dosyayı tutarsa birkaç kez yeniden denenir. Yazılamazsa eski kayıt kalır (eksik söyler, bu güvenlidir). Parçalı indirme kayıt yazılmadan başlamaz.
+- SHA-256 tutmazsa dosya yine silinir (güvenlik kuralı, bölüm 3.3). Artık bunun bizden kaynaklı bir yolu kalmadı.
+- Test: `DesktopKapiTest.neverStartsOverWhenTheServerIgnoresRange`, `anInvalidRangeKeepsThePartialFile`, `finishedPiecesSurviveWhenTheServerStopsServingPieces`, `twoDownloadsNeverWriteTheSameFile`, `GateDownloaderTest.serverIgnoringRangeNeverStartsOver`.
