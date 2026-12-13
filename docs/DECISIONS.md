@@ -1606,3 +1606,27 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - Ekran galerisi: `build/gallery/51-resim-ilerleme.jpg` (Stüdyo arayüz testi `PictureProgressUiTest` ve gerçek ilk bakış şeridi).
 - Kalite kapısı: galeri hakemden geçti. Kullanıcı 2026-12-13'te onayladı ("Evet").
 
+
+## D83 — Model açıklamaları ve PC'ye iki yeni isteğe bağlı beyin (v1.18.0)
+- Kullanıcı "diğer modelleri de ekle; ne kadar yer kaplar, nasıl bir modeldir yazsın; indirmek ve seçmek bana kalsın" dedi.
+- **Açıklamalar:**
+  - `models.select.json` öğelerine `about` alanı eklendi (Türkçe, 1–3 cümle): model nedir, neye iyi, ne ister.
+  - Kilit dosyasına ve uygulamaya aynen geçiyor. Modeller ekranında her öğenin altında görünüyor.
+  - Ayarlar → Model listesinde her beynin kurulu olup olmadığı ve boyutu da yazıyor.
+  - `lock-models.py --keep` artık yalnız tanım alanlarını (`title`, `about`, `minRamGb`, `minVramGb`) listeden tazeliyor. Adres, boyut, revizyon ve SHA-256 aynen kalıyor; açıklama değişince kimse yeniden indirmek zorunda kalmıyor.
+- **Aday seçimi** (8 GB ekran kartı + 16 GB RAM; Hugging Face API'den boyut, lisans ve revizyon doğrulandı):
+  - Yoğun (dense) 27B modeller 4 bitte 16–19 GB; karta sığmıyor ve her kelimede tüm ağırlıklar çalışıyor.
+  - Uzman karışımı (MoE) modellerde her kelimede yalnız birkaç milyar parametre çalışıyor. Kart + RAM'e bölündüklerinde hızlı kalıyorlar.
+  - llama.cpp b12977 iki mimariyi de (`gemma4`, `qwen35`) zaten çalıştırıyor; dosya başlıklarından okundu.
+- **Bu ortamda ölçüm** (4 çekirdek, ekran kartı yok, 15 GB RAM; b12977 Linux; aynı üç Türkçe soru: fotosentez, tren hesabı (doğru cevap 136), Python):
+  - **Qwen 3.5 4B Q4_K_M** (2,7 GB, `unsloth`): üçü de doğru. Saniyede 7,5 parça. **Eklendi** ("hızlı"), görme eklentisiyle (0,67 GB).
+  - **Gemma 4 26B-A4B QAT Q4_0** (14,4 GB, Google'ın kendi dosyası): üçü de doğru ve düzgün Türkçe. RAM'i tamamen dolu bu makinede bile saniyede 4–5 parça. **Eklendi** ("güçlü ve hızlı"), görme eklentisiyle (1,19 GB).
+    - İlk denemede bellek yetmedi: llama.cpp işlemci için ağırlıkların ikinci bir kopyasını çıkarıyor (repack). Burada `--no-repack` ile ölçüldü. Kullanıcının PC'sinde ağırlıkların yarısı ekran kartına gidiyor, bu yüzden uygulamanın ayarı değiştirilmedi.
+  - **Qwen3.8 27B UD-Q3_K_XL** (13,1 GB): tren sorusunda "144" dedi (yanlış), saniyede 0,5–0,8 parça. **Eklenmedi.** Kartımıza sığan sıkıştırma seviyesinde güvenilir değil; en yavaşı da olurdu.
+  - **Telefon için Qwen 3.5 9B (LiteRT-LM)**, `litert-lm` 0.19.2 ile Rick'in ayarları (temperature 0,3) kullanıldı:
+    - 4 bit dosya (6 GB) iki denemede de önce yanlış sayı söyledi ("100", "105"), sonra 136'ya düzeltti. Rick ilk cümleyi hemen seslendirdiği için kullanıcı yanlış sayıyı duyardı.
+    - 8 bit dosya (9,2 GB) 15 GB'lık bu makinede bile belleğe sığmadı. Model kartına göre 16 GB'lık telefonda serbest bellek 1,5 GB'a düşüyor.
+    - **Eklenmedi.** Telefonda Gemma 4 E4B/E2B kalıyor; ikisi de resim görüyor ve ses duyuyor.
+- **Sonuç:** PC'de 6 beyin seçeneği oluyor: Qwen 3.5 9B (önerilen), Qwen 3.5 4B, Gemma 4 E4B, Gemma 4 12B, Gemma 4 26B-A4B, Qwen4 35B-A3B. Kurulum sihirbazı yine yalnız önerilen modeli kuruyor (testli).
+- README'ye "Hangi beyin (model)?" tablosu eklendi; lisans tablosu tamamlandı.
+- Ekran galerisi: `build/gallery/52-model-aciklamalari.jpg` (`AppUiTest`: 05-modeller, 05b-modeller-beyinler, 08-ayarlar). Beyinler Ayarlar'da 9B → 4B → E4B → 12B → 26B → 35B sırasıyla listeleniyor.

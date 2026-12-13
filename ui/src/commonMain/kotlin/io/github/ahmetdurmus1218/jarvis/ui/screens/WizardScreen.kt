@@ -167,6 +167,8 @@ fun ItemRow(item: LockedItem, status: ItemStatus?, installed: Boolean, partial: 
             Text(item.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(formatBytes(item.size), color = JarvisColors.TextDim)
         }
+        // What kind of model this is, what it is good at and what it needs: to choose before downloading.
+        item.about?.let { Text(it, color = JarvisColors.TextDim, fontSize = 12.sp) }
         val (text, color) = when {
             installed || status is ItemStatus.Done -> "✓ Kurulu, SHA-256 doğrulandı" to JarvisColors.Green
             status is ItemStatus.Downloading && status.bytes == 0L && status.resuming ->

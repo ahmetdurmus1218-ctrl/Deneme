@@ -32,6 +32,8 @@ data class LockedItem(
     val offset: Long = 0,
     /** SHA-256 of the whole file at [url] when only a part of it is the item (for the record). */
     val sourceSha256: String? = null,
+    /** A few plain Turkish sentences for the Models screen: what the model is, what it is good at, what it needs. */
+    val about: String? = null,
 )
 
 @Serializable

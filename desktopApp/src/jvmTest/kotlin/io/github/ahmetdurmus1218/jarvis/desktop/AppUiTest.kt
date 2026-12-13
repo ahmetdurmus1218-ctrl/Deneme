@@ -202,6 +202,11 @@ class AppUiTest {
         rule.onNodeWithText("Modeller").performClick()
         waitForText("İndirme yolu: rick-kapi (test)")
         shot("05-modeller")
+        // Every brain says what it is before it is downloaded (D83): the PC's optional models are listed with it.
+        rule.onNodeWithText("26 milyar parametrenin", substring = true).performScrollTo()
+        waitForText("Gemma 4 26B-A4B QAT Q4_0 (GGUF, güçlü ve hızlı)")
+        waitForText("Önerilen beyin.", substring = true)
+        shot("05b-modeller-beyinler")
         click(rule.onAllNodesWithText("İndir")[0])
         waitForText("İnternet erişimi onayı")
         waitForText("huggingface.co", substring = true)

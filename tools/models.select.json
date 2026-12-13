@@ -15,7 +15,8 @@
         "type": "hf",
         "repo": "litert-community/gemma-4-E4B-it-litert-lm",
         "file": "gemma-4-E4B-it.litertlm"
-      }
+      },
+      "about": "Google'ın telefon için yaptığı Gemma 4 E4B, 4 bit sıkıştırılmış. Resim görür, sesi kendisi duyar. 12 GB ve üstü RAM'li telefonlar için önerilen beyin."
     },
     {
       "id": "llm-gemma4-e2b-litertlm",
@@ -31,7 +32,8 @@
         "type": "hf",
         "repo": "litert-community/gemma-4-E2B-it-litert-lm",
         "file": "gemma-4-E2B-it.litertlm"
-      }
+      },
+      "about": "Gemma 4'ün küçük kardeşi E2B. Daha hızlı ve daha az bellek ister, ama daha az bilgilidir. Resim görür, ses duyar. 12 GB'tan az RAM'li telefonlar için."
     },
     {
       "id": "llm-qwen35-9b-q4km",
@@ -47,7 +49,25 @@
         "type": "hf",
         "repo": "unsloth/Qwen3.5-9B-GGUF",
         "file": "Qwen3.5-9B-Q4_K_M.gguf"
-      }
+      },
+      "about": "Önerilen beyin. Alibaba'nın Qwen 3.5 9B modeli, 4 bit. 8 GB ekran kartına tamamen sığar: hızlı ve dengeli. Görme eklentisiyle resim de görür."
+    },
+    {
+      "id": "llm-qwen35-4b-q4km",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen 3.5 4B Q4_K_M (GGUF, hızlı)",
+      "group": "llm-desktop-qwen4b",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "unsloth/Qwen3.5-4B-GGUF",
+        "file": "Qwen3.5-4B-Q4_K_M.gguf"
+      },
+      "about": "Qwen 3.5'in 4B sürümü, 4 bit. 9B'nin yarısı kadar: çok hızlı, ama daha az bilgili. Kısa sohbet ve komutlar için ya da kart başka işle meşgulken (resim çizerken) iyi seçim. Görme eklentisiyle resim görür."
     },
     {
       "id": "llm-gemma4-e4b-gguf",
@@ -62,7 +82,8 @@
         "type": "hf",
         "repo": "ggml-org/gemma-4-E4B-it-GGUF",
         "file": "gemma-4-E4B-it-Q4_0.gguf"
-      }
+      },
+      "about": "Google'ın Gemma 4 E4B modeli, 4 bit (telefondakinin PC sürümü). Küçük ve hızlı, ama Qwen 3.5 9B'den daha az bilgili."
     },
     {
       "id": "llm-gemma4-12b-qat",
@@ -78,7 +99,26 @@
         "type": "hf",
         "repo": "google/gemma-4-12B-it-qat-q4_0-gguf",
         "file": "gemma-4-12b-it-qat-q4_0.gguf"
-      }
+      },
+      "about": "Google'ın Gemma 4 12B modeli; Google'ın kendi 4 bit sürümü (QAT). Qwen 3.5 9B'den daha bilgili, ama 8 GB karta tam sığmaz; bir kısmı işlemcide çalıştığı için daha yavaş."
+    },
+    {
+      "id": "llm-gemma4-26b-a4b-qat",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 26B-A4B QAT Q4_0 (GGUF, güçlü ve hızlı)",
+      "group": "llm-desktop-gemma26",
+      "minRamGb": 16,
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+        "file": "gemma-4-26B_q4_0-it.gguf"
+      },
+      "about": "Google'ın Gemma 4 26B-A4B modeli; Google'ın kendi 4 bit sürümü. Uzman karışımı (MoE): 26 milyar parametrenin her kelimede yalnız 4 milyarı çalışır, bu yüzden boyuna göre hızlı. 12B'den daha bilgili. Ekran kartıyla RAM'i paylaşır; 16 GB RAM ister."
     },
     {
       "id": "llm-qwen4-35b-a3b",
@@ -94,7 +134,8 @@
         "type": "hf",
         "repo": "unsloth/Qwen4-35B-A3B-GGUF",
         "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf"
-      }
+      },
+      "about": "Alibaba'nın en yeni modeli Qwen4 35B-A3B (Aralık 2026), 2 bit. Uzman karışımı (MoE): her kelimede 35 milyarın yalnız 3 milyarı çalışır. Bilgisi en geniş olanı. 11,5 GB'lık kelime tablosuyla birlikte toplam yaklaşık 28 GB disk ister; tablo diskten okunur."
     },
     {
       "id": "llm-qwen4-35b-a3b-ngram",
@@ -110,7 +151,8 @@
         "type": "hf",
         "repo": "unsloth/Qwen4-35B-A3B-GGUF",
         "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf"
-      }
+      },
+      "about": "Qwen4'ün ikinci parçası (kelime tablosu). Ana dosyayla birlikte iner; tek başına işe yaramaz."
     },
     {
       "id": "stt-whisper-small-encoder",
@@ -126,7 +168,8 @@
         "type": "hf",
         "repo": "csukuangfj/sherpa-onnx-whisper-small",
         "file": "small-encoder.int8.onnx"
-      }
+      },
+      "about": "OpenAI'ın Whisper small modeli: söylediğinizi yazıya çevirir. Telefonun kendi ses tanımasından daha doğru Türkçe anlar. Üç dosya birlikte iner."
     },
     {
       "id": "stt-whisper-small-decoder",
@@ -175,7 +218,8 @@
         "repo": "k2-fsa/sherpa-onnx",
         "tag": "tts-models",
         "asset": "vits-piper-tr_TR-dfki-medium.tar.bz2"
-      }
+      },
+      "about": "Piper Türkçe sesi: küçük ve hızlı ama biraz robotik. yazgı sesi kurulu değilken yedek olarak kullanılır."
     },
     {
       "id": "tts-yazgi-model",
@@ -197,7 +241,8 @@
           225051456
         ],
         "saveAs": "yazgi-tts-1-model.tensors"
-      }
+      },
+      "about": "yazgı-tts-1: Rick'in ana Türkçe sesi, doğal tonlama, 8 ses (Ayarlar → Ses). İki dosya birlikte iner; yalnız ağırlıklar indirilir."
     },
     {
       "id": "tts-yazgi-codec",
@@ -320,7 +365,8 @@
         "type": "kiwix",
         "dir": "zim/wikipedia/",
         "prefix": "wikipedia_tr_all_nopic_"
-      }
+      },
+      "about": "Türkçe Wikipedia'nın tamamı (resimsiz). Rick bilgi sorularını internetsiz, buradan kaynak göstererek cevaplar."
     },
     {
       "id": "kitap-saglik-mdwiki",
@@ -560,6 +606,39 @@
       }
     },
     {
+      "id": "vision-qwen35-4b-mmproj",
+      "kind": "mmproj",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen 3.5 4B görme eklentisi (mmproj)",
+      "group": "vision-desktop-qwen4b",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "unsloth/Qwen3.5-4B-GGUF",
+        "file": "mmproj-F16.gguf",
+        "saveAs": "mmproj-Qwen3.5-4B-F16.gguf"
+      }
+    },
+    {
+      "id": "vision-gemma4-26b-mmproj",
+      "kind": "mmproj",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 26B görme eklentisi (mmproj)",
+      "group": "vision-desktop-gemma26",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+        "file": "gemma-4-26B-it-mmproj.gguf"
+      }
+    },
+    {
       "id": "vision-depth-da3-small",
       "kind": "vision",
       "platforms": [
@@ -680,7 +759,8 @@
         "type": "hf",
         "repo": "Green-Sky/SD-Turbo-GGUF",
         "file": "sd_turbo-f16-q8_0.gguf"
-      }
+      },
+      "about": "Hızlı resim modeli SD-Turbo, 8 bit. Yarım dakika kadar sürer, ama ayrıntıları zayıftır (bacak sayısı, gözler)."
     },
     {
       "id": "picture-taesd",
@@ -715,7 +795,8 @@
         "repo": "leejet/Z-Image-Turbo-GGUF",
         "revision": "c61c0e422dc8b541b7548cf33a4ef8302b0f8085",
         "file": "z_image_turbo-Q4_K.gguf"
-      }
+      },
+      "about": "En iyi resim modeli: Alibaba Z-Image-Turbo (6B), 4 bit. Gerçekçi, ayrıntılı resimler çizer. Telefonda birkaç dakika sürer. Üç dosya birlikte iner."
     },
     {
       "id": "picture-zimage-qwen3-4b",
@@ -769,7 +850,8 @@
         "type": "hf",
         "repo": "Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF",
         "file": "Self-Forcing2.1-T2V-1.3B-Q8_0.gguf"
-      }
+      },
+      "about": "Kısa video üretir (Wan 2.1 1.3B tabanlı Self-Forcing, 8 bit). Metin kodlayıcı ve çözücüyle birlikte iner."
     },
     {
       "id": "video-umt5-q3ks",

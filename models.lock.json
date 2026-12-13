@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-12T18:13:45Z",
+  "generatedAt": "2026-12-13T08:32:07Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -19,7 +19,8 @@
       "sha256": "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
       "revision": "e6a3892a8c22cf87ff99583996149cf3cb32452b",
       "origin": "hf:litert-community/gemma-4-E4B-it-litert-lm@e6a3892a8c22cf87ff99583996149cf3cb32452b/gemma-4-E4B-it.litertlm",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Google'ın telefon için yaptığı Gemma 4 E4B, 4 bit sıkıştırılmış. Resim görür, sesi kendisi duyar. 12 GB ve üstü RAM'li telefonlar için önerilen beyin."
     },
     {
       "id": "llm-gemma4-e2b-litertlm",
@@ -37,7 +38,8 @@
       "sha256": "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
       "revision": "cbb97a3e73fd566bd089ca762461458c78ed4761",
       "origin": "hf:litert-community/gemma-4-E2B-it-litert-lm@cbb97a3e73fd566bd089ca762461458c78ed4761/gemma-4-E2B-it.litertlm",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Gemma 4'ün küçük kardeşi E2B. Daha hızlı ve daha az bellek ister, ama daha az bilgilidir. Resim görür, ses duyar. 12 GB'tan az RAM'li telefonlar için."
     },
     {
       "id": "llm-qwen35-9b-q4km",
@@ -55,7 +57,26 @@
       "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
       "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
       "origin": "hf:unsloth/Qwen3.5-9B-GGUF@3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Önerilen beyin. Alibaba'nın Qwen 3.5 9B modeli, 4 bit. 8 GB ekran kartına tamamen sığar: hızlı ve dengeli. Görme eklentisiyle resim de görür."
+    },
+    {
+      "id": "llm-qwen35-4b-q4km",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen 3.5 4B Q4_K_M (GGUF, hızlı)",
+      "group": "llm-desktop-qwen4b",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+      "fileName": "Qwen3.5-4B-Q4_K_M.gguf",
+      "size": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "origin": "hf:unsloth/Qwen3.5-4B-GGUF@e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+      "host": "huggingface.co",
+      "about": "Qwen 3.5'in 4B sürümü, 4 bit. 9B'nin yarısı kadar: çok hızlı, ama daha az bilgili. Kısa sohbet ve komutlar için ya da kart başka işle meşgulken (resim çizerken) iyi seçim. Görme eklentisiyle resim görür."
     },
     {
       "id": "llm-gemma4-e4b-gguf",
@@ -72,7 +93,8 @@
       "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
       "revision": "a69f018d7678a2b9f5e705f8903d6fb29b9b25dc",
       "origin": "hf:ggml-org/gemma-4-E4B-it-GGUF@a69f018d7678a2b9f5e705f8903d6fb29b9b25dc/gemma-4-E4B-it-Q4_0.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Google'ın Gemma 4 E4B modeli, 4 bit (telefondakinin PC sürümü). Küçük ve hızlı, ama Qwen 3.5 9B'den daha az bilgili."
     },
     {
       "id": "llm-gemma4-12b-qat",
@@ -89,7 +111,27 @@
       "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
       "revision": "29d097773436b69ff9feafd636ab4cf873786537",
       "origin": "hf:google/gemma-4-12B-it-qat-q4_0-gguf@29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Google'ın Gemma 4 12B modeli; Google'ın kendi 4 bit sürümü (QAT). Qwen 3.5 9B'den daha bilgili, ama 8 GB karta tam sığmaz; bir kısmı işlemcide çalıştığı için daha yavaş."
+    },
+    {
+      "id": "llm-gemma4-26b-a4b-qat",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 26B-A4B QAT Q4_0 (GGUF, güçlü ve hızlı)",
+      "group": "llm-desktop-gemma26",
+      "minRamGb": 16,
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf",
+      "fileName": "gemma-4-26B_q4_0-it.gguf",
+      "size": 14439363584,
+      "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
+      "revision": "d1c082be9cf3c8a514acf63b8761f4b41935842e",
+      "origin": "hf:google/gemma-4-26B-A4B-it-qat-q4_0-gguf@d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf",
+      "host": "huggingface.co",
+      "about": "Google'ın Gemma 4 26B-A4B modeli; Google'ın kendi 4 bit sürümü. Uzman karışımı (MoE): 26 milyar parametrenin her kelimede yalnız 4 milyarı çalışır, bu yüzden boyuna göre hızlı. 12B'den daha bilgili. Ekran kartıyla RAM'i paylaşır; 16 GB RAM ister."
     },
     {
       "id": "llm-qwen4-35b-a3b",
@@ -106,7 +148,8 @@
       "sha256": "f24fad17c2c44302e95b501338790ab60b71da283e91460c4222a420cf01d406",
       "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
       "origin": "hf:unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Alibaba'nın en yeni modeli Qwen4 35B-A3B (Aralık 2026), 2 bit. Uzman karışımı (MoE): her kelimede 35 milyarın yalnız 3 milyarı çalışır. Bilgisi en geniş olanı. 11,5 GB'lık kelime tablosuyla birlikte toplam yaklaşık 28 GB disk ister; tablo diskten okunur."
     },
     {
       "id": "llm-qwen4-35b-a3b-ngram",
@@ -123,7 +166,8 @@
       "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
       "revision": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
       "origin": "hf:unsloth/Qwen4-35B-A3B-GGUF@3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Qwen4'ün ikinci parçası (kelime tablosu). Ana dosyayla birlikte iner; tek başına işe yaramaz."
     },
     {
       "id": "stt-whisper-small-encoder",
@@ -141,7 +185,8 @@
       "sha256": "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9",
       "revision": "8f3c18b358db4d1f2fc1eae49d75cd20989e4309",
       "origin": "hf:csukuangfj/sherpa-onnx-whisper-small@8f3c18b358db4d1f2fc1eae49d75cd20989e4309/small-encoder.int8.onnx",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "OpenAI'ın Whisper small modeli: söylediğinizi yazıya çevirir. Telefonun kendi ses tanımasından daha doğru Türkçe anlar. Üç dosya birlikte iner."
     },
     {
       "id": "stt-whisper-small-decoder",
@@ -195,7 +240,8 @@
       "sha256": "b63babaefcdd63202c7079aba25b72a2013825ad5895e2aeff03d1ae5a5b3bbf",
       "revision": "tts-models",
       "origin": "github:k2-fsa/sherpa-onnx@tts-models/vits-piper-tr_TR-dfki-medium.tar.bz2",
-      "host": "github.com"
+      "host": "github.com",
+      "about": "Piper Türkçe sesi: küçük ve hızlı ama biraz robotik. yazgı sesi kurulu değilken yedek olarak kullanılır."
     },
     {
       "id": "tts-yazgi-model",
@@ -215,7 +261,8 @@
       "origin": "hf:erkamk/yazgi-tts-1@87c89ad84556fb3f1c171f7f88a37ddc0f806b04/model.pt#bytes=28352-225051455",
       "offset": 28352,
       "sourceSha256": "ba8acbd3831062a5ed8a7bd0822fc21f6c97bbb9c7992df7afd20958a2fd3041",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "yazgı-tts-1: Rick'in ana Türkçe sesi, doğal tonlama, 8 ses (Ayarlar → Ses). İki dosya birlikte iner; yalnız ağırlıklar indirilir."
     },
     {
       "id": "tts-yazgi-codec",
@@ -343,7 +390,8 @@
       "sha256": "136930794c46a9f7283a4903881d06721a872b6550a4f352492999a33b61069b",
       "revision": "2026-09",
       "origin": "kiwix:zim/wikipedia/wikipedia_tr_all_nopic_2026-09.zim",
-      "host": "mirror.download.kiwix.org"
+      "host": "mirror.download.kiwix.org",
+      "about": "Türkçe Wikipedia'nın tamamı (resimsiz). Rick bilgi sorularını internetsiz, buradan kaynak göstererek cevaplar."
     },
     {
       "id": "kitap-saglik-mdwiki",
@@ -588,6 +636,40 @@
       "host": "huggingface.co"
     },
     {
+      "id": "vision-qwen35-4b-mmproj",
+      "kind": "mmproj",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen 3.5 4B görme eklentisi (mmproj)",
+      "group": "vision-desktop-qwen4b",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
+      "fileName": "mmproj-Qwen3.5-4B-F16.gguf",
+      "size": 672423616,
+      "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "origin": "hf:unsloth/Qwen3.5-4B-GGUF@e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "vision-gemma4-26b-mmproj",
+      "kind": "mmproj",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 26B görme eklentisi (mmproj)",
+      "group": "vision-desktop-gemma26",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B-it-mmproj.gguf",
+      "fileName": "gemma-4-26B-it-mmproj.gguf",
+      "size": 1194828160,
+      "sha256": "a359953a076b877db30c31dbbb4c6d93b4a6e017ee5db5784247e4d4c0dd4f3b",
+      "revision": "d1c082be9cf3c8a514acf63b8761f4b41935842e",
+      "origin": "hf:google/gemma-4-26B-A4B-it-qat-q4_0-gguf@d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B-it-mmproj.gguf",
+      "host": "huggingface.co"
+    },
+    {
       "id": "vision-depth-da3-small",
       "kind": "vision",
       "platforms": [
@@ -710,7 +792,8 @@
       "sha256": "d50be7655f0a554cf8041c145d88b210bd5f3c545423119dee62ae08cae51580",
       "revision": "19a31586d02d64a73b4419bc193b3ecfaf38e1f0",
       "origin": "hf:Green-Sky/SD-Turbo-GGUF@19a31586d02d64a73b4419bc193b3ecfaf38e1f0/sd_turbo-f16-q8_0.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Hızlı resim modeli SD-Turbo, 8 bit. Yarım dakika kadar sürer, ama ayrıntıları zayıftır (bacak sayısı, gözler)."
     },
     {
       "id": "picture-taesd",
@@ -745,7 +828,8 @@
       "sha256": "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd",
       "revision": "c61c0e422dc8b541b7548cf33a4ef8302b0f8085",
       "origin": "hf:leejet/Z-Image-Turbo-GGUF@c61c0e422dc8b541b7548cf33a4ef8302b0f8085/z_image_turbo-Q4_K.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "En iyi resim modeli: Alibaba Z-Image-Turbo (6B), 4 bit. Gerçekçi, ayrıntılı resimler çizer. Telefonda birkaç dakika sürer. Üç dosya birlikte iner."
     },
     {
       "id": "picture-zimage-qwen3-4b",
@@ -799,7 +883,8 @@
       "sha256": "b075ad9c299d9b00070418cc8f981fc4a7a783e6ae8200f3557a89c04baa1920",
       "revision": "58fa15e80fe7796ae58ca7fa6550accb914ca494",
       "origin": "hf:Nichonauta/Self-Forcing2.1-T2V-1.3B-GGUF@58fa15e80fe7796ae58ca7fa6550accb914ca494/Self-Forcing2.1-T2V-1.3B-Q8_0.gguf",
-      "host": "huggingface.co"
+      "host": "huggingface.co",
+      "about": "Kısa video üretir (Wan 2.1 1.3B tabanlı Self-Forcing, 8 bit). Metin kodlayıcı ve çözücüyle birlikte iner."
     },
     {
       "id": "video-umt5-q3ks",

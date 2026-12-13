@@ -215,6 +215,9 @@ def resolve_kiwix_release(src):
             "revision": rx.search(name).group(1), "origin": f"kiwix:{src['dir']}{name}"}
 
 
+# Fields of a select entry that describe an item without changing what is downloaded.
+DESCRIPTIVE = ("title", "about", "minRamGb", "minVramGb")
+
 RESOLVERS = {"hf": resolve_hf, "github": resolve_github, "kiwix": resolve_kiwix_zim, "kiwix-release": resolve_kiwix_release, "url": resolve_url}
 
 
@@ -233,8 +236,16 @@ def main():
     items = []
     for entry in select["items"]:
         if entry["id"] in kept:
-            items.append(kept[entry["id"]])
-            print(f"kept {entry['id']}: {kept[entry['id']]['fileName']}", file=sys.stderr)
+            # The download (url, size, sha256, revision) stays as locked; only the words shown to the user
+            # and the device needs follow the select file, so a description can change without a new download.
+            item = dict(kept[entry["id"]])
+            for key in DESCRIPTIVE:
+                if key in entry:
+                    item[key] = entry[key]
+                else:
+                    item.pop(key, None)
+            items.append(item)
+            print(f"kept {entry['id']}: {item['fileName']}", file=sys.stderr)
             continue
         src = entry["source"]
         try:

@@ -32,6 +32,8 @@ def main(path):
         for k, t in REQUIRED.items():
             if not isinstance(it.get(k), t):
                 errors.append(f"{tag}: field '{k}' missing or not {t.__name__}")
+        if "about" in it and not (isinstance(it["about"], str) and it["about"].strip()):
+            errors.append(f"{tag}: 'about' must be a non-empty string")
         if tag in ids:
             errors.append(f"{tag}: duplicate id")
         ids.add(tag)

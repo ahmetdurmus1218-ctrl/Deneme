@@ -139,6 +139,25 @@ aynıysa onu alır, internete hiç çıkmaz:
   Rick o klasörü hatırlar; sonraki kurulumlarda da önce oraya bakar.
 - Güncellemeyi **eskisini kaldırmadan** kurun: modeller zaten yerinde kalır.
 
+## 4-2. Hangi beyin (model)?
+
+Rick ilk kurulumda cihazınıza uygun **tek** bir model kurar. Diğerleri isteğe bağlıdır: **Modeller** ekranında her
+birinin ne olduğu ve ne kadar yer kapladığı yazar; istediğinizi indirip **Ayarlar → Model**'den seçersiniz.
+Hepsi sıkıştırılmış (4 bit ya da 2 bit) dosyalardır; boyutlar diskte kapladıkları yerdir.
+
+| Cihaz | Model | Boyut | Ne zaman |
+|---|---|---|---|
+| PC | Qwen 3.5 9B (önerilen) | 5,7 GB | 8 GB ekran kartına tam sığar; hızlı ve dengeli |
+| PC | Qwen 3.5 4B | 2,7 GB | En hızlısı; kısa sohbet ya da kart meşgulken |
+| PC | Gemma 4 E4B | 4,6 GB | Küçük ve hızlı |
+| PC | Gemma 4 12B | 7,0 GB | Daha bilgili, biraz yavaş |
+| PC | Gemma 4 26B-A4B | 14,4 GB | Daha da bilgili; uzman karışımı olduğu için boyuna göre hızlı; 16 GB RAM ister |
+| PC | Qwen4 35B-A3B | 16,2 + 11,5 GB | Bilgisi en geniş, en yavaşı |
+| Telefon | Gemma 4 E4B (önerilen, 12 GB+ RAM) | 3,7 GB | Resim görür, ses duyar |
+| Telefon | Gemma 4 E2B | 2,6 GB | Daha az RAM'li telefonlar |
+
+Resim gören PC modellerinin küçük bir "görme eklentisi" (0,2–1,2 GB) vardır; resim sormayacaksanız indirmeniz gerekmez.
+
 ## 4a. Modelleri bilgisayardan telefona taşımak (Kapı kurmadan)
 
 1. Bilgisayarda Rick'i kurun ve Modeller ekranından telefon için olan dosyaları indirin
@@ -355,6 +374,8 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Gemma 4 E4B / E2B (LiteRT-LM) | `litert-community` (Hugging Face) | Apache-2.0 |
 | Qwen 3.5 9B Q4_K_M (GGUF) | `unsloth/Qwen3.5-9B-GGUF` | Apache-2.0 |
 | Gemma 4 E4B Q4_0 (GGUF) | `ggml-org/gemma-4-E4B-it-GGUF` | Apache-2.0 |
+| Gemma 4 12B QAT Q4_0 ve Gemma 4 26B-A4B QAT Q4_0 (GGUF, PC'de isteğe bağlı) | `google/gemma-4-12B-it-qat-q4_0-gguf`, `google/gemma-4-26B-A4B-it-qat-q4_0-gguf` (Google'ın kendi dosyaları) | Apache-2.0 |
+| Qwen 3.5 4B Q4_K_M, Qwen4 35B-A3B UD-Q2_K_XL (GGUF, PC'de isteğe bağlı) | `unsloth/Qwen3.5-4B-GGUF`, `unsloth/Qwen4-35B-A3B-GGUF` | Apache-2.0 |
 | Whisper small (sherpa-onnx) | `csukuangfj/sherpa-onnx-whisper-small` | MIT (OpenAI Whisper) |
 | yazgı-tts-1 (Rick'in ana sesi) | `erkamk/yazgi-tts-1` (Hugging Face, revizyon `87c89ad8`); cihaza yalnız ağırlık baytları iner, grafikler Rick'in kendi aktarımı (`tools/yazgi`) | Apache-2.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |
 | Ahenk Cep (ikinci ses) | `ozgurguler/ahenk-cep-tr` (Hugging Face); EMA Lightning (`canberkkkkkk/ema-lightning`, Apache-2.0) tabanlı | CC BY 4.0. Atıf: "Ahenk Cep, Ahenk (https://github.com/ozguradmin/ahenk-turkish-tts), CC BY 4.0"; Alania Turkish Synthetic Speech ve Alania Turkish Domain Text by PatientDesk AI, CC BY 4.0. Ses yapaydır, gerçek bir kişinin sesi değildir. |

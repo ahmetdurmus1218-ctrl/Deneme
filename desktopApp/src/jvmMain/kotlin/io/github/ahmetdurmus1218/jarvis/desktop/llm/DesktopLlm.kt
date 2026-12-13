@@ -55,6 +55,8 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
             "llm-gemma4-e4b-gguf" to "vision-gemma4-e4b-mmproj",
             "llm-gemma4-12b-qat" to "vision-gemma4-12b-mmproj",
             "llm-qwen4-35b-a3b" to "vision-qwen4-mmproj",
+            "llm-qwen35-4b-q4km" to "vision-qwen35-4b-mmproj",
+            "llm-gemma4-26b-a4b-qat" to "vision-gemma4-26b-mmproj",
         )
     }
 }

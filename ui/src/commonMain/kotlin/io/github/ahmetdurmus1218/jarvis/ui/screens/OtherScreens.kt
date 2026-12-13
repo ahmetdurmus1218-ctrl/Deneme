@@ -274,7 +274,14 @@ fun SettingsScreen(
         Text("Kurulu modellerden biri seçilmezse cihaza uygun olan kendiliğinden kullanılır. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)
         llms.forEach { m ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(m.title, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(m.title)
+                    val installed = remember(m.id) { bridge.models.isInstalled(m) }
+                    Text(
+                        (if (installed) "✓ Kurulu" else "Kurulu değil · Modeller'den indirilir") + " · ${formatBytes(m.size)}",
+                        color = if (installed) JarvisColors.Green else JarvisColors.TextDim, fontSize = 12.sp,
+                    )
+                }
                 Switch(checked = s.llmId == m.id, onCheckedChange = { on -> settings.update { it.copy(llmId = if (on) m.id else null) } })
             }
         }

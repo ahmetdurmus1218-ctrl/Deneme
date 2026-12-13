@@ -8,6 +8,7 @@ import io.github.ahmetdurmus1218.jarvis.core.net.DownloadPolicy.Verdict
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class PolicyTest {
@@ -68,6 +69,28 @@ class PolicyTest {
         for (it in reg.lock.items) {
             for (p in Platform.entries.filter { p -> p.key in it.platforms }) {
                 assertIs<Verdict.Allowed>(DownloadPolicy.check(it, p), "${it.id} on $p")
+            }
+        }
+    }
+
+    @Test
+    fun everyBrainSaysWhatItIs() {
+        // The user picks a model to download later from the Models screen: each one says what it is.
+        val brains = ModelRegistry.bundled.lock.items.filter { it.kind == "llm" }
+        assertTrue(brains.size >= 8, "phone and PC brains: ${brains.size}")
+        for (b in brains) {
+            val about = b.about
+            assertNotNull(about, "${b.id} has a description")
+            assertTrue(about.length in 40..400, "${b.id}: ${about.length} characters")
+        }
+        // The new PC choices (D83) are in the lock.
+        for (id in listOf("llm-qwen35-4b-q4km", "llm-gemma4-26b-a4b-qat")) {
+            assertNotNull(ModelRegistry.bundled.byId(id), id)
+        }
+        // Optional brains never slip into the first-run bundle: the wizard still offers one model.
+        for (ram in listOf(8.0, 12.0, 16.0)) {
+            for (p in Platform.entries) {
+                assertEquals(1, ModelRegistry.bundled.recommendedBundle(p, ram).count { it.kind == "llm" }, "$p $ram GB")
             }
         }
     }

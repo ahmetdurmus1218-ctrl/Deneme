@@ -206,6 +206,8 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.17.0 (kod, D81): video ve sesi anlama. 9 kareli temas sayfası ve dakikalı Whisper dökümü kullanılıyor; telefonda Gemma 4 sesi kendisi de dinliyor. PC'de sabit FFmpeg 9.1 yalnız dosya protokolüyle çalışıyor. Gerçek Gemma ile uçtan uca doğrulandı.
 - [x] Kullanıcı Z-Image galerisini onayladı; v1.17.0 sürümü istendi (`.github/release-request`).
 - [x] v1.17.1 (D82): uzun resimde adım, kalan süre, ilk bakış ve "Durdur" (telefon JNI ve PC sd-cli); En iyi/Hızlı seçimi.
+- [x] v1.17.1 kullanıcının kendi anahtarıyla yeniden imzalandı (D78 notu).
+- [x] v1.18.0 (kod, D83): her modelin açıklaması (`about`), Ayarlar'da kurulu/boyut. PC'ye Qwen 3.5 4B ve Gemma 4 26B-A4B eklendi (bu ortamda denendi). Qwen3.8 27B ve telefonda Qwen 3.5 9B denendi, eklenmedi.
 - [ ] Sıradaki: Gerçek telefonda yazgı, Z-Image ve video hızının ölçülmesi; telefon–PC eşitlik denetimi.
 - [ ] Bekleyen: gerçek 3D varlık kütüphanesi (Poly Haven CC0, gezegen dokuları). Telefonda resim modeli belleği yetmezse: 8-bit ağırlıklı UNet (barındırma sorunu çözülmeli). GitHub Actions ödeme engelinde (depo özel): CI, emülatör testi ve MSI bekliyor.
 - [x] v1.10.0 yayımlandı (2026-12-08): CI tamamen yeşil (emülatör dahil). Sıradaki aday (kullanıcı henüz seçmedi): EmbeddingGemma ile anlamına göre belge arama, "Rick" sesle uyandırma (sherpa-onnx KWS), Gradle bağımlılık doğrulaması (verification-metadata.xml). MCP / eklenti mağazası önerilmedi (güvenlik).
