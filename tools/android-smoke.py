@@ -269,6 +269,12 @@ def wake_if_asleep():
         time.sleep(2)
 
 
+def nav_bar(root):
+    """The bottom bar item (the lowest match: a page's "‹ Ayarlar" back row carries the same word)."""
+    hits = [n for n in nodes(root) if tab(NAV_BAR)(n)]
+    return max(hits, key=lambda n: bounds(n)[1]) if hits else None
+
+
 def open_tab(name):
     """Taps a bottom navigation item and checks that its screen came up (a busy emulator can drop the tap)."""
     marker = TAB_MARKERS.get(name)
@@ -402,7 +408,7 @@ def scroll_find(pred, what, tries=12):
     for start, end in (("1600", "900"), ("900", "1600")):
         for _ in range(tries):
             root = dump()
-            nav = find(tab(NAV_BAR), root)
+            nav = nav_bar(root)
             nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
             for n in nodes(root):
                 if pred(n) and bounds(n)[3] < nav_top:
@@ -565,7 +571,7 @@ def main():
             idx = next((i for i, n in enumerate(ns) if label(n).startswith("Piper Türkçe ses")), None)
             if idx is not None:
                 after = [n for n in ns[idx + 1:] if label(n) == "İndir"]
-                nav = find(tab(NAV_BAR), root)
+                nav = nav_bar(root)
                 nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
                 if after and bounds(after[0])[3] < nav_top:
                     target = after[0]
