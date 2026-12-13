@@ -280,6 +280,46 @@ class GateDownloaderTest {
     }
 
     @Test
+    fun rickKeepsThePieceRecordSoAClearedGateStillContinues() {
+        // First attempt: the gate records pieces and every update also goes to Rick.
+        var rickCopy: String? = null
+        val gateOwn = GateDownloader.ProgressStore.InMemory()
+        val (file, raf) = target()
+        assertFailsWith<GateException> {
+            raf.use {
+                val store = SharedProgressStore(gateOwn, null, 1000) { p -> rickCopy = p?.encode() }
+                split(rangeServer(fail = { it == 320L })).download(bigItem, it.fd, AtomicBoolean(false), store) { _, _ -> }
+            }
+        }
+        val kept = PieceProgress.decode(rickCopy)!!
+        assertEquals(320L, kept.prefix)
+        assertEquals(10, kept.done.size)
+        // Kapı is reinstalled: its own record is gone. Rick hands its copy back with the request.
+        seen.clear()
+        val freshGate = GateDownloader.ProgressStore.InMemory()
+        RandomAccessFile(file, "rw").use {
+            val store = SharedProgressStore(freshGate, PieceProgress.decode(rickCopy), 1000) { p -> rickCopy = p?.encode() }
+            split(rangeServer()).download(bigItem, it.fd, AtomicBoolean(false), store) { _, _ -> }
+        }
+        assertContentEquals(big, file.readBytes())
+        // Only the missing piece came again: nothing that was on disk was thrown away.
+        assertEquals(2, seen.count { it.contains("cdn.hf.co") }, seen.toString())
+        assertEquals(null, rickCopy, "Rick's copy is cleared once the file is complete")
+    }
+
+    @Test
+    fun theRecordThatTrustsMoreOfTheFileWins() {
+        val gate = GateDownloader.ProgressStore.InMemory().apply { set("x", PieceProgress(128, 64)) }
+        val behind = SharedProgressStore(gate, PieceProgress(64, 64), 1000) {}
+        assertEquals(PieceProgress(128, 64), behind.get("x"))
+        val ahead = SharedProgressStore(gate, PieceProgress(128, 64, setOf(256L, 320L)), 1000) {}
+        assertEquals(PieceProgress(128, 64, setOf(256L, 320L)), ahead.get("x"))
+        assertEquals(PieceProgress(64, 64), SharedProgressStore(GateDownloader.ProgressStore.InMemory(), PieceProgress(64, 64), 1000) {}.get("x"))
+        assertEquals(null, PieceProgress.decode("-5|64|"))
+        assertEquals(null, PieceProgress.decode("0|64|-64"))
+    }
+
+    @Test
     fun aKilledSplitDownloadNeverResumesPastAGap() {
         // The gate was killed: pieces past byte 100 were written with a gap; only 100 bytes are safe.
         val store = GateDownloader.ProgressStore.InMemory().apply { set(bigItem.sha256, PieceProgress(100, 64)) }

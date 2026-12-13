@@ -108,6 +108,7 @@ class GateClient(private val context: Context, private val storage: AndroidModel
                 val data = msg.data
                 when (msg.what) {
                     GateProtocol.MSG_PROGRESS -> onProgress(DownloadProgress(data.getLong(GateProtocol.KEY_BYTES), data.getLong(GateProtocol.KEY_TOTAL)))
+                    GateProtocol.MSG_PIECES -> storage.writePieces(item, data.getString(GateProtocol.KEY_PIECES))
                     GateProtocol.MSG_DONE -> result.complete(
                         DownloadOutcome.Done(dest.absolutePath, data.getLong(GateProtocol.KEY_BYTES), "", data.getString(GateProtocol.KEY_HOST) ?: item.host),
                     )
@@ -131,6 +132,8 @@ class GateClient(private val context: Context, private val storage: AndroidModel
                     putLong(GateProtocol.KEY_SIZE, item.size)
                     putString(GateProtocol.KEY_FILE_NAME, item.fileName)
                     putLong(GateProtocol.KEY_OFFSET, dest.length())
+                    // No partial file: an old record means nothing, so it is not sent.
+                    if (dest.length() > 0) storage.readPieces(item)?.let { putString(GateProtocol.KEY_PIECES, it) }
                     putParcelable(GateProtocol.KEY_FD, pfd)
                 }
             }

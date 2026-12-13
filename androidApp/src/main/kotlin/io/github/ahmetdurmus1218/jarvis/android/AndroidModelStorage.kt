@@ -43,6 +43,25 @@ class AndroidModelStorage(
 
     fun partialFile(item: LockedItem) = File(partialDir, item.sha256 + ".part")
 
+    /**
+     * Which pieces of [partialFile] are complete, as Kapı reports them (D84). Kept here, next to the
+     * file Rick owns, so a reinstalled or cleared Kapı still continues where the download stopped.
+     */
+    fun piecesFile(item: LockedItem) = File(partialDir, item.sha256 + ".pieces")
+
+    fun readPieces(item: LockedItem): String? = piecesFile(item).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
+
+    /** Atomic (temporary file + rename), so a crash never leaves half a record. Null deletes it. */
+    fun writePieces(item: LockedItem, record: String?) {
+        val target = piecesFile(item)
+        if (record == null) { target.delete(); return }
+        runCatching {
+            val tmp = File(partialDir, item.sha256 + ".pieces.tmp")
+            tmp.writeText(record)
+            if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+        }
+    }
+
     private fun file(item: LockedItem) = File(dir, item.fileName)
     private fun marker(item: LockedItem) = File(dir, item.fileName + ".verified")
 
@@ -65,16 +84,19 @@ class AndroidModelStorage(
             src.delete()
         }
         marker(item).writeText(item.sha256)
+        piecesFile(item).delete()
     }
 
     override fun delete(item: LockedItem) {
         file(item).delete()
         marker(item).delete()
         partialFile(item).delete()
+        piecesFile(item).delete()
     }
 
     override fun deleteTemp(tempPath: String) {
         File(tempPath).delete()
+        if (tempPath.endsWith(".part")) File(tempPath.removeSuffix(".part") + ".pieces").delete()
     }
 
     override fun importedUnverifiedFiles(): List<String> = unverifiedDir.listFiles()?.map { it.name }.orEmpty().sorted()

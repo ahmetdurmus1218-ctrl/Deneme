@@ -18,6 +18,11 @@ object GateProtocol {
     /** One approved Wikipedia search (since 1.1): KEY_URL in, MSG_QUERY_DONE with KEY_TEXT out. */
     const val MSG_QUERY = 8
     const val MSG_QUERY_DONE = 9
+    /**
+     * Since 1.18: the piece record of a running download (KEY_PIECES; absent = cleared), so Rick
+     * keeps it next to the partial file and hands it back (KEY_PIECES in MSG_DOWNLOAD) next time.
+     */
+    const val MSG_PIECES = 10
 
     const val KEY_ITEM_ID = "itemId"
     const val KEY_URL = "url"
@@ -33,4 +38,5 @@ object GateProtocol {
     const val KEY_MESSAGE = "message"
     const val KEY_VERSION = "version"
     const val KEY_TEXT = "text"
+    const val KEY_PIECES = "pieces"
 }

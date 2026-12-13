@@ -1631,3 +1631,14 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - README'ye "Hangi beyin (model)?" tablosu eklendi; lisans tablosu tamamlandı.
 - Ekran galerisi: `build/gallery/52-model-aciklamalari.jpg` (`AppUiTest`: 05-modeller, 05b-modeller-beyinler, 08-ayarlar). Beyinler Ayarlar'da 9B → 4B → E4B → 12B → 26B → 35B sırasıyla listeleniyor.
 - Kalite kapısı: galeri hakemden geçti. Kullanıcı 2026-12-13'te onayladı ("Onaylı").
+
+## D84 — Yarım indirmeler hiçbir zaman baştan başlamaz (v1.18.0)
+- **Sorun:** Telefonda büyük dosyalar parça parça (aynı anda birkaç bağlantıyla) iniyor. Hangi parçanın bittiği kaydı yalnız Kapı'nın kendi ayarlarında duruyordu. Kapı yeniden kurulursa ya da verisi silinirse kayıt kayboluyordu. Kapı bu durumda dosyanın tamamına güveniyordu; arada boşluk olduğu için SHA-256 tutmuyor, dosya silinip indirme sıfırdan başlıyordu.
+- **Çözüm:** Kapı her parça kaydını Rick'e de gönderiyor (`MSG_PIECES`). Rick kaydı yarım dosyanın yanında, kendi klasöründe tutuyor (`models/.partial/<sha256>.pieces`, geçici dosya + yeniden adlandırma ile). İndirmeyi başlatırken kaydı Kapı'ya geri veriyor (`KEY_PIECES`). Kapı iki kayıttan dosyanın daha çoğuna güvenenini kullanıyor (`SharedProgressStore`). İki kayıt da yalnız diske yazılmış baytları söylüyor; bu yüzden hangisi seçilirse seçilsin güvenli.
+- Kayıt dosya tamamlanınca, model silinince ya da hash tutmayınca siliniyor.
+- Eski Rick (1.18 öncesi) ya da eski Kapı ile de çalışıyor: kayıt gelmezse eski davranış sürüyor.
+- Kayıttaki sayılar artık negatif olamaz (`PieceProgress.decode`).
+- PC'de değişiklik yok: orada kayıt zaten dosyanın yanında (`<sha256>.prefix`).
+- **Sınır:** Rick kaldırılırsa Android onun klasörünü siler; yarım dosyalar da gider. Güncelleme (üstüne kurma) yarım dosyaları korur.
+- Test: `GateDownloaderTest.rickKeepsThePieceRecordSoAClearedGateStillContinues` (Kapı'nın kaydı boşken yalnız eksik parça yeniden iner), `theRecordThatTrustsMoreOfTheFileWins`.
+- Görsel değişiklik yok; galeri gerekmiyor.

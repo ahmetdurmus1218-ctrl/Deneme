@@ -22,11 +22,11 @@ data class PieceProgress(val prefix: Long, val chunk: Long, val done: Set<Long> 
     companion object {
         fun decode(text: String?): PieceProgress? {
             val parts = text?.trim()?.split('|') ?: return null
-            if (parts.size == 1) return parts[0].toLongOrNull()?.let { PieceProgress(it, ParallelRanges.CHUNK_BYTES) } // 1.6.1: prefix only
+            if (parts.size == 1) return parts[0].toLongOrNull()?.takeIf { it >= 0 }?.let { PieceProgress(it, ParallelRanges.CHUNK_BYTES) } // 1.6.1: prefix only
             if (parts.size != 3) return null
-            val prefix = parts[0].toLongOrNull() ?: return null
+            val prefix = parts[0].toLongOrNull()?.takeIf { it >= 0 } ?: return null
             val chunk = parts[1].toLongOrNull()?.takeIf { it > 0 } ?: return null
-            val done = parts[2].split(',').filter { it.isNotBlank() }.map { it.toLongOrNull() ?: return null }.toSet()
+            val done = parts[2].split(',').filter { it.isNotBlank() }.map { it.toLongOrNull()?.takeIf { n -> n >= 0 } ?: return null }.toSet()
             return PieceProgress(prefix, chunk, done)
         }
     }

@@ -102,14 +102,23 @@ class GateDownloader(
         return item
     }
 
-    fun download(item: LockedItem, fd: FileDescriptor, cancelled: AtomicBoolean, progress: (Long, Long) -> Unit): GateResult {
+    /**
+     * [store] defaults to the gate's own record; the service passes one that also keeps Rick's copy
+     * next to the partial file, so the record survives a reinstalled or cleared gate.
+     */
+    fun download(
+        item: LockedItem, fd: FileDescriptor, cancelled: AtomicBoolean,
+        store: ProgressStore = progressStore,
+        progress: (Long, Long) -> Unit,
+    ): GateResult {
+        val progressStore = store
         val out = FileOutputStream(fd).channel
-        var state = startingPoint(item, out)
+        var state = startingPoint(item, out, progressStore)
         var host = item.host
         if (state.prefix < item.size) {
             val remaining = item.size - state.completeBytes(item.size)
             val split = minParallel > 0 && (state.done.isNotEmpty() || remaining >= minParallel)
-            val viaPieces = if (split) fetchParallel(item, out, state, cancelled, progress) else null
+            val viaPieces = if (split) fetchParallel(item, out, state, cancelled, progressStore, progress) else null
             host = viaPieces ?: run {
                 // One stream from the gap-free part (pieces past a gap cannot be used this way).
                 if (out.size() > state.prefix) out.truncate(state.prefix)
@@ -129,7 +138,7 @@ class GateDownloader(
     }
 
     /** What of the partial file can be kept: the recorded pieces, or (no record) all of it, written in one stream. */
-    private fun startingPoint(item: LockedItem, out: java.nio.channels.FileChannel): PieceProgress {
+    private fun startingPoint(item: LockedItem, out: java.nio.channels.FileChannel, progressStore: ProgressStore): PieceProgress {
         val length = out.size()
         if (length > item.size) {
             out.truncate(0)
@@ -204,7 +213,7 @@ class GateDownloader(
      * server serves pieces (then the caller downloads in one stream). Finished pieces are recorded, so
      * a stopped download continues where it was, even past a gap.
      */
-    private fun fetchParallel(item: LockedItem, out: java.nio.channels.FileChannel, start: PieceProgress, cancelled: AtomicBoolean, progress: (Long, Long) -> Unit): String? {
+    private fun fetchParallel(item: LockedItem, out: java.nio.channels.FileChannel, start: PieceProgress, cancelled: AtomicBoolean, progressStore: ProgressStore, progress: (Long, Long) -> Unit): String? {
         val candidates = (listOf(item.url) + mirrors(item.url)).distinct()
         val probes = runBlocking(Dispatchers.IO) {
             candidates.map { src -> async { probe(item, src, start.prefix) } }.awaitAll()

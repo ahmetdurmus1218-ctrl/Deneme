@@ -34,7 +34,8 @@ class GateService : Service() {
     /** Web searches are short and must not wait behind a multi-gigabyte download. */
     private val queryExecutor = Executors.newSingleThreadExecutor()
     private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
-    private val downloader by lazy { GateDownloader(progressStore = PrefsProgressStore(this)) }
+    private val pieces by lazy { PrefsProgressStore(this) }
+    private val downloader by lazy { GateDownloader(progressStore = pieces) }
     private lateinit var messenger: Messenger
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -159,7 +160,14 @@ class GateService : Service() {
             try {
                 if (flag.get()) throw GateException("İptal edildi")
                 val item = downloader.validate(req)
-                val result = pfd.use { downloader.download(item, it.fileDescriptor, flag) { b, t -> reply(replyTo, GateProtocol.MSG_PROGRESS) { putLong(GateProtocol.KEY_BYTES, b); putLong(GateProtocol.KEY_TOTAL, t) } } }
+                // Rick keeps a copy of the piece record next to its partial file, so nothing already
+                // downloaded is lost if the gate's own record is gone (gate reinstalled, data cleared).
+                val store = SharedProgressStore(pieces, PieceProgress.decode(data.getString(GateProtocol.KEY_PIECES)), item.size) { p ->
+                    reply(replyTo, GateProtocol.MSG_PIECES) { p?.let { putString(GateProtocol.KEY_PIECES, it.encode()) } }
+                }
+                val result = pfd.use {
+                    downloader.download(item, it.fileDescriptor, flag, store) { b, t -> reply(replyTo, GateProtocol.MSG_PROGRESS) { putLong(GateProtocol.KEY_BYTES, b); putLong(GateProtocol.KEY_TOTAL, t) } }
+                }
                 log.add("${item.fileName} · ${result.host} · tamam")
                 reply(replyTo, GateProtocol.MSG_DONE) {
                     putLong(GateProtocol.KEY_BYTES, result.bytes)
