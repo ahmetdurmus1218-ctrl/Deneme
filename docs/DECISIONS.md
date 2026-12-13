@@ -1500,6 +1500,7 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - Dört secret'ı GitHub'a eklemek. `release.yml` bunlar varsa onları kullanır.
 - Sürüm sayfasındaki v1.16.0 dosyaları hâlâ test anahtarıyla imzalı. 1.16.1'den sonraki sürümler secret'larla imzalanır.
 - `ci-test.keystore` depoda yalnız CI test derlemeleri için kalıyor. O anahtarla imzalı bir dosya artık Rick sayılmamalı.
+- 2026-12-13: Kullanıcı dört secret'ı GitHub'a ekledi. v1.17.1 yeniden derlendi; sürüm sayfasındaki `rick.apk` ve `rick-kapi.apk` artık bu anahtarla imzalı (sertifika `165e449e…`, indirilen dosyada doğrulandı). Sürüm notunda "test anahtarı" uyarısı yok.
 
 ## D79 — yazgı-tts-1 Rick'in ana sesi (telefon ve PC, v1.17.0)
 - Kullanıcı D74'te ana ses olarak yazgı-tts-1'i seçti (`erkamk/yazgi-tts-1`, revizyon `87c89ad8…`, Apache-2.0).
