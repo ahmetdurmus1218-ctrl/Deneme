@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -529,15 +530,25 @@ private fun Stage(
             androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) }
         }
     }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The core grows with the window (a PC monitor is not a phone): large while waiting, smaller once
+    // there is an answer to read. Text keeps a readable width in the middle of a wide window.
+    val room = minOf(maxWidth, maxHeight)
+    val waitingSize = (room * 0.5f).coerceIn(220.dp, 460.dp)
+    val answerSize = (room * 0.3f).coerceIn(150.dp, 300.dp)
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+      Column(
+        Modifier.widthIn(max = 820.dp).fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
         Spacer(Modifier.height(4.dp))
         val coreModifier = if (onCoreTap != null) Modifier.clip(CircleShape).clickable(onClick = onCoreTap) else Modifier
-        // Large while waiting; smaller once there is an answer to read.
-        val coreSize by animateDpAsState(if (last == null) 250.dp else 170.dp, tween(600))
+        val coreSize by animateDpAsState(if (last == null) waitingSize else answerSize, tween(600))
         if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
             io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(mode, level, coreModifier, size = coreSize)
         } else {
@@ -579,6 +590,8 @@ private fun Stage(
             }
         }
         Spacer(Modifier.height(8.dp))
+      }
+    }
     }
 }
 
