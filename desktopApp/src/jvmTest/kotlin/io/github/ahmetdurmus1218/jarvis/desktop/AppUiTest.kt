@@ -78,6 +78,9 @@ class AppUiTest {
     internal class UiTestBridge(private val mic: SpeechInput? = null) : PlatformBridge {
         override val platform = Platform.DESKTOP
         override val appVersion = "ui-test"
+        /** The workshop's closed box in a test (null: none, as on a PC without WebView2). */
+        var box: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform? = null
+        override val workshopBox get() = box
         override fun bundledImage(path: String) = testImage(path)
         override fun bundledText(path: String) = testText(path)
         override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)

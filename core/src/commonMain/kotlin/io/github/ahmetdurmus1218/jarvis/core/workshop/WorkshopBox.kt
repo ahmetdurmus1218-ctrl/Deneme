@@ -84,7 +84,8 @@ object WorkshopBox {
         out = scriptTag.replace(out) { m ->
             val src = m.groupValues.subList(2, 5).firstOrNull { it.isNotEmpty() } ?: return@replace m.value
             val f = local(project, src) ?: return@replace m.value
-            "<script${m.groupValues[1]}${m.groupValues[5]} data-file=\"${f.path}\">\n" + scriptSafe(f.text) + "\n</script>"
+            val attrs = (m.groupValues[1] + " " + m.groupValues[5]).trim().replace(Regex("\\s+"), " ")
+            "<script${if (attrs.isEmpty()) "" else " $attrs"} data-file=\"${f.path}\">\n" + scriptSafe(f.text) + "\n</script>"
         }
         return out
     }

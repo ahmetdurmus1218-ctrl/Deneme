@@ -93,7 +93,7 @@ private fun Header(title: String, right: String? = null, onBack: () -> Unit) {
             modifier = Modifier.semantics { role = Role.Button; contentDescription = "Geri" }.clickable(onClick = onBack).padding(horizontal = 12.dp),
         )
         Text(title, color = JarvisColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (right != null) Text(right, color = JarvisColors.TextDim, fontSize = 13.sp, modifier = Modifier.padding(end = 12.dp))
+        if (right != null) Text(right, color = JarvisColors.TextDim, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 12.dp))
     }
 }
 
@@ -216,7 +216,13 @@ private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopB
             }
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(change, if (p.files.isEmpty()) "İsteğinizi biraz açın…" else "Bir değişiklik isteyin: “düğmeler daha büyük olsun”", { change = it }, Modifier.weight(1f))
+            val hint = when {
+                p.files.isEmpty() && p.stage.working -> "Program yazılıyor…"
+                p.files.isEmpty() -> "İsteğinizi biraz açıp yeniden yazın…"
+                p.language == CodeLanguage.PYTHON -> "Bir değişiklik isteyin: “sonuçları tablo olarak yaz”"
+                else -> "Bir değişiklik isteyin: “düğmeler daha büyük olsun”"
+            }
+            Field(change, hint, { change = it }, Modifier.weight(1f))
             Button("Gönder", enabled = change.isNotBlank() && !p.stage.working) { model.change(p.id, change.trim()); change = "" }
         }
     }
@@ -244,7 +250,8 @@ private fun StatusCard(model: WorkshopModel, p: WorkshopProject, written: Int) {
         p.report?.let { r ->
             Text(r.summary(), color = if (r.ok) JarvisColors.Green else JarvisColors.TextDim, fontSize = 13.sp)
         }
-        p.steps.takeLast(3).forEach { s ->
+        // Once it is ready the program gets the room; what happened stays under Ayrıntılar.
+        if (p.stage != Stage.READY) p.steps.takeLast(3).forEach { s ->
             Text("• " + s.text, color = JarvisColors.TextDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (p.stage.working) Text(
