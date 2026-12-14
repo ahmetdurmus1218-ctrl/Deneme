@@ -1853,3 +1853,24 @@ aşağı inmeli ama konuşmaya, işlemlere devam edebilmeliyim. Arayüz daha sad
   dokunuş büyük küreyi getirir.
 - **Stüdyo:** 🎙 düğmesinin yerinde artık küçük küre var; çizim sürerken de dokunup konuşulur.
 - Durum `JarvisController.typing` içinde: sekme değişince ekran unutmaz.
+
+## D95 — Küreyi parmakla çekmek; yukarı fırlatınca Rick bildirim çubuğunda (PC'de simgede) sürer (v1.21.0)
+
+Kullanıcı: "İsterse ekranda büyük kalsın, isterse ben elle aşağı çekerek küçülteyim, GPT gibi. Ya da üste bildirim
+çubuğuna atabilmeliyim, devam etmesi için."
+
+- **Küre parmağı izler.** Büyük küre aşağı çekilince küçülür ve mesaj listesi gelir; küçük küre yukarı çekilince
+  büyür. Çizgiden (96 dp) önce bırakılırsa yerine yaylanır, bir şey değişmez. Çekerken ekranda "Bırakın: …" yazar.
+- **Tercih kalıcı:** yukarı çekilen küre yazarken de büyük kalır (`Settings.coreBig`), aşağı çekilince eski davranış
+  (yazınca küçülür) döner. Aynı seçim Ayarlar → Görünüm'de anahtar olarak da var.
+- **Yukarı fırlatma = arka plan.** Büyük küre yukarı çekilip bırakılınca:
+  - Telefon: `PocketService` ön plan hizmeti (mikrofon + ses çalma) bildirimi açar, pencere geri çekilir. Rick
+    adıyla çağrılınca dinler, cevabı sesli okur. Bildirimde ne yaptığı (dinliyor / düşünüyor / konuşuyor), son cevabı
+    ve "Konuş", "Sus", "Kapat" düğmeleri var; dokununca Rick açılır, bildirim kalkar. Hizmet pencere öndeyken
+    başlatılır: Android arka planda mikrofonu ancak böyle verir.
+  - PC: pencere saatin yanındaki simgeye iner; simgenin menüsünde "Konuş", "Sus", "Rick'i aç". İpucu Rick'in ne
+    yaptığını söyler.
+- Kayan bir ekran üstünde çekme yalnız metnin başında (aşağı) ya da sonunda (yukarı) sayılır; dokunuşlar, düğmeler
+  ve kaydırma eskisi gibi çalışır. Fare ile de çalışır.
+- **Denenmedi:** gerçek telefonda arka planda Android'in kendi ses tanıması kısıtlanabilir; Rick'in kendi ses
+  tanıması (Whisper) mikrofonu doğrudan okur.

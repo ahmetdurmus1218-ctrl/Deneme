@@ -203,6 +203,11 @@ fun DisplaySettings(settings: SettingsStore) {
             Text("Hareketi azalt (sakin çekirdek, sarsıntı ve ateş yok)", fontSize = 13.sp, modifier = Modifier.weight(1f))
             androidx.compose.material3.Switch(checked = s.reduceMotion, onCheckedChange = { v -> settings.update { it.copy(reduceMotion = v) } })
         }
+        // D95: the same choice as pulling the core down (small) or up (big) in the chat.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Yazarken küre küçülüp aşağı insin (sohbette küreyi aşağı / yukarı çekerek de seçilir)", fontSize = 13.sp, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = !s.coreBig, onCheckedChange = { v -> settings.update { it.copy(coreBig = !v) } })
+        }
         Text("Rick'in görünüşü", fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(true to "✳ Canlı simge", false to "◎ Çekirdek").forEach { (f, label) ->

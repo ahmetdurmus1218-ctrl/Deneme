@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
@@ -146,7 +147,8 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     val typing by controller.typing.collectAsState()
     // D94: spoken, the big core; typed or drawn (or while typing), a message list with the core small at the bottom.
-    val compact = (typing || input.isNotBlank()) && mode != CoreMode.LISTENING
+    // D95: the core pulled up stays big while typing (settings.coreBig) until it is pulled down again.
+    val compact = typing && !settings.coreBig && mode != CoreMode.LISTENING
     val accent by animateColorAsState(mode.accent(), tween(600))
     val focus = LocalFocusManager.current
 
@@ -155,7 +157,7 @@ fun ChatScreen(
         StatusBar(
             mode = mode,
             compact = compact,
-            onView = if (turns.isEmpty() && !compact) null else ({ controller.setTyping(!compact) }),
+            onView = if (turns.isEmpty() && !compact) null else ({ controller.setCoreBig(compact) }),
             // Continuous listening has its own on/off button, always in sight (null: no microphone here).
             handsFree = if (micAvailable) settings.handsFree else null,
             listening = standbyOn && mode == CoreMode.IDLE,
@@ -170,11 +172,42 @@ fun ChatScreen(
             val coreSize by animateDpAsState(if (compact) DOCK_CORE else big, tween(550))
             val drop by animateDpAsState(if (compact) (maxHeight - DOCK) / 2 else 0.dp, tween(550))
             val dim by animateFloatAsState(if (!compact && last != null && mode == CoreMode.IDLE) 0.45f else 1f, tween(600))
+            // D95: the core follows the finger. Big: down makes it small, up puts Rick in the notification
+            // bar (or the tray). Small: up makes it big. Let go before the line and it springs back.
+            val density = LocalDensity.current
+            val line = with(density) { PULL_LINE.toPx() }
+            var pull by remember { mutableStateOf(0f) }
+            var held by remember { mutableStateOf(false) }
+            val shown by animateFloatAsState(pull, if (held) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring())
+            val pocket = if (controller.canPocket) controller else null
+            val onPull: (Float) -> Unit = { dy ->
+                held = true
+                pull = when {
+                    compact -> dy.coerceIn(-line * 2.5f, 0f)
+                    pocket == null -> dy.coerceIn(0f, line * 2.5f)
+                    else -> dy.coerceIn(-line * 2.5f, line * 2.5f)
+                }
+            }
+            val onRelease: (Float) -> Unit = { dy ->
+                held = false
+                pull = 0f
+                when {
+                    compact && dy < -line -> controller.setCoreBig(true)
+                    !compact && dy > line -> controller.setCoreBig(false)
+                    !compact && dy < -line && pocket != null -> pocket.toPocket()
+                }
+            }
             Box(
                 Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = dim }.wrapContentSize(unbounded = true),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.offset(y = drop)) {
+                Box(
+                    Modifier.offset(y = drop).graphicsLayer {
+                        translationY = if (compact) shown else shown * 0.6f
+                        val k = if (compact) 1f + (-shown / line) * 0.25f else 1f - kotlin.math.abs(shown) / (line * 6f)
+                        scaleX = k; scaleY = k
+                    },
+                ) {
                     if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
                         io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(mode, level, Modifier, size = coreSize)
                     } else {
@@ -187,8 +220,10 @@ fun ChatScreen(
                     Conversation(
                         turns = turns,
                         mode = mode,
-                        onCoreTap = if (micAvailable) controller::toggleListening else ({ controller.setTyping(false) }),
+                        onCoreTap = if (micAvailable) controller::toggleListening else ({ controller.setCoreBig(true) }),
                         listens = micAvailable,
+                        onPull = onPull,
+                        onRelease = onRelease,
                         onFeedback = controller::feedback,
                         onOffer = controller::answerOffer,
                         onGuide = controller::guide,
@@ -205,8 +240,30 @@ fun ChatScreen(
                         onOffer = controller::answerOffer,
                         standby = standbyOn,
                         onGuide = controller::guide,
+                        onPull = onPull,
+                        onRelease = onRelease,
                     )
                 }
+            }
+            // What letting go now would do.
+            val hint = when {
+                kotlin.math.abs(shown) < line * 0.3f -> null
+                compact -> "Bırakın: küre büyük kalsın"
+                shown > 0 -> "Bırakın: küre küçülsün"
+                else -> "Bırakın: ${AssistantName.SHORT} ${controller.pocketLabel} sürsün"
+            }
+            if (hint != null) {
+                val ready = kotlin.math.abs(shown) >= line
+                Text(
+                    hint,
+                    color = if (ready) JarvisColors.Text else JarvisColors.TextDim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.align(if (shown > 0) Alignment.BottomCenter else Alignment.TopCenter)
+                        .padding(10.dp)
+                        .background(JarvisColors.Surface.copy(alpha = 0.9f), RoundedCornerShape(50))
+                        .border(1.dp, if (ready) mode.accent() else JarvisColors.GlassBorder, RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
             }
         }
         val caption = partial.ifBlank { if (mode == CoreMode.SPEAKING) "" else subtitle }
@@ -565,8 +622,13 @@ private fun Stage(
     onOffer: ((Long, Boolean) -> Unit)? = null,
     standby: Boolean = false,
     onGuide: ((io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit)? = null,
+    onPull: (Float) -> Unit = {},
+    onRelease: (Float) -> Unit = {},
 ) {
     val scroll = rememberScrollState()
+    // The watcher lives as long as the screen; it always calls the newest callbacks.
+    val pullNow by androidx.compose.runtime.rememberUpdatedState(onPull)
+    val releaseNow by androidx.compose.runtime.rememberUpdatedState(onRelease)
     PageScrollOf(scroll)
     // Keep the newest answer in view (the keyboard or a small screen can push it below the fold).
     // Cards grow in (Appear, the guide card): follow the growth for a moment, then leave the scroll to the user.
@@ -580,7 +642,11 @@ private fun Stage(
     val viewport = maxHeight
     val density = LocalDensity.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)
+        Modifier.fillMaxSize()
+            .testTag("rick-stage")
+            // Pulled down at the top of the text, or up at its end: the core moves, the text does not scroll.
+            .pullWatch({ scroll.value == 0 }, { scroll.value >= scroll.maxValue }, { pullNow(it) }, { releaseNow(it) })
+            .verticalScroll(scroll).padding(horizontal = 16.dp)
             // A tap on the core (not on a card or a button over it) listens.
             .then(
                 if (onCoreTap == null) Modifier else Modifier.pointerInput(onCoreTap, coreSize) {
@@ -685,6 +751,40 @@ private fun Appear(content: @Composable () -> Unit) {
     Box(Modifier.graphicsLayer { alpha = p.value; translationY = (1f - p.value) * 40f }) { content() }
 }
 
+/** How far the core is pulled before letting go changes it (D95). */
+private val PULL_LINE = 96.dp
+
+/**
+ * Watches a finger (or the mouse) pulled down ([down] allowed now) or up ([up] allowed now) without taking
+ * the touch away from what is under it: taps, buttons and scrolling work as before. [onPull] gets the
+ * distance while it moves, [onRelease] the distance when it is let go.
+ */
+private fun Modifier.pullWatch(
+    down: () -> Boolean,
+    up: () -> Boolean,
+    onPull: (Float) -> Unit,
+    onRelease: (Float) -> Unit,
+): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val first = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+        val canDown = down()
+        val canUp = up()
+        var dy = 0f
+        var active = false
+        while (true) {
+            val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val ch = ev.changes.firstOrNull { it.id == first.id } ?: break
+            if (!ch.pressed) break
+            dy = ch.position.y - first.position.y
+            val dx = ch.position.x - first.position.x
+            val allowed = (dy > 0 && canDown && down()) || (dy < 0 && canUp && up())
+            if (!active && allowed && kotlin.math.abs(dy) > viewConfiguration.touchSlop && kotlin.math.abs(dy) > kotlin.math.abs(dx)) active = true
+            if (active) onPull(if (allowed) dy else 0f)
+        }
+        if (active) onRelease(dy)
+    }
+}
+
 /** The small core's place under the messages, and the core's own box in it (its particles fill about two thirds). */
 private val DOCK = 92.dp
 private val DOCK_CORE = 120.dp
@@ -700,11 +800,16 @@ private fun Conversation(
     mode: CoreMode,
     onCoreTap: () -> Unit,
     listens: Boolean,
+    onPull: (Float) -> Unit = {},
+    onRelease: (Float) -> Unit = {},
     onFeedback: (Long, Boolean) -> Unit,
     onOffer: (Long, Boolean) -> Unit,
     onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
 ) {
     val scroll = rememberScrollState()
+    // The watcher lives as long as the screen; it always calls the newest callbacks.
+    val pullNow by androidx.compose.runtime.rememberUpdatedState(onPull)
+    val releaseNow by androidx.compose.runtime.rememberUpdatedState(onRelease)
     PageScrollOf(scroll)
     val last = turns.lastOrNull()
     // Follow the newest answer while it grows; then the scroll is the user's.
@@ -750,7 +855,10 @@ private fun Conversation(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(64.dp).clip(CircleShape).clickable(onClick = onCoreTap)
+                Modifier.size(64.dp)
+                    // Pulled up, the small core grows big again and stays big (D95).
+                    .pullWatch({ false }, { true }, { pullNow(it) }, { releaseNow(it) })
+                    .clip(CircleShape).clickable(onClick = onCoreTap)
                     .semantics { contentDescription = if (listens) "Konuşmak için dokunun" else "Küreyi büyüt" },
             )
             if (mode == CoreMode.IDLE && listens && turns.size <= 1) {

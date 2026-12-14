@@ -116,6 +116,8 @@ class JarvisControllerTest {
 
     private class Bridge(val tts: Tts, val stt: SpeechInput? = null, val mic: MicStream? = null) : PlatformBridge {
         override val micStream: MicStream? get() = mic
+        var pk: Pocket? = null
+        override val pocket: Pocket? get() = pk
         val executed = mutableListOf<QuickCommand>()
         override val platform = Platform.ANDROID
         override val appVersion = "test"
@@ -332,6 +334,44 @@ class JarvisControllerTest {
         assertEquals(2, c.turns.value.size)
         c.setTyping(true)
         assertEquals(true, c.typing.value)
+        scope.cancel()
+    }
+
+    /** D95: pulled up the core stays big while typing (kept in the settings); pulled down, typing shrinks it again. */
+    @Test
+    fun thePulledCoreKeepsItsSize() = runTest {
+        val scope = controllerScope()
+        val (c, _, _) = setup(scope = scope)
+        c.setCoreBig(true)
+        assertEquals(true, c.settings.state.value.coreBig)
+        assertEquals(false, c.typing.value)
+        c.setCoreBig(false)
+        assertEquals(false, c.settings.state.value.coreBig)
+        assertEquals(true, c.typing.value, "pulled down: the message list")
+        scope.cancel()
+    }
+
+    /** D95: flicked up, Rick goes to the notification bar only where there is one; a refusal changes nothing. */
+    @Test
+    fun rickGoesToThePocketOnlyWhereThereIsOne() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, _) = setup(scope = scope)
+        assertEquals(false, c.canPocket)
+        assertEquals(false, c.toPocket())
+        var entered = 0
+        var allow = false
+        bridge.pk = object : Pocket {
+            override val label = "bildirim çubuğunda"
+            override fun enter(): Boolean { entered++; return allow }
+        }
+        assertEquals(true, c.canPocket)
+        assertEquals("bildirim çubuğunda", c.pocketLabel)
+        assertEquals(false, c.toPocket(), "the platform refused")
+        allow = true
+        assertEquals(true, c.toPocket())
+        assertEquals(2, entered)
+        c.leavePocket()
+        c.setAppVisible(true)
         scope.cancel()
     }
 

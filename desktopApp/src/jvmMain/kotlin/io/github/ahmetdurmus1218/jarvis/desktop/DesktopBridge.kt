@@ -205,6 +205,19 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     /** Rick's own Whisper; until its files are installed, the chat offers the download. */
     override val speechInput: SpeechInput = io.github.ahmetdurmus1218.jarvis.desktop.stt.DesktopWhisperSpeechInput(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     override val micStream = io.github.ahmetdurmus1218.jarvis.desktop.stt.DesktopMicStream()
+
+    /** Set by the main window while it can go to the tray (D95); null: no tray here (tests, no system tray). */
+    @Volatile var toTray: (() -> Unit)? = null
+
+    /** The big core flicked up: the window goes to the tray, Rick goes on listening and answering (D95). */
+    override val pocket: io.github.ahmetdurmus1218.jarvis.ui.Pocket = object : io.github.ahmetdurmus1218.jarvis.ui.Pocket {
+        override val label = "saatin yanındaki simgede"
+        override fun enter(): Boolean {
+            val f = toTray ?: return false
+            f()
+            return true
+        }
+    }
     override val cipher = DesktopCipher(File(root, "app/key.dpapi"))
     override fun memoryUsedMb(): Long = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1_048_576 }
     /** Piper (the same Turkish voice as the phone) once installed; Windows SAPI tr-TR until then. */

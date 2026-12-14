@@ -33,6 +33,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Rick in the notification bar (D95): its answers are heard with the window away. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Keeps the CPU (never the screen) on while a picture or a program is made with the screen off (D92). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -108,6 +110,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating assistant face over other apps, started and stopped by the user" />
         </service>
+        <!-- Rick in the notification bar (D95): the big core flicked up; the conversation goes on. -->
+        <service
+            android:name=".android.PocketService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
         <!-- Keeps Rick alive during a long approved download (the transfer itself runs in Rick Kapı)
              and while the code workshop writes and tries a program on the device (D90). -->
         <service

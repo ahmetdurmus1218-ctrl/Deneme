@@ -256,6 +256,9 @@ Altta (PC'de solda) üç sekme var (v1.20'den beri): **Rick** (sohbet) · **Stü
 - **Sohbet (v1.21):** Sesle konuşurken küre ekranı doldurur. Yazmaya başlayınca ya da çizim isteyince küre küçülüp
   aşağı iner, konuşma mesajlaşma uygulaması gibi akar (siz sağda, Rick solda; yukarı kaydırıp hepsini okursunuz).
   Küçük küreye dokunup konuşun, büyük küre geri gelir. Sağ üstteki düğme iki görünüm arasında geçer.
+- **Küreyi çekin:** büyük küreyi aşağı çekin, küçülür; küçük küreyi yukarı çekin, büyür ve yazarken de büyük kalır.
+  Büyük küreyi **yukarı çekip bırakırsanız** Rick telefonda bildirim çubuğunda, PC'de saatin yanındaki simgede
+  sürer: adıyla çağırınca dinler, sesli cevap verir. Bildirimdeki "Kapat" bunu bitirir, dokunmak Rick'i açar.
 - **＋ düğmesi** (yazı kutusunun solunda): tüm araçlar. Üstte büyük kutular: Kamera, Video ve ses, Kitaplık,
   El kontrolü, Uyku modu, Belge ekle. Altta "Diğer": Acil durum, Resim seç, Kahve falı, Günlük brifing,
   Yapılacaklar, Bağlantı, Ev, El ile yönet.

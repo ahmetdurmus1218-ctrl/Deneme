@@ -102,6 +102,41 @@ class JarvisController(
     /** The chat's text box was used, or the view switched by hand. */
     fun setTyping(on: Boolean) { _typing.value = on }
 
+    /**
+     * The core pulled up (big) or down (small) by hand (D95). Big stays big while typing until it is pulled
+     * down again; the choice is kept in the settings.
+     */
+    fun setCoreBig(big: Boolean) {
+        settings.update { it.copy(coreBig = big) }
+        _typing.value = !big
+    }
+
+    /** Rick is in the notification bar or the tray (D95): it listens and answers as if on screen. */
+    private var pocketed = false
+    val canPocket: Boolean get() = bridge.pocket != null
+    /** Where Rick goes when flicked up ("bildirim çubuğunda", "saatin yanındaki simgede"). */
+    val pocketLabel: String get() = bridge.pocket?.label.orEmpty()
+
+    /** The big core flicked up: the window goes away, Rick goes on in the notification bar (or the tray). */
+    fun toPocket(): Boolean {
+        val p = bridge.pocket ?: return false
+        noteActivity()
+        if (!p.enter()) return false
+        pocketed = true
+        watchStandby()
+        refreshStandby()
+        return true
+    }
+
+    /** "Kapat" on the notification: Rick stops listening in the background. */
+    fun leavePocket() {
+        if (!pocketed) return
+        pocketed = false
+        if (_mode.value == CoreMode.LISTENING) stopListening()
+        watchStandby()
+        refreshStandby()
+    }
+
     /** Sent from the text box: the same as [send], and the core moves down out of the way. */
     fun sendTyped(text: String) {
         if (text.isBlank()) return
@@ -373,6 +408,7 @@ class JarvisController(
     fun setAppVisible(visible: Boolean) {
         val opened = visible && !appVisible
         appVisible = visible
+        if (visible) pocketed = false
         if (visible) micRefused = false
         askMicrophoneOnce()
         watchStandby()
@@ -392,7 +428,7 @@ class JarvisController(
         // A moment later: the screen settles first (the wizard or the sleep screen may still be coming up).
         openListen = scope.launch {
             delay(OPEN_LISTEN_DELAY_MS)
-            val present = if (appVisible) appAwake else floating
+            val present = if (appVisible) appAwake else floating || pocketed
             if (!present || _mode.value != CoreMode.IDLE || askJob?.isActive == true || queued > 0 || MicUse.taken) return@launch
             // A picture is being drawn: the speech model is not loaded next to the picture model (D86).
             if (studio?.busy?.value == true) return@launch
@@ -407,7 +443,7 @@ class JarvisController(
      * an answer that ended, a setting that changed or a recognizer that was just installed bring it back.
      */
     private fun watchStandby() {
-        val shown = appVisible || floating
+        val shown = appVisible || floating || pocketed
         if (!shown) {
             standbyWatch?.cancel()
             standbyWatch = null
@@ -471,10 +507,10 @@ class JarvisController(
     }
 
     private fun namesWanted(s: Settings) = s.handsFree && bridge.speechInput?.canTranscribe == true
-    private fun clapsWanted(s: Settings) = if (appVisible) s.handsFree else s.bubbleClapWake
+    private fun clapsWanted(s: Settings) = if (appVisible || (pocketed && !floating)) s.handsFree else s.bubbleClapWake
 
     private fun standbyWanted(): Boolean {
-        val present = if (appVisible) appAwake else floating
+        val present = if (appVisible) appAwake else floating || pocketed
         if (!present || _mode.value != CoreMode.IDLE || decoding || micRefused || MicUse.taken) return false
         if (askJob?.isActive == true || queued > 0 || bridge.micStream?.permitted != true) return false
         val s = settings.state.value

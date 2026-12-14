@@ -86,6 +86,9 @@ interface PlatformBridge {
     /** Raw 16 kHz microphone samples for the clap wake-up (sleep mode); null if the device has none. */
     val micStream: MicStream? get() = null
 
+    /** Where Rick goes on out of sight: the notification bar (phone) or the tray (PC) (D95). Null: nowhere. */
+    val pocket: Pocket? get() = null
+
     /** True while some app plays music (a song, a video), so a hand swipe means "next song". */
     fun mediaPlaying(): Boolean = false
 
@@ -525,4 +528,16 @@ interface MediaReader {
     suspend fun pick(): io.github.ahmetdurmus1218.jarvis.core.media.MediaClip?
     /** The contact sheet as JPEG. */
     fun jpeg(p: io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels): ByteArray
+}
+
+/**
+ * Rick out of sight but still there (D95): the big core flicked up puts the window away; Rick keeps
+ * listening for its name, answers aloud and finishes what it was doing. A tap on the notification (or
+ * the tray icon) brings the window back.
+ */
+interface Pocket {
+    /** Where it goes, said while the core is pulled up ("bildirim çubuğu"). */
+    val label: String
+    /** Puts the window away; false if it could not (no window, no permission). */
+    fun enter(): Boolean
 }

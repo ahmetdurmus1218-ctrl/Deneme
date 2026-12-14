@@ -55,6 +55,8 @@ class MainActivity : FragmentActivity() {
         bridge.activity = this
         bridge.watchLight(true)
         BubbleService.appInFront.value = true
+        // Back from the notification bar (D95): the window shows the conversation again.
+        PocketService.stop(this)
         (application as JarvisApplication).graph.sharedController?.setAppVisible(true)
         bridge.downloader.refresh()
         // Large model downloads can take a while; keep the screen on while Rick is in front.

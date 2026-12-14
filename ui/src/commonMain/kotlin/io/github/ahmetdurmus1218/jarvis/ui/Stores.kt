@@ -83,6 +83,11 @@ data class Settings(
     /** While the floating Rick sleeps, two claps wake it (microphone stays on, on the device only). */
     val bubbleClapWake: Boolean = true,
     /**
+     * The core stays big in the chat even while typing (D95): set by pulling the small core up, cleared by
+     * pulling the big one down. Off, typing shrinks it to the bottom of the message list (D94).
+     */
+    val coreBig: Boolean = false,
+    /**
      * Hands-free: while Rick is on screen (or floating) and idle, the microphone listens on the device
      * and Rick answers when its name is said ("Rick, saat kaç") or after two claps; after an answer it
      * listens once more by itself. Nothing is recorded or kept; talk without the name is dropped.

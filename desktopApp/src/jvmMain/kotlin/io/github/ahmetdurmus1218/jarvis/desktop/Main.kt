@@ -72,6 +72,9 @@ fun main() {
         // goes to the tray and goes on; it says when the work is ready. Quitting from the tray stops it
         // (a program resumes next start; a picture is offered again in the Studio).
         var inTray by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        // The big core flicked up (D95): the window goes to the tray and Rick goes on (it keeps listening there).
+        if (java.awt.SystemTray.isSupported()) androidx.compose.runtime.SideEffect { bridge.toTray = { inTray = true } }
+        val talkMode by (graph.sharedController?.mode ?: kotlinx.coroutines.flow.MutableStateFlow(io.github.ahmetdurmus1218.jarvis.ui.CoreMode.IDLE)).collectAsState()
         val coding by graph.workshop.busy.collectAsState()
         val drawing by graph.studio.busy.collectAsState()
         // Windows must not go to sleep in the middle (D92): only the system stays awake, the screen may go off.
@@ -96,11 +99,18 @@ fun main() {
                 tooltip = when {
                     coding -> "Rick program yazıyor"
                     drawing -> "Rick resim çiziyor"
-                    else -> "Rick"
+                    talkMode == io.github.ahmetdurmus1218.jarvis.ui.CoreMode.LISTENING -> "Rick dinliyor"
+                    talkMode == io.github.ahmetdurmus1218.jarvis.ui.CoreMode.THINKING -> "Rick düşünüyor"
+                    talkMode == io.github.ahmetdurmus1218.jarvis.ui.CoreMode.SPEAKING -> "Rick konuşuyor"
+                    else -> "Rick · “Rick, …” deyin ya da Konuş'a basın"
                 },
                 onAction = { inTray = false },
                 menu = {
                     Item("Rick'i aç", onClick = { inTray = false })
+                    graph.sharedController?.let { c ->
+                        Item(if (talkMode == io.github.ahmetdurmus1218.jarvis.ui.CoreMode.LISTENING) "Dinlemeyi bitir" else "Konuş", onClick = { c.toggleListening() })
+                        if (talkMode == io.github.ahmetdurmus1218.jarvis.ui.CoreMode.SPEAKING) Item("Sus", onClick = { c.stopSpeaking() })
+                    }
                     Item("Çık", onClick = { quit() })
                 },
             )

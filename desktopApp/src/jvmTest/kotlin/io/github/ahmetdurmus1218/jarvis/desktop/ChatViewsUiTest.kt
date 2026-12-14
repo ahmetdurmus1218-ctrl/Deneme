@@ -15,6 +15,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.geometry.Offset
+import io.github.ahmetdurmus1218.jarvis.ui.PlatformBridge
+import io.github.ahmetdurmus1218.jarvis.ui.Pocket
 import androidx.compose.ui.unit.dp
 import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
 import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
@@ -97,5 +102,68 @@ class ChatViewsUiTest {
         waitForText("🎨 güneş sistemi çiz")
         rule.onNodeWithContentDescription("Konuşmak için dokunun").assertExists()
         shot("36d-sohbet-cizim-sonrasi")
+    }
+
+    /**
+     * D95: the core follows the finger. Small, pulled up: big, and it stays big while typing. Big, pulled
+     * down: small again. Big, pulled up: Rick goes to the notification bar (here a stand-in that counts).
+     */
+    @Test
+    fun theCoreIsPulledUpAndDown() {
+        var pocketed = 0
+        val bridge = object : PlatformBridge by AppUiTest.UiTestBridge(Mic("Bugün günlerden ne?")) {
+            override val pocket: Pocket = object : Pocket {
+                override val label = "bildirim çubuğunda"
+                override fun enter(): Boolean { pocketed++; return true }
+            }
+        }
+        val graph = AppGraph(bridge, MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
+        rule.setContent {
+            Box(Modifier.size(400.dp, 780.dp).testTag("app")) {
+                JarvisApp(graph) { "14 Ara 2026 10:20" }
+            }
+        }
+        waitForText("efendim.")
+        rule.onNode(hasSetTextAction()).performTextInput("12 çarpı 7 sonucunu söyler misin")
+        rule.onNodeWithText("Gönder").performClick()
+        waitForText("Sonuç 84 efendim.")
+        val dock = "Konuşmak için dokunun"
+        rule.onNodeWithContentDescription(dock).assertExists()
+
+        // Small core pulled up (while held: what letting go does), then let go: big, and kept big.
+        rule.onNodeWithContentDescription(dock).performTouchInput { down(center); moveBy(Offset(0f, -60f)); moveBy(Offset(0f, -80f)) }
+        waitForText("Bırakın: küre büyük kalsın", substring = false)
+        shot("37a-kure-yukari-cekiliyor")
+        rule.onNodeWithContentDescription(dock).performTouchInput { up() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty() }
+        assertTrue(graph.settings.state.value.coreBig)
+        rule.onNode(hasSetTextAction()).performTextInput("Saat kaç?")
+        rule.onNodeWithText("Gönder").performClick()
+        waitForText("› Saat kaç?", substring = false)
+        assertTrue(rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty(), "typing keeps it big now")
+
+        // Big core pulled down: small, the messages again.
+        rule.onNodeWithTag("rick-stage").performTouchInput { down(Offset(centerX, 40f)); moveBy(Offset(0f, 70f)); moveBy(Offset(0f, 90f)) }
+        waitForText("Bırakın: küre küçülsün", substring = false)
+        shot("37b-kure-asagi-cekiliyor")
+        rule.onNodeWithTag("rick-stage").performTouchInput { up() }
+        rule.onNodeWithContentDescription(dock).assertExists()
+        assertTrue(!graph.settings.state.value.coreBig)
+
+        // Big again by talking, then flicked up: the notification bar.
+        rule.onNodeWithContentDescription(dock).performClick()
+        waitForText("› Bugün günlerden ne?", substring = false)
+        rule.onNodeWithTag("rick-stage").performTouchInput { down(Offset(centerX, height - 40f)); moveBy(Offset(0f, -70f)); moveBy(Offset(0f, -90f)) }
+        waitForText("Bırakın: Rick bildirim çubuğunda sürsün", substring = false)
+        shot("37c-bildirime-gonderiliyor")
+        rule.onNodeWithTag("rick-stage").performTouchInput { up() }
+        rule.waitUntil(5_000) { pocketed == 1 }
+
+        // A short pull springs back and changes nothing.
+        rule.onNodeWithTag("rick-stage").performTouchInput { swipeDown(startY = 20f, endY = 60f) }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty())
+        assertTrue(pocketed == 1)
     }
 }
