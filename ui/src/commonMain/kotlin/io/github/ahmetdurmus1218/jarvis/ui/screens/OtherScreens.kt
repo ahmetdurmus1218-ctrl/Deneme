@@ -140,6 +140,30 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
             Text("Doğrulanmamış dosyalar", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold)
             unverified.forEach { Text("• $it", color = JarvisColors.Red) }
         }
+        // Downloads whose hash did not match: never deleted by Rick (D91), only here, by the user, after a second tap.
+        var hataliRefresh by remember { mutableStateOf(0) }
+        val hatali = remember(version, hataliRefresh) { bridge.models.quarantinedFiles() }
+        if (hatali.isNotEmpty()) {
+            var asking by remember { mutableStateOf<String?>(null) }
+            Text("Hatalı dosyalar", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold)
+            Text(
+                "SHA-256 özeti tutmadığı için kullanılmayan indirmeler. Rick bunları kendiliğinden silmez; yer açmak isterseniz siz silin.",
+                color = JarvisColors.TextDim, fontSize = 12.sp,
+            )
+            hatali.forEach { (name, bytes) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("• $name (${formatBytes(bytes)})", color = JarvisColors.Red, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    if (asking == name) {
+                        TextButton(onClick = { asking = null }) { Text("Vazgeç") }
+                        TextButton(onClick = { bridge.models.deleteQuarantined(name); asking = null; hataliRefresh++ }) {
+                            Text("Evet, sil", color = JarvisColors.Red)
+                        }
+                    } else {
+                        TextButton(onClick = { asking = name }) { Text("Sil") }
+                    }
+                }
+            }
+        }
     }
 }
 

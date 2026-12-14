@@ -65,6 +65,7 @@ class ModelInstallerTest {
         val stt = FakeStt()
         val committed = mutableListOf<String>()
         val deletedTemp = mutableListOf<String>()
+        val quarantined = mutableListOf<String>()
         var downloads = 0
         /** Each dropped attempt got further than the one before (a long download on a mobile network). */
         var moving = false
@@ -98,6 +99,7 @@ class ModelInstallerTest {
             override fun commit(item: LockedItem, tempPath: String) { committed += item.id }
             override fun delete(item: LockedItem) { committed -= item.id }
             override fun deleteTemp(tempPath: String) { deletedTemp += tempPath }
+            override fun quarantine(item: LockedItem, tempPath: String) { quarantined += tempPath }
             override fun importedUnverifiedFiles() = emptyList<String>()
             override fun keepUnverified(tempPath: String, fileName: String) {}
             override suspend fun pickAndImport(): ImportOutcome = ImportOutcome.Cancelled
@@ -153,14 +155,16 @@ class ModelInstallerTest {
     }
 
     @Test
-    fun hashMismatchDeletesFileAndShowsRedWarning() = runTest {
+    fun hashMismatchKeepsFileAsideAndShowsRedWarning() = runTest {
         val bridge = FakeBridge("b".repeat(64))
         val (inst, log) = installer(bridge)
         val job = launch { inst.approval.first { it != null }; inst.answerApproval(true) }
         assertFalse(inst.install(listOf(item), "test"))
         job.join()
         assertTrue(bridge.committed.isEmpty())
-        assertEquals(listOf("/tmp/m.litertlm.part"), bridge.deletedTemp)
+        // Never deleted (D91): set aside for the user to decide.
+        assertTrue(bridge.deletedTemp.isEmpty())
+        assertEquals(listOf("/tmp/m.litertlm.part"), bridge.quarantined)
         val st = inst.status.value["m"]
         assertIs<ItemStatus.Failed>(st)
         assertTrue(st.hashMismatch)

@@ -1731,3 +1731,22 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
   - İlerleme kaydı Windows'ta virüs tarayıcısı dosyayı tutarsa birkaç kez yeniden denenir. Yazılamazsa eski kayıt kalır (eksik söyler, bu güvenlidir). Parçalı indirme kayıt yazılmadan başlamaz.
 - SHA-256 tutmazsa dosya yine silinir (güvenlik kuralı, bölüm 3.3). Artık bunun bizden kaynaklı bir yolu kalmadı.
 - Test: `DesktopKapiTest.neverStartsOverWhenTheServerIgnoresRange`, `anInvalidRangeKeepsThePartialFile`, `finishedPiecesSurviveWhenTheServerStopsServingPieces`, `twoDownloadsNeverWriteTheSameFile`, `GateDownloaderTest.serverIgnoringRangeNeverStartsOver`.
+
+## D91 — Rick indirilmiş dosyayı kendiliğinden asla silmez (v1.21.0)
+
+Kullanıcı isteği (2026-12-14): kurulumda, güncellemede, indirme yarıda kaldığında ya da bittiğinde
+önceden inmiş / inen / yarım kalmış hiçbir dosya silinmesin; boyutlar büyük, tekrar indirmek mümkün değil.
+
+- CLAUDE.md §3.3'teki "hash eşleşmiyorsa dosya silinir" kuralı bu istekle değişti: SHA-256 tutmayan
+  dosya **kullanılmaz** (kurulu sayılmaz, yüklenmez) ama silinmez; `models/hatali/` klasörüne
+  taşınır. Modeller ekranında "Hatalı dosyalar" altında boyutuyla görünür; yalnızca kullanıcı
+  "Sil" → "Evet, sil" ile silebilir. Güvenlik aynı: hatalı dosya hiçbir motora verilmez.
+- Kapı (telefon) özet tutmadığında dosyayı artık sıfırlamıyor; yanlış özeti bildiriyor, Rick
+  kendisi yeniden hesaplıyor ve dosyayı kenara alıyor.
+- Yarım dosyalar (`.partial/<sha>.part`) zaten hiçbir zaman silinmiyordu (D89); kaldığı yerden sürer.
+- "Dosyadan yükle"de reddedilen dosyada silinen yalnızca Rick'in geçici kopyası; kullanıcının asıl
+  dosyası yerinde durur (mesaj bunu söylüyor).
+- Android: `android:hasFragileUserData="true"` — uygulama kaldırılırken Android "Uygulama verileri
+  saklansın mı?" diye sorar; güncelleme zaten verilere dokunmaz.
+- PC: MSI yalnızca Program Files altına kurar; modeller `%LOCALAPPDATA%\Rick` içinde, güncelleme ve
+  kaldırma onlara dokunmaz.

@@ -390,6 +390,19 @@ interface ModelStorage {
     fun partialBytes(item: LockedItem): Long = 0L
 
     /**
+     * A finished download whose SHA-256 did not match the lock. Rick never deletes a downloaded file
+     * by itself (D91): it is moved aside as "hatalı" (not used, not counted as installed) and the user
+     * decides on the Models screen. The next download of [item] starts a fresh file.
+     */
+    fun quarantine(item: LockedItem, tempPath: String) {}
+
+    /** Files set aside by [quarantine]: name → bytes. */
+    fun quarantinedFiles(): List<Pair<String, Long>> = emptyList()
+
+    /** Deletes one set-aside file, only when the user asks. */
+    fun deleteQuarantined(name: String) {}
+
+    /**
      * Looks for [items] already on this device — an older installation, the Downloads folder, other
      * programs' model folders, folders the user picked — by file name and size. A candidate is
      * taken over only if its SHA-256 matches the lock ([onCandidate] fires before that check).

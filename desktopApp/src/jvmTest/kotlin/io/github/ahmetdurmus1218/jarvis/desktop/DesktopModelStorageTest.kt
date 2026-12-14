@@ -39,6 +39,26 @@ class DesktopModelStorageTest {
     }
 
     @Test
+    fun aWrongDownloadIsSetAsideNeverDeleted() {
+        val model = item("brain.gguf", ByteArray(64) { 3 })
+        val partial = File(tmp, "data/partial").apply { mkdirs() }
+        val storage = DesktopModelStorage(File(tmp, "data/models"), partial) { emptyList() }
+        repeat(2) {
+            File(partial, model.sha256 + ".part").writeBytes(ByteArray(64) { 9 })
+            File(partial, model.sha256 + ".prefix").writeText("x")
+            storage.quarantine(model, File(partial, model.sha256 + ".part").path)
+        }
+        val kept = storage.quarantinedFiles()
+        assertEquals(listOf("brain-2.gguf" to 64L, "brain.gguf" to 64L), kept, "both kept, nothing overwritten")
+        assertFalse(storage.isInstalled(model))
+        assertEquals(0L, storage.partialBytes(model), "the next download starts a fresh file")
+        assertFalse(File(partial, model.sha256 + ".prefix").exists())
+        storage.deleteQuarantined("../models/../../escape")
+        storage.deleteQuarantined("brain.gguf")
+        assertEquals(listOf("brain-2.gguf" to 64L), storage.quarantinedFiles())
+    }
+
+    @Test
     fun aFileWithTheRightNameButOtherContentIsNotTakenOver() = runBlocking {
         val model = item("voice.onnx", ByteArray(100) { 1 })
         val dir = File(tmp, "Desktop").apply { mkdirs() }

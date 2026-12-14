@@ -99,6 +99,32 @@ class AndroidModelStorage(
         if (tempPath.endsWith(".part")) File(tempPath.removeSuffix(".part") + ".pieces").delete()
     }
 
+    /** Downloads whose hash did not match, set aside (D91). Never deleted unless the user asks. */
+    private val quarantineDir: File get() = File(dir, "hatali").apply { mkdirs() }
+
+    override fun quarantine(item: LockedItem, tempPath: String) {
+        val src = File(tempPath)
+        if (src.isFile) {
+            var dst = File(quarantineDir, item.fileName)
+            var n = 2
+            while (dst.exists()) dst = File(quarantineDir, item.fileName.substringBeforeLast('.') + "-$n." + item.fileName.substringAfterLast('.', "bin")).also { n++ }
+            if (!src.renameTo(dst)) {
+                src.copyTo(dst, overwrite = false)
+                src.delete()
+            }
+        }
+        // The pieces record described the file that just moved; a new download starts clean.
+        piecesFile(item).delete()
+    }
+
+    override fun quarantinedFiles(): List<Pair<String, Long>> =
+        quarantineDir.listFiles()?.filter { it.isFile }?.map { it.name to it.length() }.orEmpty().sortedBy { it.first }
+
+    override fun deleteQuarantined(name: String) {
+        val f = File(quarantineDir, name)
+        if (f.parentFile?.canonicalPath == quarantineDir.canonicalPath) f.delete()
+    }
+
     override fun importedUnverifiedFiles(): List<String> = unverifiedDir.listFiles()?.map { it.name }.orEmpty().sorted()
 
     override fun keepUnverified(tempPath: String, fileName: String) {

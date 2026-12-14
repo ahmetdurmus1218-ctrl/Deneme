@@ -133,12 +133,14 @@ class GateDownloaderTest {
     }
 
     @Test
-    fun hashMismatchWipesTheFile() {
-        val gate = GateDownloader(registry, client { req -> respond(req, 200, "hello WORLD".toByteArray()) })
+    fun hashMismatchIsReportedAndTheFileIsKept() {
+        val wrong = "hello WORLD".toByteArray()
+        val gate = GateDownloader(registry, client { req -> respond(req, 200, wrong) })
         val (file, raf) = target()
-        val e = assertFailsWith<GateException> { raf.use { gate.download(item, it.fd, AtomicBoolean(false)) { _, _ -> } } }
-        assertTrue(e.message!!.contains("SHA-256"), e.message)
-        assertEquals(0, file.length())
+        val r = raf.use { gate.download(item, it.fd, AtomicBoolean(false)) { _, _ -> } }
+        assertTrue(!r.sha256.equals(item.sha256, ignoreCase = true), "the wrong hash must be reported")
+        // Never wiped: the user decides (D91).
+        assertEquals(wrong.size.toLong(), file.length())
     }
 
     @Test

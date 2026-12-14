@@ -133,11 +133,9 @@ class GateDownloader(
         }
         progressStore.clear(item.sha256)
         progress(item.size, item.size)
+        // A wrong hash is reported, never wiped (D91): Rick hashes the file again itself and sets it
+        // aside as "hatalı"; deleting gigabytes is the user's decision.
         val sha = sha256(fd, item.size)
-        if (!sha.equals(item.sha256, ignoreCase = true)) {
-            out.truncate(0)
-            throw GateException("SHA-256 uyuşmadı, dosya silindi", item.size)
-        }
         out.force(true)
         return GateResult(item.size, host, sha)
     }

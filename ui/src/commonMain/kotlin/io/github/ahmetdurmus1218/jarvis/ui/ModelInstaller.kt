@@ -355,8 +355,10 @@ class ModelInstaller(
                     bridge.models.commit(item, outcome.path)
                     setStatus(item.id, ItemStatus.Done)
                 } else {
-                    bridge.models.deleteTemp(outcome.path)
-                    setStatus(item.id, ItemStatus.Failed("SHA-256 uyuşmadı, dosya silindi", hashMismatch = true))
+                    // Never deleted (D91): set aside, the user decides on the Models screen.
+                    bridge.models.quarantine(item, outcome.path)
+                    _installedVersion.value++
+                    setStatus(item.id, ItemStatus.Failed(HASH_MISMATCH, hashMismatch = true))
                 }
                 netLog.record(
                     NetworkEvent(now.now().epochMillis, outcome.host, outcome.bytes, item.fileName, method.label, if (ok) "tamam" else "hash uyuşmadı"),
@@ -371,6 +373,7 @@ class ModelInstaller(
         /** Upper bound on resumes for one file, however much it moves. */
         const val MAX_TRIES = 200
         const val RETRY_DELAY_MS = 3_000L
+        const val HASH_MISMATCH = "SHA-256 uyuşmadı; dosya kullanılmıyor. Silinmedi, Modeller ekranında \"Hatalı dosyalar\" altında duruyor"
     }
 
     sealed interface ImportResult {
@@ -410,7 +413,8 @@ class ModelInstaller(
                         ImportResult.KeptUnverified(r.fileName)
                     } else {
                         bridge.models.deleteTemp(r.tempPath)
-                        ImportResult.Discarded(rejectionText() + ". Dosya silindi.")
+                        // Only Rick's temporary copy goes; the user's own file stays where it was.
+                        ImportResult.Discarded(rejectionText() + ". Geçici kopya silindi; asıl dosyanız yerinde duruyor.")
                     }
                 }
             }

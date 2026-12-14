@@ -74,6 +74,7 @@
     <application
         android:name=".android.JarvisApplication"
         android:allowBackup="false"
+        android:hasFragileUserData="true"
         tools:replace="android:allowBackup,android:label"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
