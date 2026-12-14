@@ -2011,3 +2011,33 @@ gibi. Video, görsel oluştur dediğimde oluşturana kadar bekleyip, oluşunca a
   önce grafik ya da resim, ayrıntının son satırları değil.
 - Testler: `aSpokenPictureIsDrawnWithTheBigCoreAndShownInTheChatWhenReady` (ortak), `talkingShowsOnlyTheCoreAndADrawingComesToTheChatWhenReady`
   (PC ekranı, galeri 38a–38d), `drawRequestsOpenTheStudio` (video sözleri).
+
+## D103 — Sohbetler ChatGPT / Claude gibi kaydedilir; sekmeler kalktı, her şey sohbette (v1.22.0)
+
+Kullanıcı: "Konuşulanlar GPT, Claude gibi sohbet pencereleri şeklinde dursa, içi çoğaldığında sıkıştırılabilse; en
+azından ne konuşuluyorsa, yapılıyorsa görülür. Stüdyo, kod, müzik ayrı ayrı sekmeler olmasın; konuşurken ben ne dersem
+o ekranın içinde olsun."
+
+- **Sohbet listesi.** Her bitmiş soru-cevap, ekrandaki sohbete yazılır (`ChatStore`: sohbet başına bir dosya ve bir
+  liste; `EncryptedFiles` ile AES-GCM şifreli, yalnız bu cihazda). Başlık ilk sorudan çıkar ("Rick," ve noktalama
+  atılır, 42 harfte kelime sınırında kesilir). Liste Bugün / Dün / Son 7 gün / Bu ay / Daha eski diye gruplanır.
+  Arama başlıkta ve sohbetin kendi sözlerinde Türkçe harfsiz yapılır ("carpi" = "çarpı"). Her sohbette ⋯ → Yeniden
+  adlandır / Sil; en altta onaylı "Tüm sohbetleri sil". En çok 300 sohbet, sohbet başına 400 tur tutulur.
+- **Ne saklanır:** sözünüz, Rick'in söyledikleri ve kartları, ayrıntı, kaynaklar, çizilen resim / video, yapılan
+  dosyaların adı ve yeri, Stüdyo'da çizildiyse "Stüdyo'da aç". Yarıda kesilen cevaplar ve alkışla uyanmalar saklanmaz.
+  Ayarlar → İnternet ve güvenlik → "Sohbetleri kaydet" kapatılırsa hiçbir şey yazılmaz.
+- **Sıkıştırma.** Ekran her turu tutar; model ise uzun bir sohbette yalnız son 4 turu ve öncesinin kısa özetini
+  okur (6 turu geçince). Özeti, Rick boştayken yerel model en çok 10 madde olarak yazar; model yoksa ya da cevap işe
+  yaramazsa kurallarla yazılır ("• Kullanıcı: … → Rick: …"). Böylece uzun sohbet cevabı yavaşlatmaz ve eski bir
+  sohbet açılınca Rick kaldığı yerden sürdürür.
+- **Sekme yok.** Alt çubuk kalktı. Ekran sohbettir; sol üstteki ☰ menüsü telefonda çekmece olarak açılır, PC'de
+  (pencere 840 dp'den genişse) solda hep durur. Menüde: ＋ Yeni sohbet, 🎨 Stüdyo, arama, sohbetler, en altta ⚙ Ayarlar.
+  Stüdyo ve Ayarlar telefonda tam ekran açılır, üstte "‹ Sohbet" ile döner. PC'de pencere genişse (1180 dp+) Stüdyo
+  sohbetin yanında tuval gibi açılır ("✕ Kapat"). Atölye, müzik, kamera gibi araçlar zaten sohbetin ＋ düğmesinde ve
+  sohbetten söylenince açılır; ayrı sekmeleri yoktur. "Yerini göster" rehberi artık ☰ menüsünü gösterir.
+- **Kendini geliştirme.** Öğrenme (Öğrendikleri) bugünkü gibi 👍 / 👎 ve düzeltmelerden öğrenir; kayıtlı eski
+  sohbetlerde de bu düğmeler çalışır. Kayıtlı sohbetlerden gece eğitimi (v1.22 listesinde, varsayılan kapalı) yalnız
+  kullanıcı açarsa ve yalnız bu cihazda yapılacak.
+- Testler: `ChatsTest` (başlık, grup, arama, sınırlar, sıkıştırma), `exchangesAreSavedAsChatsThatCanBeOpenedSearchedAndDeleted`,
+  `aLongChatGivesTheModelItsSummary` (ortak), `ChatListUiTest` (telefon çekmecesi, PC kenar çubuğu, Stüdyo yanda;
+  galeri 60a–60f, 61a–61c), telefonda emülatör adımı "saved chats" (33a–33c).

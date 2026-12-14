@@ -225,11 +225,12 @@ def tab(name):
 TAB_MARKERS = {
     "Modeller": "Her dosyanın SHA-256",
     "Ağ": "Rick'in yaptığı her internet isteği",
-    "Sohbet": "Rick'e yazın",
+    "Sohbet": "Araçlar",
 }
 
-# v1.20 (D87): three tabs (Rick · Stüdyo · Ayarlar). Ayarlar is a list whose rows open pages; the tools
-# are under the + button of the Rick tab. The names used in the steps below are mapped here.
+# D103: no tabs. Rick is the chat; the Studio and Ayarlar are in the ☰ menu (a drawer on a phone) and their
+# pages have "‹ Sohbet" on top. Ayarlar is a list whose rows open pages; the tools are under the chat's +
+# button. The names used in the steps below are mapped here.
 NAV = {
     "Modeller": ("Ayarlar", "Modeller"),
     "Ağ": ("Ayarlar", "Ağ kaydı"),
@@ -237,25 +238,39 @@ NAV = {
     "Görünüm": ("Ayarlar", "Görünüm"),
     "Sohbet": ("Rick", None),
 }
-NAV_BAR = "Ayarlar"
 
 
-def nav_item(name):
-    """The bottom bar's item (the lowest match: a chat chip can carry the same word)."""
-    def pick(root):
-        hits = [n for n in nodes(root) if tab(name)(n)]
-        return max(hits, key=lambda n: bounds(n)[1]) if hits else None
+def menu_button(n):
+    return n.get("content-desc") == "Menü" or label(n) == "☰"
+
+
+def back_to_chat_button(n):
+    return n.get("content-desc") in ("Sohbete dön", "Stüdyoyu kapat") or label(n) in ("‹ Sohbet", "✕ Kapat")
+
+
+def go(name):
+    """Goes to the chat ("Rick"), or through the ☰ menu to "Stüdyo" or "Ayarlar", as a user does."""
     end = time.time() + 30
     root = None
     while time.time() < end:
         root = dump()
         if dismiss_system_anr(root) or dismiss_youtube_update(root) or answer_mic_prompt(root):
             continue
-        n = pick(root)
-        if n is not None:
-            return n
+        back = next((n for n in nodes(root) if back_to_chat_button(n)), None)
+        if back is not None:
+            tap(back)
+            time.sleep(1)
+            continue
+        menu = next((n for n in nodes(root) if menu_button(n)), None)
+        if menu is not None:
+            if name == "Rick":
+                return
+            tap(menu)
+            time.sleep(1)
+            tap(wait_for(tab(name), f"{name} in the menu"))
+            return
         time.sleep(1.5)
-    raise SystemExit(f"timeout waiting for the {name} tab; screen shows: {screen_texts(root)[:80]}")
+    raise SystemExit(f"timeout going to {name}; screen shows: {screen_texts(root)[:80]}")
 
 
 def wake_if_asleep():
@@ -270,18 +285,17 @@ def wake_if_asleep():
 
 
 def nav_bar(root):
-    """The bottom bar item (the lowest match: a page's "‹ Ayarlar" back row carries the same word)."""
-    hits = [n for n in nodes(root) if tab(NAV_BAR)(n)]
-    return max(hits, key=lambda n: bounds(n)[1]) if hits else None
+    """The bottom bar is gone (D103): nothing covers the bottom of the screen."""
+    return None
 
 
 def open_tab(name):
-    """Taps a bottom navigation item and checks that its screen came up (a busy emulator can drop the tap)."""
+    """Goes to a place and checks that its screen came up (a busy emulator can drop the tap)."""
     marker = TAB_MARKERS.get(name)
     for attempt in range(3):
         wake_if_asleep()
         bar, section = NAV.get(name, (name, None))
-        tap(nav_item(bar))
+        go(bar)
         if section is not None:
             time.sleep(1)
             tap(scroll_find(text_is(section), f"{section} row"))
@@ -494,7 +508,7 @@ def canvas_stats(png):
 
 def studio_on_screen():
     wake_if_asleep()
-    tap(nav_item("Stüdyo"))
+    go("Stüdyo")
     # One box draws every kind (D87). The house is typed, not tapped: its chip may sit off screen.
     type_into(lambda n: n.get("class") == "android.widget.EditText", "bir ev ciz")  # adb types ASCII only; the Studio reads it the same
     # The first tap can land while the soft keyboard is still moving the layout: then try the keyboard's
@@ -607,7 +621,7 @@ SETTINGS_NOTES = {
 def every_place():
     """Each tool, each Ayarlar page, both chat views and the notification bar, on the real phone."""
     step("every tool under ＋ opens and the back key comes back")
-    tap(nav_item("Rick"))
+    go("Rick")
     wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "＋ (Araçlar)")
     for i, (title, expect, closes) in enumerate(PHONE_TOOLS):
         wake_if_asleep()
@@ -628,7 +642,7 @@ def every_place():
 
     step("every Ayarlar page opens and comes back")
     for i, (title, expect) in enumerate(SETTINGS_PAGES):
-        tap(nav_item("Ayarlar"))
+        go("Ayarlar")
         tap(scroll_find(text_is(title), f"Ayarlar row {title}"))
         wait_for(lambda n: label(n) in ("‹ Ayarlar", "Geri: Ayarlar"), f"{title} page")
         wait_for(text_has(expect), f"{title} page content")
@@ -655,7 +669,7 @@ def every_place():
         return any("rick-pocket" in l for l in notification_list(dump))
 
     step("chat: messages ⇄ big core, and a flick up puts Rick in the notification bar (D94, D95)")
-    tap(nav_item("Rick"))
+    go("Rick")
     type_into(lambda n: n.get("class") == "android.widget.EditText", "saat kac")
     tap(wait_for(text_is("Gönder"), "send button"))
     wait_for(text_re(r"^Saat \d\d:\d\d\.$"), "time answer")
@@ -715,6 +729,32 @@ def every_place():
     tap(wait_for(text_is("Sohbet"), "messages button"))
     wait_for(text_is("Büyük küre"), "message list again")
     shot("32c-geri-dondu")
+    check_no_crash()
+
+    step("saved chats (D103): the ☰ menu lists this chat; a new chat starts empty, the old one opens again")
+    go("Rick")
+    tap(wait_for(menu_button, "☰ menu"))
+    tap(wait_for(tab("Yeni sohbet"), "＋ Yeni sohbet"))
+    type_into(lambda n: n.get("class") == "android.widget.EditText", "saat kac")
+    tap(wait_for(text_is("Gönder"), "send button"))
+    wait_for(text_re(r"^Saat \d\d:\d\d\.$"), "time answer")
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method", check=False):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+    tap(wait_for(menu_button, "☰ menu"))
+    wait_for(text_has("Saat kac"), "this chat in the list")
+    shot("33a-sohbet-listesi")
+    tap(wait_for(tab("Yeni sohbet"), "＋ Yeni sohbet"))
+    end = time.time() + 10
+    while time.time() < end and any(re.match(r"^Saat \d\d:\d\d\.$", t) for t in screen_texts()):
+        time.sleep(1)
+    if any(re.match(r"^Saat \d\d:\d\d\.$", t) for t in screen_texts()):
+        raise SystemExit("a new chat still shows the old answer")
+    shot("33b-yeni-sohbet")
+    tap(wait_for(menu_button, "☰ menu"))
+    tap(wait_for(text_has("Saat kac"), "the old chat in the list"))
+    wait_for(text_re(r"^Saat \d\d:\d\d\.$"), "the old chat back")
+    shot("33c-eski-sohbet")
     check_no_crash()
 
 

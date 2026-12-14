@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -178,14 +179,17 @@ private fun ChatRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (renaming) {
-                var t by remember { mutableStateOf(e.title) }
+                // The old name, the cursor at its end, ready to be typed over.
+                var t by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(e.title, androidx.compose.ui.text.TextRange(e.title.length))) }
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 BasicTextField(
                     t, { t = it }, singleLine = true,
                     textStyle = TextStyle(color = JarvisColors.Text, fontSize = 13.sp),
                     cursorBrush = SolidColor(JarvisColors.Cyan),
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "Sohbetin yeni adı" },
+                    modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Sohbetin yeni adı" },
                 )
-                TextButton(onClick = { onRenamed(t) }) { Text("Tamam", fontSize = 12.sp) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                TextButton(onClick = { onRenamed(t.text) }) { Text("Tamam", fontSize = 12.sp) }
             } else {
                 Text(
                     e.title, color = if (selected) JarvisColors.Text else JarvisColors.Text.copy(alpha = 0.85f), fontSize = 13.sp,
@@ -200,7 +204,7 @@ private fun ChatRow(
         }
         if (menuOpen) {
             Row(Modifier.padding(start = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = onRename) { Text("Yeniden adlandır", fontSize = 12.sp) }
+                TextButton(onClick = onRename) { Text("Yeniden adlandır", color = JarvisColors.Text, fontSize = 12.sp) }
                 TextButton(onClick = onDelete) { Text("Sil", color = JarvisColors.Red, fontSize = 12.sp) }
             }
         }

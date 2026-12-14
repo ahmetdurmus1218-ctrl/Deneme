@@ -295,6 +295,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
     (PDF, fotoğraf ya da yazılan değerler) aralıklarıyla grafikte ve sesle; acil değerde 112.
   - [x] Konuşurken yalnız küre (D102): kartlar ve ayrıntı listede; sohbetten istenen resim / video çizilirken küre
     büyük kalır, bitince sohbette gösterilir; video sohbetten de istenir.
+  - [x] Sohbetler ChatGPT / Claude gibi (D103): ☰ menüsünde liste, yeni sohbet, başlık, arama, adlandırma, silme
+    (şifreli); uzun sohbet model için özetlenir; alt sekmeler kalktı, Stüdyo ve Ayarlar menüde (PC'de Stüdyo yanda).
   - [ ] Ses klonlama (Chatterbox, izin kuralıyla) — şimdilik gereken modeli söyler.
   - [ ] Dudak senkronu (Wav2Lip, PC) — şimdilik gereken modeli söyler.
   - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).
