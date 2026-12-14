@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -184,6 +186,8 @@ fun StudioScreen(
         focus.clearFocus()
     }
 
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val room = maxHeight
     Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
         // The canvas.
         Box(
@@ -264,6 +268,9 @@ fun StudioScreen(
             }
             fps?.takeIf { !sketch && !flat }?.let { Text("$it fps", color = JarvisColors.TextDim, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) }
         }
+        // Everything between the canvas and the text box scrolls in at most a third of the screen: with the
+        // phone's keyboard open the offers used to push "Çiz" and "Fotoğraftan" off the screen.
+        Column(Modifier.fillMaxWidth().heightIn(max = room * 0.36f).verticalScroll(rememberScrollState())) {
         // Rick's last word on the drawing, or a message.
         val last = history.lastOrNull()
         (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.PICTURE -> " · resim modeli"; Studio.How.NONE -> "" } + (if (e.ms > 0) " · ${e.ms} ms" else "") })?.let {
@@ -315,7 +322,8 @@ fun StudioScreen(
                 }) { Text("🖥 Ekrandan") }
             }
         }
-        // The box: type, or press the microphone and say it.
+        }
+        // The box: type, or press the microphone and say it. Always on screen.
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, singleLine = true,
@@ -348,6 +356,7 @@ fun StudioScreen(
             }
             Button(enabled = !busy && input.isNotBlank(), onClick = { send(input) }) { Text("Çiz") }
         }
+    }
     }
 }
 

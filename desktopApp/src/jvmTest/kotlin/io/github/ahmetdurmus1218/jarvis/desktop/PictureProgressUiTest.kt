@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
 import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
@@ -138,4 +139,49 @@ class PictureProgressUiTest {
         assertEquals(1, quickDrew)
         shot("29d-studyo-hizli-resim")
     }
+
+    /**
+     * A phone with its keyboard open is short: the picture and video offers used to push "Çiz" off the
+     * screen (the emulator test could not find it). The text box and "Çiz" stay on screen; the rest scrolls.
+     */
+    @Test
+    fun withTheKeyboardOpenTheDrawButtonStaysOnScreen() {
+        // As on the phone: the best and the quick picture model, neither downloaded, each with its long offer.
+        fun notYet(g: String, slow: Boolean, what: String) = object : PictureModel {
+            override val group = g
+            override val slow = slow
+            override val maker = PictureMaker { _, _, _ -> null }
+            override fun ready() = false
+            override val offer = io.github.ahmetdurmus1218.jarvis.ui.PictureOffer(
+                "$what Cihazda çalışır, istekleriniz dışarı çıkmaz. Telefonda bir resim birkaç dakika, PC'de ekran kartıyla yarım dakika kadar sürer.",
+                if (slow) "En iyi resim modelini indir" else "Hızlı resim modelini indir", "test",
+            )
+        }
+        val pictures = PreferredPictureModel(listOf(notYet("picture-zimage", true, "En gerçekçi resimler için: Z-Image-Turbo. Yüzler, eller ve ışık çok daha doğal."), notYet("picture-sd-turbo", false, "Ne derseniz gerçek bir resim olarak çizmem için resim modeli gerekiyor (SD-Turbo).")))
+        val bridge = object : PlatformBridge by AppUiTest.UiTestBridge(ChatViewsUiTestMic) {
+            override val pictures: PictureModel = pictures
+        }
+        val graph = AppGraph(bridge, MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
+        rule.setContent { Box(Modifier.size(411.dp, 470.dp).testTag("app")) { JarvisApp(graph) { "" } } }
+        waitForText("Hazır · internetsiz")
+        rule.onNodeWithText("Stüdyo").performClick()
+        waitForText("En iyi resim modelini indir", substring = true)
+        rule.onNode(hasSetTextAction() and hasContentDescription("Stüdyo isteği")).performTextInput("bir ev çiz")
+        shot("29e-studyo-kisa-ekran")
+        rule.onNodeWithText("Çiz").assertIsDisplayed()
+        rule.onNode(hasContentDescription("Stüdyo mikrofonu")).assertIsDisplayed()
+        rule.onNodeWithText("Çiz").performClick()
+        waitForText("hazır çizim", substring = true)
+    }
+}
+
+/** A microphone that is there but hears nothing (the Studio shows its small core only with one). */
+private val ChatViewsUiTestMic = object : io.github.ahmetdurmus1218.jarvis.ui.SpeechInput {
+    override val engineName = "test"
+    override fun isAvailable() = true
+    override val canTranscribe = true
+    override fun start(listener: io.github.ahmetdurmus1218.jarvis.ui.SpeechInput.Listener) {}
+    override fun stop() {}
+    override fun cancel() {}
 }

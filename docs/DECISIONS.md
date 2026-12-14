@@ -1874,3 +1874,13 @@ Kullanıcı: "İsterse ekranda büyük kalsın, isterse ben elle aşağı çeker
   ve kaydırma eskisi gibi çalışır. Fare ile de çalışır.
 - **Denenmedi:** gerçek telefonda arka planda Android'in kendi ses tanıması kısıtlanabilir; Rick'in kendi ses
   tanıması (Whisper) mikrofonu doğrudan okur.
+
+## D96 — Stüdyo'da klavye açıkken "Çiz" ekranın dışına düşmesin (v1.21.0)
+
+Emülatör testi günlerdir Stüdyo'da "Çiz" düğmesini bulamıyordu. Neden: telefonun klavyesi açılınca ekran kısalıyor,
+resim / video modeli teklifleri ve öneriler o kadar yer tutuyordu ki yazı kutusunun satırı ve "Fotoğraftan" ekranın
+altına itiliyordu. Gerçek telefonda da aynısı olur: yazarsınız ama "Çiz"i göremezsiniz.
+
+Düzeltme: tuval ile yazı kutusu arasındaki her şey (son söz, yarım kalan çizim, öneriler, teklifler, "Fotoğraftan")
+ekranın en fazla üçte birinde kayar. Yazı kutusu, küçük küre ve "Çiz" her zaman görünür. Bilgisayardaki test kısa bir
+ekranı (klavye açık telefon) uzun tekliflerle kurar ve "Çiz"in görünür olduğunu denetler; düzeltme olmadan bu test düşer.
