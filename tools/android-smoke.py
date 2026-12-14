@@ -761,6 +761,26 @@ def every_place():
     check_no_crash()
 
 
+# Steps that tools/smoke-first.txt can move to right after the app opens.
+FIRST_STEPS = {
+    "studio": ("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch",
+               lambda: studio_on_screen()),
+}
+
+
+def read_first():
+    """The keys in tools/smoke-first.txt (one a line, # for notes); an unknown key fails at once."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "smoke-first.txt")
+    if not os.path.exists(path):
+        return []
+    keys = [l.split("#")[0].strip() for l in open(path, encoding="utf-8")]
+    keys = [k for k in keys if k]
+    unknown = [k for k in keys if k not in FIRST_STEPS]
+    if unknown:
+        raise SystemExit(f"tools/smoke-first.txt: unknown step(s) {unknown}; known: {sorted(FIRST_STEPS)}")
+    return keys
+
+
 def main():
     apk_dir = sys.argv[1]
     download = "--download" in sys.argv
@@ -788,6 +808,16 @@ def main():
     wait_for(text_is("Kurulum sihirbazı"), "wizard")
     shot("01-kale-sihirbaz")
     tap(wait_for(text_is("Sonra kur"), "skip button"))
+
+    # The place fixed last goes first (tools/smoke-first.txt): a fix that still fails shows in minutes, not after
+    # the whole tour. Each one runs once; its usual place later is skipped.
+    first = read_first()
+    for key in first:
+        title, run = FIRST_STEPS[key]
+        step(title + " (first: tools/smoke-first.txt)")
+        run()
+        check_no_crash()
+        go("Rick")
 
     step("quick command")
     type_into(lambda n: n.get("class") == "android.widget.EditText", "saat kac")
@@ -830,9 +860,10 @@ def main():
         tap(skip)
 
     # Before the steps that need the internet, so a slow download never hides how the Studio does.
-    step("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch")
-    studio_on_screen()
-    check_no_crash()
+    if "studio" not in first:
+        step(FIRST_STEPS["studio"][0])
+        studio_on_screen()
+        check_no_crash()
 
     if download:
         step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")
