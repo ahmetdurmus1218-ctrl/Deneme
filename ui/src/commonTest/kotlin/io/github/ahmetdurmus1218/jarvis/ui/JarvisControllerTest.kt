@@ -314,6 +314,27 @@ class JarvisControllerTest {
         scope.cancel()
     }
 
+    /** D94: typed, the core moves down for the message list; spoken, it is big again. Answers never move it. */
+    @Test
+    fun typingMovesTheCoreDownAndTalkingBringsItBack() = runTest {
+        val scope = controllerScope()
+        val stt = ScriptedStt("bugün ayın kaçı")
+        val (c, _, _) = setup(scope = scope, stt = stt)
+        assertEquals(false, c.typing.value)
+        c.sendTyped("saat kaç")
+        advanceUntilIdle()
+        assertEquals(true, c.typing.value, "typed: the message list")
+        c.sendTyped("   ")
+        assertEquals(1, c.turns.value.size, "nothing typed, nothing sent")
+        c.startListening()
+        advanceUntilIdle()
+        assertEquals(false, c.typing.value, "spoken: the big core, and the answer did not move it back")
+        assertEquals(2, c.turns.value.size)
+        c.setTyping(true)
+        assertEquals(true, c.typing.value)
+        scope.cancel()
+    }
+
     @Test
     fun withoutConversationModeTheMicStaysOff() = runTest {
         val scope = controllerScope()

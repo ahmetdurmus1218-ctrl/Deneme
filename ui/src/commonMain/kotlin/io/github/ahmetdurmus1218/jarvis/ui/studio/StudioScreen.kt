@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -326,11 +327,24 @@ fun StudioScreen(
             )
             if (micAvailable) {
                 val listening = mode == CoreMode.LISTENING
+                // Rick's core, small at the bottom while drawing (D94): a tap and you talk to it.
+                val coreLevel by controller.level.collectAsState()
                 Box(
-                    Modifier.size(48.dp).background(if (listening) accent else JarvisColors.SurfaceHigh, RoundedCornerShape(50))
+                    // Not clipped: the particles may reach a little past the button, as the core's glow does.
+                    Modifier.size(60.dp)
+                        .background(if (listening) accent.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(50))
                         .clickable { controller.toggleListening() }.semantics { contentDescription = "Stüdyo mikrofonu" },
                     contentAlignment = Alignment.Center,
-                ) { Text("🎙", fontSize = 18.sp) }
+                ) {
+                    Box(Modifier.wrapContentSize(unbounded = true), contentAlignment = Alignment.Center) {
+                        // The same core as in the chat: the particles, or the ring HUD where that is chosen.
+                        if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
+                            io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(mode, coreLevel, Modifier, size = 100.dp)
+                        } else {
+                            io.github.ahmetdurmus1218.jarvis.ui.components.HudCore(mode, coreLevel, Modifier, size = 76.dp)
+                        }
+                    }
+                }
             }
             Button(enabled = !busy && input.isNotBlank(), onClick = { send(input) }) { Text("Çiz") }
         }

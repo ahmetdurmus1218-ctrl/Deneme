@@ -1,0 +1,101 @@
+package io.github.ahmetdurmus1218.jarvis.desktop
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
+import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
+import io.github.ahmetdurmus1218.jarvis.ui.JarvisApp
+import io.github.ahmetdurmus1218.jarvis.ui.SpeechInput
+import org.junit.Rule
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * D94: typed, the chat is a message list with the core small at the bottom; a tap on the small core
+ * listens and the big core comes back. In the Studio the small core stands where the microphone was.
+ */
+class ChatViewsUiTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    /** Hears one sentence as soon as it is opened. */
+    private class Mic(val heard: String) : SpeechInput {
+        override val engineName = "test"
+        override fun isAvailable() = true
+        override val canTranscribe = true
+        override fun start(listener: SpeechInput.Listener) { listener.onFinal(heard) }
+        override fun stop() {}
+        override fun cancel() {}
+    }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val img = rule.onNodeWithTag("app").captureToImage().toAwtImage()
+        val rgb = BufferedImage(img.width, img.height, BufferedImage.TYPE_INT_RGB)
+        rgb.createGraphics().apply { drawImage(img, 0, 0, null); dispose() }
+        ImageIO.write(rgb, "jpg", File("build/ui-screens").apply { mkdirs() }.resolve("$name.jpg"))
+    }
+
+    private fun waitForText(text: String, substring: Boolean = true) {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun typingShrinksTheCoreAndTalkingBringsItBack() {
+        val graph = AppGraph(AppUiTest.UiTestBridge(Mic("Bugün günlerden ne?")), MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
+        rule.setContent {
+            Box(Modifier.size(400.dp, 780.dp).testTag("app")) {
+                JarvisApp(graph) { "14 Ara 2026 10:20" }
+            }
+        }
+        waitForText("efendim.")
+
+        // Typed: the message list, the small core under it.
+        rule.onNode(hasSetTextAction()).performTextInput("12 çarpı 7 sonucunu söyler misin")
+        rule.onNodeWithText("Gönder").performClick()
+        waitForText("Sonuç 84 efendim.")
+        rule.onNodeWithContentDescription("Konuşmak için dokunun").assertExists()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).performTextInput("Saat kaç?")
+        rule.onNodeWithText("Gönder").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Saat ", substring = true).fetchSemanticsNodes().size >= 2 }
+        shot("36a-sohbet-yazili")
+
+        // A tap on the small core: Rick listens, and the big core is back for the spoken turn.
+        rule.onNodeWithContentDescription("Konuşmak için dokunun").performClick()
+        waitForText("› Bugün günlerden ne?", substring = false)
+        assertTrue(rule.onAllNodesWithContentDescription("Konuşmak için dokunun").fetchSemanticsNodes().isEmpty())
+        shot("36b-sohbet-sesli")
+
+        // Drawing: the Studio, with the small core where the microphone button was.
+        rule.onNode(hasSetTextAction()).performTextInput("güneş sistemi çiz")
+        rule.onNodeWithText("Gönder").performClick()
+        waitForText("gezegen")
+        rule.onNodeWithContentDescription("Stüdyo mikrofonu").assertExists()
+        shot("36c-studyo-kucuk-kure")
+
+        // Back in the chat the drawing request is a message, the core still small.
+        rule.onNodeWithText("Rick").performClick()
+        waitForText("🎨 güneş sistemi çiz")
+        rule.onNodeWithContentDescription("Konuşmak için dokunun").assertExists()
+        shot("36d-sohbet-cizim-sonrasi")
+    }
+}

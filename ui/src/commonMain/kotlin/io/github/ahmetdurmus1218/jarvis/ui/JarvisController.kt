@@ -92,9 +92,27 @@ class JarvisController(
         if (nav is GuideNav.Show) say(nav.place.steps().joinToString(" "))
     }
 
+    private val _typing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /**
+     * The conversation is typed or drawn (D94): the core sits small at the bottom and the chat reads like a
+     * message list. Spoken, it is the big core again. Set by what the user does, never by an answer.
+     */
+    val typing: StateFlow<Boolean> = _typing
+
+    /** The chat's text box was used, or the view switched by hand. */
+    fun setTyping(on: Boolean) { _typing.value = on }
+
+    /** Sent from the text box: the same as [send], and the core moves down out of the way. */
+    fun sendTyped(text: String) {
+        if (text.isBlank()) return
+        _typing.value = true
+        send(text)
+    }
+
     /** Draws [text] in the Studio and says what was done; from the chat the Studio tab opens too. */
     fun studioDraw(text: String, openStudio: Boolean = true) {
         val st = studio ?: return
+        _typing.value = true
         noteActivity()
         stopSpeaking()
         val id = nextId++
@@ -109,6 +127,7 @@ class JarvisController(
     /** A photo or screenshot turned into a drawing (the Studio's "Görselden"). */
     fun studioFromImage(jpeg: ByteArray, hint: String) {
         val st = studio ?: return
+        _typing.value = true
         noteActivity()
         stopSpeaking()
         val id = nextId++
@@ -540,6 +559,7 @@ class JarvisController(
                     is io.github.ahmetdurmus1218.jarvis.core.stt.WakeCall.Heard.Request -> {
                         standbyMisses = 0
                         continueAfter = nextId
+                        _typing.value = false
                         send(heard.text)
                     }
                 }
@@ -1187,6 +1207,7 @@ class JarvisController(
         }
         stopSpeaking()
         _partial.value = ""
+        _typing.value = false
         _mode.value = CoreMode.LISTENING
         stt.start(object : SpeechInput.Listener {
             override fun onPartial(text: String) { _partial.value = text }

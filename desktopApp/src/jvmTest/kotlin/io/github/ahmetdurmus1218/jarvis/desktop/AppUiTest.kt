@@ -194,6 +194,14 @@ class AppUiTest {
         waitForText("Sonuç 84 efendim.")
         waitForText("84")
         shot("03-sohbet-hesap")
+        // Typed, the conversation is a message list with the core small at the bottom (D94); one button
+        // brings the big core back, the same one returns to the messages.
+        waitForText("12 çarpı 7 sonucunu söyler misin")
+        rule.onNodeWithContentDescription("Büyük küre").performClick()
+        waitForText("› 12 çarpı 7 sonucunu söyler misin")
+        shot("03b-sohbet-buyuk-kure")
+        rule.onNodeWithContentDescription("Sohbet").performClick()
+        waitForText("Saat kaç?")
         // Not in the library and no gate to read the web with: Rick offers the browser and does nothing on "Hayır".
         ask("Atatürk kimdir?")
         waitForText("tarayıcıda Google'da \"Atatürk\" aramasını açayım", substring = true)

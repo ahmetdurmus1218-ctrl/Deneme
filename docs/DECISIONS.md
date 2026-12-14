@@ -1836,3 +1836,20 @@ Kullanıcı: "Mobilden PC'ye bağlanmak isteyince PC'de ses geliyor ama mobil al
 Ayrıca: bip duyulup çözülemiyorsa ekran bunu söyler ("Bip sesini duyuyorum ama çözemiyorum…", yaklaştırma ve
 ses önerisiyle). PC iki çağrı arasında telefonun cevabını (~11 sn) bekler, telefonun üstüne konuşmaz.
 **Gerçek cihazlarla ölçülmedi**; benzetim gerçek odadan iyimser ya da kötümser olabilir.
+
+## D94 — Sohbet ekranı mesajlaşma uygulaması gibi; küre konuşunca büyük, yazınca küçük ve altta (v1.21.0)
+
+Kullanıcı: "Arayüz GPT gibi olmalı. Konuştuğumda küre büyük olmalı; bir şey yazdırıp çizdirdiğimde küre küçülüp
+aşağı inmeli ama konuşmaya, işlemlere devam edebilmeliyim. Arayüz daha sade olur."
+
+- **İki görünüm, tek ekran.** Sesle konuşurken eskisi gibi büyük küre ve üstünde son cevap. Yazınca (kutuya
+  girilir girilmez), sohbetten çizim istenince ya da Stüdyo'dan çizdirilince küre animasyonla küçülüp mesajların
+  altındaki yerine iner; sohbet mesajlaşma uygulaması gibi akar: sizin sözünüz sağda balonda, Rick'in cevabı
+  solda kartlarla. Bütün konuşma kaydırılarak okunur; ayrı "Geçmiş" ekranı kalktı.
+- **Kim değiştirir:** yalnız kullanıcının yaptığı. Mikrofon açılınca (düğme, küreye dokunma, "Rick, …",
+  alkış) büyük küre döner. Cevabın gelmesi, okunması görünümü değiştirmez. Üstteki tek düğme iki görünüm arasında
+  elle geçer ("Sohbet" / "Büyük küre").
+- **Küçük küre canlı kalır:** aynı parçacık çekirdeği, aynı renkler ve titreşim; dokununca dinler. Mikrofon yoksa
+  dokunuş büyük küreyi getirir.
+- **Stüdyo:** 🎙 düğmesinin yerinde artık küçük küre var; çizim sürerken de dokunup konuşulur.
+- Durum `JarvisController.typing` içinde: sekme değişince ekran unutmaz.

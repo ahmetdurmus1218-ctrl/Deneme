@@ -2,6 +2,8 @@ package io.github.ahmetdurmus1218.jarvis.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
@@ -142,7 +144,9 @@ fun ChatScreen(
     val settings by controller.settings.state.collectAsState()
     val voiceMissing by controller.voiceMissing.collectAsState()
     var input by remember { mutableStateOf("") }
-    var showHistory by remember { mutableStateOf(false) }
+    val typing by controller.typing.collectAsState()
+    // D94: spoken, the big core; typed or drawn (or while typing), a message list with the core small at the bottom.
+    val compact = (typing || input.isNotBlank()) && mode != CoreMode.LISTENING
     val accent by animateColorAsState(mode.accent(), tween(600))
     val focus = LocalFocusManager.current
 
@@ -150,29 +154,59 @@ fun ChatScreen(
     Column(Modifier.fillMaxSize().hudBackground(accent)) {
         StatusBar(
             mode = mode,
-            showHistory = showHistory,
-            onHistory = { showHistory = !showHistory },
+            compact = compact,
+            onView = if (turns.isEmpty() && !compact) null else ({ controller.setTyping(!compact) }),
             // Continuous listening has its own on/off button, always in sight (null: no microphone here).
             handsFree = if (micAvailable) settings.handsFree else null,
             listening = standbyOn && mode == CoreMode.IDLE,
             onHandsFree = { controller.setHandsFree(!settings.handsFree) },
         )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (showHistory) {
-                History(turns)
-            } else {
-                Stage(
-                    mode = mode,
-                    level = level,
-                    engineLabel = engineLabel,
-                    last = turns.lastOrNull(),
-                    subtitle = subtitle,
-                    onCoreTap = if (micAvailable) controller::toggleListening else null,
-                    onFeedback = controller::feedback,
-                    onOffer = controller::answerOffer,
-                    standby = standbyOn,
-                    onGuide = controller::guide,
-                )
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val last = turns.lastOrNull()
+            // The core fills the screen while talking (v1.20.1); typed, it shrinks into its place under the
+            // messages and stays there, alive and tappable: a tap listens, and the big core comes back.
+            val room = minOf(maxWidth, maxHeight)
+            val big = if (last == null) (room * 1.3f).coerceAtLeast(260.dp) else (room * 1.1f).coerceAtLeast(240.dp)
+            val coreSize by animateDpAsState(if (compact) DOCK_CORE else big, tween(550))
+            val drop by animateDpAsState(if (compact) (maxHeight - DOCK) / 2 else 0.dp, tween(550))
+            val dim by animateFloatAsState(if (!compact && last != null && mode == CoreMode.IDLE) 0.45f else 1f, tween(600))
+            Box(
+                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = dim }.wrapContentSize(unbounded = true),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.offset(y = drop)) {
+                    if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
+                        io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(mode, level, Modifier, size = coreSize)
+                    } else {
+                        HudCore(mode, level, Modifier, size = coreSize)
+                    }
+                }
+            }
+            androidx.compose.animation.Crossfade(compact, Modifier.fillMaxSize(), animationSpec = tween(350)) { small ->
+                if (small) {
+                    Conversation(
+                        turns = turns,
+                        mode = mode,
+                        onCoreTap = if (micAvailable) controller::toggleListening else ({ controller.setTyping(false) }),
+                        listens = micAvailable,
+                        onFeedback = controller::feedback,
+                        onOffer = controller::answerOffer,
+                        onGuide = controller::guide,
+                    )
+                } else {
+                    Stage(
+                        mode = mode,
+                        level = level,
+                        last = last,
+                        subtitle = subtitle,
+                        coreSize = coreSize,
+                        onCoreTap = if (micAvailable) controller::toggleListening else null,
+                        onFeedback = controller::feedback,
+                        onOffer = controller::answerOffer,
+                        standby = standbyOn,
+                        onGuide = controller::guide,
+                    )
+                }
             }
         }
         val caption = partial.ifBlank { if (mode == CoreMode.SPEAKING) "" else subtitle }
@@ -228,8 +262,9 @@ fun ChatScreen(
             onEmergency = onEmergency,
             onTools = onTools,
             controller = controller,
+            onFocus = { controller.setTyping(true) },
             onSend = {
-                controller.send(input)
+                controller.sendTyped(input)
                 input = ""
                 focus.clearFocus() // closes the phone keyboard so the answer is visible
             },
@@ -256,6 +291,7 @@ private fun InputBar(
     onEmergency: (() -> Unit)? = null,
     onTools: (() -> Unit)? = null,
     controller: JarvisController,
+    onFocus: () -> Unit = {},
     onSend: () -> Unit,
 ) {
     val fontScale = LocalDensity.current.fontScale
@@ -273,7 +309,8 @@ private fun InputBar(
             OutlinedTextField(
                 value = input,
                 onValueChange = onInput,
-                modifier = m,
+                // Only the moment the box is entered: a voice turn later brings the big core back even if it kept the focus.
+                modifier = m.onFocusChanged { if (it.isFocused) onFocus() },
                 placeholder = { Text("${AssistantName.SHORT}'e yazın…", color = JarvisColors.TextDim, maxLines = 1) },
                 singleLine = true,
                 shape = RoundedCornerShape(22.dp),
@@ -390,8 +427,8 @@ private fun VisionButton(vision: VisionActions, typed: String, controller: Jarvi
 @Composable
 private fun StatusBar(
     mode: CoreMode,
-    showHistory: Boolean,
-    onHistory: () -> Unit,
+    compact: Boolean,
+    onView: (() -> Unit)?,
     handsFree: Boolean?,
     listening: Boolean,
     onHandsFree: () -> Unit,
@@ -422,14 +459,17 @@ private fun StatusBar(
             ListenSwitch(handsFree, listening, compact = true, onHandsFree)
             Spacer(Modifier.width(8.dp))
         }
-        Box(
-            Modifier
-                .clip(CircleShape)
-                .background(if (showHistory) JarvisColors.Cyan.copy(alpha = 0.18f) else JarvisColors.Surface, CircleShape)
-                .clickable(onClick = onHistory)
-                .semantics { contentDescription = if (showHistory) "Geri" else "Geçmiş" }
-                .padding(9.dp),
-        ) { RickIconView(RickIcon.HISTORY, if (showHistory) JarvisColors.Cyan else JarvisColors.TextDim, size = 18.dp) }
+        // One button between the two views (D94): the whole conversation as messages, or the big core.
+        if (onView != null) {
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(JarvisColors.Surface, CircleShape)
+                    .clickable(onClick = onView)
+                    .semantics { contentDescription = if (compact) "Büyük küre" else "Sohbet" }
+                    .padding(9.dp),
+            ) { RickIconView(if (compact) RickIcon.CORE else RickIcon.HISTORY, JarvisColors.TextDim, size = 18.dp) }
+        }
     }
 }
 
@@ -516,9 +556,10 @@ private fun VoiceBars(mode: CoreMode, level: Float, standby: Boolean, accent: Co
 private fun Stage(
     mode: CoreMode,
     level: Float,
-    engineLabel: String,
     last: Turn?,
     subtitle: String,
+    /** The core is drawn under the stage by the chat screen; its size is needed to know where a tap lands. */
+    coreSize: androidx.compose.ui.unit.Dp,
     onCoreTap: (() -> Unit)?,
     onFeedback: ((Long, Boolean) -> Unit)? = null,
     onOffer: ((Long, Boolean) -> Unit)? = null,
@@ -535,25 +576,9 @@ private fun Stage(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    // The core fills the screen (the user's wish, v1.20.1): almost the whole room while waiting, still
-    // most of it with an answer, dimmed so the small text over it stays readable. Text keeps a readable
-    // width in the middle of a wide window and sits low, over the lower part of the core.
-    val room = minOf(maxWidth, maxHeight)
-    // The particles fill about two thirds of their box, so the box is larger than the room (clipped).
-    val coreSize by animateDpAsState(if (last == null) (room * 1.3f).coerceAtLeast(260.dp) else (room * 1.1f).coerceAtLeast(240.dp), tween(600))
-    val dim by animateFloatAsState(if (last != null && mode == CoreMode.IDLE) 0.45f else 1f, tween(600))
+    // Text keeps a readable width in the middle of a wide window and sits low, over the lower part of the core.
     val viewport = maxHeight
     val density = LocalDensity.current
-    Box(
-        Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = dim }.wrapContentSize(unbounded = true),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.face) {
-            io.github.ahmetdurmus1218.jarvis.ui.components.RickFace(mode, level, Modifier, size = coreSize)
-        } else {
-            HudCore(mode, level, Modifier, size = coreSize)
-        }
-    }
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)
             // A tap on the core (not on a card or a button over it) listens.
@@ -660,22 +685,82 @@ private fun Appear(content: @Composable () -> Unit) {
     Box(Modifier.graphicsLayer { alpha = p.value; translationY = (1f - p.value) * 40f }) { content() }
 }
 
-/** The whole conversation, newest at the bottom. */
+/** The small core's place under the messages, and the core's own box in it (its particles fill about two thirds). */
+private val DOCK = 92.dp
+private val DOCK_CORE = 120.dp
+
+/**
+ * The typed conversation (D94), like a messenger: everything said so far, newest at the bottom, your
+ * words on the right, Rick's answers on the left. The small core waits in its place below; a tap on it
+ * listens (or, with no microphone, brings the big core back).
+ */
 @Composable
-private fun History(turns: List<Turn>) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(turns.size) { if (turns.isNotEmpty()) listState.scrollToItem(turns.size - 1) }
-    if (turns.isEmpty()) {
-        Text("Henüz konuşma yok.", color = JarvisColors.TextDim, modifier = Modifier.padding(24.dp))
-        return
+private fun Conversation(
+    turns: List<Turn>,
+    mode: CoreMode,
+    onCoreTap: () -> Unit,
+    listens: Boolean,
+    onFeedback: (Long, Boolean) -> Unit,
+    onOffer: (Long, Boolean) -> Unit,
+    onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    PageScrollOf(scroll)
+    val last = turns.lastOrNull()
+    // Follow the newest answer while it grows; then the scroll is the user's.
+    LaunchedEffect(turns.size, last?.scenes?.size, last?.done) {
+        kotlinx.coroutines.withTimeoutOrNull(1_500) {
+            androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) }
+        }
     }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        items(turns, key = { it.id }) { TurnView(it) }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    if (turns.isEmpty()) {
+                        Text(
+                            "Size nasıl yardımcı olabilirim?",
+                            color = JarvisColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Light,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                        )
+                    }
+                    turns.forEach { turn ->
+                        key(turn.id) {
+                            TurnView(
+                                turn,
+                                latest = turn === last,
+                                onFeedback = onFeedback,
+                                onOffer = onOffer,
+                                onGuide = onGuide,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // The small core's place: a tap on it talks.
+        Box(
+            Modifier.fillMaxWidth().height(DOCK),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(64.dp).clip(CircleShape).clickable(onClick = onCoreTap)
+                    .semantics { contentDescription = if (listens) "Konuşmak için dokunun" else "Küreyi büyüt" },
+            )
+            if (mode == CoreMode.IDLE && listens && turns.size <= 1) {
+                Text(
+                    "Konuşmak için küreye dokunun",
+                    color = JarvisColors.TextDim, fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp),
+                )
+            }
+        }
     }
 }
 
@@ -757,26 +842,47 @@ private fun SpeechModelBar(offer: SpeechModelOffer, onDone: (Boolean) -> Unit) {
     }
 }
 
+/** One exchange in the message list: your words in a bubble on the right, Rick's answer below on the left. */
 @Composable
-private fun TurnView(turn: Turn) {
+private fun TurnView(
+    turn: Turn,
+    latest: Boolean,
+    onFeedback: (Long, Boolean) -> Unit,
+    onOffer: (Long, Boolean) -> Unit,
+    onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Text(
-                turn.user,
-                modifier = Modifier.background(JarvisColors.CyanDim.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).padding(10.dp),
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val maxBubble = maxWidth * 0.82f
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    turn.user,
+                    color = JarvisColors.Text,
+                    fontSize = 15.sp,
+                    modifier = Modifier.widthIn(max = maxBubble)
+                        .background(JarvisColors.SurfaceHigh, RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
         }
-        if (turn.tools.isNotEmpty()) {
-            Text("Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 11.sp)
+        if (!turn.done && turn.scenes.isEmpty()) {
+            Text(if (turn.tools.isEmpty()) "…" else "Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 13.sp)
         }
-        turn.scenes.forEach { SceneCard(it) }
-        if (!turn.done && turn.scenes.isEmpty()) Text("…", color = JarvisColors.TextDim)
-        turn.detay?.takeIf { it.isNotBlank() }?.let {
+        turn.scenes.forEachIndexed { i, scene -> key(turn.id, i) { if (latest) Appear { SceneCard(scene) } else SceneCard(scene) } }
+        turn.detay?.takeIf { it.isNotBlank() && turn.done }?.let {
             Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp)
         }
         SourceChips(turn.kaynaklar)
         if (turn.interrupted) Text("yarıda kesildi", color = JarvisColors.TextDim, fontSize = 11.sp)
         turn.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
+        if (latest) {
+            if (turn.done && (turn.guide != null || turn.guideMore.isNotEmpty())) GuideCard(turn.guide, turn.guideMore, onGuide)
+            if (turn.offer != null && turn.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat) {
+                OfferRow(turn.offerAnswer) { yes -> onOffer(turn.id, yes) }
+            } else if (turn.done && turn.error == null && turn.scenes.any { it.sahne.ses.isNotBlank() }) {
+                FeedbackRow(turn.feedback) { good -> onFeedback(turn.id, good) }
+            }
+        }
     }
 }
 
