@@ -775,6 +775,9 @@ def main():
     if download:
         step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")
         adb("shell", "locksettings", "set-pin", PIN)
+        # The tour above ends in the chat: back to Modeller, where the Piper row is.
+        open_tab("Modeller")
+        wait_for(text_has("İndirme yolu: Rick Kapı"), "Modeller again")
         target = None
         for _ in range(8):
             root = dump()
