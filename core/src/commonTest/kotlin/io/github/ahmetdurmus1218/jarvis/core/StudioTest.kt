@@ -167,6 +167,13 @@ class GuideTest {
         assertFalse(Guide.isDrawRequest("Everest kaç metre?"))
         assertFalse(Guide.isDrawRequest("çizgi film önerir misin"))
         assertFalse(Guide.isDrawRequest("nerede çizim yapabilirim"))
+        // D102: making a video is asked in the chat too; watching or asking about one is not.
+        assertTrue(Guide.isDrawRequest("Koşan bir at videosu yap"))
+        assertTrue(Guide.isDrawRequest("uzayda dönen gezegen animasyonu oluştur"))
+        assertTrue(Guide.isDrawRequest("denizde yüzen yunus videosu hazırla"))
+        assertFalse(Guide.isDrawRequest("YouTube'dan kedi videosu aç"))
+        assertFalse(Guide.isDrawRequest("bu video ne anlatıyor"))
+        assertFalse(Guide.isDrawRequest("video izlemek istiyorum"))
         assertTrue(Guide.isOverview("Ne yapabilirim burada?"))
     }
 }

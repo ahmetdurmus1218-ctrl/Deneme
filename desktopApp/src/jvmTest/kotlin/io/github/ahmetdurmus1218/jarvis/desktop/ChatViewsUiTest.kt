@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
@@ -41,7 +42,7 @@ class ChatViewsUiTest {
     val rule = createComposeRule()
 
     /** Hears one sentence as soon as it is opened. */
-    private class Mic(val heard: String) : SpeechInput {
+    private class Mic(var heard: String) : SpeechInput {
         override val engineName = "test"
         override fun isAvailable() = true
         override val canTranscribe = true
@@ -165,5 +166,69 @@ class ChatViewsUiTest {
         rule.waitForIdle()
         assertTrue(rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty())
         assertTrue(pocketed == 1)
+    }
+
+    /**
+     * D102: spoken, the screen is the core and the sentence being said; the chart of a lab report is in the
+     * message list. A picture asked by voice is drawn with the big core and shown in the chat when ready.
+     */
+    @Test
+    fun talkingShowsOnlyTheCoreAndADrawingComesToTheChatWhenReady() {
+        val mic = Mic("hemoglobinim 11,2, ferritin 8, b12 180 ve potasyum 4,2 çıktı")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val cat = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.jpeg(
+            io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels(96, 64, IntArray(96 * 64) { i ->
+                val x = i % 96; val y = i / 96
+                (0xFF shl 24) or ((200 - y) shl 16) or ((120 + x / 2) shl 8) or (90 + y)
+            }),
+        )
+        val model = object : io.github.ahmetdurmus1218.jarvis.ui.PictureModel {
+            override val group = "picture-sd-gguf"
+            override val slow = false
+            override val maker = io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker { _, _, onProgress ->
+                onProgress(io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureProgress(io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline.Stage.DRAWING, 2, 8))
+                gate.await()
+                cat
+            }
+            override fun ready() = true
+        }
+        val bridge = object : PlatformBridge by AppUiTest.UiTestBridge(mic) {
+            override val pictures: io.github.ahmetdurmus1218.jarvis.ui.PictureModel = model
+            override fun decodeBitmap(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? =
+                runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
+        }
+        val graph = AppGraph(bridge, MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
+        rule.setContent {
+            Box(Modifier.size(400.dp, 780.dp).testTag("app")) {
+                JarvisApp(graph) { "14 Ara 2026 10:20" }
+            }
+        }
+        waitForText("efendim.")
+        val dock = "Konuşmak için dokunun"
+
+        // Lab values said aloud: the core and one line; the chart is not over the core.
+        rule.onNodeWithContentDescription("Mikrofon").performClick()
+        waitForText("Ayrıntılar aşağıda")
+        assertTrue(rule.onAllNodesWithText("TAHLİL ÖZETİ").fetchSemanticsNodes().isEmpty(), "no cards on the big core")
+        shot("38a-sesli-sadece-kure")
+        rule.onNodeWithText("Ayrıntılar aşağıda", substring = true).performClick()
+        waitForText("TAHLİL ÖZETİ")
+        rule.onNodeWithContentDescription(dock).assertExists()
+        shot("38b-ayrintilar-listede")
+
+        // A picture by voice: the big core while it is drawn, nothing jumps to the Studio.
+        mic.heard = "bir kedi resmi çiz"
+        rule.onNodeWithContentDescription(dock).performClick()
+        waitForText("Çiziyorum")
+        assertTrue(rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty(), "the big core stays while drawing")
+        shot("38c-cizim-buyuk-kure")
+
+        // Ready: the core moves down and the picture is in the chat.
+        gate.complete(Unit)
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Çizilen resim").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(dock).assertExists()
+        waitForText("Stüdyo'da aç")
+        shot("38d-resim-sohbette")
     }
 }

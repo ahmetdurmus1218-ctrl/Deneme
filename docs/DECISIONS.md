@@ -1987,3 +1987,27 @@ doktora. Doz önerilmez, teşhis konmaz, ilaç bırakma önerilmez; acil durumda
   geçmeyen değeri çizmez. Fotoğrafta yazıyı görme modeli satır satır okur, sayılar o okunan metne karşı denetlenir.
 - Her cevabın sonunda "teşhis değildir"; ayrıntıda tablo ve uyarı.
 - Ayrıca: kart başlıkları Türkçe büyük harfle yazılır ("TAHLİL ÖZETİ", eskiden "GÜNEŞ SISTEMI" çıkıyordu).
+
+## D102 — Konuşurken ekranda yalnız küre; çizim bitince sohbette gösterilir (v1.22.0)
+
+Kullanıcı: "Sesli olduğunda sadece küre ve sesli kısım var dimi. Yazılar çok ekran kaplayıp göz yormasın. Dosya atıp
+analiz et dediğimde küre ekranında kalıp yorumlayacak; ben küreyi aşağı indirirsem yazı tarafını göreceğim. ChatGPT
+gibi. Video, görsel oluştur dediğimde oluşturana kadar bekleyip, oluşunca aşağı geçip resmi, videoyu göstermesi gibi."
+
+- **Büyük küre = ses.** Konuşurken ekranda yalnız küre, sizin sözünüz (tek satır), o an söylenen cümle, iş sürerken
+  ne yapıldığı ("🎨 Çiziyorum… · adım 3/8") ve gerekirse Evet / Hayır. Kartlar, grafikler (tahlil dahil), ayrıntı metni,
+  kaynaklar, dosya düğmeleri ve 👍/👎 mesaj listesindedir. Cevapta bunlardan biri varsa kürenin altında tek bir satır
+  çıkar: "Ayrıntılar aşağıda · küreyi aşağı çekin"; dokununca da liste açılır. Yalnız başlık kartı "fazlası" sayılmaz.
+- **Dosya ve tahlil:** dosya verilince ya da "tahlili açıkla" denince görünüm değişmez; sesle konuşuyorsanız Rick
+  kürede kalır ve anlatır. Grafik listede hazır bekler.
+- **Resim ve video:** sohbetten (sesle ya da yazıyla) istenince Stüdyo'ya hemen geçilmez. Çizim sürerken görünüm
+  olduğu gibi kalır; 2,5 saniyeden uzun sürerse Rick bir kez "Çiziyorum. Bitince göstereceğim." der. Bitince küre
+  aşağı iner, resim ya da video mesaj listesinde görünür ("Stüdyo'da aç" ile değiştirilir, kaydedilir). Küre yukarı
+  çekilip büyük kalacak şekilde ayarlanmışsa da sonuç gösterilir; kullanıcı sonra konuşunca ya da küreyi çekince bu
+  geçici durum biter. 3D sahne, şema ve grafik Stüdyo'da yaşar: hazır olunca Stüdyo açılır.
+- "Koşan bir at videosu yap", "gezegen animasyonu oluştur" artık sohbetten de video modeline gider (önceden yalnız
+  Stüdyo'nun kutusundan gidiyordu). "YouTube'dan video aç", "bu video ne anlatıyor" bu değildir.
+- Liste kendiliğinden açıldığında (küre çekilince, satıra dokununca, resim hazır olunca) son cevabın başı gösterilir:
+  önce grafik ya da resim, ayrıntının son satırları değil.
+- Testler: `aSpokenPictureIsDrawnWithTheBigCoreAndShownInTheChatWhenReady` (ortak), `talkingShowsOnlyTheCoreAndADrawingComesToTheChatWhenReady`
+  (PC ekranı, galeri 38a–38d), `drawRequestsOpenTheStudio` (video sözleri).

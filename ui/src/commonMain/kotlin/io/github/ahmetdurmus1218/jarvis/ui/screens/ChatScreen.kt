@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -79,6 +80,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon
@@ -148,7 +152,9 @@ fun ChatScreen(
     val typing by controller.typing.collectAsState()
     // D94: spoken, the big core; typed or drawn (or while typing), a message list with the core small at the bottom.
     // D95: the core pulled up stays big while typing (settings.coreBig) until it is pulled down again.
-    val compact = typing && !settings.coreBig && mode != CoreMode.LISTENING
+    // D102: a picture or a clip that is ready brings the list up even when the core was pulled up to stay big.
+    val reveal by controller.reveal.collectAsState()
+    val compact = typing && (!settings.coreBig || reveal) && mode != CoreMode.LISTENING
     val accent by animateColorAsState(mode.accent(), tween(600))
     val focus = LocalFocusManager.current
 
@@ -230,6 +236,8 @@ fun ChatScreen(
                         onFeedback = controller::feedback,
                         onOffer = controller::answerOffer,
                         onGuide = controller::guide,
+                        decode = controller::bitmap,
+                        onOpenDrawing = controller::openDrawing,
                     )
                 } else {
                     Stage(
@@ -242,7 +250,7 @@ fun ChatScreen(
                         onFeedback = controller::feedback,
                         onOffer = controller::answerOffer,
                         standby = standbyOn,
-                        onGuide = controller::guide,
+                        onMore = { controller.setTyping(true) },
                         onPull = onPull,
                         onRelease = onRelease,
                     )
@@ -625,7 +633,8 @@ private fun Stage(
     onFeedback: ((Long, Boolean) -> Unit)? = null,
     onOffer: ((Long, Boolean) -> Unit)? = null,
     standby: Boolean = false,
-    onGuide: ((io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit)? = null,
+    /** "Ayrıntılar aşağıda": the message list, where the cards, the details and the sources are (D102). */
+    onMore: () -> Unit = {},
     onPull: (Float) -> Unit = {},
     onRelease: (Float) -> Unit = {},
 ) {
@@ -683,24 +692,27 @@ private fun Stage(
             if (mode == CoreMode.SPEAKING && subtitle.isNotBlank()) {
                 Typewriter(subtitle, Modifier.fillMaxWidth())
             }
-            if (!last.done && last.scenes.isEmpty()) {
-                Text(if (last.tools.isEmpty()) "…" else "Araçlar: ${last.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 12.sp)
+            // D102: spoken, the screen is the core and what is being said; the cards, the details, the sources,
+            // the file chips and the drawings are in the message list (pull the core down, or tap the line below).
+            if (!last.done) {
+                Text(
+                    last.working ?: if (last.tools.isEmpty()) "…" else "Araçlar: ${last.tools.joinToString(", ")}",
+                    color = JarvisColors.TextDim, fontSize = 12.sp, textAlign = TextAlign.Center,
+                )
             }
-            last.scenes.forEachIndexed { i, scene ->
-                key(last.id, i) { Appear { SceneCard(scene) } }
-            }
-            last.detay?.takeIf { it.isNotBlank() && last.done }?.let {
-                Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
-            }
-            SourceChips(last.kaynaklar)
-            FileRow(last)
-            if (onGuide != null && last.done && (last.guide != null || last.guideMore.isNotEmpty())) GuideCard(last.guide, last.guideMore, onGuide)
-            last.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
+            last.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center) }
             // "Hangisini açayım?" is answered with a name, not with yes / no buttons.
             if (last.offer != null && last.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat && onOffer != null) {
                 OfferRow(last.offerAnswer) { yes -> onOffer(last.id, yes) }
-            } else if (onFeedback != null && last.done && last.error == null && last.scenes.any { it.sahne.ses.isNotBlank() }) {
-                FeedbackRow(last.feedback) { good -> onFeedback(last.id, good) }
+            }
+            if (last.done && hasMore(last)) {
+                Text(
+                    MORE_BELOW,
+                    color = JarvisColors.TextDim, fontSize = 12.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onMore)
+                        .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -708,6 +720,18 @@ private fun Stage(
     }
     }
 }
+
+/** The one line under the big core when an answer has more than its words (D102). */
+internal const val MORE_BELOW = "Ayrıntılar aşağıda · küreyi aşağı çekin"
+
+private val PLAIN_VISUALS = setOf(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.YOK, io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK)
+
+/** Whether an answer has more than its spoken words: cards, details, sources, files, a drawing (D102). */
+internal fun hasMore(t: Turn): Boolean =
+    // A title card only repeats what was said; numbers, lists, steps, quotes and charts are more.
+    t.scenes.any { (it.sahne.gorsel?.tip ?: io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.YOK) !in PLAIN_VISUALS } || !t.detay.isNullOrBlank() ||
+        t.kaynaklar.isNotEmpty() || t.made.isNotEmpty() || t.fileJobs.isNotEmpty() || t.drawing != null ||
+        t.guide != null || t.guideMore.isNotEmpty()
 
 @Composable
 private fun Greeting() {
@@ -810,6 +834,8 @@ private fun Conversation(
     onFeedback: (Long, Boolean) -> Unit,
     onOffer: (Long, Boolean) -> Unit,
     onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
+    decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
+    onOpenDrawing: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     // The watcher lives as long as the screen; it always calls the newest callbacks.
@@ -817,8 +843,25 @@ private fun Conversation(
     val releaseNow by androidx.compose.runtime.rememberUpdatedState(onRelease)
     PageScrollOf(scroll)
     val last = turns.lastOrNull()
-    // Follow the newest answer while it grows; then the scroll is the user's.
+    // Where the newest exchange starts in the list (D102).
+    var latestTop by remember { mutableStateOf<Int?>(null) }
+    var opened by remember { mutableStateOf(false) }
     LaunchedEffect(turns.size, last?.scenes?.size, last?.done) {
+        // The list just came up over a finished answer (pulled down, "Ayrıntılar aşağıda", a picture ready):
+        // its beginning is shown, the chart or the picture first, not the last lines of the details.
+        if (!opened) {
+            opened = true
+            if (last?.done == true) {
+                val top = kotlinx.coroutines.withTimeoutOrNull(1_000) {
+                    androidx.compose.runtime.snapshotFlow { latestTop }.first { it != null }
+                }
+                if (top != null) {
+                    scroll.scrollTo(top)
+                    return@LaunchedEffect
+                }
+            }
+        }
+        // Follow the newest answer while it grows; then the scroll is the user's.
         kotlinx.coroutines.withTimeoutOrNull(1_500) {
             androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) }
         }
@@ -842,13 +885,18 @@ private fun Conversation(
                     }
                     turns.forEach { turn ->
                         key(turn.id) {
-                            TurnView(
-                                turn,
-                                latest = turn === last,
-                                onFeedback = onFeedback,
-                                onOffer = onOffer,
-                                onGuide = onGuide,
-                            )
+                            val latestOne = turn === last
+                            Box(if (latestOne) Modifier.onGloballyPositioned { latestTop = it.positionInParent().y.toInt() } else Modifier) {
+                                TurnView(
+                                    turn,
+                                    latest = latestOne,
+                                    onFeedback = onFeedback,
+                                    onOffer = onOffer,
+                                    onGuide = onGuide,
+                                    decode = decode,
+                                    onOpenDrawing = onOpenDrawing,
+                                )
+                            }
                         }
                     }
                 }
@@ -963,6 +1011,8 @@ private fun TurnView(
     onFeedback: (Long, Boolean) -> Unit,
     onOffer: (Long, Boolean) -> Unit,
     onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
+    decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
+    onOpenDrawing: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -979,8 +1029,9 @@ private fun TurnView(
             }
         }
         if (!turn.done && turn.scenes.isEmpty()) {
-            Text(if (turn.tools.isEmpty()) "…" else "Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 13.sp)
+            Text(turn.working ?: if (turn.tools.isEmpty()) "…" else "Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 13.sp)
         }
+        turn.drawing?.let { DrawingView(it, decode, onOpenDrawing) }
         turn.scenes.forEachIndexed { i, scene -> key(turn.id, i) { if (latest) Appear { SceneCard(scene) } else SceneCard(scene) } }
         turn.detay?.takeIf { it.isNotBlank() && turn.done }?.let {
             Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp)
@@ -997,6 +1048,34 @@ private fun TurnView(
                 FeedbackRow(turn.feedback) { good -> onFeedback(turn.id, good) }
             }
         }
+    }
+}
+
+/** A picture or a clip drawn from the chat (D102), in the message list; "Stüdyo'da aç" to change or save it. */
+@Composable
+private fun DrawingView(
+    scene: io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene,
+    decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap?,
+    onOpen: () -> Unit,
+) {
+    val video = scene.mode == io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_VIDEO && !scene.frames.isNullOrEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val box = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+            .clip(RoundedCornerShape(16.dp)).background(JarvisColors.Surface)
+            .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(16.dp))
+            .semantics { contentDescription = if (video) "Yapılan video" else "Çizilen resim" }
+        if (video) {
+            io.github.ahmetdurmus1218.jarvis.ui.studio.ClipView(scene, decode, box.height(320.dp))
+        } else {
+            val picture = remember(scene.image) { scene.image?.let { runCatching { kotlin.io.encoding.Base64.decode(it) }.getOrNull() }?.let(decode) }
+            if (picture != null) {
+                val ratio = (picture.width.toFloat() / picture.height.coerceAtLeast(1)).coerceIn(0.5f, 2f)
+                androidx.compose.foundation.Image(picture, scene.prompt, box.aspectRatio(ratio), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+            } else {
+                Text("Resim bu cihazda gösterilemedi; Stüdyo'da açın.", color = JarvisColors.TextDim, fontSize = 12.sp)
+            }
+        }
+        OutlinedButton(onClick = onOpen) { Text("Stüdyo'da aç") }
     }
 }
 

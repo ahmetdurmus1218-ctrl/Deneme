@@ -455,8 +455,12 @@ private fun stamp(): String {
 
 /** A clip the video model made (D76), played in a loop from its JPEG frames; tap to pause. */
 @Composable
-private fun StudioVideo(scene: StudioScene, bridge: PlatformBridge, modifier: Modifier) {
-    val frames = remember(scene.frames) { scene.frames.orEmpty().mapNotNull { f -> runCatching { decode64(f) }.getOrNull()?.let { bridge.decodeBitmap(it) } } }
+private fun StudioVideo(scene: StudioScene, bridge: PlatformBridge, modifier: Modifier) = ClipView(scene, bridge::decodeBitmap, modifier)
+
+/** A clip from its JPEG frames, in a loop; tap to pause. Also in the chat (D102). */
+@Composable
+internal fun ClipView(scene: StudioScene, decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier) {
+    val frames = remember(scene.frames) { scene.frames.orEmpty().mapNotNull { f -> runCatching { decode64(f) }.getOrNull()?.let { decode(it) } } }
     var index by remember(scene.frames) { mutableStateOf(0) }
     var playing by remember(scene.frames) { mutableStateOf(true) }
     LaunchedEffect(frames, playing) {

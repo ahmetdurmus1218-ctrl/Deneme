@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class JarvisControllerTest {
@@ -189,12 +190,52 @@ class JarvisControllerTest {
         return JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files), learning = learning, research = research) to learning
     }
 
-    private fun studioSetup(scope: CoroutineScope): JarvisController {
+    private fun studioSetup(
+        scope: CoroutineScope,
+        pictures: io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker? = null,
+    ): JarvisController {
         val bridge = Bridge(Tts(), null)
         val memory = InMemoryMemoryStore()
         val assistant = Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, now), memory, now)
-        val studio = io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel(io.github.ahmetdurmus1218.jarvis.core.studio.Studio(model = { null }, clock = { 0L }))
+        val studio = io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel(
+            io.github.ahmetdurmus1218.jarvis.core.studio.Studio(model = { null }, clock = { 0L }, pictures = { pictures }),
+        )
         return JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files), studio = studio)
+    }
+
+    /**
+     * D102: a picture asked by voice. While it is drawn the big core stays (nothing jumps to the Studio);
+     * when it is ready the message list comes up with the picture in it.
+     */
+    @Test
+    fun aSpokenPictureIsDrawnWithTheBigCoreAndShownInTheChatWhenReady() = runTest {
+        val scope = controllerScope()
+        val c = studioSetup(scope, io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker { _, _, _ ->
+            kotlinx.coroutines.delay(10_000)
+            byteArrayOf(1, 2, 3, 4)
+        })
+        val navs = mutableListOf<GuideNav>()
+        val job = launch { c.guideNav.collect { navs += it } }
+        runCurrent()
+        c.send("bir kedi resmi çiz")
+        advanceTimeBy(5_000)
+        runCurrent()
+        val drawing = c.turns.value.last()
+        assertFalse(drawing.done)
+        assertTrue(drawing.working!!.startsWith(JarvisController.DRAWING), drawing.working)
+        assertFalse(c.typing.value, "the big core stays while the picture is drawn")
+        assertTrue(navs.isEmpty(), "nothing jumps to the Studio")
+        advanceUntilIdle()
+        val ready = c.turns.value.last()
+        assertTrue(ready.done)
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE, ready.drawing?.mode)
+        assertTrue(c.typing.value && c.reveal.value, "ready: the message list shows the picture")
+        assertTrue(navs.isEmpty())
+        // Talking again brings the big core back.
+        c.setTyping(false)
+        assertFalse(c.reveal.value)
+        job.cancel()
+        scope.cancel()
     }
 
     @Test
@@ -206,7 +247,9 @@ class JarvisControllerTest {
         runCurrent()
         c.send("Güneş sistemini çiz")
         advanceUntilIdle()
+        // A 3D scene lives in the Studio: it opens once the drawing is ready (D102), not before.
         assertEquals(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D), navs.single())
+        assertEquals(null, c.turns.value.last().drawing)
         assertEquals("Güneş sistemi", c.studio!!.scene.value?.title)
         assertTrue(c.turns.value.last().done)
         // In the Studio, an edit goes to the drawing; outside it, "Mars'ı mavi yap" is a question like any other.

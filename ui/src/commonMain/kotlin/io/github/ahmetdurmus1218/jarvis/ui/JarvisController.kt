@@ -53,6 +53,10 @@ data class Turn(
     val fileJobs: List<String> = emptyList(),
     /** Files Rick made in this turn (the card offers "Göster"). */
     val made: List<MadeFile> = emptyList(),
+    /** A picture or a clip drawn from the chat (D102): shown in the message list, not only in the Studio. */
+    val drawing: io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene? = null,
+    /** What is being done while the answer is not ready ("Çiziyorum… adım 3/8"). */
+    val working: String? = null,
 )
 
 /** What a guide card asks the app to do (D62). */
@@ -104,7 +108,23 @@ class JarvisController(
     val typing: StateFlow<Boolean> = _typing
 
     /** The chat's text box was used, or the view switched by hand. */
-    fun setTyping(on: Boolean) { _typing.value = on }
+    fun setTyping(on: Boolean) { _typing.value = on; if (!on) _reveal.value = false }
+
+    private val _reveal = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /**
+     * A picture or a clip is ready (D102): the message list comes up to show it, even when the core was pulled
+     * up to stay big. Cleared by what the user does next (talking, pulling the core, switching the view).
+     */
+    val reveal: StateFlow<Boolean> = _reveal
+
+    /** The made thing is shown: the core moves down and the message list comes up. */
+    private fun showResult() {
+        _typing.value = true
+        _reveal.value = true
+    }
+
+    /** A decoded picture for the chat's own views (a drawn picture, a clip's frames). */
+    fun bitmap(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? = bridge.decodeBitmap(bytes)
 
     /**
      * The core pulled up (big) or down (small) by hand (D95). Big stays big while typing until it is pulled
@@ -113,6 +133,7 @@ class JarvisController(
     fun setCoreBig(big: Boolean) {
         settings.update { it.copy(coreBig = big) }
         _typing.value = !big
+        _reveal.value = false
     }
 
     /** Rick is in the notification bar or the tray (D95): it listens and answers as if on screen. */
@@ -151,15 +172,25 @@ class JarvisController(
     /** Draws [text] in the Studio and says what was done; from the chat the Studio tab opens too. */
     fun studioDraw(text: String, openStudio: Boolean = true) {
         val st = studio ?: return
-        _typing.value = true
+        // D102: asked in the chat, the view stays as it is while Rick draws (spoken: the big core) and the
+        // result is shown when it is ready. Drawn from the Studio itself, the core in the chat is small (D94).
+        if (!openStudio) _typing.value = true
         noteActivity()
         stopSpeaking()
         val id = nextId++
-        _turns.value = _turns.value + Turn(id, "🎨 $text", learnable = false)
-        if (openStudio) _guideNav.tryEmit(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D))
+        _turns.value = _turns.value + Turn(id, "🎨 $text", learnable = false, working = DRAWING)
         scope.launch {
+            // What the drawing is at ("adım 3/8"), under the request while it lasts.
+            val progress = launch { st.stage.collect { s -> updateTurn(id) { if (it.done) it else it.copy(working = s?.takeIf { x -> x.isNotBlank() }?.let { x -> "$DRAWING · $x" } ?: DRAWING) } } }
+            // A slow one (a picture on the phone takes minutes): one sentence, so the wait is not silent.
+            val note = launch {
+                kotlinx.coroutines.delay(SLOW_DRAWING_MS)
+                if (openStudio) say("Çiziyorum. Bitince göstereceğim.")
+            }
             val r = runCatching { st.draw(text) }.getOrElse { io.github.ahmetdurmus1218.jarvis.core.studio.Studio.Result(null, "Çizemedim: ${it.message}", io.github.ahmetdurmus1218.jarvis.core.studio.Studio.How.NONE, 0) }
-            studioReply(id, r)
+            progress.cancel()
+            note.cancel()
+            studioReply(id, r, fromChat = openStudio)
         }
     }
 
@@ -177,17 +208,35 @@ class JarvisController(
         }
     }
 
-    private fun studioReply(id: Long, r: io.github.ahmetdurmus1218.jarvis.core.studio.Studio.Result) {
+    private fun studioReply(id: Long, r: io.github.ahmetdurmus1218.jarvis.core.studio.Studio.Result, fromChat: Boolean = false) {
         val title = r.scene?.title?.takeIf { it.isNotBlank() } ?: "Stüdyo"
         val scene = VerifiedScene(Sahne(r.said, io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK, baslik = "🎨 $title")))
+        val mode = r.scene?.mode
+        val picture = r.scene?.takeIf {
+            (mode == io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE || mode == io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_VIDEO) && it.image != null
+        }
         updateTurn(id) {
             it.copy(
-                scenes = listOf(scene), done = true,
+                scenes = listOf(scene), done = true, working = null, drawing = picture,
                 // Nothing drawn without a model: show where models are installed.
                 guide = if (r.how == io.github.ahmetdurmus1218.jarvis.core.studio.Studio.How.NONE) io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS else null,
             )
         }
+        if (fromChat) {
+            when {
+                // D102: a picture or a clip is shown in the chat as soon as it is ready.
+                picture != null -> showResult()
+                // A 3D scene, a diagram or a chart lives in the Studio: it opens with the drawing ready.
+                r.scene != null -> _guideNav.tryEmit(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D))
+            }
+        }
         say(r.said)
+    }
+
+    /** The drawing in the chat opened in the Studio, to change it or to save it. */
+    fun openDrawing() {
+        noteActivity()
+        _guideNav.tryEmit(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D))
     }
 
     /** Is [text] for the drawing, given that the Studio is on screen? */
@@ -600,6 +649,7 @@ class JarvisController(
                         standbyMisses = 0
                         continueAfter = nextId
                         _typing.value = false
+                        _reveal.value = false
                         send(heard.text)
                     }
                 }
@@ -1375,6 +1425,7 @@ class JarvisController(
         stopSpeaking()
         _partial.value = ""
         _typing.value = false
+        _reveal.value = false
         _mode.value = CoreMode.LISTENING
         stt.start(object : SpeechInput.Listener {
             override fun onPartial(text: String) { _partial.value = text }
@@ -1509,6 +1560,10 @@ class JarvisController(
     }
 
     companion object {
+        /** Under a drawing request while it is being drawn (D102). */
+        const val DRAWING = "🎨 Çiziyorum…"
+        /** A drawing not ready by then gets one spoken sentence (D102). */
+        const val SLOW_DRAWING_MS = 2_500L
         /** How long after the app opens Rick starts listening by itself. */
         const val OPEN_LISTEN_DELAY_MS = 700L
         /** How long a feeling stays on Rick's face. */

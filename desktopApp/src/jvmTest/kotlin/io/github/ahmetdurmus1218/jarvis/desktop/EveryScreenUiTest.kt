@@ -133,7 +133,7 @@ class EveryScreenUiTest {
             add("Resim seç" to null)
             if (!phone) add("Ekranı göster" to null)
             add("Kahve falı" to null)
-            add("Günlük brifing" to "Hepsi bu kadar.")
+            add("Günlük brifing" to "Ayrıntılar aşağıda") // D102: spoken; the cards are in the message list
             add("Yapılacaklar" to "YAPILACAKLAR")
             add("Bağlantı" to "BAĞLANTISI")
             add("Ev" to "SİMÜLASYON")

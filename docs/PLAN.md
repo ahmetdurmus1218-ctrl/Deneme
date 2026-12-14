@@ -293,6 +293,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Telefonda MP3 (jump3r, LGPL), MP4 / M4A / WAV, yazı yakma ve dublaj MediaCodec ile; çıktılar İndirilenler/Rick.
   - [x] Sağlık (D101): besin, içecek ve ilaçların faydası / zararı kütüphaneden kaynaklı; tahlil sonuçları
     (PDF, fotoğraf ya da yazılan değerler) aralıklarıyla grafikte ve sesle; acil değerde 112.
+  - [x] Konuşurken yalnız küre (D102): kartlar ve ayrıntı listede; sohbetten istenen resim / video çizilirken küre
+    büyük kalır, bitince sohbette gösterilir; video sohbetten de istenir.
   - [ ] Ses klonlama (Chatterbox, izin kuralıyla) — şimdilik gereken modeli söyler.
   - [ ] Dudak senkronu (Wav2Lip, PC) — şimdilik gereken modeli söyler.
   - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).

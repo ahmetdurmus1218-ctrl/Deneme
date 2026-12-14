@@ -148,6 +148,9 @@ object Guide {
         if (lost.any { n.contains(it) }) return false
         if (Regex(" (ciz|cizer misin|cizsene|ciziver|cizin|cizebilir misin)( |$)| 3d | uc boyutlu | modelle| semasini| semayla| grafigini| grafigi | diyagram").containsMatchIn(n)) return true
         if (Regex(" (resim|resmi|resmini|gorsel|gorseli|gorselini|fotograf|fotografi|fotografini|tablo|tablosu|tablosunu|portre|portresini) (yap|yapar misin|yapsana|olustur|uret)").containsMatchIn(n)) return true
+        // "Koşan bir at videosu yap", "uzayda animasyon oluştur" (D102): made in the Studio, shown in the chat.
+        // Watching or asking about a video ("YouTube'dan video aç", "bu video ne anlatıyor") is not this.
+        if (Regex(" (video|videosu|videosunu|videoyu|animasyon|animasyonu|animasyonunu|klip|klibi|klibini) (\\S+ )?(yap|yapar misin|yapsana|olustur|olusturur musun|uret|hazirla|ciz)").containsMatchIn(n)) return true
         return n.contains(" ciz") && !n.contains(" cizgi")
     }
 

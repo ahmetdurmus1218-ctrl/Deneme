@@ -581,7 +581,7 @@ PHONE_TOOLS = [
     ("Video ve ses", None, True),
     ("Resim seç", None, True),
     ("Kahve falı", None, True),
-    ("Günlük brifing", "Hepsi bu kadar", False),
+    ("Günlük brifing", "Ayrıntılar aşağıda", False),
     ("Yapılacaklar", "YAPILACAKLAR", True),
     ("Bağlantı", "BAĞLANTISI", True),
     ("Ev", "SİMÜLASYON", True),
