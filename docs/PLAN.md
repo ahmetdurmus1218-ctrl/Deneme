@@ -311,3 +311,4 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [ ] Emülatör: Stüdyo'nun 3D çizimi emülatörün yazılım GPU'sunda ekranda boş görünüyor ("the Studio canvas is
     empty"); ev şablonu çiziliyor, yalnız tuval boş. Gerçek telefonda kontrol edilip düzeltilecek.
   - [ ] Telefon ↔ PC özellik denkliği denetimi.
+  - [x] Telefon belleği daralınca dil modeli bırakılır (D104): canlı duvar kağıdı Rick yüzünden kapanmasın.

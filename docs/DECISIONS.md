@@ -2041,3 +2041,18 @@ o ekranın içinde olsun."
 - Testler: `ChatsTest` (başlık, grup, arama, sınırlar, sıkıştırma), `exchangesAreSavedAsChatsThatCanBeOpenedSearchedAndDeleted`,
   `aLongChatGivesTheModelItsSummary` (ortak), `ChatListUiTest` (telefon çekmecesi, PC kenar çubuğu, Stüdyo yanda;
   galeri 60a–60f, 61a–61c), telefonda emülatör adımı "saved chats" (33a–33c).
+
+## D104 — Telefon belleği daralınca Rick dil modelini bırakır (v1.23.0)
+
+Kullanıcı: "Uygulama çalışırken bazen telefonun temadaki fotoğrafını değiştiriyor; sanki çok güç kullandığı için
+telefon ekrandaki ağır görseli kaldırıp sade foto koyuyor."
+
+- **Neden.** Rick'in duvar kağıdını değiştirme izni (`SET_WALLPAPER`) ve böyle bir kodu yok. Ama dil modeli (Gemma 4
+  E2B / E4B, 2,6–4 GB) bir kez yüklenince Rick arka planda beklerken de bellekte kalıyordu ve Android'in "bellek az"
+  uyarısını dinlemiyordu. Bellek daralan telefon da önce başka şeyleri kapatır: hareketli (canlı) duvar kağıdı bunlardan
+  biridir, bazı telefonlar yerine sade bir resim koyar.
+- **Ne yapıldı.** `JarvisApplication` artık `onTrimMemory` (RUNNING_LOW, RUNNING_CRITICAL, BACKGROUND ve üstü) ve
+  `onLowMemory` uyarılarını dinler; o an cevap üretilmiyorsa ve model en az 30 saniyedir kullanılmıyorsa modeli
+  bellekten bırakır (`LiteRtLmEngine.releaseIfIdle`). Rick 5 dakika ekranda görünmezse model yine bırakılır. Cevap
+  sürerken ya da model yüklenirken hiçbir şey bırakılmaz. Bir sonraki soruda model yeniden yüklenir; o ilk cevap birkaç
+  saniye geç gelir. Ne olduğu `RickMemory` etiketiyle günlüğe yazılır.

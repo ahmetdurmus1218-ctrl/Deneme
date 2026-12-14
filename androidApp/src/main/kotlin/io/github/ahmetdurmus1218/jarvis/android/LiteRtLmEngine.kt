@@ -77,7 +77,15 @@ class LiteRtLmEngine(
         if (engine == null) warmScope.launch { runCatching { ensureLoaded() } }
     }
 
-    private suspend fun ensureLoaded(): Engine = lock.withLock {
+    /** When a question last needed the model (uptime ms); see [releaseIfIdle]. */
+    @Volatile private var lastUsed = 0L
+
+    private suspend fun ensureLoaded(): Engine {
+        lastUsed = android.os.SystemClock.uptimeMillis()
+        return loadLocked()
+    }
+
+    private suspend fun loadLocked(): Engine = lock.withLock {
         engine?.let { return it }
         // Speed first: the GPU (with the vision part if it fits there, else text only), then the
         // CPU with text only. Vision on the CPU is loaded later, only when a picture is asked about
@@ -316,6 +324,31 @@ class LiteRtLmEngine(
         }
     }.flowOn(Dispatchers.IO)
 
+    /**
+     * Gives the model's memory (2–4 GB) back to the phone when nothing has asked it for [idleMs] (D104): a
+     * phone short of memory otherwise closes other things first, such as a live wallpaper. Never while an
+     * answer is made or the model loads; the next question loads it again. True when it was freed.
+     */
+    fun releaseIfIdle(idleMs: Long = 30_000): Boolean {
+        if (engine == null || android.os.SystemClock.uptimeMillis() - lastUsed < idleMs) return false
+        if (!lock.tryLock()) return false
+        try {
+            if (engine == null || inUse.get() > 0 || !conversationLock.tryLock()) return false
+            try {
+                closeLive()
+                runCatching { engine?.close() }
+                engine = null
+                visionLoaded = null
+                audioLoaded = false
+            } finally {
+                conversationLock.unlock()
+            }
+            return true
+        } finally {
+            lock.unlock()
+        }
+    }
+
     fun close() {
         closeLive()
         runCatching { engine?.close() }
@@ -381,6 +414,10 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem / 1_073_741_824.0
     }
+
+    /** Frees the loaded model's memory if no question needs it now (D104). */
+    @Synchronized
+    fun release(idleMs: Long = 30_000): Boolean = cached?.releaseIfIdle(idleMs) ?: false
 
     @Synchronized
     fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false): LlmEngine? {
