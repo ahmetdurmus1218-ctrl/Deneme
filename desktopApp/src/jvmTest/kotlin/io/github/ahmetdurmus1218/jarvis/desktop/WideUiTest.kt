@@ -61,7 +61,7 @@ class WideUiTest {
         setContent { Box(Modifier.fillMaxSize().testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
         shot("29a-pc-buyuk-ekran-bekliyor")
-        onNode(hasSetTextAction()).performTextInput("12 çarpı 7 kaç")
+        chatBox().performTextInput("12 çarpı 7 kaç")
         onNodeWithText("Gönder").performClick()
         waitForText("84")
         shot("29b-pc-buyuk-ekran-cevap")
@@ -74,7 +74,7 @@ class WideUiTest {
         waitForText("Hazır · internetsiz")
         // The side panel of a wide window.
         waitForText("SON ÇİZİM")
-        onNode(hasSetTextAction()).performTextInput("Ne yapabilirim burada?")
+        chatBox().performTextInput("Ne yapabilirim burada?")
         onNodeWithText("Gönder").performClick()
         waitForText("Nereden başlamak istersiniz?")
         shot("29-pc-genis-tur")

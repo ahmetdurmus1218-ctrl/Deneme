@@ -75,12 +75,12 @@ class ChatViewsUiTest {
         waitForText("efendim.")
 
         // Typed: the message list, the small core under it.
-        rule.onNode(hasSetTextAction()).performTextInput("12 çarpı 7 sonucunu söyler misin")
+        rule.chatBox().performTextInput("12 çarpı 7 sonucunu söyler misin")
         rule.onNodeWithText("Gönder").performClick()
         waitForText("Sonuç 84 efendim.")
         rule.onNodeWithContentDescription("Konuşmak için dokunun").assertExists()
         rule.waitForIdle()
-        rule.onNode(hasSetTextAction()).performTextInput("Saat kaç?")
+        rule.chatBox().performTextInput("Saat kaç?")
         rule.onNodeWithText("Gönder").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Saat ", substring = true).fetchSemanticsNodes().size >= 2 }
         shot("36a-sohbet-yazili")
@@ -92,14 +92,14 @@ class ChatViewsUiTest {
         shot("36b-sohbet-sesli")
 
         // Drawing: the Studio, with the small core where the microphone button was.
-        rule.onNode(hasSetTextAction()).performTextInput("güneş sistemi çiz")
+        rule.chatBox().performTextInput("güneş sistemi çiz")
         rule.onNodeWithText("Gönder").performClick()
         waitForText("gezegen")
         rule.onNodeWithContentDescription("Stüdyo mikrofonu").assertExists()
         shot("36c-studyo-kucuk-kure")
 
         // Back in the chat the drawing request is a message, the core still small.
-        rule.onNodeWithText("Rick").performClick()
+        rule.backToChat()
         waitForText("🎨 güneş sistemi çiz")
         rule.onNodeWithContentDescription("Konuşmak için dokunun").assertExists()
         shot("36d-sohbet-cizim-sonrasi")
@@ -126,7 +126,7 @@ class ChatViewsUiTest {
             }
         }
         waitForText("efendim.")
-        rule.onNode(hasSetTextAction()).performTextInput("12 çarpı 7 sonucunu söyler misin")
+        rule.chatBox().performTextInput("12 çarpı 7 sonucunu söyler misin")
         rule.onNodeWithText("Gönder").performClick()
         waitForText("Sonuç 84 efendim.")
         val dock = "Konuşmak için dokunun"
@@ -139,7 +139,7 @@ class ChatViewsUiTest {
         rule.onNodeWithContentDescription(dock).performTouchInput { up() }
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty() }
         assertTrue(graph.settings.state.value.coreBig)
-        rule.onNode(hasSetTextAction()).performTextInput("Saat kaç?")
+        rule.chatBox().performTextInput("Saat kaç?")
         rule.onNodeWithText("Gönder").performClick()
         waitForText("› Saat kaç?", substring = false)
         assertTrue(rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty(), "typing keeps it big now")

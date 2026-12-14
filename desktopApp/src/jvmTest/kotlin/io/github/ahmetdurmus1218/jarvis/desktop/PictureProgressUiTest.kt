@@ -115,7 +115,7 @@ class PictureProgressUiTest {
         graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
         rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
-        rule.onNodeWithText("Stüdyo").performClick()
+        rule.openFromMenu("Stüdyo")
         waitForText("✨ En iyi (birkaç dk)")
         shot("29-studyo-resim-secimi")
 
@@ -165,7 +165,7 @@ class PictureProgressUiTest {
         graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
         rule.setContent { Box(Modifier.size(411.dp, 470.dp).testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
-        rule.onNodeWithText("Stüdyo").performClick()
+        rule.openFromMenu("Stüdyo")
         waitForText("En iyi resim modelini indir", substring = true)
         rule.onNode(hasSetTextAction() and hasContentDescription("Stüdyo isteği")).performTextInput("bir ev çiz")
         shot("29e-studyo-kisa-ekran")

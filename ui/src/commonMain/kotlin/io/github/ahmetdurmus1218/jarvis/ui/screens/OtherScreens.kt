@@ -330,6 +330,7 @@ fun SettingsScreen(
         if (page.shows(SettingsPage.PRIVACY)) {
             Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
             Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }
+            Toggle("Sohbetleri kaydet (şifreli, yalnız bu cihazda; ☰ menüsünde listelenir)", s.saveChats) { v -> settings.update { it.copy(saveChats = v) } }
         }
         if (page.shows(SettingsPage.VOICE)) {
             Text("Ses tanıma: ${bridge.speechInput?.engineName ?: "yok"}", color = JarvisColors.TextDim, fontSize = 12.sp)

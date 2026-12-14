@@ -82,6 +82,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -140,6 +141,10 @@ fun ChatScreen(
     onEmergency: (() -> Unit)? = null,
     /** The ＋ button next to the text box (D87): every tool in one sheet. Replaces 🆘, 📷 and ☰. */
     onTools: (() -> Unit)? = null,
+    /** ☰ at the top left (D103): the chats, the Studio and Ayarlar; null where the menu is always shown (PC). */
+    onMenu: (() -> Unit)? = null,
+    /** Where ☰ is, for the guide's "Yerini göster". */
+    onMenuBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     val turns by controller.turns.collectAsState()
     val mode by controller.mode.collectAsState()
@@ -164,6 +169,9 @@ fun ChatScreen(
     ) {
     Column(Modifier.fillMaxSize().hudBackground(accent)) {
         StatusBar(
+            // The sidebar already shows the menu on a wide window.
+            onMenu = onMenu.takeUnless { io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar.current },
+            onMenuBounds = onMenuBounds,
             mode = mode,
             compact = compact,
             onView = if (turns.isEmpty() && !compact) null else ({ controller.setCoreBig(compact) }),
@@ -379,7 +387,7 @@ private fun InputBar(
                 value = input,
                 onValueChange = onInput,
                 // Only the moment the box is entered: a voice turn later brings the big core back even if it kept the focus.
-                modifier = m.onFocusChanged { if (it.isFocused) onFocus() },
+                modifier = m.onFocusChanged { if (it.isFocused) onFocus() }.semantics { contentDescription = MESSAGE_BOX },
                 placeholder = { Text("${AssistantName.SHORT}'e yazın…", color = JarvisColors.TextDim, maxLines = 1) },
                 singleLine = true,
                 shape = RoundedCornerShape(22.dp),
@@ -495,6 +503,8 @@ private fun VisionButton(vision: VisionActions, typed: String, controller: Jarvi
  */
 @Composable
 private fun StatusBar(
+    onMenu: (() -> Unit)?,
+    onMenuBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     mode: CoreMode,
     compact: Boolean,
     onView: (() -> Unit)?,
@@ -502,7 +512,15 @@ private fun StatusBar(
     listening: Boolean,
     onHandsFree: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = if (onMenu != null) 6.dp else 18.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onMenu != null) {
+            Text(
+                "☰", color = JarvisColors.Text, fontSize = 22.sp,
+                modifier = Modifier.onGloballyPositioned { onMenuBounds(it.boundsInRoot()) }
+                    .clip(CircleShape).clickable(onClick = onMenu)
+                    .semantics { contentDescription = "Menü" }.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
         Column(Modifier.weight(1f)) {
             // With the sidebar (a wide window) the name is already at its top.
             if (!io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar.current) {
@@ -720,6 +738,9 @@ private fun Stage(
     }
     }
 }
+
+/** What the chat's text box is called for screen readers (and tests). */
+const val MESSAGE_BOX = "Mesaj kutusu"
 
 /** The one line under the big core when an answer has more than its words (D102). */
 internal const val MORE_BELOW = "Ayrıntılar aşağıda · küreyi aşağı çekin"
@@ -1032,6 +1053,7 @@ private fun TurnView(
             Text(turn.working ?: if (turn.tools.isEmpty()) "…" else "Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 13.sp)
         }
         turn.drawing?.let { DrawingView(it, decode, onOpenDrawing) }
+        if (turn.inStudio && turn.done) OutlinedButton(onClick = onOpenDrawing) { Text("🎨 Stüdyo'da aç") }
         turn.scenes.forEachIndexed { i, scene -> key(turn.id, i) { if (latest) Appear { SceneCard(scene) } else SceneCard(scene) } }
         turn.detay?.takeIf { it.isNotBlank() && turn.done }?.let {
             Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp)

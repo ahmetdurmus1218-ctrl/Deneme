@@ -1,0 +1,221 @@
+package io.github.ahmetdurmus1218.jarvis.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.ahmetdurmus1218.jarvis.core.AssistantName
+import io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry
+import io.github.ahmetdurmus1218.jarvis.core.chat.Chats
+import io.github.ahmetdurmus1218.jarvis.core.time.NowProvider
+import io.github.ahmetdurmus1218.jarvis.ui.JarvisController
+import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
+
+/** Where the menu's rows are, for the guide's "Yerini göster". */
+enum class MenuSpot { STUDIO, SETTINGS }
+
+/**
+ * The menu of the one chat screen (D103), like the sidebar of ChatGPT or Claude: "Yeni sohbet", a search, the
+ * saved chats by day, the Studio, and Ayarlar at the bottom. On the PC it stays on the left; on a phone it
+ * slides in from ☰.
+ */
+@Composable
+fun ChatListPanel(
+    controller: JarvisController,
+    /** What is open next to it ("Stüdyo" / "Ayarlar" lit), null for the chat. */
+    open: MenuSpot?,
+    onNewChat: () -> Unit,
+    onOpenChat: (String) -> Unit,
+    onStudio: () -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSpot: (MenuSpot, Rect) -> Unit = { _, _ -> },
+) {
+    val entries by controller.chatList.collectAsState()
+    val current by controller.chatId.collectAsState()
+    var query by remember { mutableStateOf("") }
+    // A search reads the chats themselves; done once per query, not on every frame.
+    val shown = remember(query, entries) { if (query.isBlank()) entries else controller.searchChats(query) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var askDeleteAll by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxHeight().background(JarvisColors.Surface).padding(horizontal = 10.dp, vertical = 12.dp)) {
+        Text(
+            AssistantName.DOTTED, color = JarvisColors.Cyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+            letterSpacing = 3.sp, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+        )
+        io.github.ahmetdurmus1218.jarvis.ui.components.OfflinePill(Modifier.padding(start = 6.dp, bottom = 12.dp))
+        MenuRow("＋", "Yeni sohbet", lit = false, bold = true, onClick = onNewChat)
+        MenuRow("🎨", "Stüdyo", lit = open == MenuSpot.STUDIO, modifier = Modifier.onGloballyPositioned { onSpot(MenuSpot.STUDIO, it.boundsInRoot()) }, onClick = onStudio)
+        Spacer(Modifier.height(8.dp))
+        // The search box.
+        Box(
+            Modifier.fillMaxWidth().background(JarvisColors.SurfaceHigh, RoundedCornerShape(12.dp))
+                .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            if (query.isEmpty()) Text("🔍 Sohbetlerde ara", color = JarvisColors.TextDim, fontSize = 13.sp)
+            BasicTextField(
+                query, { query = it }, singleLine = true,
+                textStyle = TextStyle(color = JarvisColors.Text, fontSize = 13.sp),
+                cursorBrush = SolidColor(JarvisColors.Cyan),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Sohbetlerde ara" },
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            if (!controller.keepsChats || !controller.settings.state.value.saveChats) {
+                Text("Sohbetler kaydedilmiyor (Ayarlar → Gizlilik).", color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+            } else if (shown.isEmpty()) {
+                Text(
+                    if (query.isBlank()) "Henüz kayıtlı sohbet yok. Konuştuklarınız burada sohbet sohbet durur." else "Bulunamadı.",
+                    color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp),
+                )
+            }
+            val now = NowProvider.System.now()
+            val dayStart = now.epochMillis - ((now.hour * 60L + now.minute) * 60_000L)
+            var lastGroup: String? = null
+            shown.forEach { e ->
+                val g = Chats.group(e.updated, now.epochMillis, dayStart)
+                if (g != lastGroup) {
+                    Text(g, color = JarvisColors.TextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp))
+                    lastGroup = g
+                }
+                ChatRow(
+                    e, selected = e.id == current && open == null,
+                    menuOpen = menuFor == e.id,
+                    renaming = renaming == e.id,
+                    onOpen = { menuFor = null; onOpenChat(e.id) },
+                    onMenu = { menuFor = if (menuFor == e.id) null else e.id },
+                    onRename = { renaming = e.id; menuFor = null },
+                    onRenamed = { t -> controller.renameChat(e.id, t); renaming = null },
+                    onDelete = { controller.deleteChat(e.id); menuFor = null },
+                )
+            }
+            if (entries.isNotEmpty() && query.isBlank()) {
+                Spacer(Modifier.height(10.dp))
+                if (askDeleteAll) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Hepsi silinsin mi?", color = JarvisColors.Amber, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        TextButton(onClick = { controller.deleteAllChats(); askDeleteAll = false }) { Text("Evet, sil", color = JarvisColors.Red, fontSize = 12.sp) }
+                        TextButton(onClick = { askDeleteAll = false }) { Text("Vazgeç", fontSize = 12.sp) }
+                    }
+                } else {
+                    TextButton(onClick = { askDeleteAll = true }) { Text("Tüm sohbetleri sil", color = JarvisColors.TextDim, fontSize = 12.sp) }
+                }
+            }
+        }
+        MenuRow("⚙", "Ayarlar", lit = open == MenuSpot.SETTINGS, modifier = Modifier.onGloballyPositioned { onSpot(MenuSpot.SETTINGS, it.boundsInRoot()) }, onClick = onSettings)
+    }
+}
+
+@Composable
+private fun MenuRow(icon: String, label: String, lit: Boolean, bold: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (lit) JarvisColors.Cyan.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(icon, fontSize = 15.sp, modifier = Modifier.width(26.dp))
+        Text(label, color = JarvisColors.Text, fontSize = 14.sp, fontWeight = if (bold || lit) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}
+
+@Composable
+private fun ChatRow(
+    e: ChatEntry,
+    selected: Boolean,
+    menuOpen: Boolean,
+    renaming: Boolean,
+    onOpen: () -> Unit,
+    onMenu: () -> Unit,
+    onRename: () -> Unit,
+    onRenamed: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(if (selected) JarvisColors.SurfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
+                .clickable(onClick = onOpen).padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (renaming) {
+                var t by remember { mutableStateOf(e.title) }
+                BasicTextField(
+                    t, { t = it }, singleLine = true,
+                    textStyle = TextStyle(color = JarvisColors.Text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(JarvisColors.Cyan),
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "Sohbetin yeni adı" },
+                )
+                TextButton(onClick = { onRenamed(t) }) { Text("Tamam", fontSize = 12.sp) }
+            } else {
+                Text(
+                    e.title, color = if (selected) JarvisColors.Text else JarvisColors.Text.copy(alpha = 0.85f), fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "⋯", color = JarvisColors.TextDim, fontSize = 16.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onMenu)
+                        .semantics { contentDescription = "Sohbet seçenekleri: ${e.title}" }.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (menuOpen) {
+            Row(Modifier.padding(start = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(onClick = onRename) { Text("Yeniden adlandır", fontSize = 12.sp) }
+                TextButton(onClick = onDelete) { Text("Sil", color = JarvisColors.Red, fontSize = 12.sp) }
+            }
+        }
+    }
+}
+
+/** The phone's ☰ menu: the same list sliding in over the chat; a tap beside it closes it. */
+@Composable
+fun ChatDrawer(onClose: () -> Unit, content: @Composable (Modifier) -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f))
+                .clickable(interactionSource = null, indication = null, onClick = onClose)
+                .semantics { contentDescription = "Menüyü kapat" },
+        )
+        content(Modifier.fillMaxWidth(0.84f).align(Alignment.CenterStart))
+    }
+}

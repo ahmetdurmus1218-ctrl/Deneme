@@ -30,6 +30,9 @@ object Turkish {
         return sb.toString()
     }
 
+    /** The first letter in Turkish capitals: "istanbul'a git" → "İstanbul'a git". */
+    fun capitalizeFirst(text: String): String = if (text.isEmpty()) text else uppercase(text.take(1)) + text.drop(1)
+
     /**
      * Normalizes text for command matching: Turkish lowercase, folds Turkish letters to ASCII
      * (ç→c, ğ→g, ı→i, ö→o, ş→s, ü→u, plus circumflex vowels), turns apostrophes into nothing,

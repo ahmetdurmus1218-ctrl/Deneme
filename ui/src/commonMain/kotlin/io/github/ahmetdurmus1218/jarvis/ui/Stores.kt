@@ -97,6 +97,8 @@ data class Settings(
     val listenOnOpen: Boolean = true,
     /** Learning from corrections / likes and reading while idle (all on the device). */
     val selfLearning: Boolean = true,
+    /** Conversations are kept as a chat list (D103), encrypted on the device. Off: nothing is kept after closing. */
+    val saveChats: Boolean = true,
 )
 
 private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -121,6 +123,71 @@ class SettingsStore(private val files: AppFiles) {
     private companion object {
         const val FILE = "settings.json"
         const val DESIGN = 5
+    }
+}
+
+/**
+ * The saved chats (D103): one encrypted file per chat and a list of them. Only this device; nothing is sent
+ * anywhere. Written after every finished exchange.
+ */
+class ChatStore(private val files: AppFiles, private val clock: () -> Long = { io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().epochMillis }) {
+    private val _entries = MutableStateFlow(loadIndex())
+    /** The chat list, newest first. */
+    val entries: StateFlow<List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry>> = _entries.asStateFlow()
+
+    private fun loadIndex(): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> =
+        files.read(INDEX)?.let { runCatching { json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry.serializer()), it) }.getOrNull() }
+            .orEmpty().sortedByDescending { it.updated }
+
+    fun now(): Long = clock()
+
+    fun load(id: String): io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat? =
+        files.read(file(id))?.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString(io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat.serializer(), it) }.getOrNull() }
+
+    fun save(chat: io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat) {
+        files.write(file(chat.id), json.encodeToString(io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat.serializer(), chat))
+        val entry = io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry(chat.id, chat.title, chat.updated, chat.turns.size)
+        var list = (listOf(entry) + _entries.value.filter { it.id != chat.id }).sortedByDescending { it.updated }
+        // The oldest go once there are too many.
+        list.drop(io.github.ahmetdurmus1218.jarvis.core.chat.Chats.MAX_CHATS).forEach { files.write(file(it.id), "") }
+        list = list.take(io.github.ahmetdurmus1218.jarvis.core.chat.Chats.MAX_CHATS)
+        writeIndex(list)
+    }
+
+    fun rename(id: String, title: String) {
+        val chat = load(id) ?: return
+        val clean = title.trim().take(io.github.ahmetdurmus1218.jarvis.core.chat.Chats.TITLE_CHARS * 2).ifEmpty { return }
+        save(chat.copy(title = clean))
+    }
+
+    fun delete(id: String) {
+        files.write(file(id), "")
+        writeIndex(_entries.value.filter { it.id != id })
+    }
+
+    fun deleteAll() {
+        _entries.value.forEach { files.write(file(it.id), "") }
+        writeIndex(emptyList())
+    }
+
+    /** Chats whose title or words match [query], newest first. */
+    fun search(query: String): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> {
+        if (query.isBlank()) return _entries.value
+        return _entries.value.filter { e ->
+            io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(e.title).contains(io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(query).trim()) ||
+                load(e.id)?.let { io.github.ahmetdurmus1218.jarvis.core.chat.Chats.matches(it, query) } == true
+        }
+    }
+
+    private fun writeIndex(list: List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry>) {
+        _entries.value = list
+        files.write(INDEX, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry.serializer()), list))
+    }
+
+    private fun file(id: String) = "chat-$id.json"
+
+    private companion object {
+        const val INDEX = "chats.json"
     }
 }
 

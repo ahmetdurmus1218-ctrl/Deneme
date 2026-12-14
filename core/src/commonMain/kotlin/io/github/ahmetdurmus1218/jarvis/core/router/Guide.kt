@@ -9,7 +9,10 @@ import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
  */
 object Guide {
 
-    /** The three tabs, in the order of the bottom bar (index = position, 0-based). D87: tools went under ＋. */
+    /**
+     * Where a place is: the chat itself, the Studio or Ayarlar. D87 had them as three tabs; since D103 the chat
+     * is the one screen and the other two open from the ☰ menu (on the PC, the list on the left).
+     */
     enum class Tab(val label: String, val dative: String) { RICK("Rick", "Rick'e"), STUDIO("Stüdyo", "Stüdyo'ya"), SETTINGS("Ayarlar", "Ayarlar'a") }
 
     /**
@@ -45,17 +48,24 @@ object Guide {
         /** "Stüdyo → Fotoğraftan", "Rick → Yapılacaklar", "Ayarlar → Görünüm". */
         val path: String get() = if (section == null) tab.label else "${tab.label} → $section"
 
-        /** Spoken steps to get there by hand ("Alttaki 2. sekmeye dokunun…"). */
+        /**
+         * Spoken steps to get there by hand. D103: no tab bar any more; the chat is the screen, the ☰ menu (on the
+         * PC the list on the left) has the chats, the Studio and Ayarlar.
+         */
         fun steps(): List<String> = buildList {
-            add("Alttaki ${tab.ordinal + 1}. sekmeye, ${tab.dative} dokunun.")
-            section?.let { sec ->
-                add(
-                    when (tab) {
-                        Tab.RICK -> "Sonra yazı kutusunun yanındaki ＋ düğmesine, oradan \"$sec\" satırına dokunun."
-                        Tab.STUDIO -> "Sonra yazı kutusunun üstündeki \"$sec\" düğmesine dokunun."
-                        Tab.SETTINGS -> "Sonra \"$sec\" satırına dokunun."
-                    },
+            when (tab) {
+                Tab.RICK -> add(
+                    if (section == null) "Sohbet ekranında yazın ya da mikrofona dokunup konuşun."
+                    else "Yazı kutusunun yanındaki ＋ düğmesine, oradan \"$section\" satırına dokunun.",
                 )
+                Tab.STUDIO -> {
+                    add("Sol üstteki ☰ menüsünü açın (PC'de solda durur), oradan \"Stüdyo\"ya dokunun.")
+                    section?.let { add("Sonra yazı kutusunun üstündeki \"$it\" düğmesine dokunun.") }
+                }
+                Tab.SETTINGS -> {
+                    add("Sol üstteki ☰ menüsünü açın (PC'de solda durur), en alttaki \"Ayarlar\"a dokunun.")
+                    section?.let { add("Sonra \"$it\" satırına dokunun.") }
+                }
             }
         }
     }

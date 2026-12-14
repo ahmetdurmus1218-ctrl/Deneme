@@ -57,6 +57,8 @@ data class Turn(
     val drawing: io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene? = null,
     /** What is being done while the answer is not ready ("Çiziyorum… adım 3/8"). */
     val working: String? = null,
+    /** A 3D scene, a diagram or a chart was drawn: the card offers "Stüdyo'da aç" (D103). */
+    val inStudio: Boolean = false,
 )
 
 /** What a guide card asks the app to do (D62). */
@@ -86,6 +88,8 @@ class JarvisController(
     private val netLog: NetworkLogStore? = null,
     /** The Studio (D61): drawing requests in the chat are drawn there. Null: no Studio (tests). */
     val studio: io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel? = null,
+    /** The saved chats (D103); null: nothing is kept (tests, or a screen without a list). */
+    private val chats: ChatStore? = null,
 ) {
     private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
     /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
@@ -218,6 +222,7 @@ class JarvisController(
         updateTurn(id) {
             it.copy(
                 scenes = listOf(scene), done = true, working = null, drawing = picture,
+                inStudio = picture == null && r.scene != null,
                 // Nothing drawn without a model: show where models are installed.
                 guide = if (r.how == io.github.ahmetdurmus1218.jarvis.core.studio.Studio.How.NONE) io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS else null,
             )
@@ -348,7 +353,25 @@ class JarvisController(
     /** After 👎: the next message is the right answer for this turn. */
     private var correctionFor: Long? = null
 
+    // D103: the chat on screen, as it is saved (declared before init, like the state above).
+    private var chat: io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat? = null
+    private val savedTurns = mutableSetOf<Long>()
+    private val chatLock = kotlinx.coroutines.sync.Mutex()
+    private var compactJob: Job? = null
+    /** Changes with "Yeni sohbet" or another chat opened: a save still on its way then belongs to no chat. */
+    private var chatGen = 0
+    private val _chatId = MutableStateFlow<String?>(null)
+    /** The id of the chat on screen; null for a new one not yet saved. */
+    val chatId: StateFlow<String?> = _chatId.asStateFlow()
+    /** The saved chats, newest first. */
+    val chatList: StateFlow<List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry>> =
+        chats?.entries ?: MutableStateFlow(emptyList<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry>()).asStateFlow()
+    /** Whether this screen keeps a chat list at all. */
+    val keepsChats: Boolean get() = chats != null
+
     init {
+        // Every finished exchange goes into the chat it belongs to (D103).
+        if (chats != null) scope.launch { _turns.collect { keep(it) } }
         // Never stuck: an answer that takes far too long, or a microphone left open, is ended by itself.
         scope.launch {
             _mode.collectLatest { m ->
@@ -723,13 +746,132 @@ class JarvisController(
      * produce, but only what was said (no cards, details or sources): every token here is read again
      * before each answer, so a short history means a faster answer.
      */
-    private fun history(): List<ChatMessage> = _turns.value.filter { it.done && it.error == null && !it.interrupted }.takeLast(HISTORY_TURNS).flatMap { t ->
-        val said = t.scenes.map { it.sahne.ses }.filter { it.isNotBlank() }
-        listOf(
-            ChatMessage(Role.USER, t.user),
-            ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(said.map { Sahne(it) }))),
+    private fun history(): List<ChatMessage> {
+        // A long chat (D103): what came before the last exchanges, in a few lines.
+        val summary = chat?.takeIf { it.summarized > 0 && it.summary.isNotBlank() }?.summary
+        val before = if (summary == null) emptyList() else listOf(
+            ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.asContext(summary)),
+            ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(listOf(Sahne("Tamam, aklımda."))))),
         )
+        return before + _turns.value.filter { it.done && it.error == null && !it.interrupted }.takeLast(HISTORY_TURNS).flatMap { t ->
+            val said = t.scenes.map { it.sahne.ses }.filter { it.isNotBlank() }
+            listOf(
+                ChatMessage(Role.USER, t.user),
+                ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(said.map { Sahne(it) }))),
+            )
+        }
     }
+
+    // ---- Saved chats (D103) ----
+
+    /** Finished exchanges not yet saved go into the chat on screen; a long chat is summarised once Rick is idle. */
+    private fun keep(list: List<Turn>) {
+        val store = chats ?: return
+        if (!settings.state.value.saveChats) return
+        val fresh = list.filter { it.done && !it.interrupted && it.id !in savedTurns && it.user.isNotBlank() && !it.user.startsWith("👏") }
+        if (fresh.isEmpty()) return
+        fresh.forEach { savedTurns += it.id }
+        val gen = chatGen
+        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val saved = chatLock.withLockSafe {
+                if (gen != chatGen) return@withLockSafe null
+                val now = store.now()
+                var c = chat ?: io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat(newChatId(now), io.github.ahmetdurmus1218.jarvis.core.chat.Chats.NEW, now, now)
+                for (t in fresh) c = io.github.ahmetdurmus1218.jarvis.core.chat.Chats.append(c, t.toSaved(now), now)
+                chat = c
+                _chatId.value = c.id
+                store.save(c)
+                c
+            }
+            if (saved != null && io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.needs(saved)) compactLater(store)
+        }
+    }
+
+    private suspend fun <T> kotlinx.coroutines.sync.Mutex.withLockSafe(block: suspend () -> T): T {
+        lock()
+        try { return block() } finally { unlock() }
+    }
+
+    private fun compactLater(store: ChatStore) {
+        if (compactJob?.isActive == true) return
+        compactJob = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            // The model is shared: it summarises only while Rick is not answering.
+            while (_mode.value != CoreMode.IDLE || queued > 0) delay(500)
+            val before = chat ?: return@launch
+            val done = io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.compact(before, factModel())
+            chatLock.withLockSafe {
+                val now = chat
+                if (now != null && now.id == done.id && done.summarized > now.summarized) {
+                    chat = now.copy(summary = done.summary, summarized = done.summarized)
+                    store.save(chat!!)
+                }
+            }
+        }
+    }
+
+    private fun newChatId(now: Long): String = "${now.toString(36)}${kotlin.random.Random.nextInt(36 * 36 * 36).toString(36)}"
+
+    private fun Turn.toSaved(now: Long) = io.github.ahmetdurmus1218.jarvis.core.chat.SavedTurn(
+        user = user, scenes = scenes.map { it.sahne }, detay = detay, kaynaklar = kaynaklar, drawing = drawing,
+        made = made.map { io.github.ahmetdurmus1218.jarvis.core.chat.SavedFile(it.name, it.where) }, at = now, inStudio = inStudio,
+    )
+
+    /** A new, empty chat ("Yeni sohbet"); the one on screen stays in the list. */
+    fun newChat() {
+        stopEverything()
+        compactJob?.cancel()
+        chatGen++
+        chat = null
+        _chatId.value = null
+        savedTurns.clear()
+        givenFile = null
+        _turns.value = emptyList()
+        _reveal.value = false
+        noteActivity()
+    }
+
+    /** A saved chat back on screen, every exchange as it was; Rick goes on from its summary and last turns. */
+    fun openChat(id: String) {
+        val store = chats ?: return
+        val saved = store.load(id) ?: return
+        stopEverything()
+        compactJob?.cancel()
+        chatGen++
+        savedTurns.clear()
+        givenFile = null
+        val restored = saved.turns.map { t ->
+            val tid = nextId++
+            savedTurns += tid
+            Turn(
+                tid, t.user, scenes = t.scenes.map { VerifiedScene(it) }, detay = t.detay, kaynaklar = t.kaynaklar, done = true,
+                drawing = t.drawing, made = t.made.map { MadeFile(it.name, it.where) }, inStudio = t.inStudio,
+            )
+        }
+        chat = saved
+        _chatId.value = saved.id
+        _turns.value = restored
+        // A chat is read: the message list.
+        _typing.value = true
+        noteActivity()
+    }
+
+    fun deleteChat(id: String) {
+        chats?.delete(id)
+        if (chat?.id == id) newChat()
+    }
+
+    fun renameChat(id: String, title: String) {
+        chats?.rename(id, title)
+        if (chat?.id == id) chat = chats?.load(id)
+    }
+
+    fun deleteAllChats() {
+        chats?.deleteAll()
+        newChat()
+    }
+
+    /** Chats whose title or words match [query]. */
+    fun searchChats(query: String): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> = chats?.search(query).orEmpty()
 
     /**
      * A question about a picture (camera snapshot, screenshot, image file). Shown as a normal turn;
@@ -1099,8 +1241,8 @@ class JarvisController(
             val tour = io.github.ahmetdurmus1218.jarvis.core.router.Guide.tour
             showGuide(
                 clean, null, tour,
-                "Kısaca: Rick sekmesinde konuşursunuz, Stüdyo'da sesle ya da fotoğraftan 3D çizim, şema ve grafik yaparım, " +
-                    "yazı kutusunun yanındaki ＋ düğmesinde kamera, kitaplık ve diğer araçlar var, Ayarlar'da modeller, hafıza ve gizlilik. Birine dokunun, açayım.",
+                "Kısaca: bu sohbet ekranında konuşursunuz; çizim, resim, video, dosya işleri de burada olur. ☰ menüsünde eski sohbetler, Stüdyo ve Ayarlar; " +
+                    "yazı kutusunun yanındaki ＋ düğmesinde kamera, kitaplık ve diğer araçlar. Birine dokunun, açayım.",
             )
             return
         }
