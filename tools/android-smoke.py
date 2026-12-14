@@ -565,6 +565,15 @@ SETTINGS_PAGES = [
 ]
 
 
+# The grey line under each Ayarlar row (SettingsPage.note): seeing one means the list is showing.
+SETTINGS_NOTES = {
+    "Hangi dil modeli, ne kadar düşünsün", "İndir, doğrula, sil", "Rick'in sesi, konuşma hızı, mikrofon",
+    "Tema, Rick'in yüzü, ekranda Rick", "Uyku, alkış ve uyanma", "Rick'in sizin hakkınızda hatırladıkları",
+    "Seviyesi ve dersleri", "PDF, TXT ve MD belgeleriniz", "Rick'in her internet isteği",
+    "İnternet teklifleri, güvenlik duvarı", "Hız, kapanma nedenleri, sürüm",
+}
+
+
 def every_place():
     """Each tool, each Ayarlar page, both chat views and the notification bar, on the real phone."""
     step("every tool under ＋ opens and the back key comes back")
@@ -595,7 +604,8 @@ def every_place():
         wait_for(text_has(expect), f"{title} page content")
         shot(f"31{chr(ord('a') + i)}-ayar-{i}")
         tap(wait_for(lambda n: label(n) in ("‹ Ayarlar", "Geri: Ayarlar"), "‹ Ayarlar"))
-        wait_for(text_is("Tam offline mod"), "Ayarlar list")
+        # Back on the list: one of the rows' notes is on screen (where the list is scrolled to varies).
+        wait_for(lambda n: label(n) in SETTINGS_NOTES, "Ayarlar list")
         check_no_crash()
 
     step("chat: messages ⇄ big core, and a flick up puts Rick in the notification bar (D94, D95)")
