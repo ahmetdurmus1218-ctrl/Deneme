@@ -29,7 +29,7 @@ import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.TargetDataLine
 
 /** Whisper small through sherpa-onnx's Java API, fully on this computer. Keep one instance: loading takes a few seconds. */
-class JvmWhisperTranscriber(val paths: WhisperFiles) : AutoCloseable {
+class JvmWhisperTranscriber(val paths: WhisperFiles, val language: String = "tr") : AutoCloseable {
     private val recognizer = OfflineRecognizer(
         OfflineRecognizerConfig.builder()
             .setFeatureConfig(FeatureConfig.builder().setSampleRate(UtteranceCapture.SAMPLE_RATE).setFeatureDim(80).build())
@@ -39,7 +39,7 @@ class JvmWhisperTranscriber(val paths: WhisperFiles) : AutoCloseable {
                         OfflineWhisperModelConfig.builder()
                             .setEncoder(paths.encoder)
                             .setDecoder(paths.decoder)
-                            .setLanguage("tr")
+                            .setLanguage(language)
                             .setTask("transcribe")
                             .build(),
                     )
@@ -214,6 +214,31 @@ class DesktopWhisperSpeechInput(
     }
 
     override val canTranscribe: Boolean get() = isAvailable()
+
+    /** Another language's recognizer (a video to dub), loaded only for that job (D100). */
+    private var foreign: JvmWhisperTranscriber? = null
+
+    override suspend fun transcribe(samples: FloatArray, language: String): String? {
+        if (language == "tr") return transcribe(samples)
+        val paths = installedFiles() ?: return null
+        return try {
+            val t = loadLock.withLock {
+                foreign?.takeIf { it.paths == paths && it.language == language } ?: run {
+                    foreign?.close()
+                    withContext(Dispatchers.Default) { JvmWhisperTranscriber(paths, language) }.also { foreign = it }
+                }
+            }
+            decodeLock.withLock { withContext(Dispatchers.Default) { t.transcribe(samples) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override suspend fun releaseExtra() {
+        loadLock.withLock { foreign?.close(); foreign = null }
+    }
 
     override suspend fun transcribe(samples: FloatArray): String? {
         val paths = installedFiles() ?: return null

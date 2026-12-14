@@ -1930,3 +1930,60 @@ ekranda hiçbir şey yazmıyordu ve yazgı açılamazsa ses listede durmaya deva
   tiz olmalı. Ayrı bir test yazgıyı bozuk grafikle açar: cümle başka sesle söylenmeli, rapor nedeni yazmalı.
 
 **Denenemeyen:** kullanıcının telefonu ve Windows PC'si. Yeni sürümde ▶'ye basınca çıkan yazıyı söylemesi nedeni gösterir.
+
+## D99 — Her şeyi yapan tek Rick: yol haritası ve kurallar (2026-12-14)
+
+Kullanıcı yerelde yapılabilecekler araştırmasını (altyazı, ses klonlama, dublaj, APK, müzik, dudak senkronu, kendini
+eğitme) okuyup sırayı onayladı ve ekledi: tek arayüz, modeller yalnız istenince devreye girsin, dosya atınca özetleme,
+ses çıkarma, MP3 / MP4, slayt / intro videosu; "bende yok, yapamıyorum" denmesin. Sıra `docs/PLAN.md`'de.
+
+**Kurallar (her yeni yetenek için)**
+- **Tek arayüz:** yeni ekran yok. İş sohbetten ya da ＋'dan istenir; sonuç sohbette kart olarak gelir.
+- **İstenince yüklenir:** her model yalnız istendiği iş için belleğe alınır, iş bitince bırakılır. Boşta duran Rick'in
+  belleği büyümez.
+- **"Yapamıyorum" yerine yol:** Rick bir işin hangi modeli gerektirdiğini bilir. Model yoksa adını, boyutunu, süresini
+  söyler ve onayla indirmeyi teklif eder. Yapamayacağı bir işi yapmış gibi göstermez, uydurmaz (bölüm 1).
+- **Güvenlik:** yalnız veri biçimleri (GGUF, ONNX, safetensors, json); `.pt` pickle, Python, `trust_remote_code` yok.
+  Her dosya SHA-256 kilitli, internete çıkış onayla. Ses klonlama yalnız kullanıcının kendi sesi ya da izinli ses.
+  Kendini eğitme varsayılan kapalı, düğmeyle açılır, sınavı geçmeyen model kullanılmaz.
+
+## D100 — Dosya ver: tek arayüzde dosya işleri, telefon ve PC (v1.22.0)
+
+Kullanıcı: "Dosya attığımda bunu özetle, sesini çıkar, MP3 yap, MP4 yap, slayt ya da intro üret… bende yok, yapamıyorum
+diyememeli." Yeni ekran yok: dosya sohbete gelir ("📎 tatil.mp4"), Rick türüne uyan işleri çip olarak önerir, kullanıcı
+çipe basar ya da cümleyle söyler ("sesini mp3 yap", "Türkçe dublaj yap"). Dosyadan sonraki ilk cümle o dosya içindir.
+
+**Nasıl**
+- `:core` yalnız planlar (`FileTasks`, `Subtitles`, `CueTranslation`, `SlidePlan`, `DubTrack`); medya işi cihazındır
+  (`FileWorks`). Dinleme Whisper, çeviri ve slayt planı yerel dil modeli, ses Rick'in sesi.
+- **PC:** kilitli FFmpeg (BtbN LGPL 9.1), her zaman `-nostdin -protocol_whitelist file`; H.264 için `h264_amf`, olmazsa
+  `libopenh264`. Çıktılar `Belgeler\Rick`; kaynak dosyaya hiç yazılmaz, aynı adda dosyanın üstüne yazılmaz.
+- **Telefon:** MediaExtractor / MediaCodec / MediaMuxer; MP3 için jump3r 1.0.5 (saf Java LAME, LGPL-2.1+, ağ kodu yok,
+  jar SHA-1 Maven Central ile aynı). Çıktılar İndirilenler/Rick (MediaStore).
+- Gereken bir şey eksikse (FFmpeg, görme modeli, ses klonlama modeli) Rick ne gerektiğini, boyutunu söyler; FFmpeg için
+  onaylı indirmeyi başlatır.
+
+**Testler:** PC'de gerçek FFmpeg ile her iş dosyasını üretir (`DesktopFileDeskTest`); telefonda emülatör sondası `files`
+MP3 / WAV / M4A / MP4 / yazı yakma / dublaj üretir ve İndirilenler/Rick'e kaydeder.
+
+## D101 — Sağlık: faydası / zararı kaynaktan, tahlil grafikle ve sesle (v1.22.0)
+
+Kullanıcı: "Hangi ilaç, meyve, sebze, yiyecek, içecek ne faydası var, ne zararı var… Bir sağlık verisi verildiğinde
+açıklayıcı görsellerle, hem görsel hem sesli anlatabilmeli."
+
+**Sorular** ("zencefilin faydası ne", "ilacımın yan etkileri"): bilgi sorusu gibi önce kütüphaneye gider (Türkçe
+Wikipedia ve kuruluysa MDWiki tıp kitabı), kullanıcının kendi ilacı olsa da. İstem sağlık kuralını ekler: kısa cevap,
+faydaları listesi, olası zararlar ve kimler dikkat etmeli (gebelik, çocuk, kronik hastalık, ilaç etkileşimi), ne zaman
+doktora. Doz önerilmez, teşhis konmaz, ilaç bırakma önerilmez; acil durumda 112, zehirlenmede 114.
+
+**Tahlil** (PDF / metin, tahlil fotoğrafı ya da sohbete yazılan değerler: "hemoglobinim 11,2, ferritin 8"):
+- `LabReport` satırları okur: ad, sonuç, birim, referans aralığı, H/L. Türkçe ve İngilizce sayı yazımı. Bilinen 45 kadar
+  test adlarıyla tanınır; bilinmeyen bir test yalnız satırında aralık varsa alınır (tarih, telefon, protokol no alınmaz).
+- Aralık raporunki; raporda yoksa yetişkinler için genel aralık "(genel)" diye gösterilir, birim uyuşmazsa hiç verilmez.
+- Acil düzeyler (potasyum, sodyum, şeker, hemoglobin, trombosit, INR, troponin…) yalnız birim kesinse uygulanır; o zaman
+  ilk sahne "112" der.
+- Cevabı dil modeli yazmaz: grafik (yeni görsel `olcum`: her değer aralığının üstünde bir nokta) ve kısa, dikkatli
+  açıklamalar uygulamanın içindedir. Söylenen ve çizilen her sayı raporun kendi metninde geçer; doğrulayıcı (bölüm 5.4)
+  geçmeyen değeri çizmez. Fotoğrafta yazıyı görme modeli satır satır okur, sayılar o okunan metne karşı denetlenir.
+- Her cevabın sonunda "teşhis değildir"; ayrıntıda tablo ve uyarı.
+- Ayrıca: kart başlıkları Türkçe büyük harfle yazılır ("TAHLİL ÖZETİ", eskiden "GÜNEŞ SISTEMI" çıkıyordu).

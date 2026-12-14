@@ -163,6 +163,32 @@ class WhisperSpeechInput(
         }
     }
 
+    /** Another language's recognizer (a video to dub), loaded only for that job (D100). */
+    private var foreign: WhisperTranscriber? = null
+
+    override suspend fun transcribe(samples: FloatArray, language: String): String? {
+        if (language == "tr") return transcribe(samples)
+        val paths = installedFiles() ?: return null
+        return try {
+            val t = loadLock.withLock {
+                foreign?.takeIf { it.paths == paths && it.language == language } ?: run {
+                    foreign?.close()
+                    withContext(Dispatchers.Default) { WhisperTranscriber(paths, language) }.also { foreign = it }
+                }
+            }
+            decodeLock.withLock { withContext(Dispatchers.Default) { t.transcribe(samples) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "transcription ($language) failed", e)
+            null
+        }
+    }
+
+    override suspend fun releaseExtra() {
+        loadLock.withLock { foreign?.close(); foreign = null }
+    }
+
     private suspend fun transcribe(paths: Triple<String, String, String>, samples: FloatArray): String {
         val t = loadLock.withLock {
             transcriber?.takeIf { it.paths == paths } ?: run {
@@ -205,6 +231,8 @@ class PreferWhisperSpeechInput(
     override fun warmUp() = current.warmUp()
     override val canTranscribe: Boolean get() = whisper.canTranscribe
     override suspend fun transcribe(samples: FloatArray): String? = whisper.transcribe(samples)
+    override suspend fun transcribe(samples: FloatArray, language: String): String? = whisper.transcribe(samples, language)
+    override suspend fun releaseExtra() = whisper.releaseExtra()
     override suspend fun languagePack(): SpeechInput.LanguagePack = current.languagePack()
     override suspend fun downloadLanguagePack(): Boolean = current.downloadLanguagePack()
 }
@@ -212,7 +240,7 @@ class PreferWhisperSpeechInput(
 const val WHISPER_SAMPLE_RATE = UtteranceCapture.SAMPLE_RATE
 
 /** Whisper small through sherpa-onnx, fully on device. Loading takes a few seconds; keep one instance. */
-class WhisperTranscriber(val paths: Triple<String, String, String>) : AutoCloseable {
+class WhisperTranscriber(val paths: Triple<String, String, String>, val language: String = "tr") : AutoCloseable {
     private val recognizer = OfflineRecognizer(
         config = OfflineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = WHISPER_SAMPLE_RATE, featureDim = 80),
@@ -220,7 +248,7 @@ class WhisperTranscriber(val paths: Triple<String, String, String>) : AutoClosea
                 whisper = OfflineWhisperModelConfig(
                     encoder = paths.first,
                     decoder = paths.second,
-                    language = "tr",
+                    language = language,
                     task = "transcribe",
                 ),
                 tokens = paths.third,

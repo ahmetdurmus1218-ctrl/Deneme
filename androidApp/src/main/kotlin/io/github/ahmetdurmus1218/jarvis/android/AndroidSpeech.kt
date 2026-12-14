@@ -361,5 +361,35 @@ class AndroidSpeechOutput(context: Context) : SpeechOutput {
         pending.clear()
     }
 
+    /**
+     * Speech into samples (D100): the phone's own offline voice writes a WAV in the app's cache, read
+     * back. [english]: an offline English voice (dubbing into English); none → null, never a network voice.
+     */
+    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
+        if (!initDone.await()) return null
+        val v = if (english) runCatching {
+            tts.voices.orEmpty().filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }
+                .filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty() }
+                .sortedWith(compareByDescending<Voice> { it.locale.country == "US" }.thenByDescending { it.quality }).firstOrNull()
+        }.getOrNull() else voice
+        v ?: return null
+        val file = java.io.File.createTempFile("rick-tts", ".wav", appContext.cacheDir)
+        try {
+            val id = "r" + ids.incrementAndGet()
+            val done = CompletableDeferred<Unit>()
+            pending[id] = done
+            runCatching { tts.setVoice(v) }
+            tts.setSpeechRate(rate)
+            val params = Bundle().apply { putString(TextToSpeech.Engine.KEY_FEATURE_EMBEDDED_SYNTHESIS, "true") }
+            val ok = tts.synthesizeToFile(text, params, file, id) == TextToSpeech.SUCCESS
+            if (ok) withTimeoutOrNull(120_000) { done.await() } else pending.remove(id)
+            if (english) voice?.let { runCatching { tts.setVoice(it) } }
+            val (samples, sr) = withContext(Dispatchers.IO) { io.github.ahmetdurmus1218.jarvis.core.media.Wav16.read(file.readBytes()) } ?: return null
+            return io.github.ahmetdurmus1218.jarvis.ui.Recorded(samples, sr, "Telefonun sesi · ${v.name}")
+        } finally {
+            file.delete()
+        }
+    }
+
     fun shutdown() = tts.shutdown()
 }

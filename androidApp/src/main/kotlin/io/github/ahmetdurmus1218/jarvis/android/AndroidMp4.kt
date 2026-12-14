@@ -102,7 +102,7 @@ object AndroidMp4 {
     }
 
     /** ARGB into the encoder's YUV 4:2:0 planes (BT.601 limited range), whatever their strides. */
-    private fun fillYuv(image: android.media.Image, argb: IntArray, width: Int, height: Int) {
+    internal fun fillYuv(image: android.media.Image, argb: IntArray, width: Int, height: Int) {
         val planes = image.planes
         val y = planes[0]
         val u = planes[1]

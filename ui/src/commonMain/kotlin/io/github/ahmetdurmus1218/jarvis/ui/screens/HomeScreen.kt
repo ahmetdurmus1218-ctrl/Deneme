@@ -48,9 +48,9 @@ import kotlinx.coroutines.isActive
 
 /** Short notice shown on every screen when Rick changes a device ("SALON IŞIĞI · AÇIK"). */
 fun HomeAction.notice(): String? = when (this) {
-    is HomeAction.SetLight -> "${room.label.uppercase()} IŞIĞI · " + when {
+    is HomeAction.SetLight -> "${io.github.ahmetdurmus1218.jarvis.core.text.Turkish.uppercase(room.label)} IŞIĞI · " + when {
         on == false -> "KAPALI"
-        brightness != null || tone != null -> listOfNotNull(brightness?.let { "%$it" }, tone?.label?.uppercase()).joinToString(" · ")
+        brightness != null || tone != null -> listOfNotNull(brightness?.let { "%$it" }, tone?.label?.let(io.github.ahmetdurmus1218.jarvis.core.text.Turkish::uppercase)).joinToString(" · ")
         else -> "AÇIK"
     }
     is HomeAction.AllLights -> if (on) "TÜM IŞIKLAR · AÇIK" else "TÜM IŞIKLAR · KAPALI"

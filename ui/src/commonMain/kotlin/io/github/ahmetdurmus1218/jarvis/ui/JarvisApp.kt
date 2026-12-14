@@ -135,6 +135,10 @@ class AppGraph(
     /** The one conversation of the app, when [appScope] is given. */
     val sharedController: JarvisController? by lazy { appScope?.let { newController(it) } }
 
+    /** The conversation on screen (the shared one, or the screen's own when there is no [appScope], as in tests). */
+    var shownController: JarvisController? = null
+        internal set
+
     val registry: ModelRegistry = ModelRegistry.bundled
     /** Everything the app writes, sealed with the platform's key (plain only where no cipher exists, e.g. tests). */
     val files: AppFiles = bridge.cipher?.let { EncryptedFiles(bridge.files, it) } ?: bridge.files
@@ -352,6 +356,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
     JarvisTheme(themeSettings.theme, themeSettings.fontScale, themeSettings.reduceMotion) {
         val scope = rememberCoroutineScope()
         val controller = graph.sharedController ?: remember { graph.newController(scope) }
+        graph.shownController = controller
         val settings by graph.settings.state.collectAsState()
         val approval by graph.installer.approval.collectAsState()
         val netEvents by graph.netLog.events.collectAsState()
@@ -552,6 +557,29 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                 }
             }
         }
+        // D100: any file → "ne yapayım?". Video and sound work on the PC needs FFmpeg, offered here once.
+        val giveFile: (() -> Unit)? = graph.bridge.fileWorks?.let { works ->
+            {
+                scope.launch {
+                    val f = works.pick() ?: return@launch
+                    controller.giveFile(f)
+                }
+            }
+        }
+        // A file given from anywhere (the card, or dropped on the PC's window): Rick's tab, and on the PC
+        // FFmpeg offered once for a video or a sound.
+        LaunchedEffect(controller) {
+            controller.filesGiven.collect { f ->
+                tab = Tab.RICK
+                val works = graph.bridge.fileWorks ?: return@collect
+                val media = f.kind == io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.VIDEO || f.kind == io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.AUDIO
+                val group = works.group
+                if (media && group != null && !works.ready()) {
+                    val items = graph.registry.forPlatform(graph.bridge.platform).filter { it.group == group }
+                    if (items.isNotEmpty()) graph.installer.installInBackground(items, "Video ve ses dosyalarıyla çalışmak için FFmpeg (yalnızca bu bilgisayarda çalışır, dosyalarınız dışarı çıkmaz).")
+                }
+            }
+        }
         // The ＋ sheet (D87): titles are the guide's section names (Guide.Place.section); the five the
         // user asked for first are the big tiles.
         val ask: (String, suspend () -> ByteArray?) -> Unit = { question, source ->
@@ -568,6 +596,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     }
                 } ?: controller.showNotice("Bu cihaz video okuyamıyor.")
             },
+            giveFile?.let { io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📎", "Dosya ver", "Özet, MP3, MP4, altyazı, dublaj, slayt", favourite = true) { it() } },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🛠", "Atölye", "Program yazdırın: Rick yazar, dener, düzeltir", favourite = true) { workshopOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📚", "Kitaplık", "Kitaplarınız ve notlarınız", favourite = true) { libraryOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler", favourite = true) { cameraOpen = true },

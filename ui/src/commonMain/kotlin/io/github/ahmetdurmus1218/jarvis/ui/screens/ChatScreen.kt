@@ -153,6 +153,9 @@ fun ChatScreen(
     val focus = LocalFocusManager.current
 
     val standbyOn by controller.standby.collectAsState()
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalFileActions provides FileActions(choose = { controller.setTyping(true); controller.send(it) }, show = controller::showMade),
+    ) {
     Column(Modifier.fillMaxSize().hudBackground(accent)) {
         StatusBar(
             mode = mode,
@@ -326,6 +329,7 @@ fun ChatScreen(
                 focus.clearFocus() // closes the phone keyboard so the answer is visible
             },
         )
+    }
     }
 }
 
@@ -689,6 +693,7 @@ private fun Stage(
                 Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
             }
             SourceChips(last.kaynaklar)
+            FileRow(last)
             if (onGuide != null && last.done && (last.guide != null || last.guideMore.isNotEmpty())) GuideCard(last.guide, last.guideMore, onGuide)
             last.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
             // "Hangisini açayım?" is answered with a name, not with yes / no buttons.
@@ -981,6 +986,7 @@ private fun TurnView(
             Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp)
         }
         SourceChips(turn.kaynaklar)
+        FileRow(turn, latest)
         if (turn.interrupted) Text("yarıda kesildi", color = JarvisColors.TextDim, fontSize = 11.sp)
         turn.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
         if (latest) {
@@ -1057,6 +1063,41 @@ private fun GuideCard(
                     )
                 }
             }
+        }
+    }
+}
+
+/** What the chat does with file chips (D100): say a job, show a made file. */
+class FileActions(val choose: (String) -> Unit, val show: (io.github.ahmetdurmus1218.jarvis.ui.MadeFile) -> Unit)
+
+val LocalFileActions = androidx.compose.runtime.staticCompositionLocalOf<FileActions?> { null }
+
+/** Under a given file: what can be done with it; under a made file: its name and "Göster". */
+@Composable
+private fun FileRow(turn: io.github.ahmetdurmus1218.jarvis.ui.Turn, active: Boolean = true) {
+    val actions = LocalFileActions.current ?: return
+    if (turn.fileJobs.isNotEmpty() && turn.done && active) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            turn.fileJobs.forEach { title ->
+                Text(
+                    title, color = JarvisColors.Text, fontSize = 13.sp,
+                    modifier = Modifier.background(JarvisColors.SurfaceHigh, RoundedCornerShape(50))
+                        .border(1.dp, JarvisColors.Cyan.copy(alpha = 0.5f), RoundedCornerShape(50))
+                        .clickable { actions.choose(title) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+    turn.made.forEach { m ->
+        Row(
+            Modifier.fillMaxWidth().background(JarvisColors.Surface, RoundedCornerShape(14.dp))
+                .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("📄", fontSize = 18.sp)
+            Text(m.name, color = JarvisColors.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { actions.show(m) }) { Text("Göster") }
         }
     }
 }

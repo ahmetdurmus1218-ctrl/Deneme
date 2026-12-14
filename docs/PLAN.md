@@ -272,3 +272,30 @@ karekodun okunma hızı); gerekirse ses seviyesi ve sembol süresi ayarı. v1.8.
 - [ ] **v1.23 — Projeden APK ve MSI**
   - İş akışı web uygulamasını sarar: Android WebView kabuğu → APK; Windows WebView2 kabuğu + jpackage → MSI. GitHub Release'e yüklenir.
   - Rick .apk/.exe indirmez (Kapı kuralı). İndirme sayfasını tarayıcıda açar, kullanıcı oradan alır.
+
+## Her şeyi yapan tek Rick (kullanıcının isteği ve sırası, 2026-12-14)
+
+İstek: "Bir yapay zekânın yapabileceği her şeyi localde yapabilmeli; tek arayüz; ben söylediğimde modeller ve programlar
+devreye girsin; dosya attığımda özetle, sesini çıkar, MP3 / MP4 yap, slayt ya da intro videosu üret; 'bende yok,
+yapamıyorum' dememeli." Kullanıcının onayladığı sıra aşağıda (D99). Gece kendini eğitme yalnız isteğe bağlı bir
+düğmeyle açılır; güvenlik önce gelir.
+
+Kullanıcı sonra "Sırayla değil hepsini ekle" dedi: hepsi tek sürümde, v1.22'de toplanır. Model ya da yerel derleme
+isteyen parçalar (ses klonlama, müzik, dudak senkronu, kendini eğitme) hazır olana kadar Rick onları "yapamıyorum" demeden
+anlatır: hangi model, ne boyut, onayla indirme (D99).
+
+- [ ] **v1.22 — Hepsi bir arada**
+  - [x] Dosya ver (telefon ＋ → 📎, PC'de pencereye sürükle-bırak): Rick türüne göre önerir, söyleneni yapar (D100).
+  - [x] Özetle (belge, altyazı; ses / video / resim görme modeline), sesini çıkar (MP3 / M4A / WAV), MP4'e çevir.
+  - [x] Altyazı çıkar (`.srt`, Whisper), videoya göm; altyazı ya da belge çevir (Türkçe ↔ İngilizce).
+  - [x] Dublaj Türkçe ↔ İngilizce (PC ve telefon): dinle, çevir, Rick'in sesiyle oku, zamana sığdır, karıştır, MP4 + SRT.
+  - [x] Slayt ve intro videosu (belgeden ya da resimden), anlatım Rick'in sesiyle.
+  - [x] Telefonda MP3 (jump3r, LGPL), MP4 / M4A / WAV, yazı yakma ve dublaj MediaCodec ile; çıktılar İndirilenler/Rick.
+  - [x] Sağlık (D101): besin, içecek ve ilaçların faydası / zararı kütüphaneden kaynaklı; tahlil sonuçları
+    (PDF, fotoğraf ya da yazılan değerler) aralıklarıyla grafikte ve sesle; acil değerde 112.
+  - [ ] Ses klonlama (Chatterbox, izin kuralıyla) — şimdilik gereken modeli söyler.
+  - [ ] Dudak senkronu (Wav2Lip, PC) — şimdilik gereken modeli söyler.
+  - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).
+  - [ ] Programdan APK ve MSI (atölye projeleri).
+  - [ ] Gece kendini eğitme (PC, varsayılan kapalı, düğmeyle).
+  - [ ] Galeri ve kullanıcı onayı (bölüm 10), emülatörde "files" sondası yeşil.

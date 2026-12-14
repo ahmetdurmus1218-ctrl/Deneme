@@ -38,6 +38,9 @@ class DesktopMedia(
 
     override fun ready(): Boolean = zip() != null
 
+    /** ffmpeg / ffprobe, unpacked once; null until FFmpeg is installed. */
+    fun tools(): Tools? = zip()?.let { runCatching { Tools.of(it, binDir) }.getOrNull() }
+
     override suspend fun pick(): MediaClip? {
         val file = suspendCancellableCoroutine<File?> { cont ->
             SwingUtilities.invokeLater {

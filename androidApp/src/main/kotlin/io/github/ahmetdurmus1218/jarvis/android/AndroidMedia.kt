@@ -35,7 +35,10 @@ class AndroidMedia(private val context: Context, private val pickUri: suspend ()
         return ByteArrayOutputStream().use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 88, out); out.toByteArray() }
     }
 
-    private fun read(uri: Uri): MediaClip {
+    /** Reads a file the user gave (D100) with [maxSeconds] of sound. */
+    fun readUri(uri: Uri, maxSeconds: Int): MediaClip = read(uri, maxSeconds)
+
+    private fun read(uri: Uri, maxSeconds: Int = AudioChunks.maxSeconds(phone = true)): MediaClip {
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: "dosya"
@@ -57,7 +60,7 @@ class AndroidMedia(private val context: Context, private val pickUri: suspend ()
         } finally {
             retriever.release()
         }
-        val (audio, cut) = runCatching { decodeAudio(uri, AudioChunks.maxSeconds(phone = true)) }.onFailure { Log.w(TAG, "no sound", it) }.getOrNull() ?: (null to false)
+        val (audio, cut) = runCatching { decodeAudio(uri, maxSeconds) }.onFailure { Log.w(TAG, "no sound", it) }.getOrNull() ?: (null to false)
         if (duration <= 0 && audio != null) duration = audio.size * 1000L / AudioChunks.RATE
         require(frames.isNotEmpty() || audio != null) { "nothing readable" }
         return MediaClip(name, duration, frames, audio, cut)

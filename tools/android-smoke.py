@@ -572,6 +572,7 @@ def back_to_rick(what, gone):
 # Every card under ＋ on the phone, with what its screen must show (None: it opens Android's own picker,
 # which the back key closes again) and whether the back key closes it (the briefing is an answer in the chat).
 PHONE_TOOLS = [
+    ("Dosya ver", None, True),
     ("Atölye", "Ne yapalım?", True),
     ("Kitaplık", "KİTAPLIK", True),
     ("Uyku modu", "iki kez dokunun", True),
@@ -771,6 +772,13 @@ def main():
     check_no_crash()
 
     every_place()
+
+    step("file jobs ON the device (D100): slides → MP3 / WAV / M4A / MP4 / subtitles drawn in / dub, with the phone's codecs")
+    adb("install", "-r", find_apk(apk_dir, "androidApp-release-androidTest.apk"))
+    out = adb("shell", "am", "instrument", "-w", "-e", "probe", "files", PROBES, check=False)
+    print(out)
+    if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+        raise SystemExit("file jobs probe failed")
 
     if download:
         step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")

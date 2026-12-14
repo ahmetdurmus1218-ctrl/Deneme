@@ -33,6 +33,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -171,6 +172,11 @@ class Assistant(
                 return@flow
             }
         }
+        // Test results typed in ("hemoglobinim 11,2, ferritin 8"): read and explained without the model (D101).
+        io.github.ahmetdurmus1218.jarvis.core.health.Health.spokenResults(userText)?.let { values ->
+            emitAll(labReply(values, "Yazdığınız değerler", userText))
+            return@flow
+        }
         val route = Router.route(userText)
         if (route is Route.Quick) {
             val cmd = route.command
@@ -246,6 +252,7 @@ class Assistant(
         } else {
             emptyList()
         }
+        val health = io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(userText)
         val learned = learning?.invoke()
         // Without a language model, a question the user already corrected is answered from that correction.
         if (engine.id == "mock") {
@@ -259,7 +266,7 @@ class Assistant(
         }
         val lessons = learned?.relevantLessons(userText).orEmpty()
         val notes = learned?.relevantNotes(userText).orEmpty()
-        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = moodLine)))
+        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = moodLine, health = health)))
         messages += history.filter { it.role != Role.SYSTEM }
         messages += ChatMessage(Role.USER, userText)
         // The user's own corrections and the verbatim research notes may be quoted (section 5.4).
@@ -279,7 +286,7 @@ class Assistant(
             // knowledge. Every scene carries the "kaynaksız" badge (no evidence), numbers and quotes are not shown as facts.
             if (nothing && engine.id != "mock" && generalKnowledge()) {
                 val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
-                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine))
+                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health))
                 generate(turn, config, knowledge)
                 return@flow
             }
@@ -527,6 +534,17 @@ class Assistant(
             ChatMessage(Role.USER, question),
         )
         emitScenes(vision.streamWithImage(messages, jpeg, GenerationConfig(maxTokens = 600)))
+    }
+
+    /**
+     * Lab results explained (D101): an overview chart, a card for each value out of range and the voice,
+     * all from the built-in notes; every number is checked against [evidence], the report's own text.
+     */
+    fun labReply(values: List<io.github.ahmetdurmus1218.jarvis.core.health.LabValue>, source: String, evidence: String): Flow<AssistantEvent> = flow {
+        val reply = io.github.ahmetdurmus1218.jarvis.core.health.Health.explain(values, source)
+        val verified = reply.sahneler.map { Verifier.verifyScene(it, listOf(evidence), false) }
+        verified.forEachIndexed { i, v -> emit(AssistantEvent.SceneReady(i, v)) }
+        emit(AssistantEvent.Completed(VerifiedReply(verified, reply.detay, reply.kaynaklar), SceneJson.encodeToString(Reply.serializer(), reply)))
     }
 
     /** True when the model in use hears sound by itself (D81). */

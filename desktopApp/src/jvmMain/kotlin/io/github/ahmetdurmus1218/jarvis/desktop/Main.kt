@@ -122,6 +122,22 @@ fun main() {
             state = mainState,
         ) {
             androidx.compose.runtime.SideEffect { mainWindow = window }
+            // D100: a file dropped on the window is given to Rick ("ne yapayım?").
+            androidx.compose.runtime.DisposableEffect(window) {
+                window.contentPane.dropTarget = object : java.awt.dnd.DropTarget() {
+                    @Synchronized override fun drop(e: java.awt.dnd.DropTargetDropEvent) {
+                        runCatching {
+                            e.acceptDrop(java.awt.dnd.DnDConstants.ACTION_COPY)
+                            val files = e.transferable.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as? List<*>
+                            (files?.firstOrNull() as? java.io.File)?.takeIf { it.isFile }?.let { f ->
+                                graph.sharedController?.giveFile(DesktopFileWorks.given(f))
+                            }
+                            e.dropComplete(true)
+                        }.onFailure { e.dropComplete(false) }
+                    }
+                }
+                onDispose { window.contentPane.dropTarget = null }
+            }
             JarvisApp(graph) { fmt.format(Date(it)) }
         }
     }

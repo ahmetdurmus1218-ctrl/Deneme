@@ -46,6 +46,9 @@ interface PlatformBridge {
     /** Reads a video or sound file the user picks, for "what happens in this video?" (D81); null where there is none. */
     val media: MediaReader? get() = null
 
+    /** Making files from a file the user gives: sound, MP4, subtitles, slides, dubs (D100); null where there is none. */
+    val fileWorks: FileWorks? get() = null
+
     /** A clip as a file to keep: the phone writes an MP4, the PC a Motion-JPEG AVI. Returns (extension, mime, bytes). */
     suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =
         runCatching { Triple("avi", "video/x-msvideo", io.github.ahmetdurmus1218.jarvis.core.studio.MjpegAvi.write(jpegFrames, width, height, fps)) }.getOrNull()
@@ -262,6 +265,12 @@ interface SpeechInput {
     /** Turns 16 kHz mono samples (-1..1) into text on the device; null when not possible. */
     suspend fun transcribe(samples: FloatArray): String? = null
 
+    /** [transcribe] for speech in another [language] ("en"): a video to dub (D100); null when not possible. */
+    suspend fun transcribe(samples: FloatArray, language: String): String? = if (language == "tr") transcribe(samples) else null
+
+    /** Frees what [transcribe] with another language loaded. */
+    suspend fun releaseExtra() {}
+
     interface Listener {
         fun onPartial(text: String)
         fun onFinal(text: String)
@@ -305,6 +314,12 @@ interface SpeechOutput {
      * seconds of sound went to the speaker, or why there was none. Null: nothing to say.
      */
     val lastReport: String? get() = null
+
+    /**
+     * [text] spoken into samples instead of the speaker (narration of a slide video, a dub); null when
+     * no installed voice can do it. [english]: an English voice is wanted (dubbing into English).
+     */
+    suspend fun record(text: String, rate: Float, english: Boolean = false): Recorded? = null
 }
 
 /** "2,4" for 2400 ms: seconds with one decimal and a Turkish comma. */

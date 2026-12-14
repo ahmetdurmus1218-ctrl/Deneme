@@ -185,6 +185,19 @@ class EveryScreenUiTest {
         rule.onNodeWithText("Gönder").performClick()
         waitFor("hesap", "Sonuç 84 efendim.")
         shot("$prefix-40-sohbet")
+        // Lab results typed in: the chart against the ranges, every number from what was written (D101).
+        rule.onNode(hasSetTextAction()).performTextInput("hemoglobinim 11,2, ferritin 8, b12 180 ve potasyum 4,2 çıktı")
+        rule.onNodeWithText("Gönder").performClick()
+        waitFor("tahlil", "TAHLİL ÖZETİ")
+        waitFor("tahlil kartı", "Hemoglobin 11,2, aralığın altında.")
+        runCatching { rule.onAllNodesWithText("TAHLİL ÖZETİ")[0].performScrollTo() }
+        shot("$prefix-42-tahlil")
+        runCatching { rule.onAllNodesWithText("Ferritin (demir deposu) 8, aralığın altında.", substring = true)[0].performScrollTo() }
+        shot("$prefix-43-tahlil-kartlar")
+        // A file given: Rick asks what to do and offers what fits it.
+        rule.runOnIdle { graph.shownController!!.giveFile(io.github.ahmetdurmus1218.jarvis.ui.GivenFile("tahlil.pdf", "application/pdf", "/yok/tahlil.pdf", 1200)) }
+        waitFor("dosya", "Tahlili açıkla")
+        shot("$prefix-44-dosya-verildi")
         rule.onNodeWithContentDescription("Büyük küre").performClick()
         rule.waitForIdle()
         shot("$prefix-41-buyuk-kure")
