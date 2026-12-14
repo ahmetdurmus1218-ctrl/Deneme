@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.ahmetdurmus1218.jarvis.core.AssistantName
 import io.github.ahmetdurmus1218.jarvis.ui.CoreMode
@@ -119,6 +120,17 @@ class AndroidPocket(private val context: Context, private val activity: () -> Ma
 
     override fun enter(): Boolean {
         val a = activity() ?: return false
+        // Without the notification (permission never given, or notifications turned off for Rick), the window
+        // would step back and Rick would simply vanish: ask first and stay on screen.
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                a.launchOnUi { a.ensurePermission(android.Manifest.permission.POST_NOTIFICATIONS) }
+            }
+            android.widget.Toast.makeText(context, "Bildirim çubuğuna gidebilmem için bildirim izni gerekiyor. İzin verip yeniden yukarı atın.", android.widget.Toast.LENGTH_LONG).show()
+            return false
+        }
         val started = runCatching { ContextCompat.startForegroundService(context, Intent(context, PocketService::class.java)) }.isSuccess
         if (!started) return false
         a.moveTaskToBack(true)

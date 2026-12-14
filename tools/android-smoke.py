@@ -667,6 +667,25 @@ def every_place():
         tap(view)
     wait_for(text_is("Sohbet"), "messages button (big core)")
     shot("32a-buyuk-kure")
+    # Without notification permission Rick must not vanish: it asks and stays on screen. (Revoking would
+    # kill the app, so this runs only when the permission was never given, as on a fresh install.)
+    granted = "android.permission.POST_NOTIFICATIONS: granted=true" in adb("shell", "dumpsys", "package", KALE, check=False)
+    if not granted:
+        adb("shell", "input", "swipe", "540", "1250", "540", "450", "250")
+        time.sleep(3)
+        resumed = adb("shell", "dumpsys", "activity", "activities", check=False)
+        top = [l for l in resumed.splitlines() if "topResumedActivity" in l]
+        print("without permission, on top:", top[:1], flush=True)
+        if not any(KALE + "/" in l or "permissioncontroller" in l for l in top):
+            raise SystemExit("flicked up without notification permission and Rick left the screen")
+        shot("32a2-bildirim-izni")
+        # The user allows it (the dialog, if it is up, goes with the back key; the grant stands for the tap).
+        if any("permissioncontroller" in l for l in top):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(1)
+    adb("shell", "pm", "grant", KALE, "android.permission.POST_NOTIFICATIONS", check=False)
+    time.sleep(1)
+    wait_for(text_is("Sohbet"), "big core again")
     adb("logcat", "-c")
     pocketed = False
     for attempt in range(3):
