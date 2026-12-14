@@ -795,11 +795,84 @@ def handoff():
     check_no_crash()
 
 
+def floating_rick():
+    adb("shell", "appops", "set", KALE, "SYSTEM_ALERT_WINDOW", "allow")
+    open_tab("Görünüm")
+    row = scroll_find(text_is("Ekranda Rick'i göster"), "floating Rick toggle")
+    y = (bounds(row)[1] + bounds(row)[3]) // 2
+    sw = find(lambda n: n.get("checkable") == "true" and bounds(n)[1] <= y <= bounds(n)[3])
+    tap(sw if sw is not None else row)
+    # Android 13+ asks once for notifications (the service's notification).
+    allow = text_is("Allow")
+    for _ in range(6):
+        time.sleep(1.5)
+        a = find(allow)
+        if a is not None:
+            tap(a)
+            break
+    time.sleep(2)
+    windows = adb("shell", "dumpsys", "window", "windows", check=False)
+    if "RickBubble" not in windows:
+        raise SystemExit("floating Rick window not found")
+    services = adb("shell", "dumpsys", "activity", "services", KALE, check=False)
+    if "BubbleService" not in services:
+        raise SystemExit("floating Rick service not running")
+    adb("shell", "input", "keyevent", "3")  # home: Rick stays on top of the launcher
+    time.sleep(2)
+    shot("19-ekranda-rick")
+    # Where the face really is: its window frame from the window manager.
+    block = windows[windows.find("RickBubble"):][:4000]
+    m = (re.search(r"(?:mFrame|frame)=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block)
+         or re.search(r"(?:mFrame|frame)=Rect\((\d+), (\d+) - (\d+), (\d+)\)", block)
+         or re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block))
+    print("floating Rick window record:", block[:700].replace("\n", " | "))
+    if m is None:
+        raise SystemExit("floating Rick window frame not found:\n" + block[:1500])
+    x1, y1, x2, y2 = map(int, m.groups())
+    dens = int(re.findall(r"(\d+)", adb("shell", "wm", "density"))[-1]) / 160
+    # The face is at the top of the window (a line of text may follow): its middle, at most 48 dp down.
+    fx, fy = (x1 + x2) // 2, y1 + min(int(48 * dens), (y2 - y1) // 2)
+    print(f"floating face window {x1},{y1}-{x2},{y2}; tapping {fx},{fy}")
+    adb("logcat", "-c", check=False)
+    adb("shell", "input", "tap", str(fx), str(fy))
+    time.sleep(3)
+    shot("19b-ekranda-rick-dinliyor")
+    if "BubbleService" not in adb("shell", "dumpsys", "activity", "services", KALE, check=False):
+        raise SystemExit("floating Rick stopped after a tap")
+    if "RickBubble: tap" not in adb("logcat", "-d", "-s", "RickBubble:*", check=False):
+        raise SystemExit("the tap did not reach the floating face")
+    adb("shell", "input", "tap", str(fx), str(fy))  # stop listening
+    time.sleep(1)
+    # Hold: Rick's window comes back.
+    adb("shell", "input", "swipe", str(fx), str(fy), str(fx), str(fy), "1200")
+    # Rick opens where the user left it (here Ayarlar → Görünüm), as any app does: in front is what counts.
+    end = time.time() + 20
+    while not rick_in_front():
+        if time.time() > end:
+            raise SystemExit("holding the floating face did not open Rick")
+        time.sleep(1)
+    shot("19c-ekranda-rick-acti")
+    check_no_crash()
+    # Off again, so the face covers nothing in the steps that follow (on, the row reads "Ekranda Rick açık").
+    open_tab("Görünüm")
+    row = scroll_find(lambda n: label(n) in ("Ekranda Rick açık", "Ekranda Rick'i göster"), "floating Rick toggle")
+    y = (bounds(row)[1] + bounds(row)[3]) // 2
+    sw = find(lambda n: n.get("checkable") == "true" and bounds(n)[1] <= y <= bounds(n)[3])
+    tap(sw if sw is not None else row)
+    end = time.time() + 10
+    while "RickBubble" in adb("shell", "dumpsys", "window", "windows", check=False):
+        if time.time() > end:
+            raise SystemExit("floating Rick did not go away when switched off")
+        time.sleep(1)
+    check_no_crash()
+
+
 # Steps that tools/smoke-first.txt can move to right after the app opens.
 FIRST_STEPS = {
     "studio": ("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch",
                lambda: studio_on_screen()),
     "handoff": ("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged", lambda: handoff()),
+    "floating": ("floating Rick: overlay permission → Settings toggle → face over the home screen → tap / hold", lambda: floating_rick()),
 }
 
 
@@ -1168,58 +1241,9 @@ def main():
         tap(wait_for(text_has("El ile yönetim · kapat"), "close hand navigation"))
         check_no_crash()
 
-        step("floating Rick: overlay permission → Settings toggle → face over the home screen → tap / hold")
-        adb("shell", "appops", "set", KALE, "SYSTEM_ALERT_WINDOW", "allow")
-        open_tab("Görünüm")
-        row = scroll_find(text_is("Ekranda Rick'i göster"), "floating Rick toggle")
-        y = (bounds(row)[1] + bounds(row)[3]) // 2
-        sw = find(lambda n: n.get("checkable") == "true" and bounds(n)[1] <= y <= bounds(n)[3])
-        tap(sw if sw is not None else row)
-        # Android 13+ asks once for notifications (the service's notification).
-        allow = text_is("Allow")
-        for _ in range(6):
-            time.sleep(1.5)
-            a = find(allow)
-            if a is not None:
-                tap(a)
-                break
-        time.sleep(2)
-        windows = adb("shell", "dumpsys", "window", "windows", check=False)
-        if "RickBubble" not in windows:
-            raise SystemExit("floating Rick window not found")
-        services = adb("shell", "dumpsys", "activity", "services", KALE, check=False)
-        if "BubbleService" not in services:
-            raise SystemExit("floating Rick service not running")
-        adb("shell", "input", "keyevent", "3")  # home: Rick stays on top of the launcher
-        time.sleep(2)
-        shot("19-ekranda-rick")
-        # Where the face really is: its window frame from the window manager.
-        block = windows[windows.find("RickBubble"):][:4000]
-        m = (re.search(r"(?:mFrame|frame)=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block)
-             or re.search(r"(?:mFrame|frame)=Rect\((\d+), (\d+) - (\d+), (\d+)\)", block)
-             or re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block))
-        print("floating Rick window record:", block[:700].replace("\n", " | "))
-        if m is None:
-            raise SystemExit("floating Rick window frame not found:\n" + block[:1500])
-        x1, y1, x2, y2 = map(int, m.groups())
-        dens = int(re.findall(r"(\d+)", adb("shell", "wm", "density"))[-1]) / 160
-        # The face is at the top of the window (a line of text may follow): its middle, at most 48 dp down.
-        fx, fy = (x1 + x2) // 2, y1 + min(int(48 * dens), (y2 - y1) // 2)
-        print(f"floating face window {x1},{y1}-{x2},{y2}; tapping {fx},{fy}")
-        adb("logcat", "-c", check=False)
-        adb("shell", "input", "tap", str(fx), str(fy))
-        time.sleep(3)
-        shot("19b-ekranda-rick-dinliyor")
-        if "BubbleService" not in adb("shell", "dumpsys", "activity", "services", KALE, check=False):
-            raise SystemExit("floating Rick stopped after a tap")
-        if "RickBubble: tap" not in adb("logcat", "-d", "-s", "RickBubble:*", check=False):
-            raise SystemExit("the tap did not reach the floating face")
-        adb("shell", "input", "tap", str(fx), str(fy))  # stop listening
-        time.sleep(1)
-        # Hold: Rick's window comes back.
-        adb("shell", "input", "swipe", str(fx), str(fy), str(fx), str(fy), "1200")
-        wait_for(tab("Rick"), "Rick opened from the floating face", timeout=20)
-        check_no_crash()
+        if "floating" not in first:
+            step(FIRST_STEPS["floating"][0])
+            floating_rick()
 
         step("hand control of other apps: the accessibility service binds (gestures only, it reads no screen content)")
         comp = KALE + "/io.github.ahmetdurmus1218.jarvis.android.RickAccessibility"
