@@ -183,10 +183,11 @@ jobs:
           from PIL import Image
           for p in sorted(glob.glob("smoke-shots/*.png")):
               name = p.split("/")[-1][:-4]
-              if not name.startswith(("18", "19", "11-", "02b")):
+              if not name.startswith(("18", "19", "11-", "02b", "30", "31", "32")):
                   continue
               im = Image.open(p).convert("RGB")
-              im.thumbnail((450, 1000))
+              # Every-place shots (30-32) smaller: there are two dozen of them.
+              im.thumbnail((300, 670) if name.startswith(("30", "31", "32")) else (450, 1000))
               b = io.BytesIO()
               im.save(b, "JPEG", quality=55)
               print("=== IMG", name)

@@ -1884,3 +1884,25 @@ altına itiliyordu. Gerçek telefonda da aynısı olur: yazarsınız ama "Çiz"i
 Düzeltme: tuval ile yazı kutusu arasındaki her şey (son söz, yarım kalan çizim, öneriler, teklifler, "Fotoğraftan")
 ekranın en fazla üçte birinde kayar. Yazı kutusu, küçük küre ve "Çiz" her zaman görünür. Bilgisayardaki test kısa bir
 ekranı (klavye açık telefon) uzun tekliflerle kurar ve "Çiz"in görünür olduğunu denetler; düzeltme olmadan bu test düşer.
+
+## D97 — Her yer bir kez açılır: telefon ve PC boyutunda tam tur (v1.21.0)
+
+Kullanıcı "uygulamanın her aşamasını test et, eksik istemiyorum" dedi. Var olan testler çoğu yeri ayrı ayrı deniyordu
+ama hiçbiri ＋ altındaki her kartı, Ayarlar'daki her sayfayı ve Stüdyo'nun her çizim türünü aynı turda açmıyordu.
+Telefonun emülatör testi de Atölye, Kitaplık, Yapılacaklar, Bağlantı, Ev, Acil durum, uyku, ayar sayfaları ve yeni
+bildirim çubuğu adımına hiç girmiyordu.
+
+- **Bilgisayarda (`EveryScreenUiTest`):** telefon boyutunda (400×800, telefonun kart listesiyle) ve PC boyutunda
+  (1024×768) her araç kartı açılır, ekranında olması gerekeni gösterir, geri tuşuyla Rick'e döner; her Ayarlar sayfası
+  açılıp "‹ Ayarlar" ile kapanır; Stüdyo'da 3D, şema ve grafik çizilir; sohbet iki görünümde de denenir. Görüntüler
+  `50-…` (telefon) ve `51-…` (PC) adıyla galeriye gider.
+- **Telefonda (emülatör, `tools/android-smoke.py`):** aynı tur gerçek Android'de: her kart (resim / video seçenler
+  Android'in kendi seçicisini açar, geri tuşu kapatır), her ayar sayfası, büyük küre ⇄ mesaj listesi, küreyi yukarı
+  fırlatınca Rick'in ekrandan çekilip bildirim çubuğuna geçtiği (`rick-pocket` bildirimi) ve Rick açılınca bildirimin
+  kalktığı. Her adımdan sonra çökme denetlenir.
+- **Turun bulduğu hata:** Stüdyo'nun basit çiziminde (WebView'siz PC) şema kutuları dar ekranda üst üste biniyordu,
+  oklar kutuların içine giriyordu. Kutu artık yanındaki kutuya olan uzaklıktan dar, ok kutunun kenarında biter.
+
+**Burada denenemeyenler:** gerçek telefonun mikrofonu ve hoparlörü gerçek odada, büyük modellerin GPU (Vulkan) ile
+çalışması, MSI'ın kullanıcının PC'sine kurulması ve UAC / güvenlik duvarı onayı, telefon ↔ PC ses bağlantısı gerçek
+odada. Bunlar kullanıcının cihazında denenir.

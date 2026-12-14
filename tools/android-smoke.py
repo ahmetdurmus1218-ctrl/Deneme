@@ -508,6 +508,141 @@ def studio_on_screen():
         raise SystemExit("dragging over the Studio drawing did not turn it")
 
 
+def named(t):
+    """A node whose label is t, also when Compose merged it with an emoji or a note ("🛠, Atölye, …")."""
+    rx = re.compile(r"(^|[ ,])" + re.escape(t) + r"($|,)")
+    return lambda n: label(n) == t or bool(rx.search(label(n)))
+
+
+def at_rick_home():
+    return find(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar")) is not None
+
+
+def rick_in_front():
+    top = adb("shell", "dumpsys", "activity", "activities", check=False)
+    return any("topResumedActivity" in l and KALE + "/" in l for l in top.splitlines())
+
+
+def back_to_rick(what, gone):
+    """The phone's back key, as a user presses it, until `gone` (the tool's own text) is off the screen and
+    Rick's screen is in front again (None: an Android picker, closed by one press). Never pressed on Rick's
+    start itself: there the back key would leave the app."""
+    for _ in range(4):
+        time.sleep(1)
+        texts = screen_texts()
+        still = (not rick_in_front()) if gone is None else any(gone in t for t in texts)
+        if not still and at_rick_home():
+            return
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    texts = screen_texts()
+    if not rick_in_front() or not at_rick_home() or (gone is not None and any(gone in t for t in texts)):
+        raise SystemExit(f"{what}: the back key did not bring Rick back; screen: {texts[:40]}")
+
+
+# Every card under ＋ on the phone, with what its screen must show (None: it opens Android's own picker,
+# which the back key closes again) and whether the back key closes it (the briefing is an answer in the chat).
+PHONE_TOOLS = [
+    ("Atölye", "Ne yapalım?", True),
+    ("Kitaplık", "KİTAPLIK", True),
+    ("Uyku modu", "iki kez dokunun", True),
+    ("Belge ekle", "Belgelerim", True),
+    ("Acil durum", "ACİL DURUM", True),
+    ("Video ve ses", None, True),
+    ("Resim seç", None, True),
+    ("Kahve falı", None, True),
+    ("Günlük brifing", "Hepsi bu kadar", False),
+    ("Yapılacaklar", "YAPILACAKLAR", True),
+    ("Bağlantı", "BAĞLANTISI", True),
+    ("Ev", "SİMÜLASYON", True),
+]
+
+SETTINGS_PAGES = [
+    ("Beyin", "Model"), ("Modeller", "Her dosyanın SHA-256"), ("Ses ve dinleme", "Sesli yanıt"),
+    ("Görünüm", "Tema"), ("Uyanış", "Boşta kalınca uyku"), ("Hakkımda", "Hafıza açık"),
+    ("Öğrendikleri", "Kendini geliştirme"), ("Belgeler", "Belgelerim"), ("Ağ kaydı", "Rick'in yaptığı her internet isteği"),
+    ("İnternet ve güvenlik", "Tam offline mod"), ("Rick hakkında", "Rick ne kadar hızlı?"),
+]
+
+
+def every_place():
+    """Each tool, each Ayarlar page, both chat views and the notification bar, on the real phone."""
+    step("every tool under ＋ opens and the back key comes back")
+    tap(nav_item("Rick"))
+    wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "＋ (Araçlar)")
+    for i, (title, expect, closes) in enumerate(PHONE_TOOLS):
+        wake_if_asleep()
+        tap(wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "＋ (Araçlar)"))
+        wait_for(text_is("Diğer"), "tool list")
+        tap(scroll_find(named(title), f"tool card {title}"))
+        if expect is not None:
+            wait_for(text_has(expect), f"{title} screen", timeout=30)
+        else:
+            time.sleep(3)
+            top = adb("shell", "dumpsys", "activity", "activities", check=False)
+            print(f"{title}: on top:", [l.strip() for l in top.splitlines() if "topResumedActivity" in l][:1], flush=True)
+        shot(f"30{chr(ord('a') + i)}-arac-{i}")
+        check_no_crash()
+        if closes:
+            back_to_rick(title, expect)
+        check_no_crash()
+
+    step("every Ayarlar page opens and comes back")
+    for i, (title, expect) in enumerate(SETTINGS_PAGES):
+        tap(nav_item("Ayarlar"))
+        tap(scroll_find(text_is(title), f"Ayarlar row {title}"))
+        wait_for(lambda n: label(n) in ("‹ Ayarlar", "Geri: Ayarlar"), f"{title} page")
+        wait_for(text_has(expect), f"{title} page content")
+        shot(f"31{chr(ord('a') + i)}-ayar-{i}")
+        tap(wait_for(lambda n: label(n) in ("‹ Ayarlar", "Geri: Ayarlar"), "‹ Ayarlar"))
+        wait_for(text_is("Tam offline mod"), "Ayarlar list")
+        check_no_crash()
+
+    step("chat: messages ⇄ big core, and a flick up puts Rick in the notification bar (D94, D95)")
+    tap(nav_item("Rick"))
+    type_into(lambda n: n.get("class") == "android.widget.EditText", "saat kac")
+    tap(wait_for(text_is("Gönder"), "send button"))
+    wait_for(text_re(r"^Saat \d\d:\d\d\.$"), "time answer")
+    # The keyboard down (only when it is up: on Rick's start the back key would leave the app).
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method", check=False):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+    view = wait_for(lambda n: label(n) in ("Büyük küre", "Sohbet"), "chat view button")
+    if label(view) == "Büyük küre":
+        tap(view)
+    wait_for(text_is("Sohbet"), "messages button (big core)")
+    shot("32a-buyuk-kure")
+    adb("logcat", "-c")
+    pocketed = False
+    for attempt in range(3):
+        # A quick flick up from the middle of the core.
+        adb("shell", "input", "swipe", "540", "1250", "540", "450", "250")
+        time.sleep(3)
+        notes = adb("shell", "dumpsys", "notification", "--noredact", check=False)
+        if "rick-pocket" in notes:
+            pocketed = True
+            break
+        print(f"flick {attempt + 1}: no notification yet; screen: {screen_texts()[:20]}", flush=True)
+    if not pocketed:
+        raise SystemExit("flicked up, Rick did not go to the notification bar")
+    block = [l.strip() for l in notes.splitlines() if "rick-pocket" in l or "android.title=" in l and "Rick" in l]
+    print("notification:", block[:6], flush=True)
+    resumed = adb("shell", "dumpsys", "activity", "activities", check=False)
+    if any("topResumedActivity" in l and KALE + "/" in l for l in resumed.splitlines()):
+        raise SystemExit("Rick went to the notification bar but its screen is still in front")
+    shot("32b-bildirim-cubugu")
+    check_no_crash()
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    time.sleep(3)
+    if "rick-pocket" in adb("shell", "dumpsys", "notification", "--noredact", check=False):
+        raise SystemExit("Rick is open again, but its notification is still there")
+    wait_for(text_is("Sohbet"), "Rick back with the big core")
+    tap(wait_for(text_is("Sohbet"), "messages button"))
+    wait_for(text_is("Büyük küre"), "message list again")
+    shot("32c-geri-dondu")
+    check_no_crash()
+
+
 def main():
     apk_dir = sys.argv[1]
     download = "--download" in sys.argv
@@ -560,6 +695,8 @@ def main():
     wait_for(text_has("İndirme yolu: Rick Kapı"), "gate status")
     shot("03-kale-modeller")
     check_no_crash()
+
+    every_place()
 
     if download:
         step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")

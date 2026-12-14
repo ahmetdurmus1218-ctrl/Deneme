@@ -214,12 +214,30 @@ private fun DrawScope.diagram(sc: StudioScene, accent: Color, text: Color, dim: 
     val pad = 0.08f
     fun at(n: StudioScene.Node) = Offset(size.width * (pad + (1 - 2 * pad) * (n.x / 100.0).toFloat()), size.height * (pad + (1 - 2 * pad) * (n.y / 100.0).toFloat()))
     val byId = sc.nodes.associateBy { it.id }
-    val w = (size.width / max(3, sc.nodes.size / 2 + 1)).coerceIn(90f, 220f); val h = 46f
+    // Boxes never overlap: a box is narrower than the gap to its neighbour on the same row, and
+    // lower than the gap to the one above or below it (a narrow window used to stack them).
+    val pts = sc.nodes.map(::at)
+    var w = (size.width / max(3, sc.nodes.size / 2 + 1)).coerceIn(90f, 220f); var h = 46f
+    for (i in pts.indices) for (j in i + 1 until pts.size) {
+        val dx = kotlin.math.abs(pts[i].x - pts[j].x); val dy = kotlin.math.abs(pts[i].y - pts[j].y)
+        if (dy < h && dx > 0f) w = kotlin.math.min(w, dx * 0.86f)
+    }
+    w = w.coerceAtLeast(40f)
+    for (i in pts.indices) for (j in i + 1 until pts.size) {
+        val dx = kotlin.math.abs(pts[i].x - pts[j].x); val dy = kotlin.math.abs(pts[i].y - pts[j].y)
+        if (dx < w && dy > 0f) h = kotlin.math.min(h, dy * 0.8f)
+    }
+    h = h.coerceAtLeast(22f)
     for (e in sc.edges) {
         val a = byId[e.from]?.let(::at) ?: continue; val b = byId[e.to]?.let(::at) ?: continue
-        drawLine(dim, a, b, 2f)
         val d = b - a; val len = d.getDistance().coerceAtLeast(1f); val u = d / len
-        val tip = b - u * (h / 2 + 4f); val side = Offset(-u.y, u.x) * 6f
+        // From box edge to box edge: the arrow ends where it meets the box, not at its centre.
+        val edge = kotlin.math.min(
+            if (kotlin.math.abs(u.x) > 1e-3f) w / 2 / kotlin.math.abs(u.x) else Float.MAX_VALUE,
+            if (kotlin.math.abs(u.y) > 1e-3f) h / 2 / kotlin.math.abs(u.y) else Float.MAX_VALUE,
+        )
+        val tip = b - u * (edge + 3f); val side = Offset(-u.y, u.x) * 6f
+        drawLine(dim, a + u * edge, tip, 2f)
         drawLine(dim, tip, tip - u * 10f + side, 2f); drawLine(dim, tip, tip - u * 10f - side, 2f)
         e.text?.let { label(m, it, (a + b) / 2f, dim, 10f) }
     }
