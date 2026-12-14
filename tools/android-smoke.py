@@ -538,7 +538,9 @@ def studio_on_screen():
         if drawn >= 0.04:
             break
         if time.time() > end:
+            print("Studio log:\n" + adb("logcat", "-d", "-s", "RickStudio:*", check=False)[-4000:], flush=True)
             raise SystemExit("the Studio canvas is empty on screen (black screen)")
+    print("Studio log:\n" + adb("logcat", "-d", "-s", "RickStudio:*", check=False)[-2000:], flush=True)
     # A drag across the drawing turns it: touches pass the shown picture and reach the page.
     w, h = (int(v) for v in re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
     adb("shell", "input", "swipe", str(int(w * 0.25)), str(int(h * 0.4)), str(int(w * 0.75)), str(int(h * 0.42)), "600")

@@ -79,6 +79,8 @@ class AndroidStudioSurface : WebStudioSurface() {
                 frames.trySend(if (data == "same") Frame(null, true) else Frame(data.takeIf { it.isNotEmpty() }?.let(::decode), false))
                 return
             }
+            // What the page says (never the drawing itself): one line each in the log, for the emulator test.
+            android.util.Log.i(TAG, "page $type ${data.take(160)}")
             val event = StudioEvent.parse(type, data)
             main.post { receive(event) }
         }
@@ -121,6 +123,8 @@ class AndroidStudioSurface : WebStudioSurface() {
                 }
                 val now = System.currentTimeMillis()
                 if (now - since >= 2_000) {
+                    // How much of the last frame is drawing (not background), for the emulator test.
+                    android.util.Log.i(TAG, "frames ${w}x$h got=$got last=${f.bitmap?.let { "${it.width}x${it.height} drawn=${drawnShare(it)}" } ?: if (f.same) "same" else "none"} count=$count")
                     if (count >= 10) receive(StudioEvent.Stats((count * 1000 / (now - since)).toInt(), 0))
                     count = 0; since = now
                 }
@@ -167,6 +171,20 @@ class AndroidStudioSurface : WebStudioSurface() {
     override fun dispose() { main.post { web?.destroy(); web = null } }
 
     companion object {
+        private const val TAG = "RickStudio"
+
+        /** The share of a frame that differs from its corner colour, in percent (a coarse 32×32 look). */
+        private fun drawnShare(b: Bitmap): Int = runCatching {
+            val bg = b.getPixel(1, 1)
+            var n = 0
+            for (j in 0 until 32) for (i in 0 until 32) {
+                val c = b.getPixel(i * (b.width - 1) / 31, j * (b.height - 1) / 31)
+                val d = kotlin.math.abs(((c shr 16) and 0xFF) - ((bg shr 16) and 0xFF)) + kotlin.math.abs(((c shr 8) and 0xFF) - ((bg shr 8) and 0xFF)) + kotlin.math.abs((c and 0xFF) - (bg and 0xFF))
+                if (d > 60) n++
+            }
+            n * 100 / 1024
+        }.getOrDefault(-1)
+
         const val PAGE_URL = "file:///android_asset/${WebStudioSurface.PAGE}"
 
         /** A JPEG / PNG as a small pixel copy for the Studio's photo to 3D (D64); the photo's own rotation is applied. */
