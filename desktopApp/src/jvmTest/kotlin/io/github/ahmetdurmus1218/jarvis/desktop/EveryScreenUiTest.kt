@@ -133,7 +133,7 @@ class EveryScreenUiTest {
             add("Resim seç" to null)
             if (!phone) add("Ekranı göster" to null)
             add("Kahve falı" to null)
-            add("Günlük brifing" to "Hepsi bu kadar.")
+            add("Günlük brifing" to "Ayrıntılar aşağıda") // D102: spoken; the cards are in the message list
             add("Yapılacaklar" to "YAPILACAKLAR")
             add("Bağlantı" to "BAĞLANTISI")
             add("Ev" to "SİMÜLASYON")
@@ -152,7 +152,7 @@ class EveryScreenUiTest {
         backHome("araçlar")
 
         // Ayarlar: every page and back.
-        rule.onNodeWithText("Ayarlar").performClick()
+        rule.openFromMenu("Ayarlar")
         waitFor("ayarlar", "Tam offline mod")
         shot("$prefix-20-ayarlar")
         SettingsPage.entries.forEachIndexed { i, p ->
@@ -165,7 +165,7 @@ class EveryScreenUiTest {
         }
 
         // Stüdyo: each kind of drawing from its own box.
-        rule.onNodeWithText("Stüdyo").performClick()
+        rule.openFromMenu("Stüdyo")
         waitFor("stüdyo", "Çiz")
         shot("$prefix-30-studyo")
         listOf(
@@ -181,10 +181,23 @@ class EveryScreenUiTest {
         backHome("stüdyo")
 
         // The chat both ways, and a reply with a number checked against its source.
-        rule.onNode(hasSetTextAction()).performTextInput("12 çarpı 7 sonucunu söyler misin")
+        rule.chatBox().performTextInput("12 çarpı 7 sonucunu söyler misin")
         rule.onNodeWithText("Gönder").performClick()
         waitFor("hesap", "Sonuç 84 efendim.")
         shot("$prefix-40-sohbet")
+        // Lab results typed in: the chart against the ranges, every number from what was written (D101).
+        rule.chatBox().performTextInput("hemoglobinim 11,2, ferritin 8, b12 180 ve potasyum 4,2 çıktı")
+        rule.onNodeWithText("Gönder").performClick()
+        waitFor("tahlil", "TAHLİL ÖZETİ")
+        waitFor("tahlil kartı", "Hemoglobin 11,2, aralığın altında.")
+        runCatching { rule.onAllNodesWithText("TAHLİL ÖZETİ")[0].performScrollTo() }
+        shot("$prefix-42-tahlil")
+        runCatching { rule.onAllNodesWithText("Ferritin (demir deposu) 8, aralığın altında.", substring = true)[0].performScrollTo() }
+        shot("$prefix-43-tahlil-kartlar")
+        // A file given: Rick asks what to do and offers what fits it.
+        rule.runOnIdle { graph.shownController!!.giveFile(io.github.ahmetdurmus1218.jarvis.ui.GivenFile("tahlil.pdf", "application/pdf", "/yok/tahlil.pdf", 1200)) }
+        waitFor("dosya", "Tahlili açıkla")
+        shot("$prefix-44-dosya-verildi")
         rule.onNodeWithContentDescription("Büyük küre").performClick()
         rule.waitForIdle()
         shot("$prefix-41-buyuk-kure")

@@ -17,6 +17,22 @@ object Turkish {
         return sb.toString().replace("i̇", "i")
     }
 
+    /** Uppercases with Turkish dotted/dotless I rules (i → İ, ı → I): "Tahlil özeti" → "TAHLİL ÖZETİ". */
+    fun uppercase(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (c in text) {
+            when (c) {
+                'i' -> sb.append('İ')
+                'ı' -> sb.append('I')
+                else -> sb.append(c.uppercaseChar())
+            }
+        }
+        return sb.toString()
+    }
+
+    /** The first letter in Turkish capitals: "istanbul'a git" → "İstanbul'a git". */
+    fun capitalizeFirst(text: String): String = if (text.isEmpty()) text else uppercase(text.take(1)) + text.drop(1)
+
     /**
      * Normalizes text for command matching: Turkish lowercase, folds Turkish letters to ASCII
      * (ç→c, ğ→g, ı→i, ö→o, ş→s, ü→u, plus circumflex vowels), turns apostrophes into nothing,

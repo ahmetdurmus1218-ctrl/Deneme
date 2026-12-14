@@ -318,6 +318,43 @@ class DesktopPiperSpeech(
         report = listOfNotNull(report, "Piper: ${speechSeconds(played * 1000 / engine.sampleRate)} sn ses çalındı").joinToString(" → ")
     }
 
+    /** Speech into samples (D100): the same voices in the same order as [speak], English from Windows. */
+    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
+        if (english) return fallback?.record(text, rate, true)
+        if (useYazgi()) {
+            val voice = loadYazgi()
+            if (voice != null) {
+                val who = yazgiVoice()
+                val parts = ArrayList<FloatArray>()
+                val ok = runCatching { withContext(Dispatchers.Default) { voice.stream(text, who, seed = text.hashCode().toLong()) { parts += it; true } } }.isSuccess
+                if (ok && parts.isNotEmpty()) return io.github.ahmetdurmus1218.jarvis.ui.Recorded(join(parts), voice.sampleRate, "yazgı · ${YazgiSynth.label(who)}")
+            }
+        }
+        if (cepInstalled() && cepFailed == null && preferred != PIPER_ID) {
+            val voice = loadCep()
+            if (voice != null) {
+                val pieces = voice.pieces(text, rate)
+                val mood = style
+                val parts = withContext(Dispatchers.Default) { pieces.indices.map { voice.render(pieces[it], mood, rate, seed = it.toLong()) } }
+                if (parts.isNotEmpty()) return io.github.ahmetdurmus1218.jarvis.ui.Recorded(join(parts), voice.sampleRate, "Ahenk Cep")
+            }
+        }
+        val engine = if (installed()) load() else null
+        if (engine != null) {
+            val rows = TurkishPhonemizer.codepoints(text)
+            val parts = withContext(Dispatchers.Default) { rows.map { engine.sentence(it, rate) } }
+            if (parts.isNotEmpty()) return io.github.ahmetdurmus1218.jarvis.ui.Recorded(join(parts), engine.sampleRate, "Piper")
+        }
+        return fallback?.record(text, rate, false)
+    }
+
+    private fun join(parts: List<FloatArray>): FloatArray {
+        val out = FloatArray(parts.sumOf { it.size })
+        var at = 0
+        for (p in parts) { p.copyInto(out, at); at += p.size }
+        return out
+    }
+
     /** Plays audio as [produce] makes it (on one thread; writing blocks while the speaker is full). */
     private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit): Pair<Long, Long?> {
         val gen = ++generation

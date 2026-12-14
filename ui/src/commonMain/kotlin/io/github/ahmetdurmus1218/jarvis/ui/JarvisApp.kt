@@ -1,5 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.AssistantName
 import androidx.compose.foundation.background
@@ -114,7 +116,11 @@ class AppGraph(
         research = { recent -> researchOnce(recent) },
         netLog = netLog,
         studio = studio,
+        chats = chats,
     )
+
+    /** The saved chats (D103), encrypted with the rest of the app's files. */
+    val chats: ChatStore by lazy { ChatStore(files) }
 
     /** The Studio (D61): ready drawings without a model; anything else with the real model, never the mock. */
     val studio: io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel by lazy {
@@ -134,6 +140,10 @@ class AppGraph(
 
     /** The one conversation of the app, when [appScope] is given. */
     val sharedController: JarvisController? by lazy { appScope?.let { newController(it) } }
+
+    /** The conversation on screen (the shared one, or the screen's own when there is no [appScope], as in tests). */
+    var shownController: JarvisController? = null
+        internal set
 
     val registry: ModelRegistry = ModelRegistry.bundled
     /** Everything the app writes, sealed with the platform's key (plain only where no cipher exists, e.g. tests). */
@@ -352,6 +362,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
     JarvisTheme(themeSettings.theme, themeSettings.fontScale, themeSettings.reduceMotion) {
         val scope = rememberCoroutineScope()
         val controller = graph.sharedController ?: remember { graph.newController(scope) }
+        graph.shownController = controller
         val settings by graph.settings.state.collectAsState()
         val approval by graph.installer.approval.collectAsState()
         val netEvents by graph.netLog.events.collectAsState()
@@ -361,6 +372,8 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         // The open page of the Ayarlar tab (null: its list) and the ＋ sheet of the Rick tab (D87).
         var settingsPage by remember { mutableStateOf<SettingsPage?>(null) }
         var toolsOpen by remember { mutableStateOf(false) }
+        // The phone's ☰ menu: the chats, the Studio and Ayarlar (D103).
+        var menuOpen by remember { mutableStateOf(false) }
         var toolsHighlight by remember { mutableStateOf<String?>(null) }
         // "Yerini göster": the tab to press is lit, the rest of the screen dimmed (D62).
         var spotlight by remember { mutableStateOf<Place?>(null) }
@@ -382,6 +395,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         fun goBack(): Boolean = when {
             approval != null -> { graph.installer.answerApproval(false); true }
             spotlight != null -> { spotlight = null; true }
+            menuOpen -> { menuOpen = false; true }
             toolsOpen -> { toolsOpen = false; true }
             emergencyOpen -> { emergencyOpen = false; true }
             cameraOpen -> { cameraOpen = false; true }
@@ -407,6 +421,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             linkOpen = false
             emergencyOpen = false
             toolsOpen = false
+            menuOpen = false
             settingsPage = null
             sleeping = false
             spotlight = null
@@ -552,6 +567,29 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                 }
             }
         }
+        // D100: any file → "ne yapayım?". Video and sound work on the PC needs FFmpeg, offered here once.
+        val giveFile: (() -> Unit)? = graph.bridge.fileWorks?.let { works ->
+            {
+                scope.launch {
+                    val f = works.pick() ?: return@launch
+                    controller.giveFile(f)
+                }
+            }
+        }
+        // A file given from anywhere (the card, or dropped on the PC's window): Rick's tab, and on the PC
+        // FFmpeg offered once for a video or a sound.
+        LaunchedEffect(controller) {
+            controller.filesGiven.collect { f ->
+                tab = Tab.RICK
+                val works = graph.bridge.fileWorks ?: return@collect
+                val media = f.kind == io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.VIDEO || f.kind == io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.AUDIO
+                val group = works.group
+                if (media && group != null && !works.ready()) {
+                    val items = graph.registry.forPlatform(graph.bridge.platform).filter { it.group == group }
+                    if (items.isNotEmpty()) graph.installer.installInBackground(items, "Video ve ses dosyalarıyla çalışmak için FFmpeg (yalnızca bu bilgisayarda çalışır, dosyalarınız dışarı çıkmaz).")
+                }
+            }
+        }
         // The ＋ sheet (D87): titles are the guide's section names (Guide.Place.section); the five the
         // user asked for first are the big tiles.
         val ask: (String, suspend () -> ByteArray?) -> Unit = { question, source ->
@@ -568,6 +606,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     }
                 } ?: controller.showNotice("Bu cihaz video okuyamıyor.")
             },
+            giveFile?.let { io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📎", "Dosya ver", "Özet, MP3, MP4, altyazı, dublaj, slayt", favourite = true) { it() } },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🛠", "Atölye", "Program yazdırın: Rick yazar, dener, düzeltir", favourite = true) { workshopOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📚", "Kitaplık", "Kitaplarınız ve notlarınız", favourite = true) { libraryOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler", favourite = true) { cameraOpen = true },
@@ -623,16 +662,10 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     wizard = false
                 }
             } else {
-                RickShell(
-                    tab = tab,
-                    // A tab always opens at its start (Ayarlar at its list).
-                    onTab = { t -> settingsPage = null; tab = t; spotlight = null; toolsHighlight = null },
-                    spotlight = spotlight?.tab,
-                    onTabBounds = { t, r -> tabBounds[t] = r },
-                    // Mark 2 has panels of its own.
-                    side = if (tab == Tab.RICK && settings.hudMark != 2) ({ SidePanel(graph) { tab = Tab.STUDIO } }) else null,
-                ) {
-                    when (tab) {
+                // D103: one chat screen; the menu (☰ on a phone, the list on the left on a PC) has the chats,
+                // the Studio and Ayarlar. The Studio opens next to the chat on a wide window, over it on a phone.
+                val pages: @Composable (Tab) -> Unit = { shown ->
+                    when (shown) {
                         Tab.RICK -> {
                             // Re-read after every install, so the offer disappears once Whisper is in place.
                             val installed by graph.installer.installedVersion.collectAsState()
@@ -676,7 +709,11 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                             )
                             val chat: @Composable () -> Unit = {
                                 // The ☰ menu became the Araçlar tab (v1.9).
-                                ChatScreen(controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer, onTools = { toolsOpen = true })
+                                ChatScreen(
+                                    controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer, onTools = { toolsOpen = true },
+                                    onMenu = { menuOpen = true },
+                                    onMenuBounds = { r -> tabBounds[Tab.STUDIO] = r; tabBounds[Tab.SETTINGS] = r },
+                                )
                             }
                             if (settings.hudMark == 2) Mark2(graph, settings.city, chat) else chat()
                         }
@@ -716,6 +753,34 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                         }
                     }
                 }
+                fun go(t: Tab) { settingsPage = null; tab = t; spotlight = null; toolsHighlight = null; menuOpen = false }
+                RickShell(
+                    tab = tab,
+                    menuOpen = menuOpen,
+                    onMenuClose = { menuOpen = false },
+                    onBack = { go(Tab.RICK) },
+                    menu = { mod, inSidebar ->
+                        io.github.ahmetdurmus1218.jarvis.ui.screens.ChatListPanel(
+                            controller,
+                            open = when (tab) {
+                                Tab.STUDIO -> io.github.ahmetdurmus1218.jarvis.ui.screens.MenuSpot.STUDIO
+                                Tab.SETTINGS -> io.github.ahmetdurmus1218.jarvis.ui.screens.MenuSpot.SETTINGS
+                                Tab.RICK -> null
+                            },
+                            onNewChat = { controller.newChat(); go(Tab.RICK) },
+                            onOpenChat = { id -> controller.openChat(id); go(Tab.RICK) },
+                            onStudio = { go(Tab.STUDIO) },
+                            onSettings = { go(Tab.SETTINGS) },
+                            modifier = mod,
+                            onSpot = { spot, r ->
+                                if (inSidebar) tabBounds[if (spot == io.github.ahmetdurmus1218.jarvis.ui.screens.MenuSpot.STUDIO) Tab.STUDIO else Tab.SETTINGS] = r
+                            },
+                        )
+                    },
+                    // Mark 2 has panels of its own.
+                    side = if (settings.hudMark != 2) ({ SidePanel(graph) { go(Tab.STUDIO) } }) else null,
+                    pages = pages,
+                )
             }
             if (toolsOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsSheet(toolCards, toolsHighlight) { toolsOpen = false; toolsHighlight = null }
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
@@ -793,23 +858,21 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
 }
 
 /**
- * The frame of every tab: a bottom bar on a phone, a sidebar on a wide window (the PC), and on a
- * very wide window a side panel next to the chat. [onTabBounds] tells where each tab button is,
- * for the guide's spotlight.
+ * The frame (D103): one chat screen with a menu, like ChatGPT or Claude. On a wide window (the PC) the menu
+ * stays on the left and the Studio opens next to the chat when there is room; on a phone the menu slides in
+ * from ☰ and the Studio and Ayarlar open over the chat with "‹ Sohbet" to come back.
  */
 @Composable
 private fun RickShell(
     tab: Tab,
-    onTab: (Tab) -> Unit,
-    spotlight: Tab?,
-    onTabBounds: (Tab, androidx.compose.ui.geometry.Rect) -> Unit,
+    menuOpen: Boolean,
+    onMenuClose: () -> Unit,
+    onBack: () -> Unit,
+    /** The menu; the flag says whether it sits in the sidebar (true) or the phone's drawer. */
+    menu: @Composable (Modifier, Boolean) -> Unit,
     side: (@Composable () -> Unit)?,
-    content: @Composable () -> Unit,
+    pages: @Composable (Tab) -> Unit,
 ) {
-    val glow = androidx.compose.animation.core.rememberInfiniteTransition()
-    val pulse by glow.animateFloat(0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse))
-    fun Modifier.lit(t: Tab) = if (spotlight == t) border(2.dp, JarvisColors.Amber.copy(alpha = pulse), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else this
-    fun Modifier.measured(t: Tab) = onGloballyPositioned { onTabBounds(t, it.boundsInRoot()) }
     // Text without its own colour takes the theme's text colour (the Scaffold this replaced did that;
     // without it such text is black on the dark page).
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
@@ -818,57 +881,51 @@ private fun RickShell(
         val roomForSide = maxWidth >= 1180.dp
         if (wide) {
             Row(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.width(196.dp).fillMaxHeight().background(JarvisColors.Surface).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(AssistantName.DOTTED, color = JarvisColors.Cyan, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 3.sp, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 4.dp))
-                    io.github.ahmetdurmus1218.jarvis.ui.components.OfflinePill(Modifier.padding(start = 6.dp, bottom = 14.dp))
-                    Tab.entries.forEach { t ->
-                        val on = t == tab
-                        Row(
-                            Modifier.fillMaxWidth().measured(t).lit(t)
-                                .background(if (on) JarvisColors.Cyan.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                                .clickable { onTab(t) }.padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            io.github.ahmetdurmus1218.jarvis.ui.components.RickIconView(t.icon, if (on) JarvisColors.Cyan else JarvisColors.TextDim, size = 22.dp)
-                            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
-                            Text(t.label, color = if (on) JarvisColors.Text else JarvisColors.TextDim, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
+                menu(Modifier.width(264.dp), true)
+                androidx.compose.runtime.CompositionLocalProvider(io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar provides true) {
+                    when {
+                        tab == Tab.RICK -> {
+                            Box(Modifier.weight(1f).fillMaxHeight()) { pages(Tab.RICK) }
+                            if (side != null && roomForSide) Box(Modifier.width(300.dp).fillMaxHeight().background(JarvisColors.Surface)) { side() }
                         }
+                        // The Studio beside the chat, like a canvas next to the conversation.
+                        tab == Tab.STUDIO && roomForSide -> {
+                            Box(Modifier.weight(1f).fillMaxHeight()) { pages(Tab.RICK) }
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(JarvisColors.GlassBorder))
+                            PageFrame("Stüdyo", "✕ Kapat", "Stüdyoyu kapat", onBack, Modifier.weight(1.15f)) { pages(Tab.STUDIO) }
+                        }
+                        else -> PageFrame(tab.label, "‹ Sohbet", "Sohbete dön", onBack, Modifier.weight(1f)) { pages(tab) }
                     }
-                }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    androidx.compose.runtime.CompositionLocalProvider(io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar provides true) { content() }
-                }
-                if (side != null && roomForSide) {
-                    Box(Modifier.width(300.dp).fillMaxHeight().background(JarvisColors.Surface)) { side() }
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                NavigationBar(containerColor = JarvisColors.Surface) {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { onTab(t) },
-                            modifier = Modifier.measured(t).lit(t),
-                            icon = { io.github.ahmetdurmus1218.jarvis.ui.components.RickIconView(t.icon, if (tab == t) JarvisColors.Cyan else JarvisColors.TextDim, size = 24.dp) },
-                            label = { Text(t.label, maxLines = 1) },
-                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                indicatorColor = JarvisColors.Cyan.copy(alpha = 0.14f),
-                                selectedTextColor = JarvisColors.Text,
-                                unselectedTextColor = JarvisColors.TextDim,
-                            ),
-                        )
-                    }
-                }
+            Box(Modifier.fillMaxSize()) {
+                if (tab == Tab.RICK) pages(Tab.RICK)
+                else PageFrame(tab.label, "‹ Sohbet", "Sohbete dön", onBack, Modifier.fillMaxSize()) { pages(tab) }
+                if (menuOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ChatDrawer(onMenuClose) { m -> menu(m, false) }
             }
         }
     }
+    }
 }
+
+/** The Studio or Ayarlar with the way back to the chat on top. */
+@Composable
+private fun PageFrame(title: String, back: String, backLabel: String, onBack: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxHeight()) {
+        Row(
+            Modifier.fillMaxWidth().background(JarvisColors.Surface).padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = backLabel }) {
+                Text(back, color = JarvisColors.Cyan, fontSize = 14.sp)
+            }
+            Text(title, color = JarvisColors.TextDim, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+    }
 }
+
 
 /** "Yerini göster" (D62): everything dimmed but the tab to press, with the steps in words. */
 @Composable

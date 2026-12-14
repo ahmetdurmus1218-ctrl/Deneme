@@ -1930,3 +1930,114 @@ ekranda hiçbir şey yazmıyordu ve yazgı açılamazsa ses listede durmaya deva
   tiz olmalı. Ayrı bir test yazgıyı bozuk grafikle açar: cümle başka sesle söylenmeli, rapor nedeni yazmalı.
 
 **Denenemeyen:** kullanıcının telefonu ve Windows PC'si. Yeni sürümde ▶'ye basınca çıkan yazıyı söylemesi nedeni gösterir.
+
+## D99 — Her şeyi yapan tek Rick: yol haritası ve kurallar (2026-12-14)
+
+Kullanıcı yerelde yapılabilecekler araştırmasını (altyazı, ses klonlama, dublaj, APK, müzik, dudak senkronu, kendini
+eğitme) okuyup sırayı onayladı ve ekledi: tek arayüz, modeller yalnız istenince devreye girsin, dosya atınca özetleme,
+ses çıkarma, MP3 / MP4, slayt / intro videosu; "bende yok, yapamıyorum" denmesin. Sıra `docs/PLAN.md`'de.
+
+**Kurallar (her yeni yetenek için)**
+- **Tek arayüz:** yeni ekran yok. İş sohbetten ya da ＋'dan istenir; sonuç sohbette kart olarak gelir.
+- **İstenince yüklenir:** her model yalnız istendiği iş için belleğe alınır, iş bitince bırakılır. Boşta duran Rick'in
+  belleği büyümez.
+- **"Yapamıyorum" yerine yol:** Rick bir işin hangi modeli gerektirdiğini bilir. Model yoksa adını, boyutunu, süresini
+  söyler ve onayla indirmeyi teklif eder. Yapamayacağı bir işi yapmış gibi göstermez, uydurmaz (bölüm 1).
+- **Güvenlik:** yalnız veri biçimleri (GGUF, ONNX, safetensors, json); `.pt` pickle, Python, `trust_remote_code` yok.
+  Her dosya SHA-256 kilitli, internete çıkış onayla. Ses klonlama yalnız kullanıcının kendi sesi ya da izinli ses.
+  Kendini eğitme varsayılan kapalı, düğmeyle açılır, sınavı geçmeyen model kullanılmaz.
+
+## D100 — Dosya ver: tek arayüzde dosya işleri, telefon ve PC (v1.22.0)
+
+Kullanıcı: "Dosya attığımda bunu özetle, sesini çıkar, MP3 yap, MP4 yap, slayt ya da intro üret… bende yok, yapamıyorum
+diyememeli." Yeni ekran yok: dosya sohbete gelir ("📎 tatil.mp4"), Rick türüne uyan işleri çip olarak önerir, kullanıcı
+çipe basar ya da cümleyle söyler ("sesini mp3 yap", "Türkçe dublaj yap"). Dosyadan sonraki ilk cümle o dosya içindir.
+
+**Nasıl**
+- `:core` yalnız planlar (`FileTasks`, `Subtitles`, `CueTranslation`, `SlidePlan`, `DubTrack`); medya işi cihazındır
+  (`FileWorks`). Dinleme Whisper, çeviri ve slayt planı yerel dil modeli, ses Rick'in sesi.
+- **PC:** kilitli FFmpeg (BtbN LGPL 9.1), her zaman `-nostdin -protocol_whitelist file`; H.264 için `h264_amf`, olmazsa
+  `libopenh264`. Çıktılar `Belgeler\Rick`; kaynak dosyaya hiç yazılmaz, aynı adda dosyanın üstüne yazılmaz.
+- **Telefon:** MediaExtractor / MediaCodec / MediaMuxer; MP3 için jump3r 1.0.5 (saf Java LAME, LGPL-2.1+, ağ kodu yok,
+  jar SHA-1 Maven Central ile aynı). Çıktılar İndirilenler/Rick (MediaStore).
+- Gereken bir şey eksikse (FFmpeg, görme modeli, ses klonlama modeli) Rick ne gerektiğini, boyutunu söyler; FFmpeg için
+  onaylı indirmeyi başlatır.
+
+**Testler:** PC'de gerçek FFmpeg ile her iş dosyasını üretir (`DesktopFileDeskTest`); telefonda emülatör sondası `files`
+MP3 / WAV / M4A / MP4 / yazı yakma / dublaj üretir ve İndirilenler/Rick'e kaydeder.
+
+## D101 — Sağlık: faydası / zararı kaynaktan, tahlil grafikle ve sesle (v1.22.0)
+
+Kullanıcı: "Hangi ilaç, meyve, sebze, yiyecek, içecek ne faydası var, ne zararı var… Bir sağlık verisi verildiğinde
+açıklayıcı görsellerle, hem görsel hem sesli anlatabilmeli."
+
+**Sorular** ("zencefilin faydası ne", "ilacımın yan etkileri"): bilgi sorusu gibi önce kütüphaneye gider (Türkçe
+Wikipedia ve kuruluysa MDWiki tıp kitabı), kullanıcının kendi ilacı olsa da. İstem sağlık kuralını ekler: kısa cevap,
+faydaları listesi, olası zararlar ve kimler dikkat etmeli (gebelik, çocuk, kronik hastalık, ilaç etkileşimi), ne zaman
+doktora. Doz önerilmez, teşhis konmaz, ilaç bırakma önerilmez; acil durumda 112, zehirlenmede 114.
+
+**Tahlil** (PDF / metin, tahlil fotoğrafı ya da sohbete yazılan değerler: "hemoglobinim 11,2, ferritin 8"):
+- `LabReport` satırları okur: ad, sonuç, birim, referans aralığı, H/L. Türkçe ve İngilizce sayı yazımı. Bilinen 45 kadar
+  test adlarıyla tanınır; bilinmeyen bir test yalnız satırında aralık varsa alınır (tarih, telefon, protokol no alınmaz).
+- Aralık raporunki; raporda yoksa yetişkinler için genel aralık "(genel)" diye gösterilir, birim uyuşmazsa hiç verilmez.
+- Acil düzeyler (potasyum, sodyum, şeker, hemoglobin, trombosit, INR, troponin…) yalnız birim kesinse uygulanır; o zaman
+  ilk sahne "112" der.
+- Cevabı dil modeli yazmaz: grafik (yeni görsel `olcum`: her değer aralığının üstünde bir nokta) ve kısa, dikkatli
+  açıklamalar uygulamanın içindedir. Söylenen ve çizilen her sayı raporun kendi metninde geçer; doğrulayıcı (bölüm 5.4)
+  geçmeyen değeri çizmez. Fotoğrafta yazıyı görme modeli satır satır okur, sayılar o okunan metne karşı denetlenir.
+- Her cevabın sonunda "teşhis değildir"; ayrıntıda tablo ve uyarı.
+- Ayrıca: kart başlıkları Türkçe büyük harfle yazılır ("TAHLİL ÖZETİ", eskiden "GÜNEŞ SISTEMI" çıkıyordu).
+
+## D102 — Konuşurken ekranda yalnız küre; çizim bitince sohbette gösterilir (v1.22.0)
+
+Kullanıcı: "Sesli olduğunda sadece küre ve sesli kısım var dimi. Yazılar çok ekran kaplayıp göz yormasın. Dosya atıp
+analiz et dediğimde küre ekranında kalıp yorumlayacak; ben küreyi aşağı indirirsem yazı tarafını göreceğim. ChatGPT
+gibi. Video, görsel oluştur dediğimde oluşturana kadar bekleyip, oluşunca aşağı geçip resmi, videoyu göstermesi gibi."
+
+- **Büyük küre = ses.** Konuşurken ekranda yalnız küre, sizin sözünüz (tek satır), o an söylenen cümle, iş sürerken
+  ne yapıldığı ("🎨 Çiziyorum… · adım 3/8") ve gerekirse Evet / Hayır. Kartlar, grafikler (tahlil dahil), ayrıntı metni,
+  kaynaklar, dosya düğmeleri ve 👍/👎 mesaj listesindedir. Cevapta bunlardan biri varsa kürenin altında tek bir satır
+  çıkar: "Ayrıntılar aşağıda · küreyi aşağı çekin"; dokununca da liste açılır. Yalnız başlık kartı "fazlası" sayılmaz.
+- **Dosya ve tahlil:** dosya verilince ya da "tahlili açıkla" denince görünüm değişmez; sesle konuşuyorsanız Rick
+  kürede kalır ve anlatır. Grafik listede hazır bekler.
+- **Resim ve video:** sohbetten (sesle ya da yazıyla) istenince Stüdyo'ya hemen geçilmez. Çizim sürerken görünüm
+  olduğu gibi kalır; 2,5 saniyeden uzun sürerse Rick bir kez "Çiziyorum. Bitince göstereceğim." der. Bitince küre
+  aşağı iner, resim ya da video mesaj listesinde görünür ("Stüdyo'da aç" ile değiştirilir, kaydedilir). Küre yukarı
+  çekilip büyük kalacak şekilde ayarlanmışsa da sonuç gösterilir; kullanıcı sonra konuşunca ya da küreyi çekince bu
+  geçici durum biter. 3D sahne, şema ve grafik Stüdyo'da yaşar: hazır olunca Stüdyo açılır.
+- "Koşan bir at videosu yap", "gezegen animasyonu oluştur" artık sohbetten de video modeline gider (önceden yalnız
+  Stüdyo'nun kutusundan gidiyordu). "YouTube'dan video aç", "bu video ne anlatıyor" bu değildir.
+- Liste kendiliğinden açıldığında (küre çekilince, satıra dokununca, resim hazır olunca) son cevabın başı gösterilir:
+  önce grafik ya da resim, ayrıntının son satırları değil.
+- Testler: `aSpokenPictureIsDrawnWithTheBigCoreAndShownInTheChatWhenReady` (ortak), `talkingShowsOnlyTheCoreAndADrawingComesToTheChatWhenReady`
+  (PC ekranı, galeri 38a–38d), `drawRequestsOpenTheStudio` (video sözleri).
+
+## D103 — Sohbetler ChatGPT / Claude gibi kaydedilir; sekmeler kalktı, her şey sohbette (v1.22.0)
+
+Kullanıcı: "Konuşulanlar GPT, Claude gibi sohbet pencereleri şeklinde dursa, içi çoğaldığında sıkıştırılabilse; en
+azından ne konuşuluyorsa, yapılıyorsa görülür. Stüdyo, kod, müzik ayrı ayrı sekmeler olmasın; konuşurken ben ne dersem
+o ekranın içinde olsun."
+
+- **Sohbet listesi.** Her bitmiş soru-cevap, ekrandaki sohbete yazılır (`ChatStore`: sohbet başına bir dosya ve bir
+  liste; `EncryptedFiles` ile AES-GCM şifreli, yalnız bu cihazda). Başlık ilk sorudan çıkar ("Rick," ve noktalama
+  atılır, 42 harfte kelime sınırında kesilir). Liste Bugün / Dün / Son 7 gün / Bu ay / Daha eski diye gruplanır.
+  Arama başlıkta ve sohbetin kendi sözlerinde Türkçe harfsiz yapılır ("carpi" = "çarpı"). Her sohbette ⋯ → Yeniden
+  adlandır / Sil; en altta onaylı "Tüm sohbetleri sil". En çok 300 sohbet, sohbet başına 400 tur tutulur.
+- **Ne saklanır:** sözünüz, Rick'in söyledikleri ve kartları, ayrıntı, kaynaklar, çizilen resim / video, yapılan
+  dosyaların adı ve yeri, Stüdyo'da çizildiyse "Stüdyo'da aç". Yarıda kesilen cevaplar ve alkışla uyanmalar saklanmaz.
+  Ayarlar → İnternet ve güvenlik → "Sohbetleri kaydet" kapatılırsa hiçbir şey yazılmaz.
+- **Sıkıştırma.** Ekran her turu tutar; model ise uzun bir sohbette yalnız son 4 turu ve öncesinin kısa özetini
+  okur (6 turu geçince). Özeti, Rick boştayken yerel model en çok 10 madde olarak yazar; model yoksa ya da cevap işe
+  yaramazsa kurallarla yazılır ("• Kullanıcı: … → Rick: …"). Böylece uzun sohbet cevabı yavaşlatmaz ve eski bir
+  sohbet açılınca Rick kaldığı yerden sürdürür.
+- **Sekme yok.** Alt çubuk kalktı. Ekran sohbettir; sol üstteki ☰ menüsü telefonda çekmece olarak açılır, PC'de
+  (pencere 840 dp'den genişse) solda hep durur. Menüde: ＋ Yeni sohbet, 🎨 Stüdyo, arama, sohbetler, en altta ⚙ Ayarlar.
+  Stüdyo ve Ayarlar telefonda tam ekran açılır, üstte "‹ Sohbet" ile döner. PC'de pencere genişse (1180 dp+) Stüdyo
+  sohbetin yanında tuval gibi açılır ("✕ Kapat"). Atölye, müzik, kamera gibi araçlar zaten sohbetin ＋ düğmesinde ve
+  sohbetten söylenince açılır; ayrı sekmeleri yoktur. "Yerini göster" rehberi artık ☰ menüsünü gösterir.
+- **Kendini geliştirme.** Öğrenme (Öğrendikleri) bugünkü gibi 👍 / 👎 ve düzeltmelerden öğrenir; kayıtlı eski
+  sohbetlerde de bu düğmeler çalışır. Kayıtlı sohbetlerden gece eğitimi (v1.22 listesinde, varsayılan kapalı) yalnız
+  kullanıcı açarsa ve yalnız bu cihazda yapılacak.
+- Testler: `ChatsTest` (başlık, grup, arama, sınırlar, sıkıştırma), `exchangesAreSavedAsChatsThatCanBeOpenedSearchedAndDeleted`,
+  `aLongChatGivesTheModelItsSummary` (ortak), `ChatListUiTest` (telefon çekmecesi, PC kenar çubuğu, Stüdyo yanda;
+  galeri 60a–60f, 61a–61c), telefonda emülatör adımı "saved chats" (33a–33c).

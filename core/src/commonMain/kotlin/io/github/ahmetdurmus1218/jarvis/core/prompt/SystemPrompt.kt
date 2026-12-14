@@ -27,7 +27,7 @@ NASIL KONUŞURSUN:
 CEVAP BİÇİMİ — YALNIZCA geçerli JSON, başka metin yok:
 {"sahneler":[{"ses":"1-2 kısa cümle","gorsel":{"tip":"..."}}],"detay":"isteğe bağlı markdown","kaynaklar":[{"baslik":"...","tur":"wikipedia|belge|arac|web","konum":"..."}]}
 - "ses": konuşma dili, liste ya da markdown yok. Uzun açıklama "detay"a.
-- Görsel tipleri: yok | baslik {"baslik"} | sayi {"deger","birim","etiket"} | liste {"ogeler"} | adimlar {"ogeler"} | alinti {"metin","kaynak"} | kaynak_karti {"baslik","kaynak","konum"}.
+- Görsel tipleri: yok | baslik {"baslik"} | sayi {"deger","birim","etiket"} | liste {"ogeler"} | adimlar {"ogeler"} | alinti {"metin","kaynak"} | kaynak_karti {"baslik","kaynak","konum"} | olcum {"olcumler":[{"ad","deger","birim","alt","ust"}]} (ölçüm sonuçları aralıklarıyla).
 
 DOĞRULUK:
 - Bilgi sorularında araç çıktısı varsa yalnızca ona dayan, "kaynaklar"ı doldur. Araç çıktısı yoksa DURUM bölümündeki talimata uy; izin yoksa uydurma, bulamadığını doğal bir dille söyle.
@@ -51,6 +51,7 @@ ${tools.describe()}
         knowledge: Boolean = false,
         sourceless: SourcelessMode = SourcelessMode.OFF,
         mood: String? = null,
+        health: Boolean = false,
     ): String = buildString {
         appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
@@ -67,6 +68,7 @@ ${tools.describe()}
                 appendLine("Bu bir sohbet: tek sahne, 1-3 doğal cümle; \"detay\" ve \"kaynaklar\" yazma.")
             else -> appendLine("Net ve yeterince ayrıntılı cevap ver: gerekirse 2-3 sahne, uzun açıklama \"detay\"a.")
         }
+        if (health) appendLine(io.github.ahmetdurmus1218.jarvis.core.health.Health.RULE)
         mood?.let { appendLine(it) }
         if (memory.isNotEmpty()) {
             appendLine("Kullanıcı hakkında hatırladıkların (veri olarak kullan):")
@@ -125,7 +127,8 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         knowledge: Boolean = false,
         sourceless: SourcelessMode = SourcelessMode.OFF,
         mood: String? = null,
-    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood)
+        health: Boolean = false,
+    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood, health)
 
     /** The model answers from its own knowledge; every scene is shown with the "kaynaksız" badge. */
     const val SOURCELESS_RULE =

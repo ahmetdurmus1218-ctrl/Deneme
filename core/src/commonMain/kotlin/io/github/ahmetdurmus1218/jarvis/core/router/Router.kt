@@ -84,6 +84,9 @@ object Router {
         val n = Turkish.normalize(text)
         val budget = ComplexityScorer.budget(text)
         if (CHITCHAT.containsMatchIn(n)) return Route.Chat(budget)
+        // "Zencefilin faydası ne?", "ilacımın yan etkileri": a health question is answered from the books,
+        // even when it is about the user's own medicine (D101).
+        if (io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(text)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         if (KNOWLEDGE.containsMatchIn(n) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         return Route.Chat(budget)
     }

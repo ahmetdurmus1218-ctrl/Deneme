@@ -98,11 +98,21 @@ object Verifier {
                     if (v.any { it.isDigit() }) NumberCanon.allPresent(v, numbers) else QuoteMatcher.contains(joined, v)
                 }
                 GorselTip.ALINTI -> QuoteMatcher.contains(joined, gorsel.metin.orEmpty())
+                // Each result must be in the source; the ones that are not are dropped (section 5.4).
+                GorselTip.OLCUM -> {
+                    val all = gorsel.olcumler.orEmpty()
+                    val kept = all.filter { it.deger.any(Char::isDigit) && NumberCanon.allPresent(it.deger, numbers) }
+                    if (kept.size != all.size && kept.isNotEmpty()) {
+                        downgraded = true
+                        gorsel = gorsel.copy(olcumler = kept)
+                    }
+                    kept.isNotEmpty()
+                }
                 else -> true
             }
             if (!ok) {
                 downgraded = true
-                gorsel = Gorsel(tip = GorselTip.BASLIK, baslik = titleFor(gorsel, sahne))
+                gorsel = Gorsel(tip = GorselTip.BASLIK, baslik = titleFor(gorsel!!, sahne))
             } else if (gorsel.tip !in GorselTip.ALL) {
                 gorsel = Gorsel(tip = GorselTip.YOK)
             }

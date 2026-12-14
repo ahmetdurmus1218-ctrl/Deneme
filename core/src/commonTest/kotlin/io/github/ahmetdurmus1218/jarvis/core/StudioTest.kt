@@ -150,11 +150,11 @@ class GuideTest {
 
     @Test
     fun stepsNameTheTabAndSection() {
-        assertEquals(listOf("Alttaki 2. sekmeye, Stüdyo'ya dokunun.", "Sonra yazı kutusunun üstündeki \"Fotoğraftan\" düğmesine dokunun."), Guide.Place.STUDIO_IMAGE.steps())
+        assertEquals(listOf("Sol üstteki ☰ menüsünü açın (PC'de solda durur), oradan \"Stüdyo\"ya dokunun.", "Sonra yazı kutusunun üstündeki \"Fotoğraftan\" düğmesine dokunun."), Guide.Place.STUDIO_IMAGE.steps())
         assertEquals("Rick → Yapılacaklar", Guide.Place.TODO.path)
-        assertEquals(listOf("Alttaki 1. sekmeye, Rick'e dokunun.", "Sonra yazı kutusunun yanındaki ＋ düğmesine, oradan \"Yapılacaklar\" satırına dokunun."), Guide.Place.TODO.steps())
-        assertEquals(listOf("Alttaki 1. sekmeye, Rick'e dokunun."), Guide.Place.CHAT.steps())
-        assertEquals(listOf("Alttaki 3. sekmeye, Ayarlar'a dokunun.", "Sonra \"Ses ve dinleme\" satırına dokunun."), Guide.Place.VOICE.steps())
+        assertEquals(listOf("Yazı kutusunun yanındaki ＋ düğmesine, oradan \"Yapılacaklar\" satırına dokunun."), Guide.Place.TODO.steps())
+        assertEquals(listOf("Sohbet ekranında yazın ya da mikrofona dokunup konuşun."), Guide.Place.CHAT.steps())
+        assertEquals(listOf("Sol üstteki ☰ menüsünü açın (PC'de solda durur), en alttaki \"Ayarlar\"a dokunun.", "Sonra \"Ses ve dinleme\" satırına dokunun."), Guide.Place.VOICE.steps())
         assertEquals("Ayarlar → Görünüm", Guide.Place.THEME.path)
         assertEquals(3, Guide.Tab.entries.size, "three tabs (D87)")
     }
@@ -167,6 +167,13 @@ class GuideTest {
         assertFalse(Guide.isDrawRequest("Everest kaç metre?"))
         assertFalse(Guide.isDrawRequest("çizgi film önerir misin"))
         assertFalse(Guide.isDrawRequest("nerede çizim yapabilirim"))
+        // D102: making a video is asked in the chat too; watching or asking about one is not.
+        assertTrue(Guide.isDrawRequest("Koşan bir at videosu yap"))
+        assertTrue(Guide.isDrawRequest("uzayda dönen gezegen animasyonu oluştur"))
+        assertTrue(Guide.isDrawRequest("denizde yüzen yunus videosu hazırla"))
+        assertFalse(Guide.isDrawRequest("YouTube'dan kedi videosu aç"))
+        assertFalse(Guide.isDrawRequest("bu video ne anlatıyor"))
+        assertFalse(Guide.isDrawRequest("video izlemek istiyorum"))
         assertTrue(Guide.isOverview("Ne yapabilirim burada?"))
     }
 }

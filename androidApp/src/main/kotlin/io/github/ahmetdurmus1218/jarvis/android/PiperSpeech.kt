@@ -338,6 +338,42 @@ class PiperSpeechOutput(
         report = listOfNotNull(report, "Piper: ${io.github.ahmetdurmus1218.jarvis.ui.speechSeconds(played * 1000 / engine.sampleRate())} sn ses çalındı").joinToString(" → ")
     }
 
+    /** Speech into samples (D100): the same voices in the same order as [speak], English from the phone's voices. */
+    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
+        if (english) return fallback.record(text, rate, true)
+        fun join(parts: List<FloatArray>): FloatArray {
+            val out = FloatArray(parts.sumOf { it.size }); var at = 0
+            for (p in parts) { p.copyInto(out, at); at += p.size }
+            return out
+        }
+        if (useYazgi()) {
+            val v = loadYazgi()
+            if (v != null) {
+                val who = yazgiVoice()
+                val parts = ArrayList<FloatArray>()
+                val ok = runCatching { withContext(Dispatchers.Default) { v.stream(text, who, seed = text.hashCode().toLong()) { parts += it; true } } }
+                    .onFailure { Log.w(TAG, "yazgı failed while recording", it) }.isSuccess
+                if (ok && parts.isNotEmpty()) return io.github.ahmetdurmus1218.jarvis.ui.Recorded(join(parts), v.sampleRate, "yazgı · ${io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth.label(who)}")
+            }
+        }
+        if (cepInstalled() && cepFailed == null && preferred != PIPER_ID && !phoneVoiceChosen()) {
+            val v = loadCep()
+            if (v != null) {
+                val pieces = v.pieces(text, rate)
+                val mood = style
+                val parts = withContext(Dispatchers.Default) { pieces.indices.map { v.render(pieces[it], mood, rate, seed = it.toLong()) } }
+                if (parts.isNotEmpty()) return io.github.ahmetdurmus1218.jarvis.ui.Recorded(join(parts), v.sampleRate, "Ahenk Cep")
+            }
+        }
+        val engine = if (installed() && !phoneVoiceChosen()) load() else null
+        if (engine != null) {
+            val rows = TurkishPhonemizer.codepoints(text)
+            val parts = withContext(Dispatchers.Default) { rows.map { engine.generateWithConfig("x", GenerationConfig(speed = rate, phonemeCodepoints = arrayOf(it))).samples } }
+            if (parts.isNotEmpty()) return io.github.ahmetdurmus1218.jarvis.ui.Recorded(join(parts), engine.sampleRate(), "Piper")
+        }
+        return fallback.record(text, rate, false)
+    }
+
     private fun openTrack(sampleRate: Int): AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())

@@ -134,7 +134,7 @@ fun Mark2Frame(now: Now, city: String, stats: HudStats, content: @Composable () 
 private fun DayRuler(now: Now) {
     val days = daysInMonth(now.year, now.month)
     Row(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(Turkish.monthName(now.month).uppercase().take(3), color = JarvisColors.Cyan, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(30.dp))
+        Text(Turkish.uppercase(Turkish.monthName(now.month)).take(3), color = JarvisColors.Cyan, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(30.dp))
         Canvas(Modifier.weight(1f).fillMaxHeight()) {
             val step = size.width / days
             for (d in 1..days) {

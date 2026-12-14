@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class JarvisControllerTest {
@@ -189,12 +190,52 @@ class JarvisControllerTest {
         return JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files), learning = learning, research = research) to learning
     }
 
-    private fun studioSetup(scope: CoroutineScope): JarvisController {
+    private fun studioSetup(
+        scope: CoroutineScope,
+        pictures: io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker? = null,
+    ): JarvisController {
         val bridge = Bridge(Tts(), null)
         val memory = InMemoryMemoryStore()
         val assistant = Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, now), memory, now)
-        val studio = io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel(io.github.ahmetdurmus1218.jarvis.core.studio.Studio(model = { null }, clock = { 0L }))
+        val studio = io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel(
+            io.github.ahmetdurmus1218.jarvis.core.studio.Studio(model = { null }, clock = { 0L }, pictures = { pictures }),
+        )
         return JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files), studio = studio)
+    }
+
+    /**
+     * D102: a picture asked by voice. While it is drawn the big core stays (nothing jumps to the Studio);
+     * when it is ready the message list comes up with the picture in it.
+     */
+    @Test
+    fun aSpokenPictureIsDrawnWithTheBigCoreAndShownInTheChatWhenReady() = runTest {
+        val scope = controllerScope()
+        val c = studioSetup(scope, io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker { _, _, _ ->
+            kotlinx.coroutines.delay(10_000)
+            byteArrayOf(1, 2, 3, 4)
+        })
+        val navs = mutableListOf<GuideNav>()
+        val job = launch { c.guideNav.collect { navs += it } }
+        runCurrent()
+        c.send("bir kedi resmi çiz")
+        advanceTimeBy(5_000)
+        runCurrent()
+        val drawing = c.turns.value.last()
+        assertFalse(drawing.done)
+        assertTrue(drawing.working!!.startsWith(JarvisController.DRAWING), drawing.working)
+        assertFalse(c.typing.value, "the big core stays while the picture is drawn")
+        assertTrue(navs.isEmpty(), "nothing jumps to the Studio")
+        advanceUntilIdle()
+        val ready = c.turns.value.last()
+        assertTrue(ready.done)
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE, ready.drawing?.mode)
+        assertTrue(c.typing.value && c.reveal.value, "ready: the message list shows the picture")
+        assertTrue(navs.isEmpty())
+        // Talking again brings the big core back.
+        c.setTyping(false)
+        assertFalse(c.reveal.value)
+        job.cancel()
+        scope.cancel()
     }
 
     @Test
@@ -206,7 +247,9 @@ class JarvisControllerTest {
         runCurrent()
         c.send("Güneş sistemini çiz")
         advanceUntilIdle()
+        // A 3D scene lives in the Studio: it opens once the drawing is ready (D102), not before.
         assertEquals(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D), navs.single())
+        assertEquals(null, c.turns.value.last().drawing)
         assertEquals("Güneş sistemi", c.studio!!.scene.value?.title)
         assertTrue(c.turns.value.last().done)
         // In the Studio, an edit goes to the drawing; outside it, "Mars'ı mavi yap" is a question like any other.
@@ -941,6 +984,103 @@ class JarvisControllerTest {
         assertEquals(1, woke)
         assertEquals(0, stt.starts, "the floating Rick woke up itself")
         c.setFloating(false)
+        scope.cancel()
+    }
+
+    // ---- Saved chats (D103) ----
+
+    private fun chatSetup(scope: CoroutineScope, engine: LlmEngine = MockLlmEngine(tokenDelayMs = 0)): Triple<JarvisController, ChatStore, SettingsStore> {
+        val bridge = Bridge(Tts(), null)
+        val memory = InMemoryMemoryStore()
+        val assistant = Assistant(engine, DefaultTools.create(memory, now), memory, now)
+        val settings = SettingsStore(bridge.files)
+        var t = 1_000L
+        val store = ChatStore(bridge.files) { t++ }
+        return Triple(JarvisController(scope, bridge, assistant, memory, settings, chats = store), store, settings)
+    }
+
+    /** The chat is saved off the main thread: wait for it in real time. */
+    private suspend fun eventually(what: String, check: () -> Boolean) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { while (!check()) delay(10) } ?: error("never: $what")
+        }
+
+    @Test
+    fun exchangesAreSavedAsChatsThatCanBeOpenedSearchedAndDeleted() = runTest {
+        val scope = controllerScope()
+        val (c, store, settings) = chatSetup(scope)
+        c.send("12 çarpı 7 kaç")
+        advanceUntilIdle()
+        c.send("Saat kaç?")
+        advanceUntilIdle()
+        eventually("first chat saved with two turns") { store.entries.value.singleOrNull()?.count == 2 }
+        val first = store.entries.value.single()
+        assertEquals("12 çarpı 7 kaç", first.title)
+        assertEquals(first.id, c.chatId.value)
+
+        // "Yeni sohbet": an empty screen, a second chat in the list.
+        c.newChat()
+        assertTrue(c.turns.value.isEmpty())
+        assertEquals(null, c.chatId.value)
+        c.send("Merhaba Rick")
+        advanceUntilIdle()
+        eventually("second chat") { store.entries.value.size == 2 }
+        assertTrue(store.entries.value.first().title.startsWith("Merhaba"), store.entries.value.first().title)
+
+        // The first one back, as it was, in the message list.
+        c.openChat(first.id)
+        assertEquals(listOf("12 çarpı 7 kaç", "Saat kaç?"), c.turns.value.map { it.user })
+        assertTrue(c.turns.value.all { it.done })
+        assertTrue(c.turns.value[0].scenes.isNotEmpty())
+        assertTrue(c.typing.value)
+        // Going on in it adds to it, not to a new chat.
+        c.send("Peki 9 çarpı 9?")
+        advanceUntilIdle()
+        eventually("third turn in the first chat") { store.entries.value.first().let { it.id == first.id && it.count == 3 } }
+        assertEquals(2, store.entries.value.size)
+
+        assertEquals(listOf(first.id), c.searchChats("carpi 7").map { it.id })
+        c.renameChat(first.id, "Hesaplar")
+        assertEquals("Hesaplar", store.entries.value.first { it.id == first.id }.title)
+        c.deleteChat(first.id)
+        assertEquals(1, store.entries.value.size)
+        assertTrue(c.turns.value.isEmpty(), "the deleted chat leaves the screen")
+
+        // Switched off: nothing more is kept.
+        settings.update { it.copy(saveChats = false) }
+        c.send("Bunu kaydetme")
+        advanceUntilIdle()
+        delay(1)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { delay(200) }
+        assertEquals(1, store.entries.value.size)
+        c.deleteAllChats()
+        assertTrue(store.entries.value.isEmpty())
+        scope.cancel()
+    }
+
+    /** A long chat opened again: the model reads the summary of what came before, then the last exchanges. */
+    @Test
+    fun aLongChatGivesTheModelItsSummary() = runTest {
+        val scope = controllerScope()
+        var lastMessages: List<ChatMessage> = emptyList()
+        val mock = MockLlmEngine(tokenDelayMs = 0)
+        val spy = object : LlmEngine {
+            override val id = "spy"
+            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> {
+                lastMessages = messages
+                return mock.stream(messages, config)
+            }
+        }
+        val (c, store, _) = chatSetup(scope, spy)
+        val turns = (1..8).map { io.github.ahmetdurmus1218.jarvis.core.chat.SavedTurn("Soru $it", listOf(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne("Cevap $it.")), at = it.toLong()) }
+        store.save(io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat("uzun", "Uzun sohbet", 1, 8, turns, summary = "• Kullanıcı kedisinin adını Pamuk koydu.", summarized = 4))
+        c.openChat("uzun")
+        assertEquals(8, c.turns.value.size, "the screen keeps every exchange")
+        c.send("Kedimin adı neydi?")
+        advanceUntilIdle()
+        val text = lastMessages.joinToString("\n") { it.content }
+        assertTrue("Pamuk" in text, "the summary goes to the model")
+        assertTrue("Soru 8" in text)
         scope.cancel()
     }
 }

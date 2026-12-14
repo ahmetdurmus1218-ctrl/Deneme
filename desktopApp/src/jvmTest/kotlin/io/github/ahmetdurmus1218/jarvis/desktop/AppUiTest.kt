@@ -155,7 +155,7 @@ class AppUiTest {
     private fun click(text: String) = click(rule.onNodeWithText(text))
 
     private fun ask(text: String) {
-        rule.onNode(hasSetTextAction()).performTextInput(text)
+        rule.chatBox().performTextInput(text)
         rule.onNodeWithText("Gönder").performClick()
     }
 
@@ -220,7 +220,7 @@ class AppUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("🆘 ACİL DURUM").fetchSemanticsNodes().isEmpty() }
 
         // 3. Ayarlar → Modeller → approval screen → reject
-        rule.onNodeWithText("Ayarlar").performClick()
+        rule.openFromMenu("Ayarlar")
         rule.onNodeWithText("Modeller").performScrollTo().performClick()
         waitForText("İndirme yolu: rick-kapi (test)")
         shot("05-modeller")
@@ -250,7 +250,7 @@ class AppUiTest {
         shot("07-ag-kayit-defteri")
 
         // 5. Smart home by voice: the coffee machine starts, a notice appears; the Ev panel shows it.
-        rule.onNodeWithText("Rick").performClick()
+        rule.backToChat()
         waitForText("Hazır · internetsiz")
         ask("Rick, bana bol köpüklü bir Türk kahvesi yap")
         waitForText("Hemen efendim.", substring = true)
@@ -305,7 +305,7 @@ class AppUiTest {
         waitForText("Hazır · internetsiz")
 
         // 7. Ayarlar: a plain list (D87), each row its own page.
-        rule.onNodeWithText("Ayarlar").performClick()
+        rule.openFromMenu("Ayarlar")
         waitForText("Tam offline mod")
         waitForText("Hakkımda")
         shot("08-ayarlar")

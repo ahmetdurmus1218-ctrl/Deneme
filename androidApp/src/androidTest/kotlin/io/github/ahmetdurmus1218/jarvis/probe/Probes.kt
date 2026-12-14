@@ -54,6 +54,7 @@ class Probes : Instrumentation() {
                 "tracking" -> tracking(out)
                 "piper" -> piper(out)
                 "yazgi" -> yazgi(out)
+                "files" -> files(out)
                 else -> error("unknown probe $probe")
             }
         } catch (t: Throwable) {
@@ -110,6 +111,97 @@ class Probes : Instrumentation() {
      * Rick's own voice ON the device: the Piper archive the app installed through Kapı is unpacked
      * and speaks a sentence (phonemes from the core Turkish phonemizer); Whisper must hear it.
      */
+    /**
+     * File jobs with the phone's own codecs (D100), no models needed: a two-card slide video with a
+     * voice is made first, then given back as the user's file to every job; each result is opened again
+     * and its tracks and length checked.
+     */
+    private fun files(out: Bundle): Boolean = runBlocking {
+        val app = targetContext
+        val dir = File(app.cacheDir, "files-probe").apply { deleteRecursively(); mkdirs() }
+        val works = io.github.ahmetdurmus1218.jarvis.android.AndroidFileWorks(app, null, { null }, outDir = File(dir, "out"))
+        val rate = 24_000
+        val voice = io.github.ahmetdurmus1218.jarvis.ui.Recorded(FloatArray(rate * 5) { (kotlin.math.sin(it * 2 * Math.PI * 220 / rate) * 0.3).toFloat() }, rate, "tone")
+        val cards = listOf(
+            io.github.ahmetdurmus1218.jarvis.ui.SlideCard("Ay", "Dünya'nın uydusu\nÇapı 3474 km", null, 3.0),
+            io.github.ahmetdurmus1218.jarvis.ui.SlideCard("Gelgit", "Denizleri çeker", null, 2.5),
+        )
+        val log = StringBuilder()
+        fun info(f: File): Triple<Boolean, Boolean, Double> {
+            val ex = android.media.MediaExtractor()
+            try {
+                ex.setDataSource(f.path)
+                var v = false; var a = false; var d = 0L
+                for (i in 0 until ex.trackCount) {
+                    val fm = ex.getTrackFormat(i)
+                    val mime = fm.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("video/")) v = true
+                    if (mime.startsWith("audio/")) a = true
+                    if (fm.containsKey(android.media.MediaFormat.KEY_DURATION)) d = maxOf(d, fm.getLong(android.media.MediaFormat.KEY_DURATION))
+                }
+                return Triple(v, a, d / 1e6).also { log.append("${f.name}: video=$v audio=$a ${"%.2f".format(it.third)} s, ${f.length()} B\n") }
+            } finally { ex.release() }
+        }
+        fun t0() = System.nanoTime()
+        fun ms(t: Long) = (System.nanoTime() - t) / 1_000_000
+
+        var t = t0()
+        val slides = File(works.slides("ay-slayt.mp4", cards, voice) {}.where)
+        log.append("slides ${ms(t)} ms\n")
+        val (sv, sa, sd) = info(slides)
+        check(sv && sa && sd in 5.0..6.5) { "slides: $log" }
+
+        val given = io.github.ahmetdurmus1218.jarvis.ui.GivenFile("tatil.mp4", "video/mp4", android.net.Uri.fromFile(slides).toString())
+        for (f in io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.AudioFormat.entries) {
+            t = t0()
+            val m = File(works.extractAudio(given, f) {}.where)
+            log.append("${f.ext} ${ms(t)} ms\n")
+            val (v, a, d) = info(m)
+            check(!v && a && d in 4.5..6.5) { "${f.ext}: $log" }
+        }
+        t = t0()
+        val mp4 = File(works.toMp4(given) {}.where)
+        log.append("mp4 ${ms(t)} ms\n")
+        info(mp4).let { (v, a, d) -> check(v && a && d in 5.0..6.5) { "mp4: $log" } }
+
+        t = t0()
+        val cues = listOf(
+            io.github.ahmetdurmus1218.jarvis.core.media.Subtitles.Cue(0, 2500, "Merhaba efendim."),
+            io.github.ahmetdurmus1218.jarvis.core.media.Subtitles.Cue(2600, 5000, "Çğıöşü ÇĞİÖŞÜ\nikinci satır"),
+        )
+        val burned = File(works.burn(given, cues) {}.where)
+        log.append("burn ${ms(t)} ms\n")
+        info(burned).let { (v, a, d) -> check(v && a && d in 5.0..6.5) { "burn: $log" } }
+        // The words are really in the picture: the bottom of a frame at 1 s is not the card's plain dark.
+        val r = android.media.MediaMetadataRetriever()
+        val bright = try {
+            r.setDataSource(burned.path)
+            val bmp = r.getFrameAtTime(1_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST) ?: error("no frame")
+            var n = 0
+            for (y in (bmp.height * 0.8).toInt() until bmp.height) for (x in 0 until bmp.width step 2) {
+                val c = bmp.getPixel(x, y)
+                if ((c shr 16 and 0xff) > 200 && (c shr 8 and 0xff) > 200 && (c and 0xff) > 200) n++
+            }
+            n
+        } finally { r.release() }
+        log.append("white subtitle pixels: $bright\n")
+        check(bright > 300) { "no subtitle drawn: $log" }
+
+        t = t0()
+        val dub = File(works.dub(given, voice) {}.where)
+        log.append("dub ${ms(t)} ms\n")
+        info(dub).let { (v, a, d) -> check(v && a && d >= 5.0) { "dub: $log" } }
+
+        // One file through MediaStore, as the user gets them: İndirilenler/Rick.
+        val store = io.github.ahmetdurmus1218.jarvis.android.AndroidFileWorks(app, null, { null })
+        val srt = store.saveText("rick-probe.srt", io.github.ahmetdurmus1218.jarvis.core.media.Subtitles.srt(cues))
+        log.append("saved: ${srt.where}\n")
+        check(srt.where.startsWith("İndirilenler/Rick/")) { log.toString() }
+        out.putString("log", log.toString())
+        dir.deleteRecursively()
+        true
+    }
+
     private fun piper(out: Bundle): Boolean = runBlocking {
         val app = targetContext
         val storage = AndroidModelStorage(app) { null }

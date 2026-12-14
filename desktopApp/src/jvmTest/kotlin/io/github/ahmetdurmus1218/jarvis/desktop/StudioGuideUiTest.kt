@@ -80,7 +80,7 @@ class StudioGuideUiTest {
         waitForText("Hazır · internetsiz")
         shot("20-rick-3d-cekirdek")
 
-        rule.onNode(hasSetTextAction()).performTextInput("Güneş sistemini çiz")
+        rule.chatBox().performTextInput("Güneş sistemini çiz")
         rule.onNodeWithText("Gönder").performClick()
         // The Studio opens by itself and the ready drawing is there at once.
         waitForText("Güneş sistemi")
@@ -107,7 +107,7 @@ class StudioGuideUiTest {
         val graph = graph()
         rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
-        rule.onNode(hasSetTextAction()).performTextInput("Kağıda çizdiğim şeyin fotoğrafından çizim yapmak istiyorum ama nasıl?")
+        rule.chatBox().performTextInput("Kağıda çizdiğim şeyin fotoğrafından çizim yapmak istiyorum ama nasıl?")
         rule.onNodeWithText("Gönder").performClick()
         waitForText("🧭 Stüdyo → Fotoğraftan")
         waitForText("Aç ve başlat")
@@ -115,14 +115,14 @@ class StudioGuideUiTest {
 
         rule.onNodeWithText("Yerini göster").performClick()
         waitForText("Oraya git")
-        waitForText("1. Alttaki 2. sekmeye, Stüdyo'ya dokunun.")
+        waitForText("☰ menüsünü açın", substring = true)
         shot("24-rehber-yerini-goster")
         rule.onNodeWithText("Oraya git").performClick()
         waitForText("Ne olduğunu yazın (isteğe bağlı)")
         shot("25-studyo-gorselden")
 
         // The tools under ＋ and the Ayarlar list (D87).
-        rule.onNodeWithText("Rick").performClick()
+        rule.backToChat()
         rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Araçlar").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Araçlar").performClick()
         waitForText("Yapılacaklar")
@@ -131,7 +131,7 @@ class StudioGuideUiTest {
         // The phone's back button closes the sheet.
         rule.runOnIdle { io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.backHandler?.invoke() }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Diğer").fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText("Ayarlar").performClick()
+        rule.openFromMenu("Ayarlar")
         waitForText("Hakkımda")
         shot("27-ayarlar-listesi")
         rule.onNodeWithText("Öğrendikleri").performScrollTo().performClick()
@@ -145,7 +145,7 @@ class StudioGuideUiTest {
         val graph = graph()
         rule.setContent { Box(Modifier.size(420.dp, 760.dp).testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
-        rule.onNodeWithText("Ayarlar").performClick()
+        rule.openFromMenu("Ayarlar")
         waitForText("Beyin")
         rule.onNodeWithText("Beyin").performScrollTo().performClick()
         waitForText("Model")
@@ -181,7 +181,7 @@ class StudioGuideUiTest {
         val graph = graph(bridge)
         rule.setContent { Box(Modifier.size(420.dp, 760.dp).testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
-        rule.onNodeWithText("Stüdyo").performClick()
+        rule.openFromMenu("Stüdyo")
         waitForText("🖼 Fotoğraftan")
         rule.onNodeWithText("🖼 Fotoğraftan").performClick()
         rule.waitUntil(10_000) { graph.studio.scene.value?.objects?.any { it.shape == "extrude" } == true }
@@ -204,7 +204,7 @@ class StudioGuideUiTest {
         val graph = graph(bridge)
         rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
-        rule.onNodeWithText("Stüdyo").performClick()
+        rule.openFromMenu("Stüdyo")
         waitForText("Yarım kalan çizim", substring = true)
         rule.waitUntil(5_000) { graph.studio.scene.value?.objects?.any { it.label == "Satürn" } == true }
         shot("21b-studyo-yarim-kalan-cizim")

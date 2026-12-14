@@ -24,7 +24,7 @@ data class Sahne(
 /**
  * Visual card. `tip` is one of [GorselTip]; the other fields are used depending on the type:
  * baslik → baslik; sayi → deger (+birim, etiket); liste/adimlar → ogeler; alinti → metin (+kaynak);
- * kaynak_karti → baslik, kaynak, konum.
+ * kaynak_karti → baslik, kaynak, konum; olcum → olcumler (results drawn against their ranges).
  */
 @Serializable
 data class Gorsel(
@@ -37,6 +37,23 @@ data class Gorsel(
     val metin: String? = null,
     val kaynak: String? = null,
     val konum: String? = null,
+    val olcumler: List<Olcum>? = null,
+)
+
+/**
+ * One measured value drawn as a bar against its range (lab results, D101). Numbers are kept as written
+ * ("11,2", "150.000"); [durum] is "dusuk", "normal", "yuksek", "kritik" or "bilinmiyor"; [genel] marks a
+ * general range used because the report gave none.
+ */
+@Serializable
+data class Olcum(
+    val ad: String = "",
+    val deger: String = "",
+    val birim: String? = null,
+    val alt: String? = null,
+    val ust: String? = null,
+    val durum: String? = null,
+    val genel: Boolean = false,
 )
 
 object GorselTip {
@@ -47,7 +64,8 @@ object GorselTip {
     const val ADIMLAR = "adimlar"
     const val ALINTI = "alinti"
     const val KAYNAK_KARTI = "kaynak_karti"
-    val ALL = setOf(YOK, BASLIK, SAYI, LISTE, ADIMLAR, ALINTI, KAYNAK_KARTI)
+    const val OLCUM = "olcum"
+    val ALL = setOf(YOK, BASLIK, SAYI, LISTE, ADIMLAR, ALINTI, KAYNAK_KARTI, OLCUM)
 }
 
 @Serializable

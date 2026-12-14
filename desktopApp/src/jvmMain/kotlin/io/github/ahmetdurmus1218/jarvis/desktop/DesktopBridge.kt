@@ -66,6 +66,36 @@ class WindowsSapiSpeech : SpeechOutput {
         current = null
     }
 
+    /** Speech into a WAV of Rick's own temp folder, read back; English voices for dubbing into English (D100). */
+    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? = withContext(Dispatchers.IO) {
+        val culture = if (english) "en-US" else "tr-TR"
+        val dir = kotlin.io.path.createTempDirectory("rick-sapi").toFile()
+        try {
+            val wav = File(dir, "s.wav")
+            val sapiRate = ((rate - 1f) * 10f).toInt().coerceIn(-10, 10)
+            val path = wav.absolutePath.replace("'", "''")
+            val script = "Add-Type -AssemblyName System.Speech; " +
+                "\$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+                "\$v = \$s.GetInstalledVoices() | Where-Object { \$_.VoiceInfo.Culture.Name -eq '$culture' } | Select-Object -First 1; " +
+                "if (-not \$v) { exit 3 }; \$s.SelectVoice(\$v.VoiceInfo.Name); \$s.Rate = $sapiRate; " +
+                "\$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); " +
+                "\$s.SetOutputToWaveFile('$path', \$f); " +
+                "[Console]::InputEncoding = [Text.Encoding]::UTF8; \$s.Speak([Console]::In.ReadToEnd()); \$s.Dispose(); " +
+                "Write-Output \$v.VoiceInfo.Name"
+            val p = ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+                .redirectErrorStream(true).start()
+            p.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
+            val name = p.inputStream.bufferedReader().readText().trim().lines().lastOrNull().orEmpty()
+            if (p.waitFor() != 0 || !wav.isFile) return@withContext null
+            val (samples, sr) = io.github.ahmetdurmus1218.jarvis.core.media.Wav16.read(wav.readBytes()) ?: return@withContext null
+            io.github.ahmetdurmus1218.jarvis.ui.Recorded(samples, sr, "Windows · $name")
+        } catch (e: Exception) {
+            null
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     override fun stop() {
         current?.destroy()
         current = null
@@ -117,6 +147,8 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     override val models: ModelStorage = DesktopModelStorage(File(root, "models"), partial)
     /** Words → a picture: sd.cpp on the graphics card (D71), else ONNX on the CPU (D69). */
     override val media = DesktopMedia(models, File(root, "bin"))
+    /** Files the user gives: sound, MP4, subtitles, slides, dubs (D100). */
+    override val fileWorks = DesktopFileWorks(media, { media.tools() })
     override val pictures = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.model(models, File(root, "bin"))
     /** Words → a short clip (D76), on the graphics card. */
     override val videos = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.videos(models, File(root, "bin"))
