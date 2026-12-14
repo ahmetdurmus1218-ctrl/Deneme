@@ -304,10 +304,23 @@ def open_tab(name):
         end = time.time() + 10
         while time.time() < end:
             if any(marker in t for t in screen_texts()):
+                if name == "Sohbet":
+                    messages_view()
                 return
             time.sleep(1)
         print(f"tab {name}: tap {attempt + 1} did not open it", flush=True)
     raise SystemExit(f"could not open the {name} tab")
+
+
+def messages_view():
+    """The message list, not the big core (D94, D102): on the core an answer shows only while it is spoken, and
+    its cards, sources and links are in the list. Rick comes back to the core when it listens again."""
+    if find(text_is("Büyük küre")) is not None:
+        return
+    core = find(text_is("Sohbet"))
+    if core is not None:
+        tap(core)
+        wait_for(text_is("Büyük küre"), "the message list", timeout=15)
 
 
 def text_re(rx):
@@ -761,10 +774,32 @@ def every_place():
     check_no_crash()
 
 
+def handoff():
+    open_tab("Sohbet")
+    type_into(lambda n: n.get("class") == "android.widget.EditText", "Youtubedan Tarkan Simarik ac")
+    tap(wait_for(text_is("Gönder"), "send button"))
+    time.sleep(5)
+    shot("08g-youtube")
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    open_tab("Sohbet")
+    # With the big core (D102) the answer is on screen only while it is spoken, and coming back Rick may be
+    # listening again: the network log is the proof that the search was handed to YouTube.
+    try:
+        done = label(wait_for(lambda n: text_has("sonuçlarını açıyorum")(n) or text_has("bulunamadı")(n), "hand-off reply", timeout=15))
+    except SystemExit:
+        done = ""
+    if "bulunamadı" not in done:
+        open_tab("Ağ")
+        wait_for(text_has("YouTube uygulamasına aktarıldı"), "hand-off in the network log")
+        shot("08h-youtube-ag-kaydi")
+    check_no_crash()
+
+
 # Steps that tools/smoke-first.txt can move to right after the app opens.
 FIRST_STEPS = {
     "studio": ("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch",
                lambda: studio_on_screen()),
+    "handoff": ("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged", lambda: handoff()),
 }
 
 
@@ -938,20 +973,9 @@ def main():
         shot("08f-web-ag-kaydi")
         check_no_crash()
 
-        step("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged")
-        open_tab("Sohbet")
-        type_into(lambda n: n.get("class") == "android.widget.EditText", "Youtubedan Tarkan Simarik ac")
-        tap(wait_for(text_is("Gönder"), "send button"))
-        time.sleep(5)
-        shot("08g-youtube")
-        adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-        open_tab("Sohbet")
-        done = wait_for(lambda n: text_has("sonuçlarını açıyorum")(n) or text_has("bulunamadı")(n), "hand-off reply")
-        if "sonuçlarını" in label(done):
-            open_tab("Ağ")
-            wait_for(text_has("YouTube uygulamasına aktarıldı"), "hand-off in the network log")
-            shot("08h-youtube-ag-kaydi")
-        check_no_crash()
+        if "handoff" not in first:
+            step(FIRST_STEPS["handoff"][0])
+            handoff()
 
         step("Whisper from the chat: mic → 'Turkish unsupported' → one-tap download (3 files, one approval)")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
@@ -1096,6 +1120,8 @@ def main():
             if find(text_is("👍")) is not None or find(text_has("ulaşamadım")) is not None:
                 break
             time.sleep(2)
+            messages_view()  # back from the PIN screen Rick may show the big core
+        messages_view()
         shot("18b-haberler")
         seen = []
         t0 = time.time()
