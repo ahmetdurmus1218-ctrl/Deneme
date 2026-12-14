@@ -821,6 +821,12 @@ def main():
     print(out)
     if "INSTRUMENTATION_RESULT: result=PASS" not in out:
         raise SystemExit("file jobs probe failed")
+    # `am instrument` force-stops the app first; open it again, as a user would.
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    wait_for(lambda n: menu_button(n) or label(n) == "Sonra kur", "app open again after the probe")
+    skip = next((n for n in nodes(dump()) if label(n) == "Sonra kur"), None)
+    if skip is not None:
+        tap(skip)
 
     if download:
         step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")
