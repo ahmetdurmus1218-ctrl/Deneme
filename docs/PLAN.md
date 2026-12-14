@@ -311,5 +311,6 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Emülatör: Stüdyo'nun 3D çizimi ekranda boş görünüyordu (D105): boyut değişince geç gelen kare yeni çizimin
     yerine geçiyordu; kareler artık numaralı. Emülatör testi Stüdyo'yu internet gerektiren adımlardan önce dener.
     Sonra sürükleme çizimi döndürmüyordu (D106): dokunuşu artık uygulama alıp sayfaya iletir.
+    Hızlı biten çizimde "çalışıyor" servisi başlamadan durdurulup Rick'i kapatıyordu (D107): düzeltildi.
   - [ ] Telefon ↔ PC özellik denkliği denetimi.
   - [x] Telefon belleği daralınca dil modeli bırakılır (D104): canlı duvar kağıdı Rick yüzünden kapanmasın.

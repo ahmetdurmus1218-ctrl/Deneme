@@ -50,10 +50,20 @@ class DownloadKeeper : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
+        val idle = !downloading && !coding && !drawing
         val type = (if (downloading) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) or
-            (if (coding || drawing) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+            (if (coding || drawing || idle) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+        // Always first: a start asked with startForegroundService must reach startForeground, even when the
+        // job is already over (a ready-made drawing takes milliseconds). Stopping the service before that
+        // made Android close Rick (ForegroundServiceDidNotStartInTimeException, D107).
         runCatching { ServiceCompat.startForeground(this, ID, n, type) }
             .onFailure { Log.w(TAG, "foreground refused: ${it.message}"); stopSelf() }
+        if (idle) {
+            holdCpu(false)
+            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // With the screen off the CPU sleeps even for a foreground app: a picture (minutes of work)
         // would crawl or stop. A partial wake lock keeps the CPU on, never the screen, only while
         // drawing or writing a program, with a time limit in case "done" never comes.
@@ -117,12 +127,23 @@ class DownloadKeeper : Service() {
 
         private const val DONE_ID = 44
 
+        /** Whether a start was asked and not yet followed by a stop. */
+        @Volatile private var started = false
+
         /** Keeps Rick in the foreground while a download runs, a picture is drawn (D92) and/or the workshop has a job (D90). */
         fun keep(context: Context, downloading: Boolean, coding: Boolean = false, drawing: Boolean = false) {
             val i = Intent(context, DownloadKeeper::class.java)
                 .putExtra(EXTRA_DOWNLOADING, downloading).putExtra(EXTRA_CODING, coding).putExtra(EXTRA_DRAWING, drawing)
-            runCatching { if (downloading || coding || drawing) ContextCompat.startForegroundService(context, i) else context.stopService(i) }
-                .onFailure { Log.w(TAG, "keeper: ${it.message}") }
+            if (downloading || coding || drawing) {
+                runCatching { ContextCompat.startForegroundService(context, i); started = true }
+                    .onFailure { Log.w(TAG, "keeper: ${it.message}") }
+            } else if (started) {
+                // Not stopService: the start may still be on its way, and the service must first go to the
+                // foreground (D107). It reads "nothing to keep", shows itself for a moment and stops.
+                started = false
+                runCatching { context.startService(i) }
+                    .onFailure { Log.w(TAG, "keeper stop: ${it.message}"); runCatching { context.stopService(i) } }
+            }
         }
     }
 }

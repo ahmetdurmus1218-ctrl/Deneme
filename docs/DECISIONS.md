@@ -2089,3 +2089,16 @@ demek ki dokunuş, uygulamanın gösterdiği resmin altındaki WebView'a telefon
 - **Test.** Tarayıcı testi: çevir, yakınlaştır, kaydır ayrı kareler üretti ve doğru yöne gitti. Emülatör testi
   sürüklemeden sonra `RickStudio` kaydında "touch moves=…" satırını da yazdırır.
 
+## D107 — Kısa süren işte "Rick çalışıyor" servisi uygulamayı kapatmaz (v1.23.0)
+
+Emülatör testinde Stüdyo'da ev istenince Rick kapandı (ana ekran). Kayıt:
+`ForegroundServiceDidNotStartInTimeException … DownloadKeeper`.
+
+- **Neden.** Çizim başlayınca Rick, ekran kapansa da işi sürsün diye `DownloadKeeper` servisini
+  `startForegroundService` ile başlatır; iş bitince `stopService` ile durdurur. Hazır ev şablonu 3 ms'de bittiği
+  için servis daha bildirimini gösteremeden durduruldu. Android 12 ve sonrası bunu "söz verilen ön plan servisi
+  başlamadı" sayar ve uygulamayı kapatır. Hızlı biten her çizimde ya da programda gerçek telefonda da olabilirdi.
+- **Ne yapıldı.** Servis her başlatılışta önce ön plana geçer (bildirimi gösterir). Durdurmak artık
+  `stopService` ile değil, servise "tutacak iş yok" diyen bir istekle yapılır: servis önce ön plana geçer, sonra
+  bildirimi kaldırıp kendini kapatır. Başlatılmamış servise durdurma isteği gönderilmez.
+
