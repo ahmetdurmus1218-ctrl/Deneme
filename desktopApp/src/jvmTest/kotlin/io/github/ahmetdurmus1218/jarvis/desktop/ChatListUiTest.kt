@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.captureToImage
@@ -62,6 +65,10 @@ class ChatListUiTest {
         waitForIdle()
         val img = onNodeWithTag("app").captureToImage().toAwtImage()
         save(img, img.width, img.height, name)
+    }
+
+    private val CLOCK_ANSWER = SemanticsMatcher("a clock answer") { n ->
+        n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { Regex("""^Saat \d{1,2}:\d\d""").containsMatchIn(it.text) }
     }
 
     private fun SemanticsNodeInteractionsProvider.has(text: String, substring: Boolean = false) =
@@ -143,7 +150,10 @@ class ChatListUiTest {
         ask("12 çarpı 7 sonucunu söyler misin", "Sonuç 84 efendim.", wait)
         waitUntil(timeoutMillis = 10_000) { graph.chats.entries.value.size == 1 }
         onNodeWithText("Yeni sohbet").performClick()
-        ask("Saat kaç?", "Saat 1", wait)
+        // The answer is the real time ("Saat 20:11."): matched by its shape, never by a fixed hour.
+        chatBox().performTextInput("Saat kaç?")
+        onNodeWithText("Gönder").performClick()
+        wait { onAllNodes(CLOCK_ANSWER).fetchSemanticsNodes().isNotEmpty() }
         waitUntil(timeoutMillis = 10_000) { graph.chats.entries.value.size == 2 }
         wideShot("61a-pc-sohbet-listesi")
 
