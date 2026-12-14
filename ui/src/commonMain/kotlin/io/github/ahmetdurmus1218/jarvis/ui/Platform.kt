@@ -210,6 +210,12 @@ interface MicStream {
 
     /** Starts delivering samples on a background thread; false if the microphone cannot be opened. */
     suspend fun start(onSamples: (FloatArray, Int) -> Unit): Boolean
+
+    /**
+     * As [start], but for the link's tones (D93): without the noise suppression some phones apply to
+     * the plain microphone, which takes steady beeps for noise and removes them.
+     */
+    suspend fun startForTones(onSamples: (FloatArray, Int) -> Unit): Boolean = start(onSamples)
     fun stop()
 }
 

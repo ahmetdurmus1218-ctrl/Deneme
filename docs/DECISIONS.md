@@ -1769,3 +1769,37 @@ ve bellek gerekince öldürür; CPU da uykuya geçer. Çizim dakikalar sürdüğ
   bildirimi. Çizim/program sürerken Windows'un uykuya geçmesi `SetThreadExecutionState
   (ES_CONTINUOUS|ES_SYSTEM_REQUIRED)` ile engellenir; JNA olmadığı için bunu girdisi açık kaldıkça
   bekleyen küçük bir PowerShell alt süreci yapar (ağ yok, yönetici izni yok). Rick kapanınca biter.
+
+## D93 — Telefon ↔ PC ses bağlantısı gerçek odada çalışsın (v1.21.0)
+
+Kullanıcı: "Mobilden PC'ye bağlanmak isteyince PC'de ses geliyor ama mobil algılamıyor, bağlantı oluşmuyor."
+Üç neden bulundu, üçü de düzeltildi. **Bu sürümde iki cihaz da güncellenmeli**: yeni bipleri eski sürüm anlamaz.
+
+1. **Eşleşmiş sanan telefon PC'yi görmezden geliyordu.** Telefon bir kez eşleştikten sonra PC'nin yeni eşleşme
+   çağrısını cevaplamıyordu (`!paired` koşulu). PC "Bağlantıyı kes"e basıldığında telefon "güle güle"yi
+   duymadıysa, Rick yeniden kurulduysa ya da "Başka telefon bağla" denirse PC sonsuza dek bipliyor, telefon
+   susuyordu. Artık telefon bağlantı ekranı açıkken her çağrıya cevap verir. Aynı çağrı tekrar gelirse (PC
+   cevabı duymamış) aynı anahtar çiftiyle yeniden cevaplar. İki ekranda yine 4 haneli kod görünür.
+2. **Ses modemi oda yankısına dayanıksızdı.** Benzetimle ölçüldü (`HardRoomProbe`: yankı süresi RT60,
+   doğrudan/yankı oranı, hoparlörün eğri frekans tepkisi, saat farkı, gürültü). Yankısız ortamda 20/20 olan eski
+   modem sıradan bir odada (RT60 0,3 sn, yankı doğrudan ses kadar güçlü) **0/20** çözebildi: bir önceki tonun
+   çınlaması yeni tonu bastırıyordu. Yeni modem:
+   - Sembol başına bir bayt: iki ton (16'şar tonluk iki bant, 50 Hz aralık), 40 ms sembol, 20 ms pencere.
+   - Ardışık semboller sırayla **üç ayrı frekans kümesi** kullanır (1000–6100 Hz, altı bant). Bir sembolün
+     tonları, önceki iki sembolün hâlâ çınladığı yerde değildir.
+   - **Reed–Solomon** (16 eşlik baytı): 8 yanlış baytı ya da 16 "şüpheli" baytı onarır (öksürük, kapı sesi).
+     CRC-16 kalır; onarılamayan çerçeve atılır, eksik parça yeniden istenir.
+   - Giriş deseninin 10 sembolünden 3'ü kaybolsa da kilitlenir. Kilit, desen tonlarının en güçlü duyulduğu
+     ana göre seçilir: üç küme yüzünden ton kendi kümesinde uzun çınlar, eski "ortadaki an" kuralı geç kalıyordu.
+   - Uzunluk üç kez gönderilir (len, ¬len, len).
+   - Sonuç: sıradan ve yankılı odalarda 20/20 (RT60 0,4 sn, eşit yankı, ±8 dB eğri hoparlör dahil). Yankı
+     doğrudan sesten güçlüyse (büyük, boş oda, uzak) 10/20; eksik parçalar yeniden istenir. Hız ~25 bayt/sn
+     (eskisi kâğıtta 41'di ama odada çalışmıyordu). Bir cevap biraz daha uzun sürer.
+3. **Telefon mikrofonu gürültü bastırmalı kaynaktan dinliyordu.** Bazı telefonlar düz `MIC` kaynağında sabit
+   tonları gürültü sanıp siler. Bağlantı ekranı artık `UNPROCESSED` (telefon destekliyorsa), yoksa
+   `VOICE_RECOGNITION` (Android kuralı gereği gürültü bastırma ve otomatik kazanç yok), yoksa `MIC` kullanır.
+   Alkış ve eller serbest dinleme eskisi gibi.
+
+Ayrıca: bip duyulup çözülemiyorsa ekran bunu söyler ("Bip sesini duyuyorum ama çözemiyorum…", yaklaştırma ve
+ses önerisiyle). PC iki çağrı arasında telefonun cevabını (~11 sn) bekler, telefonun üstüne konuşmaz.
+**Gerçek cihazlarla ölçülmedi**; benzetim gerçek odadan iyimser ya da kötümser olabilir.

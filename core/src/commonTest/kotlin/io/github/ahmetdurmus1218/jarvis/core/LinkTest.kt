@@ -96,13 +96,22 @@ class LinkTest {
     }
 
     @Test
-    fun aDamagedFrameIsDropped() {
+    fun aDamagedFrameIsRepairedOrDropped() {
         val rnd = Random(4)
-        val sound = SoundModem.encode(ByteArray(60) { it.toByte() }, 16_000)
-        // Silence the middle of the payload: the CRC must catch it.
+        val data = ByteArray(60) { it.toByte() }
+        // A short gap (a cough over two symbols): Reed–Solomon repairs it.
+        val sound = SoundModem.encode(data, 16_000)
         val mid = sound.size / 2
-        for (i in mid until mid + 16_000 * 60 / 1000) sound[i] = 0f
-        assertTrue(listen(SoundReceiver(16_000), sound + FloatArray(8000), rnd).isEmpty())
+        for (i in mid until mid + 16_000 * 80 / 1000) sound[i] = 0f
+        assertEquals(listOf(data.toList()), listen(SoundReceiver(16_000), sound + FloatArray(8000), rnd).map { it.toList() })
+        // Even half a second of silence is only "doubtful" symbols, which the code fills in.
+        val gap = SoundModem.encode(data, 16_000)
+        for (i in mid until mid + 16_000 / 2) gap[i] = 0f
+        assertEquals(listOf(data.toList()), listen(SoundReceiver(16_000), gap + FloatArray(8000), rnd).map { it.toList() })
+        // A whole second lost: too much to repair, and nothing wrong is passed on.
+        val worse = SoundModem.encode(data, 16_000)
+        for (i in mid - 16_000 / 2 until mid + 16_000 / 2) worse[i] = 0f
+        assertTrue(listen(SoundReceiver(16_000), worse + FloatArray(8000), rnd).isEmpty())
     }
 
     @Test
@@ -284,6 +293,36 @@ class LinkTest {
         val replay = hear(askAgain, pc, rnd).played()
         assertEquals(1, replay.size)
         assertTrue(hear(replay, phone, rnd).events().any { it is LinkEndpoint.Event.Answer && it.id == 5 })
+    }
+
+    /**
+     * The user's case (D93): the PC forgot the phone (its goodbye was not heard, or Rick was reinstalled)
+     * while the phone still thinks it is linked. The PC beeped and the phone never answered.
+     */
+    @Test
+    fun aPhoneThatThinksItIsLinkedStillAnswersANewOffer() = runTest {
+        val rnd = Random(13)
+        val pcSide = Side()
+        val phoneSide = Side()
+        val (pc, phone) = endpoints(pcSide, phoneSide)
+        pc.startPairing()
+        hear(hear(hear(pc.pairingOffer(), phone, rnd).played(), pc, rnd).played(), phone, rnd)
+        assertTrue(phone.paired && pc.paired)
+        pc.forget() // its goodbye never reaches the phone
+        assertTrue(phone.paired)
+        pc.startPairing()
+        val offer = pc.pairingOffer()
+        val heard = hear(offer, phone, rnd)
+        assertTrue(heard.events().any { it is LinkEndpoint.Event.Code }, "the phone answers")
+        // The PC missed that answer and plays the same offer again: the phone answers with the same key.
+        val again = hear(pc.pairingOffer(), phone, rnd)
+        val atPc = hear(again.played(), pc, rnd)
+        assertTrue(LinkEndpoint.Event.Paired in atPc.events())
+        assertTrue(LinkEndpoint.Event.Paired in hear(atPc.played(), phone, rnd).events())
+        assertEquals(pc.checkCode, phone.checkCode)
+        // And they talk again.
+        val (_, ask) = phone.ask("Merhaba?")!!
+        assertTrue(hear(ask.frames, pc, rnd).events().any { it is LinkEndpoint.Event.Ask })
     }
 
     @Test

@@ -24,6 +24,8 @@ class LinkEndpoint(
 
     /** This side's pairing key pair while pairing is under way (never stored). */
     private var pairKeys: Pair<ByteArray, ByteArray>? = null
+    /** (phone) The last offer answered and the key pair it was answered with. */
+    private var answeredOffer: Pair<ByteArray, Pair<ByteArray, ByteArray>>? = null
     private var lastSent: Outgoing? = null
     private var replays = 0
     private var partial: Int? = null
@@ -203,11 +205,20 @@ class LinkEndpoint(
     }
 
     private fun onPairing(p: LinkPairing.Heard): Reply {
-        if (p.offer && role == LinkRole.PHONE && !paired) {
+        if (p.offer && role == LinkRole.PHONE) {
+            // The PC offers a link: answered even when this phone thinks it is linked already. The PC
+            // may have forgotten it (its "Bağlantıyı kes" while the phone did not hear the goodbye, a
+            // reinstall, "Başka telefon bağla"); ignoring the offer left the PC beeping into a phone that
+            // never answered. Offers are only heard while the link screen is open, and both screens
+            // show the new 4-digit code.
+            // The same offer again: the PC did not hear the answer. Answered with the same key pair (a new
+            // one would change the key under a reply that may still be on its way), in new frames.
+            val again = answeredOffer?.takeIf { it.first.contentEquals(p.publicKey) }?.second
             // Answer with our own public key; the key itself is computed on both sides, never played.
-            val mine = LinkCrypto.newKeyPair()
+            val mine = again ?: LinkCrypto.newKeyPair()
             val secret = LinkCrypto.agree(mine.first, p.publicKey) ?: return Reply()
             val key = LinkPairing.key(secret, p.publicKey, mine.second)
+            answeredOffer = p.publicKey to mine
             state.setKey(key, p.name, confirmed = false)
             val reply = LinkFrames.split(state.takeMsgId(), LinkPairing.reply(mine.second, myName()), LinkFrames.SOUND_DATA)
             val hello = send(LinkMessage.Hello(myName(), myMood(), myLevel()), remember = false)?.frames.orEmpty()

@@ -166,6 +166,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override val micStream = AndroidMicStream(
         granted = { ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
         ensurePermission = micPermission,
+        context = app,
     )
 
     /** A photo from the phone's gallery (coffee cup, bookshelf), scaled down and re-encoded as JPEG. */

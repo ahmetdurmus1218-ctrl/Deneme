@@ -8,7 +8,11 @@ import io.github.ahmetdurmus1218.jarvis.ui.MicStream
 import kotlin.concurrent.thread
 
 /** The phone microphone as a 16 kHz stream: claps, and hands-free standby while Rick is shown. */
-class AndroidMicStream(private val granted: () -> Boolean, private val ensurePermission: suspend () -> Boolean) : MicStream {
+class AndroidMicStream(
+    private val granted: () -> Boolean,
+    private val ensurePermission: suspend () -> Boolean,
+    private val context: android.content.Context? = null,
+) : MicStream {
     override val permitted: Boolean get() = granted()
 
     override suspend fun requestPermission(): Boolean = ensurePermission()
@@ -16,19 +20,45 @@ class AndroidMicStream(private val granted: () -> Boolean, private val ensurePer
     @Volatile private var running = false
     private var worker: Thread? = null
 
+    override suspend fun start(onSamples: (FloatArray, Int) -> Unit): Boolean =
+        open(listOf(MediaRecorder.AudioSource.MIC), onSamples)
+
+    /**
+     * The link's tones (D93): UNPROCESSED where the phone offers it, else VOICE_RECOGNITION (no noise
+     * suppression or automatic gain by Android's rules), else the plain microphone. Some phones' plain
+     * microphone suppresses steady tones as noise: the PC beeped and the phone heard nothing.
+     */
+    override suspend fun startForTones(onSamples: (FloatArray, Int) -> Unit): Boolean {
+        val unprocessed = runCatching {
+            context?.getSystemService(android.media.AudioManager::class.java)
+                ?.getProperty(android.media.AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        }.getOrDefault(false)
+        val sources = listOfNotNull(
+            MediaRecorder.AudioSource.UNPROCESSED.takeIf { unprocessed },
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC,
+        )
+        return open(sources, onSamples)
+    }
+
     @SuppressLint("MissingPermission") // ensurePermission() is checked first
-    override suspend fun start(onSamples: (FloatArray, Int) -> Unit): Boolean {
+    private suspend fun open(sources: List<Int>, onSamples: (FloatArray, Int) -> Unit): Boolean {
         stop()
         if (!ensurePermission()) return false
         val rate = 16_000
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return false
-        val rec = try {
-            AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate / 5 * 2))
-        } catch (_: Exception) {
-            return false
+        var opened: AudioRecord? = null
+        for (source in sources) {
+            val r = try {
+                AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate / 5 * 2))
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            if (r.state == AudioRecord.STATE_INITIALIZED) { opened = r; break }
+            r.release()
         }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return false }
+        val rec = opened ?: return false
         running = true
         worker = thread(name = "jarvis-clap-mic", isDaemon = true) {
             val buf = ShortArray(rate / 20)

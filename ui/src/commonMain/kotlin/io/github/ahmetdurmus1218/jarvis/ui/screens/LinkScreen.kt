@@ -118,6 +118,9 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     var code by remember { mutableStateOf(if (link.paired) link.checkCode else null) }
     var status by remember { mutableStateOf("") }
     var micOk by remember { mutableStateOf<Boolean?>(null) }
+    // Beeps reach the microphone but no message comes through (too far, too quiet, an echoing room):
+    // said on the screen, instead of silence (D93).
+    var beepsUnclear by remember { mutableStateOf(false) }
     var pairingNow by remember { mutableStateOf(false) }
     var lastHeard by remember { mutableStateOf(-60_000L) }
     // Phone: the question on its way.
@@ -292,9 +295,15 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         val m = mic ?: run { micOk = false; return@LaunchedEffect }
         if (!m.permitted && !m.requestPermission()) { micOk = false; return@LaunchedEffect }
         val rx = SoundReceiver(16_000)
-        micOk = m.start { samples, n ->
-            if (mute.on) return@start
+        var lastDecodedStep = 0L
+        micOk = m.startForTones { samples, n ->
+            if (mute.on) return@startForTones
             val frames = rx.feed(samples.copyOf(n))
+            val stepNow = rx.stepsSoFar
+            if (frames.isNotEmpty()) lastDecodedStep = stepNow
+            // 5 ms steps: tones in the last 2 s, nothing understood for 10 s.
+            val unclear = stepNow - rx.tonesHeardAtStep < 400 && stepNow - lastDecodedStep > 2_000
+            if (unclear != beepsUnclear) beepsUnclear = unclear
             if (frames.isNotEmpty()) scope.launch {
                 for (f in frames) {
                     lastHeard = now()
@@ -421,7 +430,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                 var tries = 0
                 while (link.pairing && tries < PAIR_TRIES) {
                     // Never over the phone: wait while it is answering.
-                    if (now() - lastHeard > 5_000) {
+                    if (now() - lastHeard > 12_000) {
                         play(link.pairingOffer())
                         tries++
                     }
@@ -440,6 +449,13 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         }
     }
     if (status.isNotBlank()) Text(status, color = JarvisColors.Text, fontSize = 13.sp)
+    if (beepsUnclear) {
+        Text(
+            "🎧 Bip sesini duyuyorum ama çözemiyorum. İki cihazı birbirine bir karış yaklaştırın, karşı tarafın sesini " +
+                "açın (çok yüksek değil), cihazları kumaş ya da yastık üstüne koymayın.",
+            color = JarvisColors.Amber, fontSize = 12.sp,
+        )
+    }
     if (paired || code != null) {
         OutlinedButton(enabled = !busy, onClick = {
             val bye = link.forget()
@@ -459,4 +475,5 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
 private const val ANSWER_TIMEOUT_MS = 180_000L
 private const val QUIET_MS = 1_800L
 private const val PAIR_TRIES = 12
-private const val PAIR_PAUSE_MS = 5_000L
+/** Between offers: the phone's answer (its key, then its hello) takes ~11 s to play (D93); never talk over it. */
+private const val PAIR_PAUSE_MS = 12_000L
