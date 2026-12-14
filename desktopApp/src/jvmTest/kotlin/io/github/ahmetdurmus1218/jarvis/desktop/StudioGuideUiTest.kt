@@ -190,4 +190,25 @@ class StudioGuideUiTest {
         assertEquals(2, scene.objects.count { it.shape == "extrude" && it.group == "Çizim" })
         shot("25b-studyo-cizimden-3d")
     }
+
+    /**
+     * Rick was ended in the middle of a picture (D92): at the next start the last drawing is still there
+     * and the cut-off request is offered again, not redone by itself.
+     */
+    @Test
+    fun aDrawingCutOffIsOfferedAgain() {
+        val bridge = AppUiTest.UiTestBridge()
+        val first = graph(bridge)
+        kotlinx.coroutines.runBlocking { first.studio.draw("güneş sistemini çiz") }
+        bridge.files.write(io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel.PENDING, "gün batımında deniz kenarında bir deniz feneri")
+        val graph = graph(bridge)
+        rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
+        waitForText("Hazır · internetsiz")
+        rule.onNodeWithText("Stüdyo").performClick()
+        waitForText("Yarım kalan çizim", substring = true)
+        rule.waitUntil(5_000) { graph.studio.scene.value?.objects?.any { it.label == "Satürn" } == true }
+        shot("21b-studyo-yarim-kalan-cizim")
+        rule.onNodeWithText("Kapat").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Yarım kalan çizim", substring = true).fetchSemanticsNodes().isEmpty() }
+    }
 }

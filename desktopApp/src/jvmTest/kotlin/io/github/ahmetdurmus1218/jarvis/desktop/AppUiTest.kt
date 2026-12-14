@@ -81,6 +81,12 @@ class AppUiTest {
         /** The workshop's closed box in a test (null: none, as on a PC without WebView2). */
         var box: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform? = null
         override val workshopBox get() = box
+        /** The microphone in a test (null: none). */
+        var mic2: io.github.ahmetdurmus1218.jarvis.ui.MicStream? = null
+        override val micStream get() = mic2
+        /** The link's speaker in a test (null: none). */
+        var speaker: io.github.ahmetdurmus1218.jarvis.ui.LinkSpeaker? = null
+        override val linkSpeaker get() = speaker
         override fun bundledImage(path: String) = testImage(path)
         override fun bundledText(path: String) = testText(path)
         override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)
@@ -109,6 +115,10 @@ class AppUiTest {
             override fun importedUnverifiedFiles() = emptyList<String>()
             override fun keepUnverified(tempPath: String, fileName: String) {}
             override suspend fun pickAndImport(): ImportOutcome = ImportOutcome.Cancelled
+            // A download whose hash did not match, set aside (D91): shown, deleted only by the user.
+            val hatali = mutableListOf("gemma-4-E4B-it.litertlm" to 3_650_000_000L)
+            override fun quarantinedFiles() = hatali.toList()
+            override fun deleteQuarantined(name: String) { hatali.removeAll { it.first == name } }
         }
         override suspend fun execute(command: QuickCommand): String? = null
     }
@@ -217,6 +227,13 @@ class AppUiTest {
         shot("06-onay-ekrani")
         click("Reddet")
         waitForText("Onay verilmedi: Onay ekranında reddedildi")
+        // A wrong download is never deleted by Rick (D91): it waits here, and "Sil" asks once more.
+        rule.onNodeWithText("Hatalı dosyalar").performScrollTo()
+        click(rule.onAllNodesWithText("Sil").fetchSemanticsNodes().let { rule.onAllNodesWithText("Sil")[it.size - 1] })
+        waitForText("Evet, sil")
+        rule.onNodeWithText("Evet, sil").performScrollTo()
+        shot("05c-modeller-hatali-dosya")
+        click("Vazgeç")
 
         // 4. Network log shows the refused request; nothing was downloaded
         rule.onNodeWithText("‹ Ayarlar").performClick()

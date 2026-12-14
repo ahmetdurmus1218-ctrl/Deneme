@@ -341,7 +341,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
             status = then
             delay(ANSWER_TIMEOUT_MS)
             if (busy) {
-                finishWaiting("PC cevap vermedi. PC'de Rick → ☰ → 📱 Telefon bağlantısı ekranı açık mı, sesi açık mı? Tekrar deneyin.")
+                finishWaiting("PC cevap vermedi. PC'de Rick → ＋ → 📱 Bağlantı ekranı açık mı, sesi açık mı? Tekrar deneyin.")
                 feel(RickKompi.LinkFeel.IGNORED)
                 speak(talk.noAnswer(me()))
             }
@@ -404,7 +404,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     if (phone) {
         if (!paired) {
             Text(
-                "1) PC'de Rick → ☰ → 📱 Telefon bağlantısı → \"Telefonu bağla\".\n2) Telefonu PC'nin hoparlörüne ve mikrofonuna yakın tutun " +
+                "1) PC'de Rick → ＋ → 📱 Bağlantı → \"Telefonu bağla\".\n2) Telefonu PC'nin hoparlörüne ve mikrofonuna yakın tutun " +
                     "(bir karış), iki cihazın da sesi açık olsun. Eşleşme kendiliğinden olur.",
                 color = JarvisColors.Text, fontSize = 13.sp,
             )
@@ -418,7 +418,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         }
     } else {
         if (!paired && !pairingNow) {
-            Text("Telefonu bağlamak için düğmeye basın, sonra telefonda Rick → ☰ → 💻 PC bağlantısı'nı açın ve telefonu PC'nin yanına koyun.", color = JarvisColors.Text, fontSize = 13.sp)
+            Text("Telefonu bağlamak için düğmeye basın, sonra telefonda Rick → ＋ → 💻 Bağlantı'yı açın ve telefonu PC'nin yanına koyun.", color = JarvisColors.Text, fontSize = 13.sp)
         }
         OutlinedButton(enabled = !pairingNow, onClick = {
             link.startPairing()

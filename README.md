@@ -227,8 +227,28 @@ sesleri çalar, öbürü mikrofonla dinler.
 - **Bağlantıyı kes:** İki tarafta da aynı adlı düğme. Karşı tarafa da haber verilir; duymadıysa orada da basın.
 
 PC'nin hoparlörü ve mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon → masaüstü uygulamalarına
-izin). Gürültülü odada bir parça duyulmazsa cihaz onu kendiliğinden tekrar ister. Ses yavaştır: bir cevap 15–25
+izin). Gürültülü odada bir parça duyulmazsa cihaz onu kendiliğinden tekrar ister. Ses yavaştır: bir cevap 20–40
 saniye sürebilir.
+
+**İki cihazda da aynı sürüm olmalı** (1.21.0'dan itibaren bip sesleri değişti). Ekranda "Bip sesini duyuyorum ama
+çözemiyorum" yazarsa cihazları yaklaştırın, karşı tarafın sesini açın (çok yüksek değil), cihazları kumaş ya da
+yastık üstüne koymayın. Telefon daha önce eşleşmişse sorun değil: PC'de "Telefonu bağla"ya basınca yeniden eşleşir.
+
+## 4b-4. 🛠 Atölye: Rick'e program yazdırmak (internetsiz)
+
+1. Rick → **＋** → **Atölye**.
+2. Ne istediğinizi yazın: "Market listesi yap: ürün ekleyeyim, alınanları işaretleyeyim" ya da "Aylık bütçemi
+   özetleyen bir Python programı". İsterseniz "Uygulama" ya da "Python" seçin, yoksa Rick seçer.
+3. Rick programı yazar, kendi kendine dener ve hataları düzeltir. Bitince "Hazır, 6/6 test geçti" yazar ve
+   program açılır. Dokunarak kullanın.
+4. Değişiklik için alttaki kutuya yazın ("düğmeler daha büyük olsun"). Eski sürüme "Ayrıntılar → Sürümler →
+   Geri al" ile dönersiniz. Kod da "Ayrıntılar"da durur.
+
+Programlar kapalı bir kutuda çalışır: internete çıkamaz, başka siteye gidemez, telefonunuzun dosyalarına erişemez.
+Dışarı çıkmaya çalışan bir program hiç açılmaz. Rick program yazarken başka uygulamaya geçebilirsiniz; telefonda
+bildirim çıkar, PC'de pencereyi kapatırsanız Rick saatin yanındaki simgeye iner. Bitince haber verir. Python
+programları bu sürümde yalnız Python'un kendi kütüphanesini kullanır. Yerel beyin Claude kadar güçlü değildir: en
+iyi sonuç PC'de büyük modelle (Gemma 4 26B-A4B) alınır.
 
 ## 4b2. Sekmeler, Stüdyo ve rehber (v1.9)
 
@@ -297,9 +317,11 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   ikisini birden kurun.
 - **"Ekran kilidi ayarlı değil":** Güvenlik için onaylar parmak izi/PIN gerektirir. Telefonda bir ekran kilidi ayarlayın.
 - **Güncellerken "uygulama yüklenmedi":** Önceki sürüm farklı bir anahtarla imzalanmış olabilir. Eskisini
-  kaldırıp yenisini kurun. (Hafıza o telefonun anahtarıyla şifreli olduğundan kaldırınca silinir; modelleri
-  yeniden indirmemek için önce bölüm 4'teki **Klasörde bul** yolunu kullanın.) Normalde güncellemeyi eskisini
-  kaldırmadan kurun.
+  kaldırıp yenisini kurun. Kaldırırken Android "Uygulama verileri saklansın mı?" diye sorarsa **evet** deyin:
+  modeller telefonda kalır. (Sormazsa modelleri yeniden indirmemek için önce bölüm 4'teki **Klasörde bul** yolunu
+  kullanın.) Normalde güncellemeyi eskisini kaldırmadan kurun; güncelleme hiçbir dosyayı silmez.
+- **Resim çizerken ekran kapandı:** Rick çizmeyi sürdürür (bildirimde "Rick resim çiziyor" yazar), bitince haber
+  verir. Telefon yine de Rick'i kapatırsa Stüdyo'da "Yarım kalan çizim — Yeniden çiz" çıkar.
 - **Yazılar ekrana sığmıyor:** Telefonda büyük yazı ayarı açıksa Rick düğmeleri yazı kutusunun altına alır.
   Rick'in kendi yazı boyutu: Ayarlar → Görünüm.
 
@@ -315,7 +337,9 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   `.apk .exe .so .jar` gibi çalıştırılabilir dosyaları asla indirmez. Bağlantılar sertifika
   sabitlemeli HTTPS'tir. Kapı'yı kaldırırsanız Rick tamamen çevrimdışı çalışmaya devam eder.
 - **Her indirilen dosya doğrulanır:** SHA-256 özeti, uygulamanın içine gömülü `models.lock.json` ile karşılaştırılır
-  (Kapı bir kez, Rick bir kez daha). Uyuşmazsa dosya silinir ve kırmızı uyarı gösterilir.
+  (Kapı bir kez, Rick bir kez daha). Uyuşmazsa dosya **kullanılmaz** ve kırmızı uyarı gösterilir. Rick dosyayı
+  kendiliğinden silmez (büyük dosyaları tekrar indirmek zor): **Ayarlar → Modeller → Hatalı dosyalar** altında
+  durur, isterseniz oradan silersiniz.
 - **Her ağ olayı kayıt altındadır:** Rick → **Ayarlar → Ağ kaydı**: zaman, alan adı, bayt, onay şekli.
 - **Telemetri, analitik, reklam ve çökme raporu yoktur.** Yedekleme/cihazlar arası aktarım da kapalıdır.
 - **Hafıza, belgeler, kitaplık, ayarlar ve ağ kaydı şifrelidir** (AES-256-GCM). Telefonda anahtar Android Keystore'da
@@ -399,6 +423,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | llama.cpp `llama-server` | `ggml-org/llama.cpp` | MIT |
 | kiwix-tools | Kiwix | GPL-3.0 |
 | FFmpeg 9.1 (yalnızca PC; video ve ses dosyalarını okur) | `BtbN/FFmpeg-Builds` (aylık kalıcı derleme, LGPL sürümü) | LGPL-2.1 |
+| Pyodide 314.0.8 (Atölye'de Python; uygulamanın içinde gelir) | `pyodide/pyodide` GitHub Releases, SHA-256 kilitli | MPL-2.0 (CPython: PSF lisansı) |
 | MediaPipe el/yüz modelleri (hand_landmarker, BlazeFace) | Google (`storage.googleapis.com/mediapipe-models`) | Apache-2.0 |
 | Görme eklentileri (mmproj GGUF) | `unsloth` / `ggml-org` | Apache-2.0 |
 

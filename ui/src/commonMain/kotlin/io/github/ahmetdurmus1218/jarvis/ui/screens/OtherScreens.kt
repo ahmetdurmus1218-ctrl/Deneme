@@ -152,7 +152,10 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
             )
             hatali.forEach { (name, bytes) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("• $name (${formatBytes(bytes)})", color = JarvisColors.Red, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = JarvisColors.Red, fontSize = 13.sp)
+                        Text(formatBytes(bytes), color = JarvisColors.TextDim, fontSize = 12.sp)
+                    }
                     if (asking == name) {
                         TextButton(onClick = { asking = null }) { Text("Vazgeç") }
                         TextButton(onClick = { bridge.models.deleteQuarantined(name); asking = null; hataliRefresh++ }) {

@@ -212,6 +212,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] v1.20.0 (D86, D87): sade arayüz (Rick · Stüdyo · Ayarlar; araçlar ＋ altında; Ayarlar gruplu liste; Stüdyo tek kutu). Resim çizilirken uyku yok, uyanınca ses modelleri resim modelinin yanına yüklenmiyor.
 - [x] v1.20.1: sohbet küresi ekranı dolduruyor, yazılar küçük ve üstünde; yeni varsayılan renk "gece kırmızı" (D88).
 - [x] v1.20.2: yarım indirme asla baştan başlamıyor: tek yazıcı kilidi, Rick kapanınca kapı yardımcısı da duruyor, kısmi dosya hiçbir hatada silinmiyor (D89).
+- [ ] v1.21.0 (D90–D93): kod atölyesi; SHA-256 tutmayan dosya silinmez, "Hatalı dosyalar"a alınır; resim çizimi ekran kapalıyken sürer, son çizim diske yazılır; ses bağlantısı yeniden tasarlandı (üç frekans kümesi, Reed–Solomon), eşleşmiş sanan telefon PC'nin yeni çağrısını cevaplıyor. Galeri kullanıcı onayını bekliyor; onaydan sonra yayım.
 - [ ] Sıradaki: Gerçek telefonda yazgı, Z-Image ve video hızının ölçülmesi; telefon–PC eşitlik denetimi.
 - [ ] Bekleyen: gerçek 3D varlık kütüphanesi (Poly Haven CC0, gezegen dokuları). Telefonda resim modeli belleği yetmezse: 8-bit ağırlıklı UNet (barındırma sorunu çözülmeli). GitHub Actions ödeme engelinde (depo özel): CI, emülatör testi ve MSI bekliyor.
 - [x] v1.10.0 yayımlandı (2026-12-08): CI tamamen yeşil (emülatör dahil). Sıradaki aday (kullanıcı henüz seçmedi): EmbeddingGemma ile anlamına göre belge arama, "Rick" sesle uyandırma (sherpa-onnx KWS), Gradle bağımlılık doğrulaması (verification-metadata.xml). MCP / eklenti mağazası önerilmedi (güvenlik).
@@ -256,7 +257,7 @@ karekodun okunma hızı); gerekirse ses seviyesi ve sembol süresi ayarı. v1.8.
 
 İstek: "Rick'le kod yazıp program oluşturalım; yapılanın görüntüsü ve nasıl kullanıldığının test yeri olsun; GitHub'a iznimle bağlanıp yalnız oraya özgü iş yapsın; kontrol/test aşamaları olsun; telefonda da PC'de de; yapılanı istersem APK ve MSI olarak alayım."
 
-- [ ] **v1.21 — Kod atölyesi** (telefon + PC, internetsiz)
+- [x] **v1.21 — Kod atölyesi** (telefon + PC, internetsiz) — kod yazıldı (D90). Pyodide çekirdeği gömülü, bu sürümde yalnız standart kütüphane (paketler sonra). Aynı sürümde: indirilen dosya asla kendiliğinden silinmez (D91), resim çizimi ekran kapanınca sürer (D92), telefon ↔ PC ses bağlantısı yankılı odada çalışır (D93).
   - Claude gibi çalışır: kullanıcı ne istediğini söyler, Rick **programı verir**. Kod görmek zorunlu değil ("Ayrıntılar" altında durur).
   - **Ajan döngüsü:** plan → dosyaları yaz → çalıştır → hataları ve test sonuçlarını oku → düzelt → tekrar (en çok N tur). Kontrol aşamaları otomatik; sonuç: "Hazır, 12/12 test geçti" ve **Aç** düğmesi.
   - **Diller:** web (HTML/CSS/JavaScript/TypeScript) ve **Python** (Pyodide: WebAssembly'de gerçek CPython; numpy, pandas, matplotlib gibi paketlerle). İkisi de telefonda ve PC'de aynı kapalı kutuda (ağı kapalı WebView) çalışır. Pyodide bir kez, onayla ve SHA-256 kilitli indirilir. Sonra ek diller (SQL: sql.js, Lua, Ruby/PHP wasm) aynı yoldan eklenebilir.

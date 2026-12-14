@@ -51,6 +51,12 @@ jobs:
           # 2 = a picture changed and waits for the owner's approval: fine while working, a release waits.
           if [ $code -eq 2 ]; then echo "::warning::Studio pictures changed: they wait for approval before a release"; exit 0; fi
           exit $code
+      - name: Workshop closed box in real Chromium (D90) — web and Python samples, nothing leaves the box
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          ./gradlew --no-daemon :fetchPyodide :core:jvmTest --tests '*WorkshopBoxSamples*'
+          node tools/workshop-box-check.cjs core/build/workshop-box/samples.json build/generated/pyodide/workshop/pyodide
       - uses: actions/upload-artifact@v4
         if: always()
         with:

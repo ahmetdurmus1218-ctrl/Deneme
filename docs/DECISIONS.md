@@ -1732,6 +1732,39 @@ sekmeleri görmem lazım." Taslaklar gönderildi, kullanıcı "Tamam" dedi.
 - SHA-256 tutmazsa dosya yine silinir (güvenlik kuralı, bölüm 3.3). Artık bunun bizden kaynaklı bir yolu kalmadı.
 - Test: `DesktopKapiTest.neverStartsOverWhenTheServerIgnoresRange`, `anInvalidRangeKeepsThePartialFile`, `finishedPiecesSurviveWhenTheServerStopsServingPieces`, `twoDownloadsNeverWriteTheSameFile`, `GateDownloaderTest.serverIgnoringRangeNeverStartsOver`.
 
+## D90 — Kod atölyesi: Rick programı yazar, kapalı kutuda dener, düzeltir (v1.21.0)
+
+İstek (2026-12-13): "Aynı Claude gibi; ben kodları görmek zorunda değilim, direkt programı versin. Program arka
+planda bile olsa devam edebilmeli, kapanmamalı." Telefonda ve PC'de.
+
+- **Ajan döngüsü (`:core` `WorkshopAgent`):** yaz → denet (kod kuralları + kapalı kutuda testler) → hataları ve
+  test sonuçlarını modele geri ver → düzelt; en çok 6 tur. Her adım diske yazılır (`WorkshopStore`, en çok 100
+  proje). Rick kapanırsa iş "duraklatıldı" olur ve bir sonraki açılışta kaldığı yerden sürer. Sürüm geçmişi ve
+  "Geri al" var. Kod "Ayrıntılar" altında durur; görmek zorunlu değil.
+- **Diller:** web (HTML/CSS/JS) ve Python. Python, Pyodide 314.0.8 çekirdeğiyle (WebAssembly'de gerçek CPython)
+  **uygulamanın içinde** gelir: derleme sırasında SHA-256'sı kilitli arşivden yalnız 6 dosya alınır (`fetchPyodide`),
+  cihazda hiçbir şey indirilmez. Bu sürümde yalnız standart kütüphane; numpy/pandas gibi paketler sonraki adım
+  (planda "onayla indirilir" yazıyordu; paketsiz çekirdek indirme gerektirmediği için gömüldü).
+- **Kapalı kutu (`WorkshopBox`):** program tek bir HTML sayfasına toplanır (yerel CSS/JS içine alınır), başına sıkı
+  bir CSP ve Rick'in gözcü betiği konur. Gözcü hataları, konsolu, CSP ihlallerini ve test sonuçlarını tek
+  kullanımlık bir anahtarla (nonce) bildirir. Denemede bellek sahte, kullanımda kalıcı (`rick:<proje>:` önekli).
+  WebRTC ve çerçevelerin (`iframe`) içi etkisizleştirilir; CSP WebRTC'yi durdurmadığı için ayrıca kod kuralı var.
+  - Telefon: ekran dışı WebView, adres `https://rick.invalid/run.html`; her istek uygulamanın içinden cevaplanır,
+    izin listesindeki Pyodide dosyaları dışında her şey 403. `blockNetworkLoads`, Kale'de INTERNET izni yok.
+  - PC: 127.0.0.1'de jetonlu yerel sunucu (`BoxServer`, Host denetimi, yalnız GET) + WebView2; gezinme yalnız bu
+    sunucuya, açılır pencere ve izinler kapalı. Deneme ekran dışı bir pencerede.
+  - **Dışarı çıkmaya çalışan program asla açılmaz** (`RunReport.leaves`): kod kuralı "internet/dışarı" bulgusu ya da
+    kutunun engellediği bir http/ws isteği.
+- **Arka planda sürer:** telefonda ön plan bildirimi ("Rick program yazıyor", `specialUse`), bitince "Rick'in
+  programı bitti" bildirimi. PC'de iş sürerken pencere kapatılırsa Rick sistem tepsisine iner, bitince "Program
+  hazır" der.
+- **Denetim:** `tools/workshop-box-check.cjs` 8 örnek sayfayı (web/Python; geçen, kalan, sızdırmaya çalışan,
+  sözdizimi hatalı) gerçek Chromium'da çalıştırır, beklenen sonucu ve hiçbir isteğin kutudan çıkmadığını denetler;
+  CI'da her push'ta çalışır. Galeri (31a–31g) gerçek Chromium'da çizilmiş programları gösterir; beyin galeride
+  senaryolu (gerçek model değil).
+- **Dürüst sınırlar:** gerçek telefonda ve WebView2'de denenmedi. Yerel beyin Claude kadar güçlü değil; döngü ve
+  testler kaliteyi yükseltir, en iyi sonuç PC'de 26B-A4B ile. Program yazılırken sohbet modeli meşgul olabilir.
+
 ## D91 — Rick indirilmiş dosyayı kendiliğinden asla silmez (v1.21.0)
 
 Kullanıcı isteği (2026-12-14): kurulumda, güncellemede, indirme yarıda kaldığında ya da bittiğinde
