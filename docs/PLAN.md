@@ -219,6 +219,9 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [ ] Sıradaki: sesle söz kesme (yankı engelleme, gerçek cihazda denenerek); el takibinin hızı (yüz aramasını gereksiz yerde kapatma, GPU); ana ekran tasarımı (önce resim); PC'de "İndirilenler klasörünü düzenle"; PC'de web kamerasıyla el hareketleri.
 
 ## Kaldığım yer
+Son durum (2026-12-14): v1.21 (kod atölyesi) ve v1.22 (dosya ver, sağlık/tahlil, konuşurken yalnız küre D102,
+ChatGPT gibi kayıtlı sohbetler ve sekmesiz ekran D103) kullanıcı onayıyla v1.22.0 olarak yayınlandı. Sıradaki iş
+"v1.23 — sonraki adımlar" listesinde; ilk madde emülatörde Stüdyo 3D tuvalinin boş görünmesi.
 Oturum 3 (2026-11-12): v1.0 → v1.4.2 yayımlandı (kıvılcım simgesi ve 5 görünüm, tam ekran el kontrolü, erişilebilirlik
 ile diğer uygulamalarda el kontrolü ve güvenlik kuralları, bilinçli tıklama, alkış, YouTube'da oynatma, Wikipedia
 indirmesinin sağlamlaştırılması). Kullanıcı kaynak kodu dışarıdan incelettirdi; önerilen "Rick 2.0" (görev motoru,
@@ -284,7 +287,7 @@ Kullanıcı sonra "Sırayla değil hepsini ekle" dedi: hepsi tek sürümde, v1.2
 isteyen parçalar (ses klonlama, müzik, dudak senkronu, kendini eğitme) hazır olana kadar Rick onları "yapamıyorum" demeden
 anlatır: hangi model, ne boyut, onayla indirme (D99).
 
-- [ ] **v1.22 — Hepsi bir arada**
+- [x] **v1.22 — Hepsi bir arada** (v1.22.0)
   - [x] Dosya ver (telefon ＋ → 📎, PC'de pencereye sürükle-bırak): Rick türüne göre önerir, söyleneni yapar (D100).
   - [x] Özetle (belge, altyazı; ses / video / resim görme modeline), sesini çıkar (MP3 / M4A / WAV), MP4'e çevir.
   - [x] Altyazı çıkar (`.srt`, Whisper), videoya göm; altyazı ya da belge çevir (Türkçe ↔ İngilizce).
@@ -297,9 +300,14 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
     büyük kalır, bitince sohbette gösterilir; video sohbetten de istenir.
   - [x] Sohbetler ChatGPT / Claude gibi (D103): ☰ menüsünde liste, yeni sohbet, başlık, arama, adlandırma, silme
     (şifreli); uzun sohbet model için özetlenir; alt sekmeler kalktı, Stüdyo ve Ayarlar menüde (PC'de Stüdyo yanda).
+  - [x] Galeri ve kullanıcı onayı (bölüm 10): kullanıcı 2026-12-14'te hepsini onayladı; v1.21 ile birlikte v1.22.0 olarak yayınlandı.
+
+- [ ] **v1.23 — sonraki adımlar (v1.22'den taşındı)**
   - [ ] Ses klonlama (Chatterbox, izin kuralıyla) — şimdilik gereken modeli söyler.
   - [ ] Dudak senkronu (Wav2Lip, PC) — şimdilik gereken modeli söyler.
   - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).
   - [ ] Programdan APK ve MSI (atölye projeleri).
-  - [ ] Gece kendini eğitme (PC, varsayılan kapalı, düğmeyle).
-  - [ ] Galeri ve kullanıcı onayı (bölüm 10), emülatörde "files" sondası yeşil.
+  - [ ] Gece kendini eğitme (PC, varsayılan kapalı, düğmeyle; kayıtlı sohbetlerden, yalnız cihazda).
+  - [ ] Emülatör: Stüdyo'nun 3D çizimi emülatörün yazılım GPU'sunda ekranda boş görünüyor ("the Studio canvas is
+    empty"); ev şablonu çiziliyor, yalnız tuval boş. Gerçek telefonda kontrol edilip düzeltilecek.
+  - [ ] Telefon ↔ PC özellik denkliği denetimi.
