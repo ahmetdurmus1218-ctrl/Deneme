@@ -54,9 +54,19 @@ class AndroidStudioSurface : WebStudioSurface() {
 
     override fun evalJs(script: String) { main.post { web?.evaluateJavascript(script, null) } }
 
-    /** One answer to window.Studio.frame: a new picture, "same" (nothing changed) or nothing (failed / empty). */
-    private class Frame(val bitmap: Bitmap?, val same: Boolean)
+    /**
+     * One answer to window.Studio.frame: a new picture, "same" (nothing changed) or nothing (failed / empty).
+     * [req] is the request it answers and [id] the page's number for the picture (D105).
+     */
+    private class Frame(val req: Int, val id: Int, val bitmap: Bitmap?, val same: Boolean)
     private val frames = Channel<Frame>(Channel.CONFLATED)
+
+    /** The request being answered now: answers to older ones are not even decoded (D105). */
+    @Volatile private var wanted = 0
+    private var requests = 0
+
+    /** The page's number for the picture on screen (0: none); the page says "same" only when it matches. */
+    @Volatile private var have = 0
     // Two pictures in turn: one on screen, the next decoded into the other (no new 8 MB bitmap per frame).
     private val spare = arrayOfNulls<Bitmap>(2)
     private var turn = 0
@@ -75,10 +85,17 @@ class AndroidStudioSurface : WebStudioSurface() {
         @JavascriptInterface
         fun post(type: String, data: String) {
             // Frames are decoded here, on the bridge's own thread, never on the main thread.
-            if (type == "frame") {
-                frames.trySend(if (data == "same") Frame(null, true) else Frame(data.takeIf { it.isNotEmpty() }?.let(::decode), false))
+            if (type == "framed") {
+                val parts = data.split(' ', limit = 3)
+                val req = parts[0].toIntOrNull() ?: return
+                if (req != wanted) return // a late answer to an earlier request (the view changed size meanwhile)
+                val id = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                val d = parts.getOrNull(2).orEmpty()
+                frames.trySend(if (d == "same") Frame(req, id, null, true) else Frame(req, id, d.takeIf { it.isNotEmpty() }?.let(::decode), false))
                 return
             }
+            // A (re)loaded page numbers its pictures from 1 again: nothing it drew is on screen yet.
+            if (type == "ready") have = 0
             // What the page says (never the drawing itself): one line each in the log, for the emulator test.
             android.util.Log.i(TAG, "page $type ${data.take(160)}")
             val event = StudioEvent.parse(type, data)
@@ -109,8 +126,14 @@ class AndroidStudioSurface : WebStudioSurface() {
                 if (!pageReady) { delay(100); continue }
                 val t0 = System.currentTimeMillis()
                 while (frames.tryReceive().isSuccess) Unit // a late answer to an earlier request
-                evalJs("window.Studio.frame($w,$h)")
-                val f = withTimeoutOrNull(4_000) { frames.receive() }
+                val req = ++requests
+                wanted = req
+                evalJs("window.Studio.frame($w,$h,$req,$have)")
+                val f = withTimeoutOrNull(4_000) {
+                    var a = frames.receive()
+                    while (a.req != req) a = frames.receive()
+                    a
+                }
                 if (f == null) {
                     // A page that answers no frame at all is a page that cannot draw here: the plain sketch.
                     waiting += 4_000
@@ -118,8 +141,8 @@ class AndroidStudioSurface : WebStudioSurface() {
                     continue
                 }
                 when {
-                    f.bitmap != null -> { shown = f.bitmap.asImageBitmap(); got = true; count++ }
-                    !f.same -> shown = null // nothing drawn (cleared)
+                    f.bitmap != null -> { shown = f.bitmap.asImageBitmap(); have = f.id; got = true; count++ }
+                    !f.same -> { shown = null; have = 0 } // nothing drawn (cleared)
                 }
                 val now = System.currentTimeMillis()
                 if (now - since >= 2_000) {

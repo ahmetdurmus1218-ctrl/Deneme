@@ -666,30 +666,40 @@ function raster2d(w, h, done, failed) {
 // One frame for the app (D67): "same" when nothing changed since the last one, "" when there is
 // nothing to show or it failed, else a JPEG (base64). The app asks for the next one when this one arrived,
 // so a slow phone gets fewer frames, never a queue.
-let sent = false;
-function sendFrame(c) {
+// The app numbers its requests and says which frame it shows (D105): the answer is posted as 'framed'
+// "<request> <frame> <data>", a late answer to an older request is dropped there, and "same" is said only
+// when the app really shows the last frame drawn. Otherwise a frame lost on the way (the view changed size
+// while it was being made) left the drawing off the screen for good. Without a number: the old 'frame' post.
+let sent = false, seq = 0;
+function answer(req, data, id = 0) {
+  if (req == null) post('frame', data); else post('framed', `${req} ${id} ${data}`);
+}
+function sendFrame(c, req) {
+  const id = ++seq;
   c.toBlob(b => {
-    if (!b) { post('frame', ''); return; }
+    if (!b) { answer(req, ''); return; }
     const r = new FileReader();
-    r.onload = () => post('frame', String(r.result).split(',')[1] || '');
-    r.onerror = () => post('frame', '');
+    r.onload = () => answer(req, String(r.result).split(',')[1] || '', id);
+    r.onerror = () => answer(req, '');
     r.readAsDataURL(b);
   }, 'image/jpeg', 0.9);
 }
 
 window.Studio = {
-  frame(w, h) {
+  frame(w, h, req, have) {
+    req = req == null ? null : req;
     try {
       w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h));
       if (!mirror) { mirror = true; renderer.setPixelRatio(1); }
       if (w !== mirrorW || h !== mirrorH) { mirrorW = w; mirrorH = h; resize(); sent = false; }
-      if (!current) { post('frame', ''); return; }
+      if (!current) { answer(req, ''); return; }
       if (current.mode === '3d') step();
-      if (!dirty && sent) { post('frame', 'same'); return; }
+      const shown = req == null ? sent : (seq > 0 && have === seq);
+      if (!dirty && shown) { answer(req, 'same'); return; }
       dirty = false; sent = true;
-      if (current.mode === '3d') { selfTest(); renderFrame(); sendFrame(canvas); }
-      else raster2d(w, h, sendFrame, () => post('frame', ''));
-    } catch (e) { post('frame', ''); post('error', String(e && e.message || e)); }
+      if (current.mode === '3d') { selfTest(); renderFrame(); sendFrame(canvas, req); }
+      else raster2d(w, h, c => sendFrame(c, req), () => answer(req, ''));
+    } catch (e) { answer(req, ''); post('error', String(e && e.message || e)); }
   },
   load(json) {
     try {

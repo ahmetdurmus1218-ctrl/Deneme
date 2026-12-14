@@ -2056,3 +2056,19 @@ telefon ekrandaki ağır görseli kaldırıp sade foto koyuyor."
   bellekten bırakır (`LiteRtLmEngine.releaseIfIdle`). Rick 5 dakika ekranda görünmezse model yine bırakılır. Cevap
   sürerken ya da model yüklenirken hiçbir şey bırakılmaz. Bir sonraki soruda model yeniden yüklenir; o ilk cevap birkaç
   saniye geç gelir. Ne olduğu `RickMemory` etiketiyle günlüğe yazılır.
+
+## D105 — Stüdyo kareleri numaralı: boyut değişince çizim kaybolmaz (v1.23.0)
+
+Emülator testinde Stüdyo'nun 3D çizimi ekranda boş görünüyordu (ev şablonu "çizildi" diyordu). Tanı kaydı
+(`RickStudio`) nedeni gösterdi: ekrandaki kare evden önceki boş sahnenin karesiydi (1016×1065), uygulama ise
+1016×1397 istiyordu; sayfa bundan sonra hep "aynı" diyordu.
+
+- **Neden.** Uygulama (D67) sayfadan kareyi ister, gelince bir sonrakini ister. Klavye kapanınca tuvalin boyu
+  değişir ve istek döngüsü yeniden başlar. Eski isteğin geç gelen cevabı yeni isteğin cevabı sanıldı; yeni çizim
+  (ev) ise "geç gelen cevap" diye atıldı. Sayfa kareyi gönderdiğini bildiği için de bir daha çizmedi: ekranda boş
+  arka plan kaldı. Gerçek telefonda da klavye açılıp kapanırken aynı şey olabilir.
+- **Ne yapıldı.** Uygulama isteklerini numaralar ve ekranda gösterdiği karenin numarasını söyler:
+  `Studio.frame(w, h, istek, gösterilen)`. Sayfa `framed` mesajıyla "istek kare veri" diye cevap verir. Uygulama
+  başka bir isteğin cevabını çözmeden atar. Sayfa "aynı" der, yalnızca uygulama son çizdiği kareyi gerçekten
+  gösteriyorsa; yoksa yeniden çizer. Sayfa yeniden yüklenince numara sıfırlanır. Numarasız eski çağrı
+  (`Studio.frame(w, h)`, galeri) eskisi gibi `frame` mesajıyla cevaplanır.

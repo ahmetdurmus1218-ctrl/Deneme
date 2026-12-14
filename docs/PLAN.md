@@ -308,7 +308,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).
   - [ ] Programdan APK ve MSI (atölye projeleri).
   - [ ] Gece kendini eğitme (PC, varsayılan kapalı, düğmeyle; kayıtlı sohbetlerden, yalnız cihazda).
-  - [ ] Emülatör: Stüdyo'nun 3D çizimi emülatörün yazılım GPU'sunda ekranda boş görünüyor ("the Studio canvas is
-    empty"); ev şablonu çiziliyor, yalnız tuval boş. Gerçek telefonda kontrol edilip düzeltilecek.
+  - [x] Emülatör: Stüdyo'nun 3D çizimi ekranda boş görünüyordu (D105): boyut değişince geç gelen kare yeni çizimin
+    yerine geçiyordu; kareler artık numaralı. Emülatör testi Stüdyo'yu internet gerektiren adımlardan önce dener.
   - [ ] Telefon ↔ PC özellik denkliği denetimi.
   - [x] Telefon belleği daralınca dil modeli bırakılır (D104): canlı duvar kağıdı Rick yüzünden kapanmasın.
