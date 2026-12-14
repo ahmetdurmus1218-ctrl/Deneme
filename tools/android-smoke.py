@@ -828,6 +828,11 @@ def main():
     if skip is not None:
         tap(skip)
 
+    # Before the steps that need the internet, so a slow download never hides how the Studio does.
+    step("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch")
+    studio_on_screen()
+    check_no_crash()
+
     if download:
         step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")
         adb("shell", "locksettings", "set-pin", PIN)
@@ -1177,10 +1182,6 @@ def main():
         adb("shell", "settings", "delete", "secure", "enabled_accessibility_services", check=False)
         check_no_crash()
 
-    step("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch")
-    studio_on_screen()
-    check_no_crash()
-
     print("\nSMOKE TEST PASSED", flush=True)
 
 
@@ -1192,6 +1193,11 @@ def dump_diagnostics():
     keep = [l for l in log if any(k in l for k in ("AndroidRuntime", "JarvisCamera", "JarvisMic", "CameraX", "Camera2", "mediapipe", "F DEBUG", "libc", KALE))]
     print("\n".join(keep[-120:]))
     print(adb("shell", "dumpsys", "activity", "activities", check=False)[:3000])
+    pid = adb("shell", "pidof", GATE, check=False).strip()
+    if pid:
+        print("Kapı log:")
+        print("\n".join(adb("logcat", "-d", "-v", "brief", f"--pid={pid.split()[0]}", check=False).splitlines()[-60:]))
+    print("whole screen:", screen_texts())
 
 
 if __name__ == "__main__":
