@@ -10,6 +10,7 @@ import io.github.ahmetdurmus1218.jarvis.android.AndroidModelStorage
 import io.github.ahmetdurmus1218.jarvis.android.AndroidCamera
 import io.github.ahmetdurmus1218.jarvis.android.AndroidZim
 import io.github.ahmetdurmus1218.jarvis.android.PiperSpeechOutput
+import io.github.ahmetdurmus1218.jarvis.android.YazgiFiles
 import io.github.ahmetdurmus1218.jarvis.core.vision.Gesture
 import io.github.ahmetdurmus1218.jarvis.core.vision.GestureClassifier
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.Wikipedia
@@ -52,6 +53,7 @@ class Probes : Instrumentation() {
                 "wiki" -> wiki(out)
                 "tracking" -> tracking(out)
                 "piper" -> piper(out)
+                "yazgi" -> yazgi(out)
                 else -> error("unknown probe $probe")
             }
         } catch (t: Throwable) {
@@ -132,6 +134,70 @@ class Probes : Instrumentation() {
         out.putString("heard", text)
         val norm = Turkish.normalize(text)
         "merhaba" in norm && "hazir" in norm
+    }
+
+    /**
+     * yazgı-tts-1 ON the device (the user heard nothing on ▶, 2026-12-14). The CI pushes the two weight
+     * files (the locked byte ranges, SHA-256 checked) to [dir]. First the synth itself: a man's and a
+     * woman's voice must be heard by Whisper on the phone. Then every voice in Settings goes through
+     * the app's own path (choose, then speak to the speaker) and must report sound.
+     */
+    private fun yazgi(out: Bundle): Boolean = runBlocking {
+        val src = args.getString("dir") ?: error("-e dir <path> missing")
+        val folder = File(targetContext.cacheDir, "yazgi-probe").apply { mkdirs() }
+        val ids = listOf(YazgiFiles.MODEL, YazgiFiles.CODEC)
+        val items = ids.map { ModelRegistry.bundled.byId(it) ?: error("$it not in the lock") }
+        val files = items.associate { it.id to File(folder, it.fileName) }
+        for (item in items) {
+            val f = files.getValue(item.id)
+            if (f.length() != item.size) {
+                ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand("cat $src/${item.fileName}")).use { input ->
+                    f.outputStream().use { input.copyTo(it, 1 shl 20) }
+                }
+            }
+            if (f.length() != item.size) error("${item.fileName}: ${f.length()} bytes, expected ${item.size}")
+        }
+        val storage = object : io.github.ahmetdurmus1218.jarvis.ui.ModelStorage {
+            override fun isInstalled(item: io.github.ahmetdurmus1218.jarvis.core.models.LockedItem) = files[item.id]?.isFile == true
+            override fun pathOf(item: io.github.ahmetdurmus1218.jarvis.core.models.LockedItem) = files.getValue(item.id).absolutePath
+            override fun commit(item: io.github.ahmetdurmus1218.jarvis.core.models.LockedItem, tempPath: String) {}
+            override fun delete(item: io.github.ahmetdurmus1218.jarvis.core.models.LockedItem) {}
+            override fun deleteTemp(tempPath: String) {}
+            override fun importedUnverifiedFiles() = emptyList<String>()
+            override fun keepUnverified(tempPath: String, fileName: String) {}
+            override suspend fun pickAndImport() = io.github.ahmetdurmus1218.jarvis.ui.ImportOutcome.Cancelled
+        }
+        val whisper = WhisperSpeechInput(AndroidModelStorage(targetContext) { null }, ModelRegistry.bundled) { true }.installedFiles()
+            ?: error("Whisper files are not installed")
+        val sentence = "Merhaba efendim, ben Rick. Her şey hazır."
+        var heardOk = true
+        YazgiFiles.open(targetContext.assets, folder, threads = 2).use { synth ->
+            for (who in listOf("male-01", "female-02")) {
+                val t0 = System.nanoTime()
+                val samples = synth.render(sentence, who)
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                out.putString("render_$who", "${samples.size * 1000L / synth.sampleRate} ms of speech in $ms ms")
+                val n = (samples.size.toLong() * 16000 / synth.sampleRate).toInt()
+                val pcm = FloatArray(n) { i -> samples[minOf(samples.lastIndex, (i.toLong() * samples.size / n).toInt())] }
+                val t = WhisperTranscriber(whisper)
+                val text = try { t.transcribe(pcm) } finally { t.close() }
+                out.putString("heard_$who", text)
+                val norm = Turkish.normalize(text)
+                if (!("merhaba" in norm && "hazir" in norm)) heardOk = false
+            }
+        }
+        val tts = PiperSpeechOutput(storage, ModelRegistry.bundled, NoSpeech, openYazgi = { YazgiFiles.open(targetContext.assets, it, threads = 2) })
+        val voices = tts.voices()
+        out.putString("voices", voices.joinToString { it.id })
+        var allSpoke = voices.size == 8
+        for (v in voices) {
+            tts.choose(v.id)
+            tts.speak("Merhaba, ben Rick. Sesim böyle.", 1f)
+            val report = tts.lastReport ?: "-"
+            out.putString("speak_${v.id}", report)
+            if (!report.startsWith("yazgı · ") || "sn ses yapıldı" !in report || report.startsWith("yazgı · ${v.label.removePrefix("yazgı · ")}: 0,")) allSpoke = false
+        }
+        heardOk && allSpoke
     }
 
     private object NoSpeech : io.github.ahmetdurmus1218.jarvis.ui.SpeechOutput {

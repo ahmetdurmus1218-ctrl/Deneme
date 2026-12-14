@@ -80,7 +80,7 @@ object PiperArchive {
  * fails to load) the phone's offline Turkish voice speaks instead.
  */
 class PiperSpeechOutput(
-    private val storage: AndroidModelStorage,
+    private val storage: io.github.ahmetdurmus1218.jarvis.ui.ModelStorage,
     private val registry: ModelRegistry,
     private val fallback: SpeechOutput,
     /** True when the media volume is all the way down (nothing can be heard). */
@@ -123,6 +123,11 @@ class PiperSpeechOutput(
     @Volatile private var style = "neutral"
     @Volatile private var yazgi: io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth? = null
     @Volatile private var yazgiFailed: String? = null
+    @Volatile private var report: String? = null
+    /** Samples the speaker actually played in the last streamed answer (AudioTrack's playback head). */
+    @Volatile private var heard = 0L
+
+    override val lastReport: String? get() = report
 
     private fun item(): LockedItem? = registry.lock.items.firstOrNull { it.id == VOICE }?.takeIf { storage.isInstalled(it) }
 
@@ -190,6 +195,8 @@ class PiperSpeechOutput(
         get() = when {
             mediaMuted() -> "Telefonun medya sesi kapalı; yan taraftaki ses tuşuyla açın."
             phoneVoiceChosen() -> fallback.silentReason
+            preferred?.startsWith(YAZGI_PREFIX) == true && yazgiFailed != null && !useCep() && !installed() && fallback.silentReason != null ->
+                "yazgı sesi açılamadı ($yazgiFailed)."
             useYazgi() || useCep() -> null
             tts != null -> null
             installed() && !failed -> null // still loading: speak() waits for it
@@ -273,6 +280,7 @@ class PiperSpeechOutput(
     }
 
     override suspend fun speak(text: String, rate: Float) {
+        report = null
         // A media volume at zero would make every answer silent: turn it up (the user asked for a
         // spoken answer; "Sesli yanıt" in Settings turns speaking off altogether).
         ensureAudible()?.let { notice = it }
@@ -280,30 +288,54 @@ class PiperSpeechOutput(
         // a system voice that many phones do not have offline, which would leave the answer silent.
         if (useYazgi()) {
             val v = loadYazgi()
-            if (v != null) {
-                val who = yazgiVoice()
-                return stream(v.sampleRate) { gen, write -> v.stream(text, who, seed = text.hashCode().toLong()) { write(it); gen == generation } }
+            val who = yazgiVoice()
+            if (v == null) {
+                report = "yazgı açılamadı: ${yazgiFailed ?: "dosyalar bulunamadı"}"
+            } else {
+                val t0 = System.nanoTime()
+                heard = 0L
+                try {
+                    val (played, firstMs) = stream(v.sampleRate) { gen, write -> v.stream(text, who, seed = text.hashCode().toLong()) { write(it); gen == generation } }
+                    report = "yazgı · ${io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth.label(who)}: " +
+                        "${io.github.ahmetdurmus1218.jarvis.ui.speechSeconds(played * 1000 / v.sampleRate)} sn ses yapıldı, " +
+                        "${io.github.ahmetdurmus1218.jarvis.ui.speechSeconds(minOf(heard, played) * 1000 / v.sampleRate)} sn hoparlörden çaldı" +
+                        (firstMs?.let { " (ilk ses ${io.github.ahmetdurmus1218.jarvis.ui.speechSeconds(it)} sn sonra)" } ?: "") +
+                        " · toplam ${io.github.ahmetdurmus1218.jarvis.ui.speechSeconds((System.nanoTime() - t0) / 1_000_000)} sn"
+                    return
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // Say it with another voice rather than stay silent, and say why.
+                    Log.w(TAG, "yazgı failed while speaking", e)
+                    val why = e.message ?: e.javaClass.simpleName
+                    report = "yazgı konuşurken hata: $why"
+                    notice = "🔇 yazgı sesi çalışmadı ($why); başka bir sesle söyledim."
+                }
             }
         }
-        if (useCep()) {
+        if (useCep() || (cepInstalled() && cepFailed == null && preferred?.startsWith(YAZGI_PREFIX) == true)) {
             val v = loadCep()
             if (v != null) {
                 val pieces = v.pieces(text, rate)
                 if (pieces.isEmpty()) return
                 val mood = style
-                return play(v.sampleRate, pieces.size) { i -> v.render(pieces[i], mood, rate, seed = i.toLong()) }
+                val played = play(v.sampleRate, pieces.size) { i -> v.render(pieces[i], mood, rate, seed = i.toLong()) }
+                report = listOfNotNull(report, "Ahenk Cep: ${io.github.ahmetdurmus1218.jarvis.ui.speechSeconds(played * 1000 / v.sampleRate)} sn ses çalındı").joinToString(" → ")
+                return
             }
         }
         val engine = if (installed() && !phoneVoiceChosen()) load() else null
         if (engine == null) {
+            report = listOfNotNull(report, fallback.silentReason ?: "${fallback.engineName} ile söylendi").joinToString(" → ")
             audioFocus(true)
             try { return fallback.speak(text, rate) } finally { audioFocus(false) }
         }
         val rows = TurkishPhonemizer.codepoints(text)
         if (rows.isEmpty()) return
-        play(engine.sampleRate(), rows.size) { i ->
+        val played = play(engine.sampleRate(), rows.size) { i ->
             engine.generateWithConfig("x", GenerationConfig(speed = rate, phonemeCodepoints = arrayOf(rows[i]))).samples
         }
+        report = listOfNotNull(report, "Piper: ${io.github.ahmetdurmus1218.jarvis.ui.speechSeconds(played * 1000 / engine.sampleRate())} sn ses çalındı").joinToString(" → ")
     }
 
     private fun openTrack(sampleRate: Int): AudioTrack = AudioTrack.Builder()
@@ -315,16 +347,19 @@ class PiperSpeechOutput(
         .build()
 
     /** Plays audio as [produce] makes it, on the voice thread (writing blocks while the track is full). */
-    private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit) {
+    private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit): Pair<Long, Long?> {
         val gen = ++generation
-        withContext(voice) {
+        val t0 = System.nanoTime()
+        return withContext(voice) {
             val out = openTrack(sampleRate)
             track = out
             audioFocus(true)
             var written = 0L
+            var first: Long? = null
             try {
                 out.play()
                 produce(gen) { samples ->
+                    if (first == null && samples.isNotEmpty()) first = (System.nanoTime() - t0) / 1_000_000
                     var off = 0
                     while (off < samples.size && gen == generation) {
                         val n = out.write(samples, off, minOf(4096, samples.size - off), AudioTrack.WRITE_BLOCKING)
@@ -337,19 +372,21 @@ class PiperSpeechOutput(
                 while (gen == generation && (out.playbackHeadPosition.toLong() and 0xffffffffL) < written &&
                     System.currentTimeMillis() < deadline
                 ) Thread.sleep(15)
+                heard = out.playbackHeadPosition.toLong() and 0xffffffffL
             } finally {
                 track = null
                 runCatching { out.pause(); out.flush() }
                 out.release()
                 audioFocus(false)
             }
+            written to first
         }
     }
 
     /** Plays [count] parts in order on the voice thread; part i + 1 is made while part i plays. */
-    private suspend fun play(sampleRate: Int, count: Int, render: (Int) -> FloatArray) {
+    private suspend fun play(sampleRate: Int, count: Int, render: (Int) -> FloatArray): Long {
         val gen = ++generation
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             val out = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -358,11 +395,11 @@ class PiperSpeechOutput(
                 .build()
             track = out
             audioFocus(true)
+            var written = 0L
             try {
                 out.play()
                 fun synth(i: Int) = async(voice) { render(i) }
                 var next = synth(0)
-                var written = 0L
                 for (i in 0 until count) {
                     val samples = next.await()
                     if (i + 1 < count) next = synth(i + 1)
@@ -386,6 +423,7 @@ class PiperSpeechOutput(
                 out.release()
                 audioFocus(false)
             }
+            written
         }
     }
 

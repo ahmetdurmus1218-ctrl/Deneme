@@ -299,7 +299,16 @@ interface SpeechOutput {
 
     /** The feeling of the turn being answered; a voice that has speaking styles uses it (D73). */
     fun mood(emotion: io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion) {}
+
+    /**
+     * What the last [speak] did, in plain Turkish for the voice screen: which voice spoke and how many
+     * seconds of sound went to the speaker, or why there was none. Null: nothing to say.
+     */
+    val lastReport: String? get() = null
 }
+
+/** "2,4" for 2400 ms: seconds with one decimal and a Turkish comma. */
+fun speechSeconds(ms: Long): String = "${ms / 1000},${(ms % 1000) / 100}"
 
 enum class VoiceGender(val label: String) {
     KADIN("Kadın"), ERKEK("Erkek");

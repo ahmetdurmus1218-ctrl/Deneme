@@ -13,6 +13,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.SpeechOutput
 import io.github.ahmetdurmus1218.jarvis.ui.CepSynth
 import io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth
 import io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice
+import io.github.ahmetdurmus1218.jarvis.ui.speechSeconds
 import io.github.ahmetdurmus1218.jarvis.ui.VoiceGender
 import io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion
 import kotlinx.coroutines.CoroutineScope
@@ -152,6 +153,12 @@ class DesktopPiperSpeech(
     @Volatile private var style = "neutral"
     @Volatile private var yazgi: YazgiSynth? = null
     @Volatile private var yazgiFailed: String? = null
+    @Volatile private var report: String? = null
+    @Volatile private var notice: String? = null
+
+    override val lastReport: String? get() = report
+
+    override fun takeNotice(): String? = notice.also { notice = null }
 
     private fun item(): LockedItem? = registry.lock.items.firstOrNull { it.id == VOICE }?.takeIf { storage.isInstalled(it) }
 
@@ -203,6 +210,8 @@ class DesktopPiperSpeech(
 
     override val silentReason: String?
         get() = when {
+            preferred?.startsWith(YAZGI_PREFIX) == true && yazgiFailed != null && !useCep() && !installed() && fallback == null ->
+                "yazgı sesi açılamadı ($yazgiFailed)."
             useYazgi() || useCep() -> null
             synth != null || (installed() && failed == null) -> null
             fallback != null -> fallback.silentReason
@@ -260,39 +269,73 @@ class DesktopPiperSpeech(
     }
 
     override suspend fun speak(text: String, rate: Float) {
+        report = null
         if (useYazgi()) {
             val voice = loadYazgi()
-            if (voice != null) return stream(voice.sampleRate) { gen, write -> voice.stream(text, yazgiVoice(), seed = text.hashCode().toLong()) { write(it); gen == generation } }
+            val who = yazgiVoice()
+            if (voice == null) {
+                report = "yazgı açılamadı: ${yazgiFailed ?: "dosyalar bulunamadı"}"
+            } else {
+                val t0 = System.nanoTime()
+                try {
+                    val (played, firstMs) = stream(voice.sampleRate) { gen, write ->
+                        voice.stream(text, who, seed = text.hashCode().toLong()) { write(it); gen == generation }
+                    }
+                    report = "yazgı · ${YazgiSynth.label(who)}: ${speechSeconds(played * 1000 / voice.sampleRate)} sn ses çalındı" +
+                        (firstMs?.let { " (ilk ses ${speechSeconds(it)} sn sonra)" } ?: "") +
+                        " · toplam ${speechSeconds((System.nanoTime() - t0) / 1_000_000)} sn"
+                    return
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // Say it with another voice rather than stay silent, and say why.
+                    val why = e.message ?: e.javaClass.simpleName
+                    report = "yazgı konuşurken hata: $why"
+                    notice = "🔇 yazgı sesi çalışmadı ($why); başka bir sesle söyledim."
+                }
+            }
         }
-        if (useCep()) {
+        if (useCep() || (cepInstalled() && cepFailed == null && preferred?.startsWith(YAZGI_PREFIX) == true)) {
             val voice = loadCep()
             if (voice != null) {
                 val pieces = voice.pieces(text, rate)
                 if (pieces.isEmpty()) return
                 val mood = style
-                return play(voice.sampleRate, pieces.size) { i -> voice.render(pieces[i], mood, rate, seed = i.toLong()) }
+                val played = play(voice.sampleRate, pieces.size) { i -> voice.render(pieces[i], mood, rate, seed = i.toLong()) }
+                report = listOfNotNull(report, "Ahenk Cep: ${speechSeconds(played * 1000 / voice.sampleRate)} sn ses çalındı").joinToString(" → ")
+                return
             }
         }
-        if (!installed()) return fallback?.speak(text, rate) ?: Unit
-        val engine = load() ?: return fallback?.speak(text, rate) ?: Unit
+        val engine = if (installed()) load() else null
+        if (engine == null) {
+            val f = fallback
+            report = listOfNotNull(report, f?.let { "${it.engineName} ile söylendi" } ?: "bilgisayarda çalışan başka Türkçe ses yok").joinToString(" → ")
+            return f?.speak(text, rate) ?: Unit
+        }
         val rows = TurkishPhonemizer.codepoints(text)
         if (rows.isEmpty()) return
-        play(engine.sampleRate, rows.size) { i -> engine.sentence(rows[i], rate) }
+        val played = play(engine.sampleRate, rows.size) { i -> engine.sentence(rows[i], rate) }
+        report = listOfNotNull(report, "Piper: ${speechSeconds(played * 1000 / engine.sampleRate)} sn ses çalındı").joinToString(" → ")
     }
 
     /** Plays audio as [produce] makes it (on one thread; writing blocks while the speaker is full). */
-    private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit) {
+    private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit): Pair<Long, Long?> {
         val gen = ++generation
-        withContext(Dispatchers.IO) {
+        val t0 = System.nanoTime()
+        return withContext(Dispatchers.IO) {
             val out = openSink(sampleRate)
             sink = out
+            var written = 0L
+            var first: Long? = null
             try {
                 produce(gen) { samples ->
+                    if (first == null && samples.isNotEmpty()) first = (System.nanoTime() - t0) / 1_000_000
                     var off = 0
                     while (off < samples.size && gen == generation) {
                         val n = minOf(2048, samples.size - off)
                         out.write(samples, off, n)
                         off += n
+                        written += n
                     }
                 }
                 if (gen == generation) out.drain()
@@ -300,15 +343,17 @@ class DesktopPiperSpeech(
                 sink = null
                 out.close()
             }
+            written to first
         }
     }
 
     /** Plays [count] parts in order; part i + 1 is made while part i plays. */
-    private suspend fun play(sampleRate: Int, count: Int, render: (Int) -> FloatArray) {
+    private suspend fun play(sampleRate: Int, count: Int, render: (Int) -> FloatArray): Long {
         val gen = ++generation
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             val out = openSink(sampleRate)
             sink = out
+            var written = 0L
             try {
                 fun next(i: Int) = async(Dispatchers.Default) { render(i) }
                 var pending = next(0)
@@ -321,6 +366,7 @@ class DesktopPiperSpeech(
                         val n = minOf(2048, samples.size - off)
                         out.write(samples, off, n)
                         off += n
+                        written += n
                     }
                 }
                 if (gen == generation) out.drain()
@@ -328,6 +374,7 @@ class DesktopPiperSpeech(
                 sink = null
                 out.close()
             }
+            written
         }
     }
 

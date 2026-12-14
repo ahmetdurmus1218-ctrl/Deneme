@@ -359,6 +359,35 @@ def fetch_pinned(url, sha, name):
     return path
 
 
+def fetch_yazgi():
+    """The two yazgı weight files: only the locked byte range of each checkpoint (no pickle), SHA-256 checked."""
+    import hashlib
+    import json
+    import tempfile
+    import urllib.request
+    lock = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models.lock.json"), encoding="utf-8"))
+    items = lock.get("items") or lock.get("models")
+    paths = []
+    for item_id in ("tts-yazgi-model", "tts-yazgi-codec"):
+        item = next(i for i in items if i["id"] == item_id)
+        path = os.path.join(tempfile.gettempdir(), item["fileName"])
+        if not (os.path.isfile(path) and os.path.getsize(path) == item["size"]):
+            start = item["offset"]
+            req = urllib.request.Request(item["url"], headers={"Range": f"bytes={start}-{start + item['size'] - 1}"})
+            with urllib.request.urlopen(req, timeout=120) as r, open(path, "wb") as f:
+                if r.status != 206:
+                    raise SystemExit(f"{item_id}: the server sent the whole file ({r.status}), not the range")
+                shutil.copyfileobj(r, f, 1 << 20)
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        if h.hexdigest() != item["sha256"]:
+            raise SystemExit(f"{item_id}: SHA-256 mismatch {h.hexdigest()}")
+        paths.append(path)
+    return paths
+
+
 def fetch_test_zim():
     import hashlib
     import tempfile
@@ -849,6 +878,16 @@ def main():
         print(out)
         if "INSTRUMENTATION_RESULT: result=PASS" not in out:
             raise SystemExit("Piper probe failed")
+
+        step("yazgı ON the device: Whisper hears a man's and a woman's voice; every voice in Settings speaks (choose → speak)")
+        adb("shell", "mkdir", "-p", "/data/local/tmp/yazgi")
+        for path in fetch_yazgi():
+            adb("push", path, "/data/local/tmp/yazgi/")
+        out = adb("shell", "am", "instrument", "-w", "-e", "probe", "yazgi", "-e", "dir", "/data/local/tmp/yazgi", PROBES, check=False)
+        print(out)
+        if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+            raise SystemExit("yazgı probe failed")
+        adb("shell", "rm", "-rf", "/data/local/tmp/yazgi")
 
         step("offline Wikipedia ON the device: libzim search + read on a real Wikipedia ZIM")
         zim = fetch_test_zim()

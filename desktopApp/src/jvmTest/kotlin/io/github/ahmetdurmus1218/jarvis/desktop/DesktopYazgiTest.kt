@@ -69,6 +69,43 @@ class DesktopYazgiTest {
         assertTrue(tts.voices().isEmpty())
     }
 
+    /**
+     * yazgı breaks while speaking (the user heard nothing on ▶, 2026-12-14): Rick says it with another
+     * voice instead of staying silent, and the voice screen and the chat say why.
+     */
+    @Test
+    fun aYazgiFailureFallsBackAndSaysWhy(): Unit = runBlocking {
+        val dir = kotlin.io.path.createTempDirectory("yazgi-fake").toFile()
+        val files = ids.associateWith { File(dir, ModelRegistry.bundled.byId(it)!!.fileName).apply { writeText("x") } }
+        val recipe = io.github.ahmetdurmus1218.jarvis.ui.YazgiRecipe.parse(
+            DesktopYazgiTest::class.java.classLoader.getResourceAsStream("yazgi/yazgi-tts-1.json")!!.use { it.readBytes() }.decodeToString(),
+        )
+        val broken = object : io.github.ahmetdurmus1218.jarvis.ui.YazgiGraphs {
+            override fun prefill(voice: FloatArray, idsWithSep: LongArray) = error("ORT: bozuk grafik")
+            override fun frame(codes: LongArray, cache: io.github.ahmetdurmus1218.jarvis.ui.YazgiGraphs.Cache) = error("-")
+            override fun levels(h: FloatArray, first: Int, u: FloatArray, temperature: Float) = error("-")
+            override fun decode(codes: LongArray, frames: Int) = error("-")
+            override fun close() {}
+        }
+        val said = ArrayList<String>()
+        val system = object : io.github.ahmetdurmus1218.jarvis.ui.SpeechOutput {
+            override val engineName = "Windows konuşma (SAPI, tr-TR)"
+            override suspend fun speak(text: String, rate: Float) { said += text }
+            override fun stop() {}
+        }
+        val tts = DesktopPiperSpeech(
+            Installed(files), ModelRegistry.bundled, system, { Recorder() },
+            openYazgi = { io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth(broken, recipe) },
+        )
+        tts.choose("yazgi:female-02")
+        tts.speak("Merhaba, ben Rick.", 1f)
+        assertEquals(listOf("Merhaba, ben Rick."), said, "another voice said it")
+        val report = tts.lastReport ?: ""
+        assertTrue("yazgı konuşurken hata: ORT: bozuk grafik" in report && "SAPI" in report, report)
+        assertTrue(tts.takeNotice()?.contains("başka bir sesle") == true)
+        dir.deleteRecursively()
+    }
+
     @Test
     fun rickSaysItWithYazgiAndWhisperHearsIt() = runBlocking {
         val dir = System.getenv("JARVIS_YAZGI_DIR")?.let(::File)
@@ -101,6 +138,67 @@ class DesktopYazgiTest {
         println("Whisper heard: $heard")
         val norm = Turkish.normalize(heard).replace("ck", "k")
         listOf("merhaba", "rik", "toplanti", "ucret").forEach { assertTrue(it in norm, "'$it' in: $heard") }
+    }
+
+    /**
+     * Every voice in Settings → Ses ve dinleme speaks when it is chosen (the ▶ / Seç path: choose, then
+     * speak), with sound that is not silence, and the women's voices are higher than the men's.
+     */
+    @Test
+    fun everyVoiceInTheListSpeaks(): Unit = runBlocking {
+        val dir = System.getenv("JARVIS_YAZGI_DIR")?.let(::File)
+        val files = dir?.let { d -> ids.associateWith { File(d, ModelRegistry.bundled.byId(it)!!.fileName) } }
+        assumeTrue("yazgı files not available", files != null && files.values.all { it.isFile })
+        // As in the app: Whisper (sherpa-onnx, with its own ONNX Runtime) is usually open before the voice.
+        System.getenv("JARVIS_WHISPER_DIR")?.let(::File)?.takeIf { File(it, "small-encoder.int8.onnx").isFile }?.let { w ->
+            JvmWhisperTranscriber(WhisperFiles(File(w, "small-encoder.int8.onnx").path, File(w, "small-decoder.int8.onnx").path, File(w, "small-tokens.txt").path))
+                .use { println("Whisper first: '${it.transcribe(FloatArray(16000))}'") }
+        }
+        var rec = Recorder()
+        var rate = 0
+        val tts = DesktopPiperSpeech(Installed(files!!), ModelRegistry.bundled, null, { r -> rate = r; rec })
+        val voices = tts.voices()
+        assertEquals(8, voices.size, voices.toString())
+        val pitch = HashMap<String, Double>()
+        for (v in voices) {
+            rec = Recorder()
+            tts.choose(v.id)
+            tts.speak("Merhaba, ben Rick. Sesim böyle.", 1f)
+            val s = rec.samples.toFloatArray()
+            val rms = kotlin.math.sqrt(s.fold(0.0) { a, x -> a + x * x } / maxOf(1, s.size))
+            pitch[v.id] = medianPitch(s, rate)
+            println("${v.id} (${v.label}): ${s.size * 1000L / maxOf(1, rate)} ms, rms ${"%.3f".format(rms)}, pitch ${"%.0f".format(pitch[v.id])} Hz")
+            System.getenv("JARVIS_YAZGI_WAV")?.let { writeWav(File(it.removeSuffix(".wav") + "-" + v.id.substringAfter(':') + ".wav"), rec.samples, rate) }
+            assertTrue(s.size > rate, "${v.id}: at least a second of speech")
+            assertTrue(rms > 0.01, "${v.id}: not silence (rms $rms)")
+            val report = tts.lastReport ?: ""
+            assertTrue(report.startsWith("yazgı · ${v.label.removePrefix("yazgı · ")}") && "sn ses çalındı" in report, report)
+        }
+        val men = voices.filter { it.gender == io.github.ahmetdurmus1218.jarvis.ui.VoiceGender.ERKEK }.map { pitch.getValue(it.id) }
+        val women = voices.filter { it.gender == io.github.ahmetdurmus1218.jarvis.ui.VoiceGender.KADIN }.map { pitch.getValue(it.id) }
+        assertTrue(women.average() > men.average() * 1.3, "women $women vs men $men")
+    }
+
+    /** The median of per-frame pitch estimates (autocorrelation, 70–400 Hz) over voiced frames. */
+    private fun medianPitch(s: FloatArray, rate: Int): Double {
+        val frame = rate / 25
+        val found = ArrayList<Double>()
+        var at = 0
+        while (at + frame * 2 < s.size) {
+            val e = (at until at + frame).sumOf { (s[it] * s[it]).toDouble() }
+            if (e / frame > 1e-4) {
+                var best = 0.0
+                var lag = 0
+                for (l in rate / 400..rate / 70) {
+                    var c = 0.0
+                    for (i in at until at + frame) c += s[i] * s[i + l]
+                    if (c > best) { best = c; lag = l }
+                }
+                if (lag > 0 && best > e * 0.3) found += rate.toDouble() / lag
+            }
+            at += frame
+        }
+        return found.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
     }
 
     private fun writeWav(f: File, s: List<Float>, rate: Int) {

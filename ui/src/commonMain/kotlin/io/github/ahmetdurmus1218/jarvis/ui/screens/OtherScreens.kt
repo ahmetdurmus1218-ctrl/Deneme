@@ -519,10 +519,21 @@ private fun VoicePicker(bridge: PlatformBridge, settings: SettingsStore) {
             color = JarvisColors.TextDim, fontSize = 12.sp,
         )
     }
+    // What the last ▶ / Seç did: which voice spoke and how much sound came out, or why none (never silent without a word).
+    var status by remember { mutableStateOf<String?>(null) }
+    suspend fun say(v: VoiceChoice, sentence: String) {
+        status = "▶ ${v.label}: hazırlanıyor…"
+        val failure = runCatching { tts.speak(sentence, s.speechRate) }.exceptionOrNull()
+        status = listOfNotNull(
+            failure?.let { "🔇 ${v.label}: hata — ${it.message ?: it::class.simpleName}" } ?: tts.lastReport?.let { "${v.label} → $it" },
+            tts.takeNotice(),
+            tts.silentReason?.let { "🔇 $it" },
+        ).joinToString("\n").ifBlank { "${v.label}: söylendi. Duymadıysanız medya sesini açın." }
+    }
     fun pick(v: VoiceChoice) {
         settings.update { it.copy(voiceId = v.id) }
         tts.choose(v.id)
-        scope.launch { runCatching { tts.speak("Merhaba, artık bu sesle konuşacağım.", s.speechRate) } }
+        scope.launch { say(v, "Merhaba, artık bu sesle konuşacağım.") }
     }
     Row {
         listOf(VoiceGender.KADIN, VoiceGender.ERKEK).forEach { g ->
@@ -546,7 +557,7 @@ private fun VoicePicker(bridge: PlatformBridge, settings: SettingsStore) {
                 val before = s.voiceId
                 tts.choose(v.id)
                 scope.launch {
-                    runCatching { tts.speak("Merhaba, ben Rick. Sesim böyle.", s.speechRate) }
+                    say(v, "Merhaba, ben Rick. Sesim böyle.")
                     if (settings.state.value.voiceId != v.id) tts.choose(before)
                 }
             }, modifier = Modifier.padding(end = 6.dp)) { Text("▶") }
@@ -563,6 +574,7 @@ private fun VoicePicker(bridge: PlatformBridge, settings: SettingsStore) {
             scope.launch { repeat(30) { kotlinx.coroutines.delay(2_000); voices = tts.voices() } }
         }) { Text("Telefona ses ekle") }
     }
+    status?.let { Text(it, color = if (it.startsWith("🔇")) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp) }
     note?.let { Text(it, color = JarvisColors.Amber, fontSize = 12.sp) }
 }
 
@@ -577,8 +589,11 @@ private fun VoiceTest(bridge: PlatformBridge, rate: Float) {
         scope.launch {
             busy = true
             note = "Konuşuyor…"
-            runCatching { tts?.speak(TEST_SENTENCE, rate) }
-            note = tts?.silentReason?.let { "🔇 $it" } ?: "Duymadıysanız telefonun medya sesini açın (yan ses tuşu, müzik sesi)."
+            val failure = runCatching { tts?.speak(TEST_SENTENCE, rate) }.exceptionOrNull()
+            note = listOfNotNull(
+                failure?.let { "🔇 Hata: ${it.message ?: it::class.simpleName}" } ?: tts?.lastReport,
+                tts?.silentReason?.let { "🔇 $it" } ?: "Duymadıysanız telefonun medya sesini açın (yan ses tuşu, müzik sesi).",
+            ).joinToString("\n")
             busy = false
         }
     }) { Text("🔊 Sesi dene") }

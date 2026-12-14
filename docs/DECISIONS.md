@@ -1906,3 +1906,27 @@ bildirim çubuğu adımına hiç girmiyordu.
 **Burada denenemeyenler:** gerçek telefonun mikrofonu ve hoparlörü gerçek odada, büyük modellerin GPU (Vulkan) ile
 çalışması, MSI'ın kullanıcının PC'sine kurulması ve UAC / güvenlik duvarı onayı, telefon ↔ PC ses bağlantısı gerçek
 odada. Bunlar kullanıcının cihazında denenir.
+
+## D98 — yazgı sesleri: ▶ sessiz kalmasın, nedeni görünsün, telefonda da denensin (v1.21.0)
+
+Kullanıcı (2026-12-14): "Yazgı yazan seslere basıyorum ama ses çıkmıyor", telefonda da PC'de de.
+
+**Burada bulunan:** PC'nin ses yolu (seçim → konuş → hoparlöre yazma) gerçek yazgı dosyalarıyla (SHA-256 kilitle aynı)
+8 sesin hepsinde konuşuyor: 2,2–2,9 sn ses, kadın sesleri 164–207 Hz, erkek sesleri 79–120 Hz. Whisper önce açılınca da
+(iki ONNX Runtime aynı süreçte) çalışıyor. Yayımlanmış 1.20.1 MSI'ında ve APK'da yazgı grafikleri eksiksiz. Kullanıcının
+cihazındaki hata burada yeniden üretilemedi. Asıl sorun şu: hata ne olursa olsun ▶ onu yutuyordu (`runCatching`),
+ekranda hiçbir şey yazmıyordu ve yazgı açılamazsa ses listede durmaya devam ediyordu.
+
+**Kararlar**
+- **Ne olduğu yazılır:** ▶ ve "Seç" önce "hazırlanıyor…" yazar, sonra sesin raporunu gösterir: hangi ses, kaç saniye ses
+  yapıldı, telefonda kaç saniyesi hoparlörden gerçekten çaldı (AudioTrack'in çalma başı), ilk ses kaç saniye sonra geldi.
+  Hata olursa hatanın kendisi yazılır. "🔊 Sesi dene" de aynı raporu gösterir (`SpeechOutput.lastReport`).
+- **Sessiz kalmaz:** yazgı açılamaz ya da konuşurken hata verirse cümle sıradaki sesle (Ahenk Cep, Piper, telefonun ya da
+  Windows'un sesi) söylenir. Sohbette "yazgı sesi çalışmadı (neden); başka bir sesle söyledim" yazar.
+- **Telefonda da denenir:** CI emülatörü iki ağırlık dosyasını (yalnız kilitli bayt aralığı, SHA-256 denetimli) alır.
+  Telefonun kendi ONNX Runtime'ıyla bir erkek ve bir kadın sesi üretilir, telefondaki Whisper duyduğunu yazar. Sonra
+  Ayarlar'daki 8 sesin her biri uygulamanın kendi yoluyla (seç → konuş → hoparlör) konuşmalı ve ses raporu vermeli.
+- PC testi (`everyVoiceInTheListSpeaks`) her sesi seçip konuşturur; ses sessizlik olmamalı, kadın sesleri erkeklerden
+  tiz olmalı. Ayrı bir test yazgıyı bozuk grafikle açar: cümle başka sesle söylenmeli, rapor nedeni yazmalı.
+
+**Denenemeyen:** kullanıcının telefonu ve Windows PC'si. Yeni sürümde ▶'ye basınca çıkan yazıyı söylemesi nedeni gösterir.
