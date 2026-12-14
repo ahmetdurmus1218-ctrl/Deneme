@@ -73,4 +73,28 @@ class StudioSurfaceTest {
         m.draw("uzay gemisi çiz") // nothing drawn without a model: the drawing stays
         assertEquals("Güneş sistemi", m.scene.value?.title)
     }
+
+    @Test
+    fun aDrawingOutlivesRickBeingClosed() = runTest {
+        val disk = mutableMapOf<String, String>()
+        val store = object : io.github.ahmetdurmus1218.jarvis.core.knowledge.TextStore {
+            override fun read(name: String) = disk[name]
+            override fun write(name: String, text: String) { disk[name] = text }
+        }
+        val first = StudioModel(Studio(model = { null }, clock = { 0L }), store)
+        first.draw("güneş sistemini çiz")
+        assertEquals("", disk[StudioModel.PENDING], "done: nothing left half-way")
+        // Android ends Rick in the background: the picture is still there at the next start.
+        val again = StudioModel(Studio(model = { null }, clock = { 0L }), store)
+        assertEquals("Güneş sistemi", again.scene.value?.title)
+        assertNull(again.interrupted.value)
+        // Rick ended in the middle of a drawing: it is offered again, not redone by itself.
+        disk[StudioModel.PENDING] = "kedi resmi çiz"
+        val cut = StudioModel(Studio(model = { null }, clock = { 0L }), store)
+        assertEquals("kedi resmi çiz", cut.interrupted.value)
+        cut.dismissInterrupted()
+        assertNull(StudioModel(Studio(model = { null }, clock = { 0L }), store).interrupted.value)
+        cut.clear()
+        assertNull(StudioModel(Studio(model = { null }, clock = { 0L }), store).scene.value)
+    }
 }

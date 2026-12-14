@@ -62,24 +62,42 @@ fun main() {
             }
         }
         fun quit() {
+            StayAwake.set(false)
             graph.bridge.speechOutput?.stop()
             llm.close()
             bridge.zim.close()
             exitApplication()
         }
-        // Closing the window while the workshop writes a program (D90): Rick goes to the tray and goes on;
-        // it says when the program is ready. Quitting from the tray stops the job (it resumes next start).
+        // Closing the window while the workshop writes a program (D90) or a picture is drawn (D92): Rick
+        // goes to the tray and goes on; it says when the work is ready. Quitting from the tray stops it
+        // (a program resumes next start; a picture is offered again in the Studio).
         var inTray by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         val coding by graph.workshop.busy.collectAsState()
+        val drawing by graph.studio.busy.collectAsState()
+        // Windows must not go to sleep in the middle (D92): only the system stays awake, the screen may go off.
+        androidx.compose.runtime.LaunchedEffect(coding, drawing) { StayAwake.set(coding || drawing) }
         if (inTray) {
             val tray = androidx.compose.ui.window.rememberTrayState()
-            androidx.compose.runtime.LaunchedEffect(coding) {
-                if (!coding) tray.sendNotification(androidx.compose.ui.window.Notification("Rick", "Program hazır. Atölye'de açabilirsiniz.", androidx.compose.ui.window.Notification.Type.Info))
+            var wasCoding by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(coding) }
+            var wasDrawing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(drawing) }
+            androidx.compose.runtime.LaunchedEffect(coding, drawing) {
+                val note = when {
+                    wasCoding && !coding -> "Program hazır. Atölye'de açabilirsiniz."
+                    wasDrawing && !drawing -> "Resim hazır. Stüdyo'da görebilirsiniz."
+                    else -> null
+                }
+                wasCoding = coding
+                wasDrawing = drawing
+                note?.let { tray.sendNotification(androidx.compose.ui.window.Notification("Rick", it, androidx.compose.ui.window.Notification.Type.Info)) }
             }
             Tray(
                 icon = TrayIcon,
                 state = tray,
-                tooltip = if (coding) "Rick program yazıyor" else "Rick",
+                tooltip = when {
+                    coding -> "Rick program yazıyor"
+                    drawing -> "Rick resim çiziyor"
+                    else -> "Rick"
+                },
                 onAction = { inTray = false },
                 menu = {
                     Item("Rick'i aç", onClick = { inTray = false })
@@ -88,7 +106,7 @@ fun main() {
             )
         }
         Window(
-            onCloseRequest = { if (graph.workshop.busy.value) inTray = true else quit() },
+            onCloseRequest = { if (graph.workshop.busy.value || graph.studio.busy.value) inTray = true else quit() },
             visible = !inTray,
             title = "Rick",
             state = mainState,

@@ -1750,3 +1750,22 @@ Kullanıcı isteği (2026-12-14): kurulumda, güncellemede, indirme yarıda kald
   saklansın mı?" diye sorar; güncelleme zaten verilere dokunmaz.
 - PC: MSI yalnızca Program Files altına kurar; modeller `%LOCALAPPDATA%\Rick` içinde, güncelleme ve
   kaldırma onlara dokunmaz.
+
+## D92 — Resim çizimi ekran kapanınca sürer, bitmiş resim kaybolmaz (v1.21.0)
+
+Kullanıcı: telefonda resim çizilirken ekran kapanınca uygulama kapanıyor, çizim sıfırlanıyor.
+Neden: Android ekran kapalıyken arka plandaki uygulamayı dondurur (Android 14+ "cached app freezer")
+ve bellek gerekince öldürür; CPU da uykuya geçer. Çizim dakikalar sürdüğü için yarıda kalıyordu.
+
+- **Telefon:** çizim sürerken `DownloadKeeper` ön plan bildirimi ("Rick resim çiziyor", türü
+  `specialUse`) ve yalnızca CPU'yu açık tutan `PARTIAL_WAKE_LOCK` (ekranı değil; en fazla 45 dk,
+  her durum değişiminde yenilenir) tutar. Atölye işi de aynı kilidi kullanır. `WAKE_LOCK` izni
+  eklendi (normal izin; internet değil). Bitince Rick görünmüyorsa "Rick'in resmi bitti" bildirimi.
+- **Kalıcılık:** Stüdyo'daki son çizim (`studio-last.json`) diske yazılır; Rick sonradan kapansa da
+  açılınca resim yerinde. Çizim başlarken istek `studio-pending.txt`'ye yazılır, bitince silinir;
+  bir sonraki açılışta hâlâ duruyorsa Stüdyo "Yarım kalan çizim: … — Yeniden çiz / Kapat" kartı
+  gösterir. Kendiliğinden yeniden çizmez (bellek yüzünden öldüyse döngüye girmesin).
+- **PC:** çizim sürerken pencere kapatılırsa Rick tepsiye iner ve sürer, bitince "Resim hazır"
+  bildirimi. Çizim/program sürerken Windows'un uykuya geçmesi `SetThreadExecutionState
+  (ES_CONTINUOUS|ES_SYSTEM_REQUIRED)` ile engellenir; JNA olmadığı için bunu girdisi açık kaldıkça
+  bekleyen küçük bir PowerShell alt süreci yapar (ağ yok, yönetici izni yok). Rick kapanınca biter.

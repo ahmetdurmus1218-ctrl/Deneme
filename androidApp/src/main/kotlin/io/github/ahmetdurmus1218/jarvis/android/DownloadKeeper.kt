@@ -26,6 +26,7 @@ class DownloadKeeper : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "İndirmeler ve programlar", NotificationManager.IMPORTANCE_LOW))
         val coding = intent?.getBooleanExtra(EXTRA_CODING, false) == true
+        val drawing = intent?.getBooleanExtra(EXTRA_DRAWING, false) == true
         val downloading = intent?.getBooleanExtra(EXTRA_DOWNLOADING, true) != false
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             android.app.PendingIntent.getActivity(this, 0, it, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
@@ -33,24 +34,50 @@ class DownloadKeeper : Service() {
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(if (downloading) android.R.drawable.stat_sys_download else android.R.drawable.ic_menu_edit)
             .setContentTitle(
-                when {
-                    downloading && coding -> "Rick indiriyor ve program yazıyor"
-                    coding -> "Rick program yazıyor"
-                    else -> "Rick dosya indiriyor"
-                },
+                listOfNotNull(
+                    "dosya indiriyor".takeIf { downloading },
+                    "resim çiziyor".takeIf { drawing },
+                    "program yazıyor".takeIf { coding },
+                ).let { parts -> "Rick " + parts.joinToString(", ").ifBlank { "çalışıyor" } },
             )
             .setContentText(
-                if (coding && !downloading) "Başka uygulamaya geçebilirsiniz; program bitince Atölye'de hazır olur."
-                else "Ekranı kapatabilir, başka uygulamaya geçebilirsiniz; kopan indirme kaldığı yerden sürer.",
+                when {
+                    downloading -> "Ekranı kapatabilir, başka uygulamaya geçebilirsiniz; kopan indirme kaldığı yerden sürer."
+                    drawing -> "Ekranı kapatabilirsiniz; çizim sürer, bitince Stüdyo'da hazır olur."
+                    else -> "Başka uygulamaya geçebilirsiniz; program bitince Atölye'de hazır olur."
+                },
             )
             .setContentIntent(open)
             .setOngoing(true)
             .build()
         val type = (if (downloading) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) or
-            (if (coding) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+            (if (coding || drawing) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         runCatching { ServiceCompat.startForeground(this, ID, n, type) }
             .onFailure { Log.w(TAG, "foreground refused: ${it.message}"); stopSelf() }
+        // With the screen off the CPU sleeps even for a foreground app: a picture (minutes of work)
+        // would crawl or stop. A partial wake lock keeps the CPU on, never the screen, only while
+        // drawing or writing a program, with a time limit in case "done" never comes.
+        holdCpu(drawing || coding)
         return START_NOT_STICKY
+    }
+
+    private var cpu: android.os.PowerManager.WakeLock? = null
+
+    private fun holdCpu(on: Boolean) {
+        runCatching {
+            if (on) {
+                val lock = cpu ?: getSystemService(android.os.PowerManager::class.java)
+                    .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Rick:work").also { it.setReferenceCounted(false); cpu = it }
+                lock.acquire(CPU_LIMIT_MS)
+            } else {
+                cpu?.takeIf { it.isHeld }?.release()
+            }
+        }.onFailure { Log.w(TAG, "wake lock: ${it.message}") }
+    }
+
+    override fun onDestroy() {
+        holdCpu(false)
+        super.onDestroy()
     }
 
     companion object {
@@ -60,9 +87,15 @@ class DownloadKeeper : Service() {
 
         private const val EXTRA_DOWNLOADING = "downloading"
         private const val EXTRA_CODING = "coding"
+        private const val EXTRA_DRAWING = "drawing"
+        /** Longest a single picture or program may keep the CPU awake (renewed on every change). */
+        private const val CPU_LIMIT_MS = 45 * 60 * 1000L
 
         /** "Program hazır": the workshop finished while Rick may be out of sight (D90). */
-        fun workshopDone(context: Context, text: String) {
+        fun workshopDone(context: Context, text: String) = done(context, "Rick'in programı bitti", text)
+
+        /** A finished job (a program, a picture) while Rick may be out of sight. */
+        fun done(context: Context, title: String, text: String) {
             runCatching {
                 val nm = context.getSystemService(NotificationManager::class.java)
                 nm.createNotificationChannel(NotificationChannel(CHANNEL, "İndirmeler ve programlar", NotificationManager.IMPORTANCE_LOW))
@@ -73,7 +106,7 @@ class DownloadKeeper : Service() {
                     DONE_ID,
                     NotificationCompat.Builder(context, CHANNEL)
                         .setSmallIcon(android.R.drawable.ic_menu_edit)
-                        .setContentTitle("Rick'in programı bitti")
+                        .setContentTitle(title)
                         .setContentText(text)
                         .setContentIntent(open)
                         .setAutoCancel(true)
@@ -84,10 +117,11 @@ class DownloadKeeper : Service() {
 
         private const val DONE_ID = 44
 
-        /** Keeps Rick in the foreground while a download runs and/or the workshop has a job (D90). */
-        fun keep(context: Context, downloading: Boolean, coding: Boolean = false) {
-            val i = Intent(context, DownloadKeeper::class.java).putExtra(EXTRA_DOWNLOADING, downloading).putExtra(EXTRA_CODING, coding)
-            runCatching { if (downloading || coding) ContextCompat.startForegroundService(context, i) else context.stopService(i) }
+        /** Keeps Rick in the foreground while a download runs, a picture is drawn (D92) and/or the workshop has a job (D90). */
+        fun keep(context: Context, downloading: Boolean, coding: Boolean = false, drawing: Boolean = false) {
+            val i = Intent(context, DownloadKeeper::class.java)
+                .putExtra(EXTRA_DOWNLOADING, downloading).putExtra(EXTRA_CODING, coding).putExtra(EXTRA_DRAWING, drawing)
+            runCatching { if (downloading || coding || drawing) ContextCompat.startForegroundService(context, i) else context.stopService(i) }
                 .onFailure { Log.w(TAG, "keeper: ${it.message}") }
         }
     }

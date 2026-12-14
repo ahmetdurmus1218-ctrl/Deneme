@@ -33,6 +33,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Keeps the CPU (never the screen) on while a picture or a program is made with the screen off (D92). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Defined by both Kale and Kapı (same signing key) so install order does not matter. -->
@@ -114,7 +116,7 @@
             android:foregroundServiceType="dataSync|specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="On-device code workshop: the local language model writes and tests a program the user asked for, until it is done" />
+                android:value="On-device work the user asked for that takes minutes: the local image model draws a picture, or the local language model writes and tests a program, until it is done" />
         </service>
         <!-- Hands drive the chosen apps (never banks / messengers); it does not read the screen. -->
         <service

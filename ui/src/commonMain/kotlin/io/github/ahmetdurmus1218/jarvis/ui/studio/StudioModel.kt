@@ -15,11 +15,30 @@ import kotlinx.coroutines.sync.withLock
  * one step of undo. The chat ("güneş sistemini çiz") and the Studio's own box both draw through it,
  * so a drawing asked for by voice is there when the Studio tab opens.
  */
-class StudioModel(private val studio: Studio) {
+class StudioModel(
+    private val studio: Studio,
+    /**
+     * Where the last drawing and a drawing in progress are kept (D92), so a picture is not lost when
+     * Android ends Rick in the background; null: memory only (tests).
+     */
+    private val store: io.github.ahmetdurmus1218.jarvis.core.knowledge.TextStore? = null,
+) {
     /** One request and its result, newest last. */
     data class Entry(val request: String, val said: String, val how: Studio.How, val ms: Long)
 
-    private val _scene = MutableStateFlow<StudioScene?>(null)
+    private val _scene = MutableStateFlow<StudioScene?>(
+        store?.let { st -> runCatching { st.read(LAST)?.takeIf { it.isNotBlank() }?.let(StudioScene::fromJson) }.getOrNull() },
+    )
+    private val _interrupted = MutableStateFlow(
+        store?.let { st -> runCatching { st.read(PENDING)?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull() },
+    )
+    /** A drawing that was cut off last time (Rick was closed while it ran): offered again, never redone by itself. */
+    val interrupted: StateFlow<String?> = _interrupted.asStateFlow()
+
+    fun dismissInterrupted() {
+        _interrupted.value = null
+        runCatching { store?.write(PENDING, "") }
+    }
     val scene: StateFlow<StudioScene?> = _scene.asStateFlow()
     private val _history = MutableStateFlow<List<Entry>>(emptyList())
     val history: StateFlow<List<Entry>> = _history.asStateFlow()
@@ -52,6 +71,9 @@ class StudioModel(private val studio: Studio) {
 
     private suspend fun run(label: String, work: suspend () -> Studio.Result): Studio.Result = lock.withLock {
         _busy.value = true
+        _interrupted.value = null
+        // Written before the work and cleared after it: still there at the next start means it was cut off.
+        if (!label.startsWith("🖼")) runCatching { store?.write(PENDING, label) }
         try {
             val r = try {
                 kotlinx.coroutines.coroutineScope {
@@ -71,10 +93,12 @@ class StudioModel(private val studio: Studio) {
                 past.addLast(_scene.value)
                 if (past.size > UNDO) past.removeFirst()
                 _scene.value = r.scene
+                saveScene()
             }
             _history.value = (_history.value + Entry(label, r.said, r.how, r.ms)).takeLast(HISTORY)
             r
         } finally {
+            runCatching { store?.write(PENDING, "") }
             _busy.value = false
         }
     }
@@ -84,17 +108,23 @@ class StudioModel(private val studio: Studio) {
     fun undo(): Boolean {
         if (past.isEmpty()) return false
         _scene.value = past.removeLast()
+        saveScene()
         return true
     }
 
     fun clear() {
         if (_scene.value != null) past.addLast(_scene.value)
         _scene.value = null
+        saveScene()
     }
+
+    private fun saveScene() { runCatching { store?.write(LAST, _scene.value?.toJson() ?: "") } }
 
     companion object {
         const val STOPPED = "Durdurdum efendim."
         private const val UNDO = 20
         private const val HISTORY = 30
+        const val LAST = "studio-last.json"
+        const val PENDING = "studio-pending.txt"
     }
 }

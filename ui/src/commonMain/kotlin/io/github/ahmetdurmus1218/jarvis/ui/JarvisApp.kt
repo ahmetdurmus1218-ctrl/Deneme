@@ -128,6 +128,7 @@ class AppGraph(
                 videos = { bridge.videos?.takeIf { it.ready() }?.maker },
                 maxVideoSeconds = bridge.videos?.maxSeconds ?: 2,
             ),
+            store = textStore,
         )
     }
 

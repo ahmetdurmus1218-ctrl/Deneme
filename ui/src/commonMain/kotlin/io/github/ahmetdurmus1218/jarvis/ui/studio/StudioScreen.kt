@@ -268,6 +268,19 @@ fun StudioScreen(
         (message ?: last?.let { e -> e.said + when (e.how) { Studio.How.TEMPLATE -> " · hazır çizim"; Studio.How.EDIT -> " · hızlı düzenleme"; Studio.How.MODEL -> " · dil modeli"; Studio.How.TRACE -> " · modelsiz"; Studio.How.DEPTH -> " · derinlik modeli"; Studio.How.PICTURE -> " · resim modeli"; Studio.How.NONE -> "" } + (if (e.ms > 0) " · ${e.ms} ms" else "") })?.let {
             Text(it, color = if (message != null) JarvisColors.Amber else JarvisColors.TextDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
+        // A drawing cut off last time (Rick was closed while it ran, D92): offered, never redone by itself.
+        val interrupted by model.interrupted.collectAsState()
+        interrupted?.takeIf { !busy }?.let { req ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                    .background(JarvisColors.Surface, RoundedCornerShape(10.dp)).padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Yarım kalan çizim: \"$req\"", color = JarvisColors.Amber, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                TextButton(onClick = { model.dismissInterrupted(); controller.studioDraw(req, openStudio = false) }) { Text("Yeniden çiz", fontSize = 12.sp) }
+                TextButton(onClick = { model.dismissInterrupted() }) { Text("Kapat", color = JarvisColors.TextDim, fontSize = 12.sp) }
+            }
+        }
         // Ideas: what to draw (a few of every kind), or what to change in this drawing.
         val ideas = if (scene != null) editsFor(scene) else firstIdeas(bridge.pictures != null)
         if (ideas.isNotEmpty()) {
