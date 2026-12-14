@@ -25,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -46,7 +49,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * D67: the drawing on screen is not the WebView's own output. On some phones a WebView never shows its
  * WebGL canvas (the screen stays black although the page draws: a saved PNG is fine). So the app asks the
  * page for each frame (window.Studio.frame), gets it as a JPEG and shows it itself, on top of the WebView.
- * Touches still go to the WebView underneath (the picture takes none), so turning and zooming work as before.
+ * D106: the app takes the touches itself and passes them to the page (window.Studio.touch): one finger turns,
+ * two fingers zoom and move the drawing. The WebView underneath did not get them on every phone (on the
+ * emulator a drag over the picture turned nothing).
  */
 class AndroidStudioSurface : WebStudioSurface() {
     private val main = Handler(Looper.getMainLooper())
@@ -111,6 +116,7 @@ class AndroidStudioSurface : WebStudioSurface() {
         Box(modifier.onSizeChanged { size = it }) {
             WebPage(Modifier.fillMaxSize())
             shown?.let { Image(it, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { touches { fx, fy, zoom, px, py -> evalJs("window.Studio.touch($fx,$fy,$zoom,$px,$py)") } })
         }
         LaunchedEffect(size) {
             if (size.width < 16 || size.height < 16) return@LaunchedEffect
@@ -155,6 +161,38 @@ class AndroidStudioSurface : WebStudioSurface() {
                 delay(if (f.same || f.bitmap == null) 80 else maxOf(0L, 33 - (now - t0)))
             }
         }
+    }
+
+    /**
+     * Fingers over the drawing as moves for the page (D106), each a share of the view's height: one finger
+     * turns ([onMove] fx, fy), two or more zoom (ratio of their spread) and pan (their middle's move).
+     * Every touch is taken here, so the WebView underneath never turns the drawing a second time.
+     */
+    private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.touches(
+        onMove: (fx: Float, fy: Float, zoom: Float, px: Float, py: Float) -> Unit,
+    ) = awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false).consume()
+        var moved = 0f
+        var gestures = 0
+        while (true) {
+            val ev = awaitPointerEvent()
+            val down = ev.changes.filter { it.pressed && it.previousPressed }
+            val h = size.height.coerceAtLeast(1).toFloat()
+            if (down.size == 1) {
+                val d = down[0].position - down[0].previousPosition
+                if (d.x != 0f || d.y != 0f) { onMove(d.x / h, d.y / h, 0f, 0f, 0f); moved += d.getDistance(); gestures++ }
+            } else if (down.size >= 2) {
+                val a = down[0]; val b = down[1]
+                val before = (a.previousPosition - b.previousPosition).getDistance()
+                val now = (a.position - b.position).getDistance()
+                val mid = (a.position + b.position) / 2f - (a.previousPosition + b.previousPosition) / 2f
+                val zoom = if (before > 1f && now > 1f) now / before else 1f
+                if (zoom != 1f || mid.x != 0f || mid.y != 0f) { onMove(0f, 0f, zoom, mid.x / h, mid.y / h); moved += mid.getDistance(); gestures++ }
+            }
+            ev.changes.forEach { it.consume() }
+            if (ev.changes.none { it.pressed }) break
+        }
+        if (gestures > 0) android.util.Log.i(TAG, "touch moves=$gestures distance=${moved.toInt()}")
     }
 
     @SuppressLint("SetJavaScriptEnabled")

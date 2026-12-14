@@ -2072,3 +2072,20 @@ Emülator testinde Stüdyo'nun 3D çizimi ekranda boş görünüyordu (ev şablo
   başka bir isteğin cevabını çözmeden atar. Sayfa "aynı" der, yalnızca uygulama son çizdiği kareyi gerçekten
   gösteriyorsa; yoksa yeniden çizer. Sayfa yeniden yüklenince numara sıfırlanır. Numarasız eski çağrı
   (`Studio.frame(w, h)`, galeri) eskisi gibi `frame` mesajıyla cevaplanır.
+
+## D106 — Stüdyo'da parmak hareketini uygulama kendisi alır (v1.23.0)
+
+D105'ten sonra emülatörde ev çizimi ekrana geldi (orta bölgenin %72'si çizim), ama çizimin üstünde parmakla
+sürüklemek onu hiç döndürmedi: önce ve sonraki ekran birebir aynıydı. Sayfa tarayıcıda dokunmayla dönüyordu;
+demek ki dokunuş, uygulamanın gösterdiği resmin altındaki WebView'a telefonda ulaşmıyordu.
+
+- **Ne yapıldı.** Android'de dokunuşları artık uygulama alır (resmin üstündeki saydam katman) ve sayfaya iletir:
+  `Studio.touch(fx, fy, yakınlık, px, py)`. Tek parmak çevirir, iki parmak yakınlaştırır ve kaydırır. Hareket,
+  görünümün boyuna oranla verilir; sayfa kamerayı hedefin çevresinde OrbitControls'un yaptığı gibi döndürür,
+  sınırlarına (en yakın/en uzak, kutuplar) uyar. Dokunuşlar katmanda tüketilir; WebView bir dokunuş alsa bile
+  çizim iki kez dönmez.
+- **Neden böyle.** WebView'un dokunuşu alıp almaması telefona göre değişiyordu (D67'deki "çizimi göstermeyen
+  WebView" gibi); uygulamanın kendi dokunuşu her telefonda aynı çalışır. PC'de değişiklik yok.
+- **Test.** Tarayıcı testi: çevir, yakınlaştır, kaydır ayrı kareler üretti ve doğru yöne gitti. Emülatör testi
+  sürüklemeden sonra `RickStudio` kaydında "touch moves=…" satırını da yazdırır.
+

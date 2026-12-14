@@ -549,6 +549,7 @@ def studio_on_screen():
     _, after = canvas_stats("smoke-shots/19-studio-ev-turned.png")
     diff = sum(abs(a - b) for a, b in zip(before.getdata(), after.getdata())) / (48 * 24)
     print(f"after the drag: mean change {diff:.1f}", flush=True)
+    print("Studio log after the drag:\n" + adb("logcat", "-d", "-s", "RickStudio:*", check=False)[-1200:], flush=True)
     if diff < 3:
         raise SystemExit("dragging over the Studio drawing did not turn it")
 

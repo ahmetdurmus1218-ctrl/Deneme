@@ -722,6 +722,30 @@ window.Studio = {
     if (current) this.load(current);
   },
   resetView() { if (current) this.load(current); },
+  // D106: on Android the app takes the touches over the frames it shows and passes them here (the WebView
+  // underneath did not get them on every phone). [fx], [fy]: a finger's move as a share of the view's height
+  // (turns as OrbitControls would); [zoom] > 1 brings the drawing closer; [px], [py]: two fingers' move (pans).
+  touch(fx, fy, zoom, px, py) {
+    if (!current || current.mode !== '3d') return;
+    const target = controls.target;
+    const off = new THREE.Vector3().copy(camera.position).sub(target);
+    const s = new THREE.Spherical().setFromVector3(off);
+    s.theta -= 2 * Math.PI * (fx || 0);
+    s.phi = Math.min(Math.max(s.phi - 2 * Math.PI * (fy || 0), Math.max(0.01, controls.minPolarAngle)), Math.min(Math.PI - 0.01, controls.maxPolarAngle));
+    if (zoom > 0) s.radius = Math.min(Math.max(s.radius / zoom, controls.minDistance), controls.maxDistance);
+    if (px || py) {
+      // As far as the finger moved, at the distance of the target (OrbitControls' perspective pan).
+      const span = 2 * s.radius * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      target.addScaledVector(right, -(px || 0) * span).addScaledVector(up, (py || 0) * span);
+    }
+    camera.position.copy(target).add(off.setFromSpherical(s));
+    camera.lookAt(target);
+    touched = true;
+    controls.update();
+    dirty = true;
+  },
   exportPng() {
     try {
       if (!current || current.mode === '3d') { renderFrame(); post('png', canvas.toDataURL('image/png').split(',')[1]); return; }
