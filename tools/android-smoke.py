@@ -637,6 +637,22 @@ def every_place():
         wait_for(lambda n: label(n) in SETTINGS_NOTES, "Ayarlar list")
         check_no_crash()
 
+    def notification_list(dump):
+        """The posted notifications only: the channel list further down names rick-pocket even when nothing is posted."""
+        out, inside = [], False
+        for l in dump.splitlines():
+            if l.strip() == "Notification List:":
+                inside = True
+                continue
+            if inside:
+                if l.strip() and len(l) - len(l.lstrip()) <= 2:
+                    break
+                out.append(l)
+        return out
+
+    def pocket_posted(dump):
+        return any("rick-pocket" in l for l in notification_list(dump))
+
     step("chat: messages ⇄ big core, and a flick up puts Rick in the notification bar (D94, D95)")
     tap(nav_item("Rick"))
     type_into(lambda n: n.get("class") == "android.widget.EditText", "saat kac")
@@ -658,13 +674,13 @@ def every_place():
         adb("shell", "input", "swipe", "540", "1250", "540", "450", "250")
         time.sleep(3)
         notes = adb("shell", "dumpsys", "notification", "--noredact", check=False)
-        if "rick-pocket" in notes:
+        if pocket_posted(notes):
             pocketed = True
             break
         print(f"flick {attempt + 1}: no notification yet; screen: {screen_texts()[:20]}", flush=True)
     if not pocketed:
         raise SystemExit("flicked up, Rick did not go to the notification bar")
-    block = [l.strip() for l in notes.splitlines() if "rick-pocket" in l or "android.title=" in l and "Rick" in l]
+    block = [l.strip() for l in notification_list(notes) if "rick-pocket" in l or "android.title=" in l and "Rick" in l]
     print("notification:", block[:6], flush=True)
     resumed = adb("shell", "dumpsys", "activity", "activities", check=False)
     if any("topResumedActivity" in l and KALE + "/" in l for l in resumed.splitlines()):
@@ -673,7 +689,7 @@ def every_place():
     check_no_crash()
     adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
     time.sleep(3)
-    if "rick-pocket" in adb("shell", "dumpsys", "notification", "--noredact", check=False):
+    if pocket_posted(adb("shell", "dumpsys", "notification", "--noredact", check=False)):
         raise SystemExit("Rick is open again, but its notification is still there")
     wait_for(text_is("Sohbet"), "Rick back with the big core")
     tap(wait_for(text_is("Sohbet"), "messages button"))
