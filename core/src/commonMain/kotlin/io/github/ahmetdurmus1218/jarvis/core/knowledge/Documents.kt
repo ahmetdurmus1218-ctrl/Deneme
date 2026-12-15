@@ -204,7 +204,7 @@ private fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.con
 /** belge_ara: searches the user's own documents. */
 class BelgeAraTool(private val index: DocumentIndex?) : Tool {
     override val name = "belge_ara"
-    override val description = "Kullanıcının içe aktardığı belgelerde (PDF/TXT/MD) arama yapar ve ilgili parçaları verir."
+    override val description = "Kullanıcının içe aktardığı belgelerde (PDF, Word, Excel, PowerPoint, TXT) arama yapar ve ilgili parçaları verir."
     override val parameters = "{\"sorgu\": \"metin\"}"
     override val trust = Trust.UNTRUSTED
 

@@ -249,7 +249,7 @@ class AppGraph(
 
     /** The simulated home (lights, coffee machines) behind the home voice commands and the Ev panel. */
     val home = io.github.ahmetdurmus1218.jarvis.core.home.SmartHome()
-    /** The user's own documents (PDF/TXT/MD), searched with BM25 by belge_ara. */
+    /** The user's own documents (PDF, Office, TXT, MD), searched with BM25 by belge_ara. */
     val documents = DocumentIndex(
         object : TextStore {
             override fun read(name: String) = files.read(name)
@@ -623,7 +623,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📚", "Kitaplık", "Kitaplarınız ve notlarınız", favourite = true) { libraryOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✋", "El kontrolü", "Kamera ile efektler", favourite = true) { cameraOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🌙", "Uyku modu", "İki alkışla uyanır", favourite = true) { sleeping = true },
-            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📄", "Belge ekle", "PDF, TXT, MD: Rick onlara dayanarak cevaplar", favourite = true) { tab = Tab.SETTINGS; settingsPage = SettingsPage.DOCS },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📄", "Belge ekle", "PDF, Word, Excel, PowerPoint: Rick onlara dayanarak cevaplar", favourite = true) { tab = Tab.SETTINGS; settingsPage = SettingsPage.DOCS },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🆘", "Acil durum", "112 ve ilk yardım, internetsiz", urgent = true) { emergencyOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖼", "Resim seç", "Bir fotoğrafı Rick'e sorun") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, graph.bridge::pickImageJpeg) },
             if (phone) null else io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖥", "Ekranı göster", "Ekranda ne var, Rick anlatsın") { ask("Ekranda ne var? Kısaca anlat.", graph.bridge::screenshotJpeg) },

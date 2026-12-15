@@ -227,7 +227,7 @@ fun MemoryScreen(
       if (section == null || section == MEMORY_DOCS) {
         Text("Belgelerim", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
         Text(
-            "PDF, TXT ve MD dosyalarınızı ekleyin; Rick sorularınızı bunlardan kaynak göstererek cevaplar. Belgeler cihazdan çıkmaz.",
+            "PDF, Word, Excel, PowerPoint, TXT ve MD dosyalarınızı ekleyin; Rick sorularınızı bunlardan kaynak göstererek cevaplar. Belgeler cihazdan çıkmaz.",
             color = JarvisColors.TextDim, fontSize = 12.sp,
         )
         Button(enabled = !importing, onClick = {

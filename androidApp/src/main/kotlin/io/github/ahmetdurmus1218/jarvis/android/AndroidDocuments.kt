@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Reads a picked PDF / TXT / MD file on the device (PDF text with PdfBox-Android). */
+/** Reads a picked document on the device: PDF with PdfBox-Android, the rest (Word, Excel, PowerPoint, RTF, TXT…) with DocText. */
 object AndroidDocuments {
     suspend fun read(context: Context, uri: Uri): DocumentPick = withContext(Dispatchers.IO) {
         val tmp = File(context.cacheDir, "doc-" + System.nanoTime())

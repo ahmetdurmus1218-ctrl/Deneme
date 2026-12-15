@@ -42,7 +42,10 @@ object FileTasks {
     private val VIDEO = setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "wmv", "flv", "mpg", "mpeg", "ts")
     private val AUDIO = setOf("mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "amr", "wma", "3ga")
     private val IMAGE = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif")
-    private val DOCUMENT = setOf("pdf", "txt", "md", "markdown", "csv", "json", "html", "htm", "docx", "odt", "rtf")
+    private val DOCUMENT = setOf(
+        "pdf", "txt", "md", "markdown", "csv", "json", "html", "htm", "rtf",
+        "docx", "docm", "xlsx", "xlsm", "pptx", "pptm", "odt", "ods", "odp",
+    )
     private val SUBTITLE = setOf("srt", "vtt")
 
     fun kindOf(name: String, mime: String? = null): Kind {

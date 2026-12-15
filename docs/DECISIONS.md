@@ -2278,3 +2278,24 @@ karar verilen bilgi tarafıdır:
 - **Sınırlar:** wtable'daki gibi eş anlamlı adları (Türkiye/TC) ve ters soruları yakalamaz. Gerçek anlam benzerliği
   için yerel embedding modeli gerekir; o, belge araması için de seçilmedi (D27).
 - **Testler:** `QuestionMatchTest`; `LearningTest`, `NightStudyTest`, `LinkTest` değişmeden geçiyor.
+
+## D114 — Office ve diğer belge biçimleri (v1.24)
+
+- **Sorun:** `FileTasks` `.docx`, `.odt` ve `.rtf` dosyalarını belge sayıyordu, ama içleri düz yazı gibi okunuyordu. Bu
+  dosyalar ZIP (ya da RTF kodu) olduğu için modele anlamsız karakterler gidiyordu. Excel ve PowerPoint hiç yoktu.
+- **Karar:** Kütüphane eklenmedi (Apache POI telefona ağır, xberg yerel kütüphane ve ağ özellikleri taşıyor).
+  `:core` içinde küçük okuyucular:
+  - `OfficeText`: Word (`docx/docm`), Excel (`xlsx/xlsm`), PowerPoint (`pptx/pptm`), OpenDocument (`odt/ods/odp`).
+    ZIP'ten yalnız metni tutan parçalar açılır. XML ayrıştırıcı kullanılmaz (dış varlık açığı olmaz); metin desenle
+    okunur. Makrolar ZIP'te dokunulmamış bayt olarak kalır, hiçbir şey çalıştırılmaz.
+  - Excel: sayfa adları ve sırası çalışma kitabından, sütunlar boşluklar korunarak; sayfa başına en çok 5.000 satır.
+  - `RtfText`: kontrol sözcüklerinden satır sonu, sekme ve harfler; Türkçe kod sayfası (1254) ve `\u`; yazı tipi
+    tablosu, resim ve alan kodu grupları atlanır.
+  - HTML: betik, stil ve yorumlar atılır; bloklar satır, hücreler sekme olur.
+  - UTF-16 (Not Defteri "Unicode") metin okunur; ikili dosya (resim, eski .doc) yazı diye okunmaz, "" döner.
+- **Güvenlik sınırları (ZIP bombası):** parça başına 32 MB, toplam 64 MB, en çok 20.000 giriş; boyutlar açılırken
+  sayılır (ZIP'in kendi söylediğine güvenilmez). Eski (Office 97-2003) ya da parolalı Office dosyası açık bir Türkçe
+  nedenle reddedilir.
+- **Platform:** ZIP açma `expect/actual` (`unzipParts`), telefonda ve PC'de aynı `java.util.zip` kodu. Belge ekleme
+  (Belgelerim) ve dosya verme aynı okuyucuyu kullanır; PC'nin dosya penceresi yeni biçimleri gösterir.
+- **Testler:** `DocTextFormatsTest` (Word, Excel, PowerPoint, OpenDocument, RTF, HTML, UTF-16, ZIP bombası, eski biçim).

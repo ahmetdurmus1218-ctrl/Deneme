@@ -35,7 +35,7 @@ object Guide {
         EMERGENCY(Tab.RICK, "Acil durum", "acil numaralar ve ilk yardım", "İnternetsiz çalışır; 112'yi tek dokunuşla arar."),
         MEMORY_FACTS(Tab.SETTINGS, "Hakkımda", "Rick'in sizin hakkınızda hatırladıkları", "Yanlış olanı silebilir, hafızayı tamamen kapatabilirsiniz."),
         MEMORY_LEARNED(Tab.SETTINGS, "Öğrendikleri", "Rick'in öğrendikleri ve seviyesi", "Teşekkür etmeniz ya da düzeltmeniz Rick'i geliştirir."),
-        MEMORY_DOCS(Tab.SETTINGS, "Belgeler", "belgeleriniz (PDF, TXT, MD)", "Belge ekleyin; Rick sorularınızı onlara dayanarak cevaplar."),
+        MEMORY_DOCS(Tab.SETTINGS, "Belgeler", "belgeleriniz (PDF, Word, Excel, PowerPoint, TXT)", "Belge ekleyin; Rick sorularınızı onlara dayanarak cevaplar."),
         MODELS(Tab.SETTINGS, "Modeller", "model, ses ve Wikipedia indirme", "Her indirme sizin onayınızla olur ve özetle doğrulanır."),
         NETLOG(Tab.SETTINGS, "Ağ kaydı", "internet kayıtları", "Rick'in yaptığı her internet isteği burada; normalde boştur."),
         SETTINGS(Tab.SETTINGS, null, "ayarlar", "Beyin, ses, görünüm, uyanış ve gizlilik ayarları burada."),

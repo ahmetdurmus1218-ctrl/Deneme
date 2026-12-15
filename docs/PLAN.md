@@ -318,3 +318,9 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
     Emülatör testi, `tools/smoke-first.txt` içindeki adımı (son düzeltilen yer) uygulama açılır açılmaz dener.
   - [ ] Telefon ↔ PC özellik denkliği denetimi.
   - [x] Telefon belleği daralınca dil modeli bırakılır (D104): canlı duvar kağıdı Rick yüzünden kapanmasın.
+
+- [ ] **v1.24 — videolardan ve GitHub taramasından gelenler (kullanıcının onayı, 2026-12-15)**
+  - [x] Word, Excel, PowerPoint, OpenDocument, RTF ve HTML belgeleri okunur; eski hata (docx içi anlamsız yazı) düzeldi (D114).
+  - [ ] Telefonda "Bu ekran hakkında sor" (PC'de zaten var).
+  - [ ] Eski sohbetleri hatırlama (claude-mem fikri: biten sohbetin kısa özeti, gerektiğinde getirilir).
+  - [ ] Güvenlik denetimi (Cloudflare security-audit yöntemi), doğrulanan açıklar testleriyle düzeltilir.
