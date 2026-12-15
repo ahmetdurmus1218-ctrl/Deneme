@@ -917,6 +917,42 @@ def floating_rick():
     check_no_crash()
 
 
+def wait_for_piper_verified(timeout=300):
+    """After the PIN the Models list may be back at its top (the activity came back), and the list only puts
+    rows on screen that are visible: scroll to the Piper row and read its status there, printing it now and then."""
+    end = time.time() + timeout
+    last_print = 0.0
+    seen = []
+    down, misses = True, 0
+    while time.time() < end:
+        root = dump()
+        if dismiss_system_anr(root) or answer_mic_prompt(root):
+            continue
+        texts = screen_texts(root)
+        if any("SHA-256 doğrulandı" in t for t in texts):
+            return
+        idx = next((i for i, t in enumerate(texts) if t.startswith("Piper Türkçe ses")), None)
+        status = texts[idx + 1: idx + 6] if idx is not None else []
+        if time.time() - last_print > 30:
+            print("waiting for the Piper voice:", status if idx is not None else "(row not on screen)", flush=True)
+            last_print = time.time()
+        seen = texts
+        bad = [t for t in status if t.startswith("✗") or "kaldığı yerden sürer" in t or "Kapı" in t or "hata" in t.lower()]
+        if bad:
+            raise SystemExit(f"Piper download failed: {bad}")
+        if idx is None:
+            misses += 1
+            if misses > 6:  # gone past it: turn round
+                down, misses = not down, 0
+        else:
+            misses = 0
+        if idx is None or idx > len(texts) - 4:
+            a, b = ("1500", "1000") if down or idx is not None else ("1000", "1500")
+            adb("shell", "input", "swipe", "540", a, "540", b, "300")
+        time.sleep(1.5)
+    raise SystemExit(f"timeout waiting for verified install; screen shows: {seen[:80]}")
+
+
 # Steps that tools/smoke-first.txt can move to right after the app opens.
 FIRST_STEPS = {
     "studio": ("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch",
@@ -1059,7 +1095,7 @@ def main():
         time.sleep(4)
         shot("05-pin")
         enter_pin()
-        wait_for(text_has("SHA-256 doğrulandı"), "verified install", timeout=300)
+        wait_for_piper_verified()
         shot("06-kale-kuruldu")
         open_tab("Ağ")
         wait_for(text_has("Sonuç: tamam"), "network log entry")
