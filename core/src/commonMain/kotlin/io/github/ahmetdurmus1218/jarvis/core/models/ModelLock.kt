@@ -83,7 +83,9 @@ class ModelRegistry(val lock: ModelLock) {
         }
         val groups = buildList {
             add(llmGroup)
-            add("stt-whisper-small")
+            // Hearing Turkish: balbal (D123) when this build locks it, faster and more accurate; Whisper
+            // (for other languages too) stays on the Models screen.
+            add(if (items.any { it.group == "stt-balbal" }) "stt-balbal" else "stt-whisper-small")
             // Knows when a sentence is finished (D121); 9 MB.
             add("voice-turn")
             // Rick's voice: yazgı-tts-1 (D79) when this build locks it, else Piper.

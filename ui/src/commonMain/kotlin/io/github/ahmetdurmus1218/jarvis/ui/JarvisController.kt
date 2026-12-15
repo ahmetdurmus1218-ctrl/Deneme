@@ -1822,7 +1822,7 @@ class JarvisController(
         val stt = bridge.speechInput ?: return
         if (!stt.isAvailable()) {
             _partial.value = if (stt.ownModelGroup != null) {
-                "Rick'in kendi Türkçe ses tanıması (Whisper) henüz kurulu değil. Aşağıdaki düğmeyle bir kez indirin; sonra tamamen internetsiz çalışır."
+                "Rick'in kendi Türkçe ses tanıması henüz kurulu değil. Aşağıdaki düğmeyle bir kez indirin; sonra tamamen internetsiz çalışır."
             } else {
                 "Bu cihazda ses tanıma yok. Yazarak kullanabilirsiniz."
             }

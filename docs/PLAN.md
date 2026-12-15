@@ -329,6 +329,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] LiteRT-LM 0.20.1, Gemma 4'te çoklu kelime tahmini (MTP) güvenlik ağıyla (D120).
   - [x] Sözün bittiğini sesten anlama (Smart Turn v3.2, D121).
   - [x] Belge aramada Türkçe kelime kökleri (Zemberek, D122).
+  - [x] Türkçe ses tanıma balbal-v2, sayılar rakamla (D123).
+  - [x] Belgelerde anlamla arama, EmbeddingGemma 2 (D124).
   - [ ] GitHub taramasından: balbal (Türkçe STT), EmbeddingGemma 2 (anlamsal arama), Smart Turn v3 (sözün bittiğini
     anlama), Zemberek (deasciifier, kök bulma), LiteRT-LM 0.20, stable-diffusion.cpp yenilikleri (PC'de foto düzenleme).
   - [ ] Güvenlik denetimi (Cloudflare security-audit yöntemi), doğrulanan açıklar testleriyle düzeltilir.

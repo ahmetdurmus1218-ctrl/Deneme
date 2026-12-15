@@ -77,12 +77,12 @@ class FileDesk(
                 Outcome.Made(listOf(made), "MP4 hazır: ${made.name}.", made.where)
             }
             Job.Subtitles -> {
-                val cues = listen(file, "tr", progress) ?: return Outcome.Needs(noSpeech())
+                val cues = listen(file, "tr", progress) ?: return Outcome.Needs(noSpeech("tr"))
                 val srt = works.saveText(FileWorks.outName(file.name, "", "srt"), Subtitles.srt(cues))
                 Outcome.Made(listOf(srt), "Altyazı hazır: ${cues.size} satır.", srt.where + "\n\n" + preview(cues))
             }
             Job.BurnSubtitles -> {
-                val cues = listen(file, "tr", progress) ?: return Outcome.Needs(noSpeech())
+                val cues = listen(file, "tr", progress) ?: return Outcome.Needs(noSpeech("tr"))
                 val srt = works.saveText(FileWorks.outName(file.name, "", "srt"), Subtitles.srt(cues))
                 progress("Altyazı videoya yazılıyor…")
                 val video = works.burn(file, cues, progress)
@@ -101,7 +101,7 @@ class FileDesk(
 
     /** The file's speech as cues, in [language]; null when nothing was said or no recognizer. */
     private suspend fun listen(file: GivenFile, language: String, progress: (String) -> Unit): List<Subtitles.Cue>? {
-        val stt = speechIn?.takeIf { it.canTranscribe } ?: return null
+        val stt = speechIn?.takeIf { it.canTranscribe(language) } ?: return null
         progress("Dosya okunuyor…")
         val clip = works.read(file, AudioChunks.maxSeconds(phone)) ?: return null
         val audio = clip.audio ?: return null
@@ -139,9 +139,12 @@ class FileDesk(
         )
     }
 
-    private fun noSpeech(): String =
-        if (speechIn?.canTranscribe != true) "Bunun için Rick'in kulağı Whisper gerekiyor (yaklaşık 250 MB). Ayarlar → Modeller'den indirilebilir; sonra yeniden isteyin."
-        else "Bu dosyada konuşma duyamadım."
+    private fun noSpeech(language: String): String = when {
+        speechIn?.canTranscribe(language) == true -> "Bu dosyada konuşma duyamadım."
+        language != "tr" && speechIn?.canTranscribe == true ->
+            "Türkçe dışındaki konuşmayı anlamak için Whisper gerekiyor (yaklaşık 250 MB). Ayarlar → Modeller'den indirilebilir; sonra yeniden isteyin."
+        else -> "Bunun için Rick'in kulağı gerekiyor: Türkçe için balbal (yaklaşık 195 MB) ya da Whisper (yaklaşık 250 MB). Ayarlar → Modeller'den indirilebilir; sonra yeniden isteyin."
+    }
 
     private fun preview(cues: List<Subtitles.Cue>) =
         cues.take(4).joinToString("\n") { "${Subtitles.time(it.startMs).substring(0, 8)}  ${it.text.replace('\n', ' ')}" } +
@@ -206,7 +209,7 @@ class FileDesk(
                 Outcome.Made(listOf(made), "Çeviri hazır: ${out.size} satır.", made.where + "\n\n" + preview(out))
             }
             Kind.VIDEO, Kind.AUDIO -> {
-                val cues = listen(file, if (toTurkish) "en" else "tr", progress) ?: return Outcome.Needs(noSpeech())
+                val cues = listen(file, if (toTurkish) "en" else "tr", progress) ?: return Outcome.Needs(noSpeech(if (toTurkish) "en" else "tr"))
                 val out = CueTranslation.translate(cues, toTurkish, { i, n -> progress("Çeviriyorum… $i/$n") }) { s, u -> model(s, u, 1_500) }
                 val made = works.saveText(FileWorks.outName(file.name, suffix, "srt"), Subtitles.srt(out))
                 Outcome.Made(listOf(made), "Çevrilmiş altyazı hazır.", made.where + "\n\n" + preview(out))
@@ -227,7 +230,7 @@ class FileDesk(
     private suspend fun dub(file: GivenFile, toTurkish: Boolean, lips: Boolean, progress: (String) -> Unit): Outcome {
         val tts = speechOut ?: return Outcome.Needs("Bu cihazda ses üretecek bir ses yok.")
         if (lips) lipsMissing(file)?.let { return it }
-        val cues = listen(file, if (toTurkish) "en" else "tr", progress) ?: return Outcome.Needs(noSpeech())
+        val cues = listen(file, if (toTurkish) "en" else "tr", progress) ?: return Outcome.Needs(noSpeech(if (toTurkish) "en" else "tr"))
         val lines = CueTranslation.translate(cues, toTurkish, { i, n -> progress("Çeviriyorum… $i/$n") }) { s, u -> model(s, u, 1_500) }
         var rate = 0
         var voice = ""

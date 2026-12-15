@@ -282,6 +282,9 @@ interface SpeechInput {
     /** Turns 16 kHz mono samples (-1..1) into text on the device; null when not possible. */
     suspend fun transcribe(samples: FloatArray): String? = null
 
+    /** Whether speech in [language] can be transcribed now (Turkish may have its own recognizer, D123). */
+    fun canTranscribe(language: String): Boolean = canTranscribe
+
     /** [transcribe] for speech in another [language] ("en"): a video to dub (D100); null when not possible. */
     suspend fun transcribe(samples: FloatArray, language: String): String? = if (language == "tr") transcribe(samples) else null
 

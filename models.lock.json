@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T04:43:23Z",
+  "generatedAt": "2026-12-15T10:54:56Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -1296,6 +1296,119 @@
       "origin": "hf:pipecat-ai/smart-turn-v3@f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx",
       "host": "huggingface.co",
       "about": "Sözünüzün bittiğini sesinizden anlar (23 dil, Türkçe dahil): Rick cümle bitince hemen cevaplar, düşünürken duraklarsanız lafınızı kesmez."
+    },
+    {
+      "id": "stt-balbal",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Türkçe ses tanıma (balbal-v2)",
+      "group": "stt-balbal",
+      "license": "balbal-community-1.1",
+      "about": "Türkçe konuşmanızı yazıya çevirir: Whisper'dan çok daha hızlı, Türkçede daha az hata yapar, sayıları rakamla yazar. Speech recognition by balbal-v2 (Eray Yapağcı), balbal Topluluk Lisansı 1.1 (kişisel ve ticari olmayan kullanım serbest). Powered by balbal — github.com/erayyap/balbal. Üç dosya birlikte iner (yaklaşık 195 MB). Başka diller için Whisper kullanılır.",
+      "url": "https://huggingface.co/erayyapagci/balbal-v2/resolve/9c1deb3d0635bcd882ea4b6fcbb249c484447718/onnx/model-plain.onnx",
+      "fileName": "balbal-v2-w.onnx",
+      "size": 8316496,
+      "sha256": "0ac74a41fbfb3955e0bf5e3d6394a6baa4a1a5de96027502b111ab8d16501ba1",
+      "revision": "9c1deb3d0635bcd882ea4b6fcbb249c484447718",
+      "origin": "hf:erayyapagci/balbal-v2@9c1deb3d0635bcd882ea4b6fcbb249c484447718/onnx/model-plain.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "stt-balbal-data",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Türkçe ses tanıma: ağırlıklar",
+      "group": "stt-balbal",
+      "license": "balbal-community-1.1",
+      "url": "https://huggingface.co/erayyapagci/balbal-v2/resolve/9c1deb3d0635bcd882ea4b6fcbb249c484447718/onnx/model-plain.onnx.data",
+      "fileName": "balbal-v2-w.onnx_data",
+      "size": 187237120,
+      "sha256": "17072592c6d237603de31b3e8b50646d316eda6c0061185929f0fbe130a8d553",
+      "revision": "9c1deb3d0635bcd882ea4b6fcbb249c484447718",
+      "origin": "hf:erayyapagci/balbal-v2@9c1deb3d0635bcd882ea4b6fcbb249c484447718/onnx/model-plain.onnx.data",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "stt-balbal-vocab",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Türkçe ses tanıma: sözcük parçaları",
+      "group": "stt-balbal",
+      "license": "balbal-community-1.1",
+      "url": "https://huggingface.co/erayyapagci/balbal-v2/resolve/9c1deb3d0635bcd882ea4b6fcbb249c484447718/tokenizer/vocab.txt",
+      "fileName": "balbal-v2-vocab.txt",
+      "size": 5864,
+      "sha256": "10d2038aa1883fce118cdb474d412a06b99bf01236a36dc1d37b8d3eaa533982",
+      "revision": "9c1deb3d0635bcd882ea4b6fcbb249c484447718",
+      "origin": "hf:erayyapagci/balbal-v2@9c1deb3d0635bcd882ea4b6fcbb249c484447718/tokenizer/vocab.txt",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "embed-gemma2",
+      "kind": "embedding",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Anlamla arama (EmbeddingGemma 2)",
+      "group": "embed-gemma2",
+      "license": "apache-2.0",
+      "minRamGb": 4,
+      "about": "Belgelerinizde kelimesi kelimesine değil, anlamıyla arar: \"evin aylık ödemesi\" diye sorunca \"kira bedeli\" geçen yeri bulur (Google, Apache-2.0, 100'den fazla dil). Belgeler cihazdan çıkmaz. Üç dosya birlikte iner (yaklaşık 205 MB).",
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-2-ONNX/resolve/daa72c51243991dfcaf9f9137d2c573d8f7790c0/onnx/model_q4.onnx",
+      "fileName": "eg2-q4-w.onnx",
+      "size": 490742,
+      "sha256": "f9eeba97acddf139b8ee2ddf04bc30dceafa88de93fadf74d7644e0d61a477a9",
+      "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+      "origin": "hf:onnx-community/embeddinggemma-2-ONNX@daa72c51243991dfcaf9f9137d2c573d8f7790c0/onnx/model_q4.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "embed-gemma2-data",
+      "kind": "embedding",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Anlamla arama: ağırlıklar",
+      "group": "embed-gemma2",
+      "license": "apache-2.0",
+      "minRamGb": 4,
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-2-ONNX/resolve/daa72c51243991dfcaf9f9137d2c573d8f7790c0/onnx/model_q4.onnx_data",
+      "fileName": "eg2-q4-w.onnx_data",
+      "size": 174028800,
+      "sha256": "c3975f2d1ab7a1878ae31a7d7a9b7804a827aff3800b60dfceafce21cac3df49",
+      "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+      "origin": "hf:onnx-community/embeddinggemma-2-ONNX@daa72c51243991dfcaf9f9137d2c573d8f7790c0/onnx/model_q4.onnx_data",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "embed-gemma2-tokenizer",
+      "kind": "embedding",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Anlamla arama: sözcük parçaları",
+      "group": "embed-gemma2",
+      "license": "apache-2.0",
+      "minRamGb": 4,
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-2-ONNX/resolve/daa72c51243991dfcaf9f9137d2c573d8f7790c0/tokenizer.json",
+      "fileName": "embeddinggemma-2-tokenizer.json",
+      "size": 32170510,
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4",
+      "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+      "origin": "hf:onnx-community/embeddinggemma-2-ONNX@daa72c51243991dfcaf9f9137d2c573d8f7790c0/tokenizer.json",
+      "host": "huggingface.co"
     }
   ]
 }

@@ -7,6 +7,7 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
+import io.github.ahmetdurmus1218.jarvis.core.stt.Balbal
 import io.github.ahmetdurmus1218.jarvis.core.stt.Downsampler
 import io.github.ahmetdurmus1218.jarvis.core.stt.UtteranceCapture
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
@@ -82,7 +83,8 @@ class DesktopWhisperSpeechInput(
     private val registry: ModelRegistry,
     private val openLine: () -> MicLine = ::openMicrophone,
 ) : SpeechInput {
-    override val engineName = "Whisper small (Rick'in kendi ses tanıması, bilgisayarda)"
+    override val engineName: String
+        get() = if (balbal.isInstalled()) "balbal-v2 (Türkçe ses tanıma, bilgisayarda)" else "Whisper small (Rick'in kendi ses tanıması, bilgisayarda)"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
     @Volatile private var stopRequested = false
@@ -91,6 +93,8 @@ class DesktopWhisperSpeechInput(
     private var transcriber: JvmWhisperTranscriber? = null
     @Volatile private var lastRequest: FloatArray? = null
     private val smartTurn = SmartTurn(storage, registry)
+    /** Turkish goes to balbal when it is installed (D123); Whisper for other languages and as the fallback. */
+    private val balbal = BalbalOnnx(storage, registry)
 
     override fun takeLastRequest(): FloatArray? = lastRequest.also { lastRequest = null }
 
@@ -104,8 +108,8 @@ class DesktopWhisperSpeechInput(
         return WhisperFiles(storage.pathOf(enc), storage.pathOf(dec), storage.pathOf(tok))
     }
 
-    override fun isAvailable(): Boolean = installedFiles() != null
-    override val ownModelGroup: String? get() = if (isAvailable()) null else GROUP
+    override fun isAvailable(): Boolean = balbal.isInstalled() || installedFiles() != null
+    override val ownModelGroup: String? get() = if (isAvailable()) null else Balbal.GROUP
     override suspend fun languagePack(): SpeechInput.LanguagePack = SpeechInput.LanguagePack.READY
 
     override fun start(listener: SpeechInput.Listener) {
@@ -113,8 +117,8 @@ class DesktopWhisperSpeechInput(
         stopRequested = false
         job = scope.launch {
             try {
-                val paths = installedFiles() ?: run {
-                    listener.onError("Whisper dosyaları kurulu değil.")
+                if (!isAvailable()) {
+                    listener.onError("Ses tanıma dosyaları kurulu değil.")
                     return@launch
                 }
                 listener.onPartial("Dinliyorum, konuşun…")
@@ -129,7 +133,7 @@ class DesktopWhisperSpeechInput(
                 }
                 listener.onPartial("Anlamaya çalışıyorum…")
                 lastRequest = samples
-                val text = transcribe(paths, samples)
+                val text = transcribeTurkish(samples) ?: ""
                 if (text.isBlank()) listener.onError("Bir şey duyamadım.") else listener.onFinal(text)
             } catch (e: CancellationException) {
                 listener.onError("")
@@ -198,8 +202,21 @@ class DesktopWhisperSpeechInput(
     }
 
     override fun warmUp() {
+        if (balbal.isInstalled()) {
+            scope.launch { balbal.warmUp() }
+            return
+        }
         val paths = installedFiles() ?: return
         scope.launch { runCatching { loaded(paths) } }
+    }
+
+    /** Turkish: balbal first, Whisper when balbal is missing or fails. */
+    private suspend fun transcribeTurkish(samples: FloatArray): String? {
+        if (balbal.isInstalled()) {
+            decodeLock.withLock { withContext(Dispatchers.Default) { balbal.transcribe(samples) } }?.let { return it }
+        }
+        val paths = installedFiles() ?: return null
+        return transcribe(paths, samples)
     }
 
     private suspend fun loaded(paths: WhisperFiles): JvmWhisperTranscriber = loadLock.withLock {
@@ -221,6 +238,9 @@ class DesktopWhisperSpeechInput(
     }
 
     override val canTranscribe: Boolean get() = isAvailable()
+
+    /** Turkish: balbal or Whisper; any other language needs Whisper. */
+    override fun canTranscribe(language: String): Boolean = if (language == "tr") isAvailable() else installedFiles() != null
 
     /** Another language's recognizer (a video to dub), loaded only for that job (D100). */
     private var foreign: JvmWhisperTranscriber? = null
@@ -248,9 +268,8 @@ class DesktopWhisperSpeechInput(
     }
 
     override suspend fun transcribe(samples: FloatArray): String? {
-        val paths = installedFiles() ?: return null
         return try {
-            transcribe(paths, samples)
+            transcribeTurkish(samples)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {

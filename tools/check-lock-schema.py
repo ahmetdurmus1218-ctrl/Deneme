@@ -27,6 +27,7 @@ def main(path):
     if lock.get("schemaVersion") != 1:
         errors.append("schemaVersion must be 1")
     ids = set()
+    names = {}
     for i, it in enumerate(lock.get("items", [])):
         tag = it.get("id", f"#{i}")
         for k, t in REQUIRED.items():
@@ -37,6 +38,11 @@ def main(path):
         if tag in ids:
             errors.append(f"{tag}: duplicate id")
         ids.add(tag)
+        # Every model file lies in one folder under its fileName: two entries with one name would overwrite each other.
+        fname = it.get("fileName", "").lower()
+        if fname in names:
+            errors.append(f"{tag}: fileName {fname} already used by {names[fname]}")
+        names[fname] = tag
         if it.get("kind") not in KINDS:
             errors.append(f"{tag}: unknown kind {it.get('kind')}")
         if not set(it.get("platforms", [])) <= PLATFORMS or not it.get("platforms"):

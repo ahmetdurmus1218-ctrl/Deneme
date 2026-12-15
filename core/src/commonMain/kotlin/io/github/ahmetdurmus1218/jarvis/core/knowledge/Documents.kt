@@ -5,7 +5,11 @@ import io.github.ahmetdurmus1218.jarvis.core.text.TurkishWords
 import io.github.ahmetdurmus1218.jarvis.core.tools.Tool
 import io.github.ahmetdurmus1218.jarvis.core.tools.ToolOutput
 import io.github.ahmetdurmus1218.jarvis.core.tools.Trust
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -36,19 +40,41 @@ private data class DocState(val nextId: Long = 1, val docs: List<DocInfo> = empt
 
 data class DocHit(val doc: DocInfo, val chunk: DocChunk, val score: Double)
 
+/** Meaning vectors of the pieces (D124), by "docId:ordinal", and the model that made them. */
+@Serializable
+private data class VectorState(val model: String = "", val vectors: Map<String, String> = emptyMap())
+
 /**
  * The user's own documents (PDF/TXT/MD): split into ~700-character pieces and searched with BM25.
  * Turkish words carry many suffixes, so terms are cut to their first five letters ("Ankara'nın",
  * "Ankara'da" → "ankar"), which works well for Turkish retrieval without a dictionary.
+ *
+ * With a [TextEmbedder] installed (D124) every piece also gets a meaning vector, made in the background and kept
+ * next to the index; a search then joins the word matches and the meaning matches (reciprocal rank fusion), so a
+ * question finds a passage that says the same thing in other words. Without one, search is word search alone.
  */
 class DocumentIndex(private val store: TextStore, private val clock: () -> Long) {
     private val lock = Mutex()
     private var state: DocState = load()
     private var index: InvertedIndex = InvertedIndex(state.chunks)
+    private var vectors: VectorState = loadVectors()
+    private val decoded = HashMap<String, FloatArray>()
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var fillJob: Job? = null
 
     private fun load(): DocState = store.read(FILE)?.let { runCatching { json.decodeFromString(DocState.serializer(), it) }.getOrNull() } ?: DocState()
 
     private fun save() = store.write(FILE, json.encodeToString(DocState.serializer(), state))
+
+    private fun loadVectors(): VectorState =
+        store.read(VECTORS)?.let { runCatching { json.decodeFromString(VectorState.serializer(), it) }.getOrNull() } ?: VectorState()
+
+    private fun saveVectors() = store.write(VECTORS, json.encodeToString(VectorState.serializer(), vectors))
+
+    private fun key(c: DocChunk) = "${c.docId}:${c.ordinal}"
+
+    private fun vectorOf(key: String): FloatArray? =
+        decoded[key] ?: vectors.vectors[key]?.let(MeaningVectors::decode)?.also { decoded[key] = it }
 
     fun list(): List<DocInfo> = state.docs
 
@@ -69,6 +95,7 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         )
         index = InvertedIndex(state.chunks)
         save()
+        scheduleMeaning()
         info
     }
 
@@ -77,18 +104,106 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         state = state.copy(docs = state.docs.filter { it.id != id }, chunks = state.chunks.filter { it.docId != id })
         index = InvertedIndex(state.chunks)
         save()
+        val prefix = "$id:"
+        if (vectors.vectors.keys.any { it.startsWith(prefix) }) {
+            vectors = vectors.copy(vectors = vectors.vectors.filterKeys { !it.startsWith(prefix) })
+            decoded.keys.removeAll { it.startsWith(prefix) }
+            saveVectors()
+        }
         true
     }
 
-    suspend fun search(query: String, limit: Int = 4): List<DocHit> = lock.withLock {
-        // Word analysis arrived (or changed) since the index was built: build it again, off the caller's thread.
-        if (index.version != TurkishWords.version) {
-            val chunks = state.chunks
-            index = withContext(Dispatchers.Default) { InvertedIndex(chunks) }
+    suspend fun search(query: String, limit: Int = 4): List<DocHit> {
+        val embedder = TextEmbedder.installed
+        val model = embedder?.model
+        // The question's meaning, outside the lock (a few tens of milliseconds); only when vectors of this model exist.
+        val asked = if (embedder != null && model != null && vectors.model == model && vectors.vectors.isNotEmpty() && query.isNotBlank()) {
+            withContext(Dispatchers.Default) { embedder.embed(TextEmbedder.queryPrompt(query), query = true) }
+        } else {
+            null
         }
-        val byId = state.docs.associateBy { it.id }
-        index.search(query, limit).mapNotNull { (chunk, score) -> byId[chunk.docId]?.let { DocHit(it, chunk, score) } }
+        return lock.withLock {
+            // Word analysis arrived (or changed) since the index was built: build it again, off the caller's thread.
+            if (index.version != TurkishWords.version) {
+                val chunks = state.chunks
+                index = withContext(Dispatchers.Default) { InvertedIndex(chunks) }
+            }
+            if (model != null && (vectors.model != model || vectors.vectors.size < state.chunks.size)) scheduleMeaning()
+            val byId = state.docs.associateBy { it.id }
+            val words = index.search(query, if (asked == null) limit else CANDIDATES)
+            val meaning = if (asked == null || vectors.model != model) emptyList() else withContext(Dispatchers.Default) { meaningMatches(asked) }
+            val ranked = if (meaning.isEmpty()) words else fuse(words, meaning).take(limit)
+            ranked.take(limit).mapNotNull { (chunk, score) -> byId[chunk.docId]?.let { DocHit(it, chunk, score) } }
+        }
     }
+
+    /** Pieces close in meaning to [asked]: near the best one and above [MIN_MEANING], best first. */
+    private fun meaningMatches(asked: FloatArray): List<Pair<DocChunk, Double>> {
+        val scored = state.chunks.mapNotNull { c -> vectorOf(key(c))?.let { c to MeaningVectors.cosine(asked, it) } }
+        val best = scored.maxOfOrNull { it.second } ?: return emptyList()
+        return scored.filter { it.second >= MIN_MEANING && it.second >= best - MEANING_SPREAD }
+            .sortedByDescending { it.second }.take(CANDIDATES)
+    }
+
+    /** Reciprocal rank fusion: a piece high in either list rises, one high in both rises most. */
+    private fun fuse(a: List<Pair<DocChunk, Double>>, b: List<Pair<DocChunk, Double>>): List<Pair<DocChunk, Double>> {
+        val score = LinkedHashMap<DocChunk, Double>()
+        for (list in listOf(a, b)) list.forEachIndexed { rank, (c, _) -> score[c] = (score[c] ?: 0.0) + 1.0 / (RRF_K + rank + 1) }
+        return score.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+
+    private fun scheduleMeaning() {
+        if (fillJob?.isActive == true) return
+        if (TextEmbedder.installed?.model == null) return
+        fillJob = background.launch { runCatching { fillMeaning() } }
+    }
+
+    /**
+     * Gives every piece without a vector its vector, a few at a time so search and adding are never held up.
+     * Returns how many were made. Vectors of another model are thrown away first.
+     */
+    suspend fun fillMeaning(embedder: TextEmbedder? = TextEmbedder.installed): Int {
+        val e = embedder ?: return 0
+        val model = e.model ?: return 0
+        val failed = HashSet<String>()
+        var made = 0
+        var unsaved = 0
+        while (true) {
+            val batch = lock.withLock {
+                if (vectors.model != model) {
+                    vectors = VectorState(model)
+                    decoded.clear()
+                    saveVectors()
+                }
+                val titles = state.docs.associate { it.id to it.title }
+                state.chunks.asSequence().map { key(it) to it }
+                    .filter { (k, _) -> k !in vectors.vectors && k !in failed }
+                    .take(BATCH).map { (k, c) -> Triple(k, titles[c.docId], c.text) }.toList()
+            }
+            if (batch.isEmpty()) break
+            val out = batch.map { (k, title, text) ->
+                k to e.embed(TextEmbedder.documentPrompt(title, text), query = false)?.let(MeaningVectors::shorten)
+            }
+            lock.withLock {
+                if (vectors.model != model) return made
+                val live = state.chunks.mapTo(HashSet()) { key(it) }
+                val add = HashMap<String, String>()
+                for ((k, v) in out) {
+                    if (v == null) failed += k else if (k in live) { add[k] = MeaningVectors.encode(v); decoded.remove(k) }
+                }
+                vectors = vectors.copy(vectors = vectors.vectors + add)
+                made += add.size
+                unsaved += add.size
+                if (unsaved >= SAVE_EVERY) { saveVectors(); unsaved = 0 }
+            }
+            if (out.all { it.second == null }) break   // the model is not working: stop, try again on a later search
+        }
+        if (unsaved > 0) lock.withLock { saveVectors() }
+        return made
+    }
+
+    /** How many pieces have a meaning vector (for the Models screen and tests). */
+    suspend fun meaningCount(): Int = lock.withLock { vectors.vectors.size }
 
     /** Every piece of document [id], in order (for reading a whole document). */
     suspend fun chunksOf(id: Long): List<DocChunk> = lock.withLock { state.chunks.filter { it.docId == id }.sortedBy { it.ordinal } }
@@ -111,6 +226,14 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
 
     companion object {
         const val FILE = "documents.json"
+        const val VECTORS = "documents.vectors.json"
+        private const val CANDIDATES = 30
+        private const val BATCH = 16
+        private const val SAVE_EVERY = 256
+        private const val RRF_K = 60
+        /** EmbeddingGemma 2 puts unrelated passages around 0.55, related ones from about 0.65 (probe, D124). */
+        private const val MIN_MEANING = 0.6
+        private const val MEANING_SPREAD = 0.1
         const val MAX_DOCS = 200
         const val MAX_CHUNKS = 30_000
         private val json = Json { ignoreUnknownKeys = true }

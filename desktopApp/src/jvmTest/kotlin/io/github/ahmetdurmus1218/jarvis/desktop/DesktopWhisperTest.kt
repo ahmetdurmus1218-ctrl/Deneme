@@ -112,6 +112,7 @@ class DesktopWhisperTest {
     fun missingFilesOfferTheDownload() {
         val stt = DesktopWhisperSpeechInput(DirStorage(null), ModelRegistry.bundled)
         assertEquals(false, stt.isAvailable())
-        assertEquals("stt-whisper-small", stt.ownModelGroup)
+        // Turkish hearing is offered first: balbal (D123).
+        assertEquals("stt-balbal", stt.ownModelGroup)
     }
 }

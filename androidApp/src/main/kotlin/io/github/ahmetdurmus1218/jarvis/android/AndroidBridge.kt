@@ -97,6 +97,12 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override val appVersion: String = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
     override val files: AppFiles = AndroidFiles(app)
     override val models = AndroidModelStorage(app, folderPicker = { activity?.pickFolder() }) { activity?.pickDocument() }
+
+    // Meaning search in documents (D124): used once EmbeddingGemma 2's files are installed; word search until then.
+    init {
+        io.github.ahmetdurmus1218.jarvis.core.knowledge.TextEmbedder.installed =
+            GemmaEmbedder(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
+    }
     override val downloader = GateClient(app, models)
     override val web: io.github.ahmetdurmus1218.jarvis.ui.WebGate get() = downloader
     override suspend fun pickDocument(): io.github.ahmetdurmus1218.jarvis.ui.DocumentPick {

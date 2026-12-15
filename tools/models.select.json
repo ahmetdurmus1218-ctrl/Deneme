@@ -1241,6 +1241,119 @@
         "file": "smart-turn-v3.2-cpu.onnx"
       },
       "about": "Sözünüzün bittiğini sesinizden anlar (23 dil, Türkçe dahil): Rick cümle bitince hemen cevaplar, düşünürken duraklarsanız lafınızı kesmez."
+    },
+    {
+      "id": "stt-balbal",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Türkçe ses tanıma (balbal-v2)",
+      "group": "stt-balbal",
+      "license": "balbal-community-1.1",
+      "source": {
+        "type": "hf",
+        "repo": "erayyapagci/balbal-v2",
+        "revision": "9c1deb3d0635bcd882ea4b6fcbb249c484447718",
+        "file": "onnx/model-plain.onnx",
+        "saveAs": "balbal-v2-w.onnx"
+      },
+      "about": "Türkçe konuşmanızı yazıya çevirir: Whisper'dan çok daha hızlı, Türkçede daha az hata yapar, sayıları rakamla yazar. Speech recognition by balbal-v2 (Eray Yapağcı), balbal Topluluk Lisansı 1.1 (kişisel ve ticari olmayan kullanım serbest). Powered by balbal — github.com/erayyap/balbal. Üç dosya birlikte iner (yaklaşık 195 MB). Başka diller için Whisper kullanılır."
+    },
+    {
+      "id": "stt-balbal-data",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Türkçe ses tanıma: ağırlıklar",
+      "group": "stt-balbal",
+      "license": "balbal-community-1.1",
+      "source": {
+        "type": "hf",
+        "repo": "erayyapagci/balbal-v2",
+        "revision": "9c1deb3d0635bcd882ea4b6fcbb249c484447718",
+        "file": "onnx/model-plain.onnx.data",
+        "saveAs": "balbal-v2-w.onnx_data"
+      }
+    },
+    {
+      "id": "stt-balbal-vocab",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Türkçe ses tanıma: sözcük parçaları",
+      "group": "stt-balbal",
+      "license": "balbal-community-1.1",
+      "source": {
+        "type": "hf",
+        "repo": "erayyapagci/balbal-v2",
+        "revision": "9c1deb3d0635bcd882ea4b6fcbb249c484447718",
+        "file": "tokenizer/vocab.txt",
+        "saveAs": "balbal-v2-vocab.txt"
+      }
+    },
+    {
+      "id": "embed-gemma2",
+      "kind": "embedding",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Anlamla arama (EmbeddingGemma 2)",
+      "group": "embed-gemma2",
+      "license": "apache-2.0",
+      "minRamGb": 4,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/embeddinggemma-2-ONNX",
+        "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+        "file": "onnx/model_q4.onnx",
+        "saveAs": "eg2-q4-w.onnx"
+      },
+      "about": "Belgelerinizde kelimesi kelimesine değil, anlamıyla arar: \"evin aylık ödemesi\" diye sorunca \"kira bedeli\" geçen yeri bulur (Google, Apache-2.0, 100'den fazla dil). Belgeler cihazdan çıkmaz. Üç dosya birlikte iner (yaklaşık 205 MB)."
+    },
+    {
+      "id": "embed-gemma2-data",
+      "kind": "embedding",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Anlamla arama: ağırlıklar",
+      "group": "embed-gemma2",
+      "license": "apache-2.0",
+      "minRamGb": 4,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/embeddinggemma-2-ONNX",
+        "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+        "file": "onnx/model_q4.onnx_data",
+        "saveAs": "eg2-q4-w.onnx_data"
+      }
+    },
+    {
+      "id": "embed-gemma2-tokenizer",
+      "kind": "embedding",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Anlamla arama: sözcük parçaları",
+      "group": "embed-gemma2",
+      "license": "apache-2.0",
+      "minRamGb": 4,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/embeddinggemma-2-ONNX",
+        "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+        "file": "tokenizer.json",
+        "saveAs": "embeddinggemma-2-tokenizer.json"
+      }
     }
   ]
 }

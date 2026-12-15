@@ -2454,3 +2454,69 @@ karar verilen bilgi tarafıdır:
 - **Testler:** `TurkishWordsTest` (4, sahte sözlükle kurallar ve dizinin yeniden kurulması), `ZemberekWordsTest`
   (3, gerçek Zemberek: kitap, ev, ağaç, git, yaz, bilgisayar kökleri; Türkçe harflerin geri gelmesi).
   Telefonda gerçek belgeyle doğrulanmalı.
+
+## D123 — Türkçe ses tanıma: balbal-v2 (v1.24)
+- **İstek:** GitHub listesinden 1. madde: balbal. Türkçe için eğitilmiş küçük bir ses tanıma modeli (Eray Yapağcı,
+  49 M parametre, CTC). Sesi doğrudan alır (ses ön işlemesi grafiğin içinde), her 40 ms için bir satır olasılık verir.
+- **Ölçüm (6 Türkçe kayıt, 122 kelime, PC işlemcisi):**
+  - Whisper small: kelime hata oranı %11,5; kayıt başına 3–12 sn.
+  - balbal-v2 (açgözlü CTC, dil modeli yok): sayılar yazıyla olduğu için ham hata oranı %26,2. Sayı yazımı
+    eklenince **%8,2**. Kayıt başına 0,1–0,3 sn, yani **30–50 kat hızlı**. 65 sn'lik tek kayıt 1 sn'de çözüldü.
+  - Whisper'ın hataları gerçek kelime hatası ("Esiparişinizdeki", "stockta"); balbal'ınkiler çoğunlukla tek harf.
+- **Sayılar:** balbal sayıları yazıyla verir ("on dört ekimde saat on beş otuzda"). balbal'ın kendi `itn.py`
+  dosyasının (Apache-2.0) sayı kısmı Kotlin'e aktarıldı (`SpokenNumbers`). Sonuç: "14 ekimde saat 15.30'da".
+  - "bir", "on", "yüz", "altı", "bin" tek başınayken kelime kalır. "yedi" de eklendi, çünkü "yemeğini yedi" de olabilir.
+  - "biri", "onu", "ona" yalnız "saat" ya da "ayın"dan sonra sayı olur. "yüzde yirmi" ise "%20" olur.
+  - Bizim eklememiz: saat sözünden sonra gelen iki sayı birleşir ("saat 15 30'da" → "15.30'da").
+  - Aktarılmayanlar: e-posta adresleri, harf harf kısaltmalar, özel isim kesme işareti, araba model adları.
+- **Uzun kayıt:** 30 sn'yi aşan kayıt 30 sn'lik, 10 sn üst üste binen pencerelerle okunur. Her pencere üst üste
+  binen kısmın ortasına kadar sayılır. 40 ms'lik satırlar sabit ızgarada durduğu için birleşim yerinde boşluk ya da
+  tekrar olmaz (yazarın ayarı). 482 MB'lık KenLM dil modeli alınmadı; açgözlü çözüm yeterince iyi.
+- **Dosya adı:** Grafik ağırlık dosyasını "model-plain.onnx.data" diye anar. `.data` uzantısı indirme izin
+  listesinde yok ve eklenmedi.
+  - Dosya `balbal-v2-w.onnx_data` adıyla saklanır (izinli uzantı, aynı uzunlukta ad).
+  - Grafiğin içindeki ad yüklemeden önce bellekte aynı uzunluktaki yeni adla değiştirilir (`OnnxWeights`).
+    Grafik bellekten yüklenir, ONNX Runtime'a ağırlıkların klasörü söylenir.
+  - Diskteki dosyanın SHA-256'sı kilitteki gibi kalır.
+- **Kullanım:** Türkçe konuşma (mikrofon, eller serbest dinleme, Türkçe video/ses dosyaları) balbal kuruluysa
+  balbal'a gider. Whisper ise kurulu olduğunda yedek olarak ve başka dillerde (dublaj) kullanılır.
+  - Kurulum sihirbazının önerdiği pakette Whisper'ın yerini balbal aldı (195 MB'a karşı ~250 MB).
+  - Whisper Modeller ekranında duruyor. Türkçe dışı bir video istenip Whisper yoksa Rick bunu söyler.
+- **Lisans:** balbal Topluluk Lisansı 1.1. Kişisel, araştırma ve ticari olmayan kullanım serbest.
+  - Rick modeli kendisi dağıtmaz; kullanıcı onayıyla Hugging Face'ten indirir.
+  - İstenen atıf ("Speech recognition by balbal-v2 (Eray Yapağcı)", "Powered by balbal") modelin bilgi kartında
+    ve README'de yer alıyor.
+  - Kodlayıcı NVIDIA stt_en_conformer_ctc_small'dan (CC BY 4.0) türetilmiş; README'de belirtildi.
+- **Testler:** `SpokenNumbersTest` (5), `MeaningSearchTest` içinde uzun kayıt pencereleri ve ad değiştirme. Elle
+  çalıştırılan `SpeechCompareProbe` Whisper ile karşılaştırır. Telefonda gerçek sesle denenmeli.
+
+## D124 — Belgelerde anlamla arama: EmbeddingGemma 2 (v1.24)
+- **İstek:** GitHub listesinden 2. madde. Belge araması (BM25) yalnız ortak kelime bulur. "Evin aylık ödemesi ne
+  kadar?" sorusu "kira bedeli" geçen yeri bulamıyordu.
+- **Model:** `onnx-community/embeddinggemma-2-ONNX` (Google, Apache-2.0, kilitsiz), 4 bit `model_q4` (175 MB) ve
+  `tokenizer.json` (32 MB). 768 sayılık vektör verir; ilk 256'sı kullanılır (model böyle eğitildi), her sayı
+  bir bayt, vektör başına bir ölçek.
+- **Ölçüm (PC işlemcisi, 2 iş parçacığı):**
+  - Parça başına 40–75 ms.
+  - Dört Türkçe sorunun üçünde doğru belge açık farkla ilk sırada. Dördüncüde doğru belge ikinci sırada ve ilk
+    sıradaki de konuyla ilgili.
+  - Türkçe soru İngilizce belgeyi de buluyor (0,78).
+- **Sözcük parçaları:** Gemma'nın tokenizer'ı Kotlin'de yazıldı (`GemmaTokenizer`).
+  - `tokenizer.model` (`.model` uzantısı izin listesinde yok) yerine `tokenizer.json` okunur.
+  - Bir parçanın önceliği onu yapan ilk birleştirmenin sırasıdır. Hugging Face `tokenizers` ile Türkçe, İngilizce,
+    emoji ve sayı içeren örneklerde birebir aynı sonucu veriyor (`GemmaTokenizerProbe`).
+  - Metindeki "<bos>" gibi yazılar özel işarete dönüşmez; belge içinden kontrol işareti sokulamaz.
+- **Arama:** Her parça arka planda vektöre çevrilir, 16'şar 16'şar. Vektörler belge diziniyle birlikte şifreli
+  dosyalarda durur (`documents.vectors.json`).
+  - Soru da vektöre çevrilir. Kelime sonuçları ile anlam sonuçları sıra birleştirmesiyle (RRF) karışır.
+  - Anlam tarafında yalnız en iyiye yakın (0,1 içinde) ve 0,6'nın üstündeki parçalar alınır. Böylece ilgisiz
+    belge "kaynak" diye gelmez ("Bu bilgi kütüphanemde yok" kuralı korunur).
+  - Model kurulu değilse ya da hata verirse arama eskisi gibi yalnız kelimeyle yapılır.
+  - Model değişirse eski vektörler atılıp yeniden yapılır. Belge silinince vektörleri de silinir.
+- **Bellek:** Model ilk aramada yüklenir, iki dakika kullanılmazsa bırakılır.
+- **Ağırlık dosyası:** balbal gibi, aynı uzunlukta adla saklanır (`eg2-q4-w.onnx_data`). Grafiğin içindeki ad
+  bellekte değiştirilir (D123).
+- **Kilit kontrolü:** `check-lock-schema.py` artık iki öğenin aynı dosya adını kullanmasını reddediyor. Bütün model
+  dosyaları tek klasörde durur; aynı ad birbirinin üstüne yazardı.
+- **Testler:** `MeaningSearchTest` (6): başka kelimelerle söyleneni bulma, ilgisizi getirmeme, vektörlerin
+  saklanması ve belgeyle silinmesi, model değişimi, model yokken hiç çağrılmaması, küçültülmüş vektörün yönü.

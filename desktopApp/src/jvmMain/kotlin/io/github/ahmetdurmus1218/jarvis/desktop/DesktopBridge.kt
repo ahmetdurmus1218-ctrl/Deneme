@@ -152,6 +152,12 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)
     override val files: AppFiles = DesktopFiles(File(root, "app"))
     override val models: ModelStorage = DesktopModelStorage(File(root, "models"), partial)
+
+    // Meaning search in documents (D124): used once EmbeddingGemma 2's files are installed; word search until then.
+    init {
+        io.github.ahmetdurmus1218.jarvis.core.knowledge.TextEmbedder.installed =
+            GemmaEmbedder(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
+    }
     /** Words → a picture: sd.cpp on the graphics card (D71), else ONNX on the CPU (D69). */
     override val media = DesktopMedia(models, File(root, "bin"))
     /** Files the user gives: sound, MP4, subtitles, slides, dubs (D100). */
