@@ -2299,3 +2299,21 @@ karar verilen bilgi tarafıdır:
 - **Platform:** ZIP açma `expect/actual` (`unzipParts`), telefonda ve PC'de aynı `java.util.zip` kodu. Belge ekleme
   (Belgelerim) ve dosya verme aynı okuyucuyu kullanır; PC'nin dosya penceresi yeni biçimleri gösterir.
 - **Testler:** `DocTextFormatsTest` (Word, Excel, PowerPoint, OpenDocument, RTF, HTML, UTF-16, ZIP bombası, eski biçim).
+
+## D115 — "Ekrana bak" telefonda da (v1.24)
+
+- **İstek:** Mika'daki "bu ekran hakkında sor" fikri. PC'de "Ekranı göster" düğmesi vardı; telefonda yoktu ve sesle
+  ("ekrana bak, buna ne yazayım?") hiçbir yerde istenemiyordu.
+- **Karar:** Telefonda Android'in kendi ekran paylaşma (MediaProjection) izni, **her seferinde** sorulur. Erişilebilirlik
+  servisine (`RickAccessibility`) ekran okuma yetkisi verilmedi: o servis bilerek ekranı okumuyor (D48); ona bu yetkiyi
+  vermek Rick'e sürekli ve sessiz bir ekran erişimi açardı.
+  - `ScreenConsentActivity` izni sorar; evet denirse `ScreenCaptureService` (tür: mediaProjection, Android 14 kuralı)
+    tek kare alır, paylaşımı hemen durdurur. Kare yalnız bellekte kalır, telefondaki modele gider, kaydedilmez.
+  - Rick'in kendi penceresi öndeyse kare alınırken bir anlığına geri çekilir (arkadaki uygulama görünsün), sonra döner.
+    Yüzen Rick'ten sesle istenince doğrudan o anki uygulamaya bakılır.
+  - Ekranını gizleyen uygulamalar (bankalar, `FLAG_SECURE`) siyah kare verir: Rick "bakamadım" der, siyah kareyi modele vermez.
+- **Sesle:** `ScreenAsk` (`:core`) "ekrana bak", "ekranımda ne var", "bu ekrandaki yazıyı çevir" gibi cümleleri tanır;
+  "ana ekran", "ekran parlaklığı", "ekranı kapat", "ekran görüntüsü al" gibi cümleleri ayırır. Yalnız "ekrana bak"
+  denirse "Ekranda ne var? Kısaca anlat." sorulur; fazlası kullanıcının kendi sorusu olarak gider.
+- **Testler:** `ScreenAskTest`; `JarvisControllerTest.ekranaBakTakesALookOnlyWhereTheScreenCanBeSeen`. Android'deki gerçek
+  izin ve kare alma emülatörde değil telefonda doğrulanmalı.

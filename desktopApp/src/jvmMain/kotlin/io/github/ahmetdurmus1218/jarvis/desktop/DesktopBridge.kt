@@ -236,6 +236,8 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     }
     override suspend fun pickDocument(): io.github.ahmetdurmus1218.jarvis.ui.DocumentPick = DesktopDocuments.pick()
     override suspend fun screenshotJpeg(): ByteArray? = DesktopVision.screenshot()
+
+    override val seesScreen: Boolean get() = true
     override suspend fun pickImageJpeg(): ByteArray? = DesktopVision.pickImage()
 
     /** The offline library (Wikipedia and the other books) through local kiwix-serve, once installed. */

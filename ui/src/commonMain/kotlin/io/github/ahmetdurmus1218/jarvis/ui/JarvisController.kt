@@ -908,6 +908,33 @@ class JarvisController(
     fun searchChats(query: String): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> = chats?.search(query).orEmpty()
 
     /**
+     * "Ekrana bak, buna ne yazayım?" (D115): a picture of the screen (on the phone after Android's per-use
+     * question, of the app behind Rick), then the question about it. False when [text] is not such a request.
+     */
+    private fun screenLook(text: String): Boolean {
+        if (!bridge.seesScreen) return false
+        val question = io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.parse(text) ?: return false
+        scope.launch {
+            _partial.value = "👀 Ekrana bakıyorum…"
+            val jpeg = runCatching { bridge.screenshotJpeg() }.getOrNull()
+            _partial.value = ""
+            if (jpeg != null) {
+                askAboutImage(question, jpeg)
+            } else {
+                val said = if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) {
+                    "Ekrana bakamadım: izin verilmedi ya da o uygulama ekranını gizliyor (bankalar gibi)."
+                } else {
+                    "Ekrana bakamadım."
+                }
+                val id = nextId++
+                _turns.value = _turns.value + Turn(id, "👀 $text", scenes = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(said))), done = true)
+                say(said)
+            }
+        }
+        return true
+    }
+
+    /**
      * A question about a picture (camera snapshot, screenshot, image file). Shown as a normal turn;
      * the picture itself is not kept.
      */
@@ -1371,6 +1398,7 @@ class JarvisController(
         if (cloneConsentAnswer(clean)) return
         if (learnedVoiceCommand(clean)) return
         if (fileRequest(clean)) return
+        if (screenLook(clean)) return
         if (musicCommand(clean)) return
         // "geri", "ana ekran", "aşağı kaydır": move around without a new answer covering the screen.
         when (val nav = io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter.route(clean)) {

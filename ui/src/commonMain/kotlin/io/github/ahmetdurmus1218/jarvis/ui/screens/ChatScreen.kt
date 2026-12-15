@@ -120,6 +120,8 @@ class VisionActions(
     val screenshot: suspend () -> ByteArray?,
     val pickImage: suspend () -> ByteArray?,
     val desktop: Boolean,
+    /** "Ekrana bak" works here (the PC's screenshot, the phone's per-use screen share, D115). */
+    val seesScreen: Boolean = desktop,
     /** A video or sound file to ask about (D81); null where the device cannot read one. */
     val pickMedia: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.media.MediaClip?)? = null,
 )
@@ -480,8 +482,11 @@ private fun VisionButton(vision: VisionActions, typed: String, controller: Jarvi
             RickIconView(RickIcon.CAMERA, JarvisColors.Cyan, size = 22.dp)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (vision.desktop) {
-                DropdownMenuItem(text = { Text("Ekranı göster") }, onClick = { menu = false; ask("Ekranda ne var? Kısaca anlat.", vision.screenshot) })
+            if (vision.seesScreen) {
+                DropdownMenuItem(
+                    text = { Text(if (vision.desktop) "Ekranı göster" else "👀 Ekrana bak (arkadaki uygulama)") },
+                    onClick = { menu = false; ask(io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.DEFAULT_QUESTION, vision.screenshot) },
+                )
             }
             DropdownMenuItem(text = { Text("Resim seç") }, onClick = { menu = false; ask(QUESTION_WHAT, vision.pickImage) })
             DropdownMenuItem(text = { Text("☕ Kahve falı (fincan fotoğrafı)") }, onClick = { menu = false; ask(QUESTION_FORTUNE, vision.pickImage) })

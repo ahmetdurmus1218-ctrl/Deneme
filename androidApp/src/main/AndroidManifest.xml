@@ -35,6 +35,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Rick in the notification bar (D95): its answers are heard with the window away. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- "Ekrana bak" (D115): one frame after Android's own per-use screen-share question. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Keeps the CPU (never the screen) on while a picture or a program is made with the screen off (D92). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -102,6 +104,17 @@
             </intent-filter>
         </activity>
 
+        <!-- "Ekrana bak" (D115): Android asks every time; one frame, kept in memory, then the share stops. -->
+        <activity
+            android:name=".android.ScreenConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".android.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".android.BubbleService"
             android:exported="false"

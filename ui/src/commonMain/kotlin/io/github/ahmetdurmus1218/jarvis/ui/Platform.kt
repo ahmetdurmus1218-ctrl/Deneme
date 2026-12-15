@@ -106,8 +106,14 @@ interface PlatformBridge {
     /** Rick floating over other apps (Android); null where there is none. */
     val floating: FloatingRick? get() = null
 
-    /** A screenshot of this screen as JPEG (the PC), for "ekranda ne var / ekranı oku". */
+    /**
+     * A picture of the screen as JPEG, for "ekranda ne var / ekrana bak" (D115). The PC takes a screenshot; the
+     * phone asks Android's per-use screen-share question and shows the app behind Rick. Null if not possible.
+     */
     suspend fun screenshotJpeg(): ByteArray? = null
+
+    /** True where [screenshotJpeg] can work, so "ekrana bak" is routed to it. */
+    val seesScreen: Boolean get() = false
 
     /** An image file picked by the user, as JPEG; null if cancelled or unsupported. */
     suspend fun pickImageJpeg(): ByteArray? = null

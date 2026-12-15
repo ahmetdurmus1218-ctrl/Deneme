@@ -173,6 +173,11 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         context = app,
     )
 
+    /** "Ekrana bak" (D115): Android asks each time; one frame of the app behind Rick, not saved. */
+    override suspend fun screenshotJpeg(): ByteArray? = ScreenGrab.capture(app, this)
+
+    override val seesScreen: Boolean get() = true
+
     /** A photo from the phone's gallery (coffee cup, bookshelf), scaled down and re-encoded as JPEG. */
     override suspend fun pickImageJpeg(): ByteArray? {
         val uri = activity?.pickImage() ?: return null

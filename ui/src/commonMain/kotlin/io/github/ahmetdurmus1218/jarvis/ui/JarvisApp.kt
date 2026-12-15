@@ -626,7 +626,9 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📄", "Belge ekle", "PDF, Word, Excel, PowerPoint: Rick onlara dayanarak cevaplar", favourite = true) { tab = Tab.SETTINGS; settingsPage = SettingsPage.DOCS },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🆘", "Acil durum", "112 ve ilk yardım, internetsiz", urgent = true) { emergencyOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖼", "Resim seç", "Bir fotoğrafı Rick'e sorun") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, graph.bridge::pickImageJpeg) },
-            if (phone) null else io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖥", "Ekranı göster", "Ekranda ne var, Rick anlatsın") { ask("Ekranda ne var? Kısaca anlat.", graph.bridge::screenshotJpeg) },
+            if (!graph.bridge.seesScreen) null
+            else if (phone) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("👀", "Ekrana bak", "Arkadaki uygulamanın ekranı: Android her seferinde izin sorar") { ask(io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.DEFAULT_QUESTION, graph.bridge::screenshotJpeg) }
+            else io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖥", "Ekranı göster", "Ekranda ne var, Rick anlatsın") { ask(io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.DEFAULT_QUESTION, graph.bridge::screenshotJpeg) },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☕", "Kahve falı", "Fincan fotoğrafını seçin") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_FORTUNE, graph.bridge::pickImageJpeg) },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☀", "Günlük brifing", "Günün özeti, yapılacaklar") { tab = Tab.RICK; controller.send("Rick, brifing ver") },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✅", "Yapılacaklar", "Listeniz; \"not al\" demeniz yeter") { todoOpen = true },
@@ -740,6 +742,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                 pickImage = { graph.bridge.pickImageJpeg() },
                                 // The PC has no live camera: it shows the screen or an image instead.
                                 desktop = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP,
+                                seesScreen = graph.bridge.seesScreen,
                                 pickMedia = pickMedia,
                             )
                             val chat: @Composable () -> Unit = {

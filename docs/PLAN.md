@@ -321,6 +321,6 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 
 - [ ] **v1.24 — videolardan ve GitHub taramasından gelenler (kullanıcının onayı, 2026-12-15)**
   - [x] Word, Excel, PowerPoint, OpenDocument, RTF ve HTML belgeleri okunur; eski hata (docx içi anlamsız yazı) düzeldi (D114).
-  - [ ] Telefonda "Bu ekran hakkında sor" (PC'de zaten var).
+  - [x] "Ekrana bak": telefonda da (her seferinde Android'in ekran paylaşma izni, tek kare, kaydedilmez); sesle de istenir (D115).
   - [ ] Eski sohbetleri hatırlama (claude-mem fikri: biten sohbetin kısa özeti, gerektiğinde getirilir).
   - [ ] Güvenlik denetimi (Cloudflare security-audit yöntemi), doğrulanan açıklar testleriyle düzeltilir.

@@ -145,6 +145,11 @@ class JarvisControllerTest {
             override fun keepUnverified(tempPath: String, fileName: String) {}
             override suspend fun pickAndImport(): ImportOutcome = ImportOutcome.Cancelled
         }
+        var sees = false
+        var screen: ByteArray? = null
+        var looks = 0
+        override val seesScreen: Boolean get() = sees
+        override suspend fun screenshotJpeg(): ByteArray? { looks++; return screen }
         override suspend fun execute(command: QuickCommand): String? {
             executed += command
             return if (command is QuickCommand.OpenApp) "\"${command.appName}\" adında bir uygulama bulamadım" else null
@@ -1081,6 +1086,38 @@ class JarvisControllerTest {
         val text = lastMessages.joinToString("\n") { it.content }
         assertTrue("Pamuk" in text, "the summary goes to the model")
         assertTrue("Soru 8" in text)
+        scope.cancel()
+    }
+
+    @Test
+    fun ekranaBakTakesALookOnlyWhereTheScreenCanBeSeen() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, _) = setup(scope = scope)
+        // Where the screen cannot be seen, the sentence is an ordinary question.
+        c.send("Ekrana bak")
+        advanceUntilIdle()
+        assertEquals(0, bridge.looks)
+
+        // Seen, but the user said no (or a bank app hid its screen): Rick says so, nothing is asked.
+        bridge.sees = true
+        c.send("Ekrana bak, bu mesaja ne yazayım?")
+        advanceUntilIdle()
+        assertEquals(1, bridge.looks)
+        val refused = c.turns.value.last()
+        assertTrue(refused.user.startsWith("👀"))
+        assertTrue("bakamadım" in refused.scenes.joinToString { it.sahne.ses }, refused.toString())
+
+        // A picture: the question goes with it, as a picture question.
+        bridge.screen = byteArrayOf(1, 2, 3)
+        c.send("ekranımda ne var")
+        advanceUntilIdle()
+        assertEquals(2, bridge.looks)
+        assertEquals("📷 " + io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.DEFAULT_QUESTION, c.turns.value.last().user)
+
+        // Phone settings talk is not a look.
+        c.send("ekran parlaklığını artır")
+        advanceUntilIdle()
+        assertEquals(2, bridge.looks)
         scope.cancel()
     }
 }
