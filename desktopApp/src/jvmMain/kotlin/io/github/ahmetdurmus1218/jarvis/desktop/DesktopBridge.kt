@@ -137,6 +137,7 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         runCatching {
             io.github.ahmetdurmus1218.jarvis.desktop.workshop.DesktopBox(
                 io.github.ahmetdurmus1218.jarvis.desktop.workshop.BoxServer(), DesktopStudioSurface.supported(),
+                io.github.ahmetdurmus1218.jarvis.desktop.workshop.WindowsAppExporter(java.io.File(dataDir(), "Programlar")),
             )
         }.getOrNull()
     }

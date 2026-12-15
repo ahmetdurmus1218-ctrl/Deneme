@@ -306,7 +306,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [ ] Ses klonlama (Chatterbox, izin kuralıyla) — şimdilik gereken modeli söyler.
   - [ ] Dudak senkronu (Wav2Lip, PC) — şimdilik gereken modeli söyler.
   - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).
-  - [ ] Programdan APK ve MSI (atölye projeleri).
+  - [x] Programdan APK (telefonda yapılır, imzalı) ve Windows uygulaması (PC, kısayolla; MSI yerine, D108).
   - [ ] Gece kendini eğitme (PC, varsayılan kapalı, düğmeyle; kayıtlı sohbetlerden, yalnız cihazda).
   - [x] Emülatör: Stüdyo'nun 3D çizimi ekranda boş görünüyordu (D105): boyut değişince geç gelen kare yeni çizimin
     yerine geçiyordu; kareler artık numaralı. Emülatör testi Stüdyo'yu internet gerektiren adımlardan önce dener.

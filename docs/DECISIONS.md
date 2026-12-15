@@ -2102,3 +2102,33 @@ Emülatör testinde Stüdyo'da ev istenince Rick kapandı (ana ekran). Kayıt:
   `stopService` ile değil, servise "tutacak iş yok" diyen bir istekle yapılır: servis önce ön plana geçer, sonra
   bildirimi kaldırıp kendini kapatır. Başlatılmamış servise durdurma isteği gönderilmez.
 
+## D108 — Atölye programından APK (telefon) ve Windows uygulaması (PC), internetsiz (v1.23.0)
+
+İstek: "yapılanı istersem APK ve MSI olarak alayım". Plan (v1.23) iş akışını GitHub Actions'ta çalıştırmaktı; bu,
+GitHub bağlantısını (v1.22, henüz yok) ve internet gerektirirdi. Bunun yerine ikisi de cihazda, internetsiz yapılır.
+
+- **Telefon: APK.** Depoda küçük bir kabuk uygulama var (`:appshell`, düz Java, ~13 KB): programın dosyalarını
+  `assets/app` içinden `https://app.rick.local/` adresiyle bir WebView'da gösterir. Bu ad ağa hiç çıkmaz; kabukta
+  INTERNET izni yok, başka her adrese "bulunamadı" denir. Kabuk CI'da imzasız derlenir ve Rick'in içine
+  `assets/appshell/shell.apk` olarak konur. "📦 APK yap" deyince `:packager`:
+  - programı içine koyar;
+  - derlenmiş manifestteki yer tutucu paket adını ve adı değiştirir (yalnız dize havuzu yeniden yazılır);
+  - APK'yı imzalar (Google'ın apksig kütüphanesi, v3 imza).
+  Paket adı proje kimliğinden türer: aynı programın yeni APK'sı güncelleme olarak kurulur. İmza anahtarı (RSA
+  3072, kendinden imzalı sertifika) telefonda bir kez üretilir. Rick'in yedeklenmeyen klasöründe, Android
+  Keystore'daki bir anahtarla şifreli durur; cihazdan çıkmaz. APK İndirilenler/Rick'e kaydedilir. Kullanıcı
+  Dosyalar'dan dokunup kurar; Rick'e paket kurma izni eklenmedi. Rick .apk indirmez; bu APK cihazda yapılır.
+- **PC: Windows uygulaması, MSI değil.** MSI yapmak WiX araç takımını ister; kullanıcının bilgisayarında yok, onu
+  indirmek de internet ister. "🪟 Windows uygulaması yap" programı `%LOCALAPPDATA%\Rick\Programlar\<ad>` klasörüne
+  yazar ve masaüstüne, Başlat menüsüne (Rick Programları) kısayol koyar. Kısayol programı Edge'in uygulama
+  penceresinde açar (`--app`); Edge her Windows 10/11'de var, yoksa varsayılan tarayıcı açılır. Kısayolu
+  Windows'un kendi kabuk nesnesi yapar (PowerShell). Yollar komuta yazılmaz, değişkenle verilir.
+- **İçerik.** Program, kontrollerden geçtiği haliyle girer: index.html, CSS ve JS içine gömülü. Atölye kutusunun
+  ağ kuralı (`connect-src 'none'`) sayfaya yazılır: uygulama da internete çıkamaz. Testler girmez. Python programları
+  şimdilik dışarıda: 13 MB'lık çalışma ortamını taşımaları gerekir.
+- **Test.** JVM testleri gerçek kabukla APK yapar. Kontrol edilenler: imza (apksig), paket adı ve Türkçe ad
+  (aapt2), izin yok, program içeride; resmi `apksigner` ve `zipalign` ile de denendi. Emülatör testinde Rick bir
+  örnek programdan iki APK yapar; ikisi aynı anahtarla imzalı olmalı. Test ilk APK'yı kurar ve açar, ekranda
+  "Program çalışıyor: 42" görür, INTERNET izni olmadığını denetler. Windows testi kısayolun Başlat menüsünde
+  oluştuğunu denetler.
+

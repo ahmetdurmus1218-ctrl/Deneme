@@ -795,6 +795,39 @@ def handoff():
     check_no_crash()
 
 
+def reopen_kale():
+    """`am instrument` force-stops the app; open it again, as a user would."""
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    wait_for(lambda n: menu_button(n) or label(n) == "Sonra kur", "app open again after the probe")
+    skip = next((n for n in nodes(dump()) if label(n) == "Sonra kur"), None)
+    if skip is not None:
+        tap(skip)
+
+
+def app_export():
+    """v1.23: a finished web program becomes an APK on the phone; it installs, opens and runs, with no permission."""
+    adb("install", "-r", find_apk(APK_DIR, "androidApp-release-androidTest.apk"))
+    out = adb("shell", "am", "instrument", "-w", "-e", "probe", "app", PROBES, check=False)
+    print(out)
+    if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+        raise SystemExit("APK from a workshop program: probe failed")
+    apk = re.search(r"INSTRUMENTATION_RESULT: apk=(.+)", out).group(1).strip()
+    pkg = re.search(r"INSTRUMENTATION_RESULT: package=(\S+)", out).group(1)
+    adb("pull", apk, "made.apk")
+    adb("install", "-r", "made.apk")
+    info = adb("shell", "dumpsys", "package", pkg, check=False)
+    if "android.permission.INTERNET" in info:
+        raise SystemExit("the program's APK must not have INTERNET")
+    adb("shell", "am", "start", "-W", "-n", f"{pkg}/io.github.ahmetdurmus1218.rickapp.ShellActivity")
+    wait_for(text_has("Program çalışıyor: 42"), "the program running in its own app", timeout=40)
+    shot("40-apk-program")
+    if pkg not in adb("shell", "dumpsys", "activity", "activities", check=False):
+        raise SystemExit("the program's app is not on screen")
+    adb("uninstall", pkg, check=False)
+    check_no_crash()
+    reopen_kale()
+
+
 def floating_rick():
     adb("shell", "appops", "set", KALE, "SYSTEM_ALERT_WINDOW", "allow")
     open_tab("Görünüm")
@@ -872,6 +905,7 @@ FIRST_STEPS = {
     "studio": ("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch",
                lambda: studio_on_screen()),
     "handoff": ("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged", lambda: handoff()),
+    "app": ("APK from a workshop program (v1.23): made on the phone, installed, opened, no permission", lambda: app_export()),
     "floating": ("floating Rick: overlay permission → Settings toggle → face over the home screen → tap / hold", lambda: floating_rick()),
 }
 
@@ -889,8 +923,13 @@ def read_first():
     return keys
 
 
+APK_DIR = "apks"
+
+
 def main():
+    global APK_DIR
     apk_dir = sys.argv[1]
+    APK_DIR = apk_dir
     download = "--download" in sys.argv
 
     step("install")
@@ -960,12 +999,11 @@ def main():
     print(out)
     if "INSTRUMENTATION_RESULT: result=PASS" not in out:
         raise SystemExit("file jobs probe failed")
-    # `am instrument` force-stops the app first; open it again, as a user would.
-    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-    wait_for(lambda n: menu_button(n) or label(n) == "Sonra kur", "app open again after the probe")
-    skip = next((n for n in nodes(dump()) if label(n) == "Sonra kur"), None)
-    if skip is not None:
-        tap(skip)
+    reopen_kale()
+
+    if "app" not in first_steps:
+        step(FIRST_STEPS["app"][0])
+        app_export()
 
     # Before the steps that need the internet, so a slow download never hides how the Studio does.
     if "studio" not in first_steps:

@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.ui.workshop
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -201,9 +202,29 @@ private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopB
     var change by remember(p.id) { mutableStateOf("") }
     var reloads by remember(p.id) { mutableStateOf(0) }
     val written by model.written.collectAsState()
+    var exported by remember(p.id) { mutableStateOf<String?>(null) }
+    var exporting by remember(p.id) { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Header(p.title, p.language.label, onBack)
         StatusCard(model, p, written)
+        // v1.23: the finished program as an app of its own (APK on the phone, Windows app on the PC).
+        val exportLabel = box?.exportLabel
+        if (exportLabel != null && p.files.isNotEmpty() && !p.stage.working) {
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Chip(if (exporting) "Uygulama yapılıyor…" else exportLabel, false) {
+                    if (exporting) return@Chip
+                    val why = io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopExport.problem(p)
+                    if (why != null) { exported = why; return@Chip }
+                    exporting = true
+                    scope.launch {
+                        exported = runCatching { box.exportApp(p) }.getOrElse { "Uygulama yapılamadı: ${it.message}" }
+                        exporting = false
+                    }
+                }
+            }
+            exported?.let { Text(it, color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             View.entries.forEach { v -> Chip(v.title, view == v) { view = v } }
             Spacer(Modifier.weight(1f))

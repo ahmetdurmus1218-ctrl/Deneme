@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "jarvis"
 
-include(":core", ":ui", ":androidApp", ":gate", ":desktopApp")
+include(":core", ":ui", ":androidApp", ":gate", ":desktopApp", ":appshell", ":packager")

@@ -29,6 +29,11 @@ import kotlinx.coroutines.withContext
 class AndroidBox(private val context: Context) : WorkshopBoxPlatform {
     override val host: BoxHost = Host()
 
+    override val exportLabel: String get() = "📦 APK yap"
+
+    override suspend fun exportApp(project: io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject): String =
+        AppExporter(context.applicationContext).export(project)
+
     private inner class Host : BoxHost {
         private var view: WebView? = null
 

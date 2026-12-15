@@ -55,6 +55,7 @@ class Probes : Instrumentation() {
                 "piper" -> piper(out)
                 "yazgi" -> yazgi(out)
                 "files" -> files(out)
+                "app" -> app(out)
                 else -> error("unknown probe $probe")
             }
         } catch (t: Throwable) {
@@ -116,6 +117,46 @@ class Probes : Instrumentation() {
      * voice is made first, then given back as the user's file to every job; each result is opened again
      * and its tracks and length checked.
      */
+    /**
+     * app (v1.23): a finished web program becomes an APK on the phone, twice; both are signed with the same
+     * key (kept between runs), ask for no permission, and carry the program. The smoke test then installs
+     * the first one and opens it.
+     */
+    private fun app(out: Bundle): Boolean = runBlocking {
+        val app = targetContext
+        val project = io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject(
+            id = "probe-app", title = "Rick APK testi", request = "test", language = io.github.ahmetdurmus1218.jarvis.core.workshop.CodeLanguage.WEB,
+            files = listOf(
+                io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("index.html", "<!doctype html><html><head><title>Test</title></head><body><h1 id=t>Rick APK testi</h1><p id=n>0</p><script src=\"app.js\"></script></body></html>"),
+                io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("app.js", "document.getElementById('n').textContent = 'Program çalışıyor: ' + (6 * 7);"),
+                io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("tests.js", ""),
+            ),
+            stage = io.github.ahmetdurmus1218.jarvis.core.workshop.Stage.READY,
+        )
+        val exporter = io.github.ahmetdurmus1218.jarvis.android.AppExporter(app)
+        val t = System.nanoTime()
+        val first = exporter.export(project)
+        out.putString("first_ms", ((System.nanoTime() - t) / 1_000_000).toString())
+        val second = exporter.export(project)
+        out.putString("first", first)
+        out.putString("second", second)
+        fun path(line: String) = Regex("İndirilenler/Rick/([^\\s].*?\\.apk)").find(line)?.groupValues?.get(1)?.let { "/sdcard/Download/Rick/$it" }
+        val a = path(first) ?: error("no APK: $first")
+        val b = path(second) ?: error("no APK: $second")
+        out.putString("apk", a)
+        val pm = app.packageManager
+        fun info(p: String) = pm.getPackageArchiveInfo(p, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES or android.content.pm.PackageManager.GET_PERMISSIONS)
+            ?: error("Android cannot read $p")
+        val ia = info(a); val ib = info(b)
+        val sa = ia.signingInfo?.apkContentsSigners?.toList().orEmpty()
+        val sb = ib.signingInfo?.apkContentsSigners?.toList().orEmpty()
+        out.putString("package", ia.packageName)
+        out.putString("permissions", ia.requestedPermissions?.joinToString().orEmpty())
+        out.putString("same_key", (sa.isNotEmpty() && sa == sb).toString())
+        sa.isNotEmpty() && sa == sb && ia.packageName == io.github.ahmetdurmus1218.jarvis.packager.AppPackager.packageNameFor("probe-app") &&
+            ia.requestedPermissions.isNullOrEmpty()
+    }
+
     private fun files(out: Bundle): Boolean = runBlocking {
         val app = targetContext
         val dir = File(app.cacheDir, "files-probe").apply { deleteRecursively(); mkdirs() }

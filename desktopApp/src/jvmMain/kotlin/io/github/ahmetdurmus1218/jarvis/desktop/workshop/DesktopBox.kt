@@ -25,8 +25,13 @@ import javax.swing.JWindow
  * window and gets no camera or microphone. Checks run in a WebView inside a small window kept off the
  * screen, so they go on while Rick's own window is hidden in the tray.
  */
-class DesktopBox(private val server: BoxServer, private val supported: Boolean) : WorkshopBoxPlatform {
+class DesktopBox(private val server: BoxServer, private val supported: Boolean, private val apps: WindowsAppExporter? = null) : WorkshopBoxPlatform {
     override val host: BoxHost = Host()
+
+    override val exportLabel: String? get() = apps?.let { "🪟 Windows uygulaması yap" }
+
+    override suspend fun exportApp(project: io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject): String =
+        apps?.export(project) ?: "Bu bilgisayarda uygulama yapılamıyor."
 
     private inner class Host : BoxHost {
         private var window: JWindow? = null

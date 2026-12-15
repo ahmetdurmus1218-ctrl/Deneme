@@ -83,11 +83,11 @@ jobs:
           path: ${{ runner.temp }}/whisper
           key: voice-files-${{ hashFiles('models.lock.json') }}
       - run: python3 tools/fetch-models.py "$RUNNER_TEMP/whisper" stt-whisper-small tts-piper-tr
-      - name: Unit tests (core, ui, desktop incl. UI walkthrough, gate)
+      - name: Unit tests (core, ui, desktop incl. UI walkthrough, gate, APK maker)
         env:
           JARVIS_WHISPER_DIR: ${{ runner.temp }}/whisper
           JARVIS_PIPER_ARCHIVE: ${{ runner.temp }}/whisper/vits-piper-tr_TR-dfki-medium.tar.bz2
-        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest :desktopApp:jvmTest :gate:testDebugUnitTest
+        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest :desktopApp:jvmTest :gate:testDebugUnitTest :packager:test
       - name: Desktop UI walkthrough (text of every screen)
         if: always()
         run: |
@@ -114,7 +114,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
       - name: Android lint
-        run: ./gradlew --no-daemon :androidApp:lintRelease :gate:lintRelease
+        run: ./gradlew --no-daemon :androidApp:lintRelease :gate:lintRelease :appshell:lintRelease
       - name: Build APKs
         run: ./gradlew --no-daemon :androidApp:assembleRelease :androidApp:assembleReleaseAndroidTest :gate:assembleRelease
       - name: Kale has no INTERNET permission

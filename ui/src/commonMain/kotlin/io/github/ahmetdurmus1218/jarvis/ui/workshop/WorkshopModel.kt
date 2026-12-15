@@ -33,6 +33,13 @@ interface WorkshopBoxPlatform {
     /** The program, live: [html] is a [io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopBox.Mode.USE] page. */
     @Composable
     fun ProgramView(html: String, csp: String, onMessage: (String) -> Unit, modifier: Modifier)
+
+    /** The button that makes a finished program an app of its own on this platform (v1.23), or null. */
+    val exportLabel: String? get() = null
+
+    /** Makes [project] an app (an APK on the phone, a Windows app on the PC); a line saying where it is. */
+    suspend fun exportApp(project: io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject): String =
+        "Bu cihazda uygulama yapılamıyor."
 }
 
 /**

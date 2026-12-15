@@ -158,6 +158,9 @@ android {
     sourceSets.getByName("main").assets.srcDir(rootProject.file("assets"))
     // Python for the code workshop (D90): workshop/pyodide, fetched and hash-checked by :fetchPyodide.
     sourceSets.getByName("main").assets.srcDir(rootProject.layout.buildDirectory.dir("generated/pyodide").get().asFile)
+    // Programs made in the code workshop become APKs (v1.23): the unsigned :appshell template, as
+    // assets/appshell/shell.apk; :packager fills and signs it on the phone.
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/appshell").get().asFile)
 
     // One APK per CPU type: rick.apk is the arm64 build (every Android 12+ phone is 64-bit ARM);
     // the x86_64 build exists only for the CI emulator. Shipping both in one APK doubled its size.
@@ -220,6 +223,7 @@ tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("bui
 
 dependencies {
     implementation(project(":ui"))
+    implementation(project(":packager"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)
@@ -248,5 +252,13 @@ dependencies {
     implementation(libs.onnxruntime.android)
 }
 
+// The workshop's app template (v1.23), built unsigned by :appshell.
+val copyShellApk by tasks.registering(Copy::class) {
+    dependsOn(":appshell:assembleRelease")
+    from(project(":appshell").layout.buildDirectory.file("outputs/apk/release/appshell-release-unsigned.apk"))
+    into(layout.buildDirectory.dir("generated/appshell/appshell"))
+    rename { "shell.apk" }
+}
+
 // The workshop's Python runtime must be in place before the assets are merged.
-tasks.named("preBuild") { dependsOn(":fetchPyodide") }
+tasks.named("preBuild") { dependsOn(":fetchPyodide", copyShellApk) }
