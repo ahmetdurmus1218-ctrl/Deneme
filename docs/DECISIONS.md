@@ -2520,3 +2520,22 @@ karar verilen bilgi tarafıdır:
   dosyaları tek klasörde durur; aynı ad birbirinin üstüne yazardı.
 - **Testler:** `MeaningSearchTest` (6): başka kelimelerle söyleneni bulma, ilgisizi getirmeme, vektörlerin
   saklanması ve belgeyle silinmesi, model değişimi, model yokken hiç çağrılmaması, küçültülmüş vektörün yönü.
+
+## D126 — Telefon ekrandayken dil modeli bellekten bırakılmaz (D104 daraltıldı) (v1.24)
+
+Kullanıcı (v1.23.0, 16 GB RAM'li telefon, "Genişletilmiş RAM" açık, kullanılan bellek 15/16 GB): "Bu sefer eskisinden
+yavaş oldu, konuşmaya başlayınca kasıyor, donuyor, bazen atıyor. İlk başlarda hızlı cevap veriyordu."
+
+- **Neden.** D104 (v1.23.0) dil modelini Android'in her "bellek az" uyarısında, model 30 saniyedir boştaysa bırakıyordu.
+  Belleği hep dolu duran bir telefon bu uyarıyı neredeyse sürekli gönderir. Sonuç: konuşmalar arasında 30 saniye
+  geçince model (Gemma 4 E4B, ~4 GB) bırakılıyor, bir sonraki soruda yeniden yükleniyordu. Bellek dolu olduğu için bu
+  yükleme başka uygulamaları depolamadaki "genişletilmiş RAM"e itiyor; telefon kasıyor, cevap dakikalarca
+  "Düşünüyorum"da kalıyor. v1.22'de bu kural yoktu, model açık kaldığı için cevaplar hızlıydı.
+- **Ne yapıldı.**
+  - Rick ekrandayken bellek uyarıları modeli **bırakmaz**. Android önce arka plandaki uygulamaları kapatır; öndeki
+    uygulamanın belleğini tutması doğru olan budur.
+  - Rick ekranda değilken: Android arka plan belleği isterse ve Rick en az 1 dakikadır görünmüyorsa model bırakılır
+    (kısa bir başka uygulamaya bakış modeli düşürmez). 5 dakika görünmezse yine bırakılır (D104'teki gibi). Yüzen Rick
+    açıksa model yalnız bellek kritik düzeye inerse bırakılır.
+  - Rick yeniden öne gelince model hemen arka planda yüklenmeye başlar; kullanıcı konuşmaya başladığında hazır olur.
+- Duvar kağıdı sorunu (D104'ün nedeni) Rick arka plandayken bellek tutmasından geliyordu; o durumda model hâlâ bırakılıyor.

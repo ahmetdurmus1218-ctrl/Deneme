@@ -10,30 +10,49 @@ class JarvisApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ExitLog.install(this)
-        // Rick out of sight for a while: the language model's memory goes back to the phone (D104).
+        // Rick out of sight for a while: the language model's memory goes back to the phone (D104). Back in
+        // front: the model is loaded again at once, so the next question does not wait for it (D126).
         kotlinx.coroutines.MainScope().launch {
             BubbleService.appInFront.collectLatest { front ->
-                if (!front) {
+                if (front) {
+                    hiddenSince = 0L
+                    if (graphLazy.isInitialized()) kotlin.concurrent.thread(name = "rick-warm") { runCatching { graph.engine.warmUp() } }
+                } else {
+                    hiddenSince = android.os.SystemClock.uptimeMillis()
                     kotlinx.coroutines.delay(BACKGROUND_RELEASE_MS)
-                    freeMemory("background")
+                    if (!BubbleService.running.value) freeMemory("background")
                 }
             }
         }
     }
 
-    // The phone is short of memory: give back what Rick holds but does not use right now (D104), so that
-    // Android need not close other things (a live wallpaper, the launcher) to make room.
+    /** When Rick's window left the screen (uptime ms); 0 while it is in front. */
+    @Volatile private var hiddenSince = 0L
+
+    /**
+     * The phone is short of memory (D104, narrowed in D126). A phone that keeps most of its RAM full (other apps,
+     * "extended RAM") sends these warnings all the time; releasing the model on each of them made every question
+     * load 2–4 GB again, which is slow and makes the phone stutter. So: while Rick is on the screen the model is
+     * kept (Android closes background apps before the one in front). Out of sight, it is given back when Android
+     * asks for background memory and Rick has been away for a minute; the floating Rick keeps it unless memory
+     * is critically low.
+     */
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) {
+        if (BubbleService.appInFront.value) return
+        val away = hiddenSince != 0L && android.os.SystemClock.uptimeMillis() - hiddenSince >= HIDDEN_BEFORE_TRIM_MS
+        val critical = level >= TRIM_MEMORY_COMPLETE
+        if (BubbleService.running.value) {
+            if (critical) freeMemory("trim $level (floating)")
+        } else if ((level >= TRIM_MEMORY_BACKGROUND && away) || critical) {
             freeMemory("trim $level")
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        freeMemory("low")
+        if (!BubbleService.appInFront.value) freeMemory("low")
     }
 
     private fun freeMemory(why: String) {
@@ -48,7 +67,7 @@ class JarvisApplication : Application() {
     val bridge: AndroidBridge by lazy { AndroidBridge(this) }
     private val llmLazy = lazy { AndroidLlm(this, bridge.models) }
     private val llm: AndroidLlm by llmLazy
-    val graph: AppGraph by lazy {
+    private val graphLazy = lazy {
         AppGraph(bridge, realEngine = { g -> llm.pick(g.registry, g.settings.state.value.llmId, g.settings.state.value.wideContext) }, appScope = kotlinx.coroutines.MainScope()).also { g ->
             // While a download runs, a picture is drawn (D92) or the workshop writes a program (D90), a
             // foreground notification (and, for drawing and programs, a CPU wake lock) keeps Rick from
@@ -74,9 +93,13 @@ class JarvisApplication : Application() {
             }
         }
     }
+    val graph: AppGraph by graphLazy
 }
 
 /** How long Rick stays out of sight before its language model is released (D104). */
 private const val BACKGROUND_RELEASE_MS = 5 * 60_000L
+
+/** Out of sight at least this long before a memory warning releases the model (D126): a quick look elsewhere keeps it. */
+private const val HIDDEN_BEFORE_TRIM_MS = 60_000L
 
 private data class Keep(val downloading: Boolean, val coding: Boolean, val drawing: Boolean)
