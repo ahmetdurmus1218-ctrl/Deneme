@@ -1084,6 +1084,110 @@
         "file": "tokenizer.json",
         "saveAs": "chatterbox-tokenizer.json"
       }
+    },
+    {
+      "id": "lip-sync-wav2lip",
+      "kind": "vision",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Dudak senkronu (Wav2Lip GAN)",
+      "group": "lip-sync",
+      "license": "Wav2Lip: yalnız kişisel / araştırma, ticari olmayan kullanım",
+      "minRamGb": 4,
+      "source": {
+        "type": "hf",
+        "repo": "bluefoxcreation/Wav2lip-Onnx",
+        "revision": "921db35c2c6acdeb4c21c773e4342c00e8985bae",
+        "file": "wav2lip_gan.onnx"
+      },
+      "about": "Wav2Lip (IIIT Hyderabad): bir videodaki ya da fotoğraftaki yüzün ağzını yeni sese göre oynatır; dublajda dudaklar Türkçe sese uyar. Ağırlıklar yazarların wav2lip_gan.pth dosyasıyla birebir karşılaştırıldı (D110). Yalnız kişisel, ticari olmayan kullanım. İki dosya birlikte iner (yaklaşık 145 MB)."
+    },
+    {
+      "id": "lip-sync-face",
+      "kind": "vision",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Dudak senkronu: yüz bulma (YuNet)",
+      "group": "lip-sync",
+      "license": "mit",
+      "minRamGb": 4,
+      "source": {
+        "type": "hf",
+        "repo": "opencv/face_detection_yunet",
+        "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+        "file": "face_detection_yunet_2023mar.onnx"
+      }
+    },
+    {
+      "id": "music-ace-lm",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: söz ve ezgi planı (ACE-Step 5Hz LM 1.7B)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "source": {
+        "type": "hf",
+        "repo": "Serveurperso/ACE-Step-1.5-GGUF",
+        "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+        "file": "acestep-5Hz-lm-1.7B-Q8_0.gguf"
+      },
+      "about": "ACE-Step 1.5 (ACE Studio + StepFun, MIT): sözlerden ve tarif edilen tarzdan şarkı besteler ve söyler; Türkçe söyleyebilir, sözsüz müzik de yapar. Bilgisayarda acestep.cpp ile çalışır. Dört dosya birlikte iner (yaklaşık 5,6 GB)."
+    },
+    {
+      "id": "music-ace-dit",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: besteleyici (ACE-Step 1.5 turbo)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "source": {
+        "type": "hf",
+        "repo": "Serveurperso/ACE-Step-1.5-GGUF",
+        "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+        "file": "acestep-v15-turbo-Q8_0.gguf"
+      }
+    },
+    {
+      "id": "music-ace-text",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: metin kodlayıcı (Qwen3 Embedding 0.6B)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "source": {
+        "type": "hf",
+        "repo": "Serveurperso/ACE-Step-1.5-GGUF",
+        "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+        "file": "Qwen3-Embedding-0.6B-Q8_0.gguf"
+      }
+    },
+    {
+      "id": "music-ace-vae",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: ses çözücü (ACE-Step VAE)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "source": {
+        "type": "hf",
+        "repo": "Serveurperso/ACE-Step-1.5-GGUF",
+        "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+        "file": "vae-BF16.gguf"
+      }
     }
   ]
 }

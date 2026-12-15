@@ -179,6 +179,8 @@ fun MemoryScreen(
     learning: io.github.ahmetdurmus1218.jarvis.core.learning.Learning? = null,
     /** One section of the Hafıza tab: [MEMORY_FACTS], [MEMORY_LEARNED] or [MEMORY_DOCS]; null: all, titled. */
     section: String? = null,
+    /** The night study at once (D112, PC); null where there is none. */
+    study: (suspend () -> String)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var docs by remember { mutableStateOf(documents.list()) }
@@ -218,7 +220,7 @@ fun MemoryScreen(
       }
 
       if (section == null || section == MEMORY_LEARNED) {
-        learning?.let { LearningSection(it, settings) }
+        learning?.let { LearningSection(it, settings, study) }
             ?: Text("Kendini geliştirme bu cihazda yok.", color = JarvisColors.TextDim)
       }
 

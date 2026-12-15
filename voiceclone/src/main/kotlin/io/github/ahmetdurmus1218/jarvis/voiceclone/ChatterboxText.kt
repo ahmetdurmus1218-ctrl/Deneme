@@ -121,8 +121,11 @@ class ChatterboxText(tokenizerJson: String) {
         const val EXAGGERATION = 6563
         private const val SPACE = "[SPACE]"
 
-        /** The pre-tokenizer: runs of word characters, or runs of other non-space characters. */
-        private val WORDS = Regex("(?U)\\w+|[^\\w\\s]+")
+        /**
+         * The pre-tokenizer: runs of word characters, or runs of other non-space characters (Unicode \w as the
+         * tokenizers library has it). Spelled with classes: Android's regex engine has no (?U) flag.
+         */
+        private val WORDS = Regex("[\\p{L}\\p{M}\\p{Nd}\\p{Nl}\\p{Pc}]+|[^\\p{L}\\p{M}\\p{Nd}\\p{Nl}\\p{Pc}\\s\\p{Z}]+")
 
         /**
          * The model's training cleanup: one space between words, plain punctuation, a full stop at the end,

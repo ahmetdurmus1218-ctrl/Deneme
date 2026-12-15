@@ -23,5 +23,9 @@ dependencies {
 
 tasks.test {
     System.getenv("RICK_CHATTERBOX")?.let { systemProperty("rick.chatterbox", it) }
+    // Lip sync (D110): RICK_LIPS=<dir with the two ONNX files>, RICK_LIPS_FACE=<a photo with one face>.
+    System.getenv("RICK_LIPS")?.let { systemProperty("rick.lips", it) }
+    System.getenv("RICK_LIPS_FACE")?.let { systemProperty("rick.lips.face", it) }
+    System.getenv("RICK_LIPS_EXPECT")?.let { systemProperty("rick.lips.expect", it) }
     maxHeapSize = "4g"
 }

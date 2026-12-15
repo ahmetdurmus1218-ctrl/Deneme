@@ -38,8 +38,8 @@ class FileDesk(
         data class Needs(val say: String) : Outcome
         /** A model must be downloaded first ([group] in the lock file); [say] explains it. */
         data class NeedsModel(val say: String, val group: String) : Outcome
-        /** Rick asks before going on ([say] is the question); the same job runs again with consent. */
-        data class Consent(val say: String) : Outcome
+        /** Rick asks before going on ([say] is the question); [job] runs again with consent. */
+        data class Consent(val say: String, val job: Job) : Outcome
         /** Lab results read from the file; [evidence] is the text they were read from (D101). */
         data class Labs(val values: List<io.github.ahmetdurmus1218.jarvis.core.health.LabValue>, val evidence: String, val source: String) : Outcome
     }
@@ -52,6 +52,7 @@ class FileDesk(
     suspend fun run(file: GivenFile, job: Job, consent: Boolean, progress: (String) -> Unit): Outcome {
         if (job == Job.CloneVoice) return cloneVoice(file, consent, progress)
         if (job == Job.ReadInLearnedVoice) return readInLearnedVoice(file, progress)
+        if (job is Job.LipSync) return talkingFace(file, job, consent, progress)
         if (!works.can(job)) return Outcome.Needs(needs(job))
         return when (job) {
             Job.Describe -> when (file.kind) {
@@ -86,9 +87,9 @@ class FileDesk(
                 Outcome.Made(listOf(video, srt), "Altyazılı video hazır.", video.where + "\n" + srt.where)
             }
             is Job.Translate -> translate(file, job.toTurkish, progress)
-            is Job.Dub -> dub(file, job.toTurkish, progress)
+            is Job.Dub -> dub(file, job.toTurkish, job.lips, progress)
             Job.Slides, Job.Intro -> slides(file, intro = job == Job.Intro, progress)
-            Job.CloneVoice, Job.ReadInLearnedVoice, Job.LipSync -> Outcome.Needs(needs(job))
+            Job.CloneVoice, Job.ReadInLearnedVoice, is Job.LipSync -> Outcome.Needs(needs(job))
             Job.LabResults -> labs(file, progress)
         }
     }
@@ -199,8 +200,9 @@ class FileDesk(
 
     // ---- Voice ----
 
-    private suspend fun dub(file: GivenFile, toTurkish: Boolean, progress: (String) -> Unit): Outcome {
+    private suspend fun dub(file: GivenFile, toTurkish: Boolean, lips: Boolean, progress: (String) -> Unit): Outcome {
         val tts = speechOut ?: return Outcome.Needs("Bu cihazda ses üretecek bir ses yok.")
+        if (lips) lipsMissing(file)?.let { return it }
         val cues = listen(file, if (toTurkish) "en" else "tr", progress) ?: return Outcome.Needs(noSpeech())
         val lines = CueTranslation.translate(cues, toTurkish, { i, n -> progress("Çeviriyorum… $i/$n") }) { s, u -> model(s, u, 1_500) }
         var rate = 0
@@ -216,13 +218,19 @@ class FileDesk(
             if (r.rate == rate) r.samples else DubTrack.resample(r.samples, (r.samples.size.toLong() * rate / r.rate).toInt())
         }
         val track = DubTrack.mix(DubTrack.place(lines, speech, rate), ((cues.last().endMs + 500) * rate / 1000).toInt())
-        progress("Sesler videoya yerleştiriliyor…")
-        val video = works.dub(file, Recorded(track, rate, voice), progress)
+        val video = if (lips) {
+            progress("Dudaklar yeni sese uyduruluyor…")
+            works.lipSync(file, Recorded(track, rate, voice), keepOriginal = true, progress)
+        } else {
+            progress("Sesler videoya yerleştiriliyor…")
+            works.dub(file, Recorded(track, rate, voice), progress)
+        }
         val srt = works.saveText(FileWorks.outName(file.name, if (toTurkish) "tr" else "en", "srt"), Subtitles.srt(lines))
         return Outcome.Made(
             listOf(video, srt),
-            if (toTurkish) "Türkçe dublaj hazır." else "İngilizce dublaj hazır.",
-            "${video.where}\n${srt.where}\nSes: $voice. Orijinal ses kısıldı, yeni ses üstüne kondu.",
+            (if (toTurkish) "Türkçe dublaj hazır." else "İngilizce dublaj hazır.") + if (lips) " Dudaklar yeni sese uyuyor." else "",
+            "${video.where}\n${srt.where}\nSes: $voice. Orijinal ses kısıldı, yeni ses üstüne kondu." +
+                if (lips) "\nDudaklar Wav2Lip ile yapay olarak oynatıldı; video dosyasında da bu yazar." else "",
         )
     }
 
@@ -232,7 +240,7 @@ class FileDesk(
         val c = cloner ?: return Outcome.Needs(needs(Job.CloneVoice))
         if (file.kind != Kind.AUDIO && file.kind != Kind.VIDEO) return Outcome.Needs("Ses öğrenmek için bir ses kaydı ya da video verin.")
         if (!c.ready()) return Outcome.NeedsModel(CLONE_MODEL, c.group)
-        if (!consent) return Outcome.Consent(io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.QUESTION)
+        if (!consent) return Outcome.Consent(io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.QUESTION, Job.CloneVoice)
         progress("Kayıt okunuyor…")
         val wav = if (file.name.lowercase().endsWith(".wav")) works.bytes(file, 64L shl 20) else null
         val clip = works.read(file, 120)
@@ -281,6 +289,42 @@ class FileDesk(
         val name = words.take(24).replace(Regex("[^\\p{L}\\p{N} ]"), "").trim().ifEmpty { "rick" } + ".wav"
         val made = works.saveBytes(FileWorks.outName(name, "sesim", "wav"), c.wav(sound), "audio/wav")
         return Outcome.Made(listOf(made), "Öğrenilen sesle okundu.", made.where)
+    }
+
+    // ---- A talking face (D110) ----
+
+    /** Why lips cannot be moved here, or null when they can. */
+    private fun lipsMissing(file: GivenFile): Outcome? {
+        val group = works.lipGroup ?: return Outcome.Needs(LIPS_PC_ONLY)
+        if (file.kind != Kind.VIDEO && file.kind != Kind.IMAGE) return Outcome.Needs("Dudak oynatmak için yüzün göründüğü bir fotoğraf ya da video verin.")
+        if (!works.ready()) return Outcome.Needs(needs(Job.ToMp4))
+        if (!works.lipsReady()) return Outcome.NeedsModel(LIP_MODEL, group)
+        return null
+    }
+
+    private suspend fun talkingFace(file: GivenFile, job: Job.LipSync, consent: Boolean, progress: (String) -> Unit): Outcome {
+        lipsMissing(file)?.let { return it }
+        if (job.words.isBlank()) return Outcome.Needs(
+            "Ne söylesin? Şöyle yazın: \"bu yüzü konuştur: Merhaba, ben Rick.\" (Sizin öğrenilmiş sesinizle olsun derseniz \"benim sesimle konuştur: …\".)",
+        )
+        if (!consent) return Outcome.Consent(FACE_QUESTION, job)
+        val words = job.words.take(READ_LIMIT)
+        val speech = if (job.ownVoice) {
+            val c = cloner ?: return Outcome.Needs(needs(Job.CloneVoice))
+            if (!c.ready()) return Outcome.NeedsModel(CLONE_MODEL, c.group)
+            if (!c.hasVoice()) return Outcome.Needs(NO_VOICE)
+            c.speak(words, progress) ?: return Outcome.Needs(NO_VOICE)
+        } else {
+            progress("Seslendiriyorum…")
+            speechOut?.record(words, 1f) ?: return Outcome.Needs("Bu cihazda kayıt yapabilen bir ses yok (Ayarlar → Ses).")
+        }
+        progress("Dudaklar oynatılıyor…")
+        val video = works.lipSync(file, speech, keepOriginal = false, progress)
+        return Outcome.Made(
+            listOf(video), "Konuşan video hazır: ${video.name}.",
+            "${video.where}\nSes: ${speech.voice}. Yüz Wav2Lip ile yapay olarak oynatıldı; video dosyasında da bu yazar. " +
+                "Gerçek bir kişinin söylemediği sözleri ona aitmiş gibi paylaşmayın.",
+        )
     }
 
     private suspend fun slides(file: GivenFile, intro: Boolean, progress: (String) -> Unit): Outcome {
@@ -335,6 +379,11 @@ class FileDesk(
             "Kural: yalnızca sizin ya da izni olan birinin sesi."
         const val NO_VOICE = "Henüz bir ses öğrenmedim. Önce sesinizin kaydını (en az 10 saniye, tek kişi, gürültüsüz) verip " +
             "\"bu sesi Rick'e öğret\" deyin."
+        const val LIP_MODEL = "Dudak senkronu için Wav2Lip modeli gerekiyor (yaklaşık 145 MB, onaylı indirme; bir kez iner, sonra " +
+            "internetsiz çalışır; yalnız kişisel, ticari olmayan kullanım). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden söyleyin."
+        const val LIPS_PC_ONLY = "Dudak senkronu şimdilik yalnızca bilgisayarda (Rick PC) var: dosyayı oraya verin."
+        const val FACE_QUESTION = "Bu yüz sizin mi, ya da sahibi buna izin verdi mi? Yalnızca öyleyse yaparım; yapılan video " +
+            "\"Rick ile yapay\" diye işaretlenir. (Evet / Hayır)"
         /** About ten minutes of speech at most per request. */
         const val READ_LIMIT = 8_000
 
@@ -346,7 +395,7 @@ class FileDesk(
 
     fun needs(job: Job): String = when {
         job == Job.CloneVoice || job == Job.ReadInLearnedVoice -> "Ses klonlama bu cihazda yok."
-        job == Job.LipSync -> "Dudak senkronu için Wav2Lip modeli gerekiyor (yaklaşık 150 MB, yalnızca bilgisayarda)."
+        job is Job.LipSync -> LIPS_PC_ONLY
         works.group != null && !works.ready() -> "Bunun için video aracı FFmpeg gerekiyor (yaklaşık 180 MB, yalnızca bu bilgisayarda çalışır). İndirme başladı; bitince aynı isteği yeniden söyleyin."
         else -> "${job.title}: bu cihazda bunun için gereken araç kurulu değil."
     }

@@ -305,10 +305,10 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [ ] **v1.23 — sonraki adımlar (v1.22'den taşındı)**
   - [x] Ses klonlama (Chatterbox çok dilli ONNX, izin kuralıyla; telefonda ve PC'de, D109): ses öğren, belgeyi ya da
     yazılanı öğrenilen sesle WAV yap, unut. ONNX Runtime 1.32'ye geçildi.
-  - [ ] Dudak senkronu (Wav2Lip, PC) — şimdilik gereken modeli söyler.
-  - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).
+  - [x] Dudak senkronu (Wav2Lip ONNX + YuNet, PC, D110): dudaklı dublaj ve konuşan fotoğraf / video, izin kuralıyla.
+  - [x] Müzik (ACE-Step 1.5 GGUF + acestep.cpp, PC, D111).
   - [x] Programdan APK (telefonda yapılır, imzalı) ve Windows uygulaması (PC, kısayolla; MSI yerine, D108).
-  - [ ] Gece kendini eğitme (PC, varsayılan kapalı, düğmeyle; kayıtlı sohbetlerden, yalnız cihazda).
+  - [x] Gece kendini sınama (PC, varsayılan kapalı, düğmeyle; düzeltmelerden sınav, kayıtlı sohbetlerden okuma listesi; ağırlık eğitimi bu donanımda mümkün değil, D112).
   - [x] Emülatör: Stüdyo'nun 3D çizimi ekranda boş görünüyordu (D105): boyut değişince geç gelen kare yeni çizimin
     yerine geçiyordu; kareler artık numaralı. Emülatör testi Stüdyo'yu internet gerektiren adımlardan önce dener.
     Sonra sürükleme çizimi döndürmüyordu (D106): dokunuşu artık uygulama alıp sayfaya iletir.

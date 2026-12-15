@@ -106,7 +106,7 @@ class DesktopFileDeskTest {
         val media = DesktopMedia(NoStorage, File(dir, "bin"), ModelRegistry.bundled)
         val works = object : FileWorks by DesktopFileWorks(media, { tools }, { out }) {
             override fun ready() = true
-            override fun can(job: Job) = job != Job.CloneVoice && job != Job.LipSync
+            override fun can(job: Job) = job != Job.CloneVoice && job !is Job.LipSync
         }
         val ears = Ears()
         val voice = Voice()

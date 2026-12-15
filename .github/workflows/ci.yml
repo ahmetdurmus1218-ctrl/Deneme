@@ -228,6 +228,18 @@ jobs:
           python tools/fetch-test-zim.py "$RUNNER_TEMP/kiwix/test.zim"
           echo "JARVIS_KIWIX_ZIP=$(ls "$RUNNER_TEMP"/kiwix/kiwix-tools_*.zip)" >> "$GITHUB_ENV"
           echo "JARVIS_TEST_ZIM=$RUNNER_TEMP/kiwix/test.zim" >> "$GITHUB_ENV"
+      - name: Music engine cache (acestep.cpp at a pinned commit, D111)
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/acestep-out
+          key: acestep-${{ runner.os }}-${{ hashFiles('tools/build-acestep.sh') }}
+      - name: Music engine (built from source; CPU, static)
+        shell: bash
+        run: |
+          [ -f "$RUNNER_TEMP/acestep-out/ace-lm.exe" ] || tools/build-acestep.sh "$RUNNER_TEMP/acestep-out"
+          "$RUNNER_TEMP/acestep-out/ace-lm.exe" --help 2>&1 | tee ace-help.txt | head -5 || true
+          grep -q -- "--models" ace-help.txt
+          echo "RICK_ACESTEP_BUILD=$RUNNER_TEMP/acestep-out" >> "$GITHUB_ENV"
       - name: Desktop tests on Windows (Whisper with the Windows DLLs, real kiwix-serve) and MSI
         shell: bash
         env:
@@ -251,6 +263,9 @@ jobs:
           sleep 5
           find "$RUNNER_TEMP/msi-x" -iname "rick-kapi*" | tee found.txt
           grep -qi "rick-kapi.exe" found.txt && grep -qi "rick-kapi.cfg" found.txt
+          # D111: the music engine is in the MSI, next to the launchers.
+          find "$RUNNER_TEMP/msi-x" -ipath "*acestep*" -iname "ace-*.exe" | tee ace.txt
+          grep -qi "ace-lm.exe" ace.txt && grep -qi "ace-synth.exe" ace.txt
       - name: Desktop test output (Windows)
         if: always()
         shell: bash

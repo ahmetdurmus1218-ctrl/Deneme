@@ -90,6 +90,8 @@ class JarvisController(
     val studio: io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel? = null,
     /** The saved chats (D103); null: nothing is kept (tests, or a screen without a list). */
     private val chats: ChatStore? = null,
+    /** One night study (D112); null where there is none (the phone, tests). Null result: no real model. */
+    private val nightStudy: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.Result?)? = null,
 ) {
     private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
     /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
@@ -349,6 +351,21 @@ class JarvisController(
 
     /** Last time the user did something; idle reading starts only after a quiet while. */
     private var lastActivity = 0L
+    /** What the last night study did, shown until the user next speaks (D112). */
+    @kotlin.concurrent.Volatile var nightNote: String? = null
+        private set
+
+    /** The night study can run here (the PC). */
+    val canStudy: Boolean get() = nightStudy != null
+
+    /** "Şimdi sınav ol" from the learning section: the same study at once; the sentence to show. */
+    suspend fun studyNow(): String {
+        val study = nightStudy ?: return "Gece çalışması yalnız bilgisayarda var."
+        val r = runCatching { study() }.getOrElse { return "Sınav yarıda kaldı: ${it.message ?: it::class.simpleName}" }
+            ?: return "Sınav için dil modeli gerekiyor (Rick'in beyni kurulu değil)."
+        settings.update { it.copy(lastNightStudy = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().epochMillis) }
+        return io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.summary(r).also { nightNote = it }
+    }
     private var idleChecks = 0
     /** After 👎: the next message is the right answer for this turn. */
     private var correctionFor: Long? = null
@@ -404,6 +421,23 @@ class JarvisController(
                     if (idleChecks * IDLE_CHECK_MS - lastActivity < IDLE_BEFORE_RESEARCH_MS) continue
                     val note = runCatching { step(_turns.value.takeLast(10).map { it.user }) }.getOrNull() ?: continue
                     if (_mode.value == CoreMode.IDLE && _partial.value.isBlank()) _partial.value = "📖 Boştayken okudum: ${note.title}"
+                }
+            }
+        }
+        nightStudy?.let { study ->
+            scope.launch {
+                while (true) {
+                    delay(IDLE_CHECK_MS)
+                    val st = settings.state.value
+                    if (!st.nightStudy || _mode.value != CoreMode.IDLE) continue
+                    if (idleChecks * IDLE_CHECK_MS - lastActivity < IDLE_BEFORE_RESEARCH_MS) continue
+                    val now = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now()
+                    if (!io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.due(now.hour, now.epochMillis, st.lastNightStudy)) continue
+                    // Written first: a night that fails half-way is not retried until the next night.
+                    settings.update { it.copy(lastNightStudy = now.epochMillis) }
+                    val r = runCatching { study() }.getOrNull() ?: continue
+                    nightNote = io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.summary(r)
+                    if (_mode.value == CoreMode.IDLE && _partial.value.isBlank()) _partial.value = nightNote.orEmpty()
                 }
             }
         }
@@ -972,8 +1006,8 @@ class JarvisController(
         if (bridge.fileWorks?.show(made) != true) showNotice(made.where)
     }
 
-    /** A recording waiting for the user's consent before Rick learns its voice (D109). */
-    private var cloneConsent: GivenFile? = null
+    /** A file and job waiting for the user's consent: a voice to learn (D109) or a face to move (D110). */
+    private var cloneConsent: Pair<GivenFile, io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job>? = null
 
     private val _modelWanted = MutableStateFlow<String?>(null)
     /** A lock-file group a request needs (the voice model): the chat offers it until it is installed. */
@@ -988,11 +1022,18 @@ class JarvisController(
 
     /** The consent answer for a waiting recording; true when the sentence was handled. */
     private fun cloneConsentAnswer(clean: String): Boolean {
-        val f = cloneConsent ?: return false
+        val (f, job) = cloneConsent ?: return false
         cloneConsent = null
         return when (io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.answer(clean)) {
-            true -> { workOnFile(f, io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job.CloneVoice, clean, consent = true); true }
-            false -> { quickTurn(clean, io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.DECLINED); true }
+            true -> { workOnFile(f, job, clean, consent = true); true }
+            false -> {
+                quickTurn(
+                    clean,
+                    if (job is io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job.LipSync) "Tamam, yapmadım. Dosyanıza dokunulmadı."
+                    else io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.DECLINED,
+                )
+                true
+            }
             null -> false
         }
     }
@@ -1030,6 +1071,60 @@ class JarvisController(
         return true
     }
 
+    /**
+     * "Deniz hakkında bir şarkı yap" (D111): Rick's model writes the words and the style, the PC's music engine
+     * composes and sings them; the song comes as a made file with its lyrics. True when the sentence asked for it.
+     */
+    private fun musicCommand(clean: String): Boolean {
+        val ask = io.github.ahmetdurmus1218.jarvis.core.media.MusicPlan.parse(clean) ?: return false
+        val maker = bridge.music
+        if (maker == null) {
+            quickTurn(clean, MUSIC_PC_ONLY)
+            return true
+        }
+        maker.missing()?.let { quickTurn(clean, it); return true }
+        if (!maker.ready()) {
+            _modelWanted.value = maker.group
+            quickTurn(clean, MUSIC_MODEL)
+            return true
+        }
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, clean, learnable = false)
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                _partial.value = if (ask.instrumental) "Müziği planlıyorum…" else "Sözleri yazıyorum…"
+                val plan = assistant.plainText(
+                    io.github.ahmetdurmus1218.jarvis.core.media.MusicPlan.system(ask), "İstek: ${ask.words}", 900,
+                )
+                val song = io.github.ahmetdurmus1218.jarvis.core.media.MusicPlan.read(plan, ask)
+                _partial.value = "Besteliyorum…"
+                val made = maker.make(song) { _partial.value = it }
+                _partial.value = ""
+                updateTurn(id) {
+                    it.copy(
+                        made = listOf(made),
+                        detay = "**${song.title}** (${song.seconds} sn)\n\nTarz: ${song.caption}\n\n" +
+                            (if (song.instrumental) "Sözsüz." else song.lyrics) + "\n\n${made.where}",
+                    )
+                }
+                finishWith(id, "Şarkı hazır: ${made.name}.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _partial.value = ""
+                updateTurn(id) { it.copy(done = true, error = "Şarkı yapılamadı: ${e.message ?: e::class.simpleName}") }
+            } finally {
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+        return true
+    }
+
     /** A short answer of its own (no model): the user's words and Rick's reply. */
     private fun quickTurn(user: String, say: String) {
         stopSpeaking()
@@ -1056,7 +1151,7 @@ class JarvisController(
                 finishWith(id, outcome.say)
             }
             is FileDesk.Outcome.Consent -> {
-                cloneConsent = f
+                cloneConsent = f?.let { it to outcome.job }
                 finishWith(id, outcome.say)
             }
             is FileDesk.Outcome.AskModel -> { finishWith(id, "Bakıyorum."); f?.let { lookAt(it, works, outcome.question) } }
@@ -1276,6 +1371,7 @@ class JarvisController(
         if (cloneConsentAnswer(clean)) return
         if (learnedVoiceCommand(clean)) return
         if (fileRequest(clean)) return
+        if (musicCommand(clean)) return
         // "geri", "ana ekran", "aşağı kaydır": move around without a new answer covering the screen.
         when (val nav = io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter.route(clean)) {
             QuickCommand.Back, QuickCommand.MainScreen, is QuickCommand.Page -> {
@@ -1785,6 +1881,9 @@ class JarvisController(
     companion object {
         /** Under a drawing request while it is being drawn (D102). */
         const val DRAWING = "🎨 Çiziyorum…"
+        const val MUSIC_PC_ONLY = "Şarkı ve müzik yapmak şimdilik yalnızca bilgisayarda (Rick PC) var: aynı isteği orada söyleyin."
+        const val MUSIC_MODEL = "Şarkı yapmak için ACE-Step müzik modeli gerekiyor (yaklaşık 5,4 GB, onaylı indirme; bir kez iner, " +
+            "sonra internetsiz çalışır). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden söyleyin."
         /** A drawing not ready by then gets one spoken sentence (D102). */
         const val SLOW_DRAWING_MS = 2_500L
         /** How long after the app opens Rick starts listening by itself. */

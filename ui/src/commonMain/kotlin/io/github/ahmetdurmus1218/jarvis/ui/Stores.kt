@@ -97,6 +97,10 @@ data class Settings(
     val listenOnOpen: Boolean = true,
     /** Learning from corrections / likes and reading while idle (all on the device). */
     val selfLearning: Boolean = true,
+    /** Night study (D112, PC): an exam on the user's corrections between 02:00 and 06:00; off until turned on. */
+    val nightStudy: Boolean = false,
+    /** When the last night study ran (epoch ms). */
+    val lastNightStudy: Long = 0,
     /** Conversations are kept as a chat list (D103), encrypted on the device. Off: nothing is kept after closing. */
     val saveChats: Boolean = true,
 )

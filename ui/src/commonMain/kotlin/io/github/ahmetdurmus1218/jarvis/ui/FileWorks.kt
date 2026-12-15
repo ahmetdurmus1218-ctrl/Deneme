@@ -53,6 +53,18 @@ interface FileWorks {
     /** The video with its sound turned down and [voice] laid over it (a dub). */
     suspend fun dub(file: GivenFile, voice: Recorded, progress: (String) -> Unit): MadeFile
 
+    /** Lock-file group of the lip-sync models (D110); null where the device cannot move lips. */
+    val lipGroup: String? get() = null
+    fun lipsReady(): Boolean = false
+
+    /**
+     * The face in [file] (a video, or a photo held still for as long as the speech) with its mouth
+     * following [speech] (D110). [keepOriginal]: the video's own sound stays, turned down, under the
+     * speech (a dub); else only the speech is heard. The made video is marked as made by Rick.
+     */
+    suspend fun lipSync(file: GivenFile, speech: Recorded, keepOriginal: Boolean, progress: (String) -> Unit): MadeFile =
+        throw UnsupportedOperationException("lipSync")
+
     /** A text file (an .srt) next to the other made files. */
     suspend fun saveText(name: String, text: String): MadeFile
 

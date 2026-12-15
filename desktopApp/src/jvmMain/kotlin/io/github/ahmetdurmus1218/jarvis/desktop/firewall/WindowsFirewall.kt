@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Rick's outbound firewall on Windows (section 4): block rules for Rick.exe, rick-kapi.exe,
- * llama-server.exe and kiwix-serve.exe, made once with the user's UAC approval. For a download the
+ * llama-server.exe, kiwix-serve.exe and the music engine (acestep\ace-*.exe), made once with the user's UAC approval. For a download the
  * kapi rule alone is switched off — again only with a UAC approval — and switched back on when the
  * download session ends or after at most [GATE_MINUTES] minutes, whichever comes first. The
  * elevated helper that holds the gate open also blocks newly unpacked programs before it closes.

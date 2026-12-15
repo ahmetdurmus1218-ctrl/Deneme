@@ -129,10 +129,21 @@ için `rick-kapi.apk` kurulu olmalı; yoksa Rick bunu söyler ve tarayıcıda a�
 
 **Sesinizi öğrenme (izninizle):** bir ses kaydı (en az 4 saniye konuşma; en iyisi 10 saniye, sessiz bir odada) ekleyip
 "bu sesi klonla" ya da "sesimi öğren" deyin. Rick önce **"Bu ses sizin mi, ya da sahibinin izni var mı?"** diye sorar;
-"evet" demeden hiçbir şey öğrenmez. İlk seferde ses öğrenme modelini (~1 GB, onaylı indirme) ister. Sonra
+"evet" demeden hiçbir şey öğrenmez. İlk seferde ses öğrenme modelini (~1,6 GB, onaylı indirme) ister. Sonra
 "sesimle oku: …" ya da bir belge ekleyip "öğrendiğin sesle oku" derseniz o sesle okur ve WAV dosyası yapar. Öğrenilen
 ses cihazda şifreli durur, kaydın kendisi saklanmaz; "öğrendiğin sesi unut" deyince silinir. Her dosyaya "Yapay ses"
 notu yazılır. Başkasının sesini izni olmadan kullanmayın.
+
+**Dudak senkronu (yalnız bilgisayarda):** bir video verip "Türkçe dublaj yap, dudakları da uydur" derseniz konuşan
+kişinin ağzı yeni sese göre oynar. Bir yüz fotoğrafı verip "bu fotoğrafı konuştur: Merhaba, ben Rick." derseniz
+konuşan bir video yapar ("benim sesimle konuştur: …" derseniz öğrenilen sesinizle). Rick önce yüzün size ait olup
+olmadığını ya da sahibinin izni olup olmadığını sorar. İlk seferde Wav2Lip modelini (~145 MB, onaylı) ister; bu
+model yalnız kişisel, ticari olmayan kullanım içindir.
+
+**Şarkı yapma (yalnız bilgisayarda):** "yaz tatili hakkında neşeli bir şarkı yap" derseniz Rick sözleri yazar,
+besteler ve Türkçe söyler; "30 saniyelik sakin bir fon müziği hazırla" derseniz sözsüz müzik yapar. MP3 Belgeler\Rick
+klasörüne kaydedilir. İlk seferde ACE-Step müzik modelini (~5,6 GB, onaylı) ister. Müzik işlemcide yapılır
+(ekran kartı sohbet modeline ayrılmış): 1 dakikalık şarkı birkaç dakika sürebilir.
 
 ## 4. Modelleri tekrar indirmemek
 
@@ -440,6 +451,10 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | MediaPipe el/yüz modelleri (hand_landmarker, BlazeFace) | Google (`storage.googleapis.com/mediapipe-models`) | Apache-2.0 |
 | Görme eklentileri (mmproj GGUF) | `unsloth` / `ggml-org` | Apache-2.0 |
 | Chatterbox çok dilli (ses öğrenme; ONNX, 4-bit dil modeli) | `onnx-community/chatterbox-multilingual-ONNX` (aslı Resemble AI `chatterbox`), revizyon `452d3f43` | MIT. Öğrenilen sesle yapılan her dosyaya "Yapay ses" notu yazılır. |
+| Wav2Lip GAN (dudak senkronu, ONNX; yalnız PC) | `bluefoxcreation/Wav2lip-Onnx` (aslı Rudrabha/Wav2Lip); ağırlıklar yazarların dosyasıyla birebir karşılaştırıldı (D110) | **Yalnız kişisel / araştırma, ticari olmayan kullanım.** Yapılan videolara "yapay" notu yazılır. |
+| YuNet yüz bulma (ONNX) | `opencv/face_detection_yunet` | MIT |
+| ACE-Step 1.5 (şarkı yapma; GGUF, 4 dosya; yalnız PC) | `Serveurperso/ACE-Step-1.5-GGUF` (aslı ACE Studio + StepFun `ACE-Step-1.5`), revizyon `666ac702` | MIT |
+| acestep.cpp (müzik motoru, uygulamanın içinde) | `ServeurpersoCom/acestep.cpp` commit `dea01b49`, CI'da kaynaktan derlenir (D111) | MIT |
 
 Kesin sürümler, adresler ve SHA-256 özetleri: [`models.lock.json`](models.lock.json).
 

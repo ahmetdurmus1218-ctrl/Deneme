@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T04:05:17Z",
+  "generatedAt": "2026-12-15T04:43:23Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -1128,6 +1128,116 @@
       "sha256": "29d48c4a178f6af3ad5130097c34744639e9294847b38a7b912c8c68027cb819",
       "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
       "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/tokenizer.json",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "lip-sync-wav2lip",
+      "kind": "vision",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Dudak senkronu (Wav2Lip GAN)",
+      "group": "lip-sync",
+      "license": "Wav2Lip: yalnız kişisel / araştırma, ticari olmayan kullanım",
+      "minRamGb": 4,
+      "about": "Wav2Lip (IIIT Hyderabad): bir videodaki ya da fotoğraftaki yüzün ağzını yeni sese göre oynatır; dublajda dudaklar Türkçe sese uyar. Ağırlıklar yazarların wav2lip_gan.pth dosyasıyla birebir karşılaştırıldı (D110). Yalnız kişisel, ticari olmayan kullanım. İki dosya birlikte iner (yaklaşık 145 MB).",
+      "url": "https://huggingface.co/bluefoxcreation/Wav2lip-Onnx/resolve/921db35c2c6acdeb4c21c773e4342c00e8985bae/wav2lip_gan.onnx",
+      "fileName": "wav2lip_gan.onnx",
+      "size": 145175471,
+      "sha256": "4e67552e9bb8f981eab6d8a03ab3436fa57c3c450704512969bf51f88ccb2d28",
+      "revision": "921db35c2c6acdeb4c21c773e4342c00e8985bae",
+      "origin": "hf:bluefoxcreation/Wav2lip-Onnx@921db35c2c6acdeb4c21c773e4342c00e8985bae/wav2lip_gan.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "lip-sync-face",
+      "kind": "vision",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Dudak senkronu: yüz bulma (YuNet)",
+      "group": "lip-sync",
+      "license": "mit",
+      "minRamGb": 4,
+      "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+      "fileName": "face_detection_yunet_2023mar.onnx",
+      "size": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+      "origin": "hf:opencv/face_detection_yunet@3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "music-ace-lm",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: söz ve ezgi planı (ACE-Step 5Hz LM 1.7B)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "about": "ACE-Step 1.5 (ACE Studio + StepFun, MIT): sözlerden ve tarif edilen tarzdan şarkı besteler ve söyler; Türkçe söyleyebilir, sözsüz müzik de yapar. Bilgisayarda acestep.cpp ile çalışır. Dört dosya birlikte iner (yaklaşık 5,6 GB).",
+      "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-1.7B-Q8_0.gguf",
+      "fileName": "acestep-5Hz-lm-1.7B-Q8_0.gguf",
+      "size": 1975837568,
+      "sha256": "726f99a82f050b32ebc5c5e36acaa9d7acd06bfe5e579a62b00e0d0d6d0b7ec6",
+      "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+      "origin": "hf:Serveurperso/ACE-Step-1.5-GGUF@666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-1.7B-Q8_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "music-ace-dit",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: besteleyici (ACE-Step 1.5 turbo)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-turbo-Q8_0.gguf",
+      "fileName": "acestep-v15-turbo-Q8_0.gguf",
+      "size": 2549528000,
+      "sha256": "288f708a61cfc241013a98a62f98ba331f83fe34d0d3559acdd9b0f6a2f7cd6b",
+      "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+      "origin": "hf:Serveurperso/ACE-Step-1.5-GGUF@666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-turbo-Q8_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "music-ace-text",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: metin kodlayıcı (Qwen3 Embedding 0.6B)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "fileName": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "size": 784144960,
+      "sha256": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321",
+      "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+      "origin": "hf:Serveurperso/ACE-Step-1.5-GGUF@666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "music-ace-vae",
+      "kind": "music",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Müzik: ses çözücü (ACE-Step VAE)",
+      "group": "music-ace",
+      "license": "mit",
+      "minRamGb": 12,
+      "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
+      "fileName": "vae-BF16.gguf",
+      "size": 337420928,
+      "sha256": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8",
+      "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
+      "origin": "hf:Serveurperso/ACE-Step-1.5-GGUF@666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
       "host": "huggingface.co"
     }
   ]

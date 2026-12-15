@@ -57,13 +57,17 @@ class WindowsAppExporter(private val root: File, private val windows: Boolean = 
             ${'$'}start = Join-Path ([Environment]::GetFolderPath('Programs')) 'Rick Programları'
             New-Item -ItemType Directory -Force -Path ${'$'}start | Out-Null
             foreach (${'$'}dir in @([Environment]::GetFolderPath('Desktop'), ${'$'}start)) {
-              ${'$'}s = ${'$'}shell.CreateShortcut((Join-Path ${'$'}dir (${'$'}env:RICK_APP_NAME + '.lnk')))
+              # The shell object saves only to paths the system code page can spell ("ı" is not in an English
+              # Windows' one): it saves under a plain name, and Move-Item, which takes any letters, puts it in place.
+              ${'$'}tmp = Join-Path ([IO.Path]::GetTempPath()) ('rick-' + [guid]::NewGuid().ToString('N') + '.lnk')
+              ${'$'}s = ${'$'}shell.CreateShortcut(${'$'}tmp)
               ${'$'}s.TargetPath = ${'$'}env:RICK_APP_TARGET
               ${'$'}s.Arguments = ${'$'}env:RICK_APP_ARGS
               ${'$'}s.WorkingDirectory = ${'$'}env:RICK_APP_DIR
               if (${'$'}env:RICK_APP_ICON) { ${'$'}s.IconLocation = ${'$'}env:RICK_APP_ICON }
               ${'$'}s.Description = 'Rick ile yapılan program'
               ${'$'}s.Save()
+              Move-Item -Force -LiteralPath ${'$'}tmp -Destination (Join-Path ${'$'}dir (${'$'}env:RICK_APP_NAME + '.lnk'))
             }
         """.trimIndent()
         return runCatching {

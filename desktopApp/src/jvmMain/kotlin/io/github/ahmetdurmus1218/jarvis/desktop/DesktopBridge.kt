@@ -149,7 +149,10 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     /** Words → a picture: sd.cpp on the graphics card (D71), else ONNX on the CPU (D69). */
     override val media = DesktopMedia(models, File(root, "bin"))
     /** Files the user gives: sound, MP4, subtitles, slides, dubs (D100). */
-    override val fileWorks = DesktopFileWorks(media, { media.tools() })
+    override val fileWorks = DesktopFileWorks(
+        media, { media.tools() },
+        lips = io.github.ahmetdurmus1218.jarvis.desktop.voice.DesktopLipSync(File(root, "models")) { println("RickLips: $it") },
+    )
     override val pictures = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.model(models, File(root, "bin"))
     /** Words → a short clip (D76), on the graphics card. */
     override val videos = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.videos(models, File(root, "bin"))
@@ -170,10 +173,14 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         val kapi = kapiExe ?: return emptyList()
         val bins = File(root, "bin").walkTopDown().filter { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
             .map { io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("bin " + it.relativeTo(File(root, "bin")).path.replace('\\', '/'), it) }
+        // The music engine ships with the app (D111): blocked like every other helper.
+        val music = File(app.parentFile, "acestep").listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
+            .sortedBy { it.name }
+            .map { io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("acestep " + it.name, it) }
         return listOf(
             io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("Rick.exe", app),
             io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("rick-kapi.exe", kapi),
-        ) + bins
+        ) + music + bins
     }
 
     override val downloader: io.github.ahmetdurmus1218.jarvis.ui.Downloader = if (kapiExe != null) {
@@ -263,6 +270,18 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
             .filter { it.group == io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice.GROUP }
             .let { items -> items.isNotEmpty() && items.all(models::isInstalled) }
     }
+    /** Songs from words (D111) with ACE-Step; the engine is in the app folder, the models come by approved download. */
+    override val music: io.github.ahmetdurmus1218.jarvis.ui.MusicMaker = io.github.ahmetdurmus1218.jarvis.desktop.music.DesktopMusic(
+        File(root, "models"),
+        io.github.ahmetdurmus1218.jarvis.desktop.music.DesktopMusic.engineDir(),
+        outDir = { DesktopFileWorks.defaultOutDir() },
+        modelsInstalled = {
+            io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled.forPlatform(io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP)
+                .filter { it.group == io.github.ahmetdurmus1218.jarvis.desktop.music.DesktopMusic.GROUP }
+                .let { items -> items.isNotEmpty() && items.all(models::isInstalled) }
+        },
+        log = { println("RickMusic: $it") },
+    )
     override fun memoryUsedMb(): Long = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1_048_576 }
     /** Piper (the same Turkish voice as the phone) once installed; Windows SAPI tr-TR until then. */
     override val speechOutput: SpeechOutput = io.github.ahmetdurmus1218.jarvis.desktop.tts.DesktopPiperSpeech(

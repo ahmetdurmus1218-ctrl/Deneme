@@ -25,6 +25,11 @@ data class Lesson(
     /** How often it helped answer since (used knowledge stays, unused fades: Kompişko's forgetting). */
     val uses: Int = 0,
     val lastUsed: Long = 0,
+    /** Night study (D112): when Rick was last examined on it, and whether it got it right then. */
+    val examAt: Long = 0,
+    val examPassed: Boolean? = null,
+    /** Failed the exam even with the correction given: answered from the user's own words, not the model. */
+    val pinned: Boolean = false,
 ) {
     val liked: Boolean get() = correction == null
 }
@@ -116,6 +121,12 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
         state = state.copy(nextId = state.nextId + 1, lessons = keepLessons(kept + lesson))
         save()
         return lesson
+    }
+
+    /** The night exam's verdict on a correction (D112): a failed one is pinned, a passed one unpinned. */
+    fun examined(id: Long, passed: Boolean, at: Long) {
+        state = state.copy(lessons = state.lessons.map { if (it.id == id) it.copy(examAt = at, examPassed = passed, pinned = !passed) else it })
+        save()
     }
 
     fun removeLesson(id: Long) {

@@ -100,6 +100,20 @@ object DesktopMediaWorks {
     /** H.264 encoders in the order tried: the AMD card's, then the software one inside the pinned build. */
     @Volatile var h264: List<String> = listOf("h264_amf", "libopenh264")
 
+    private val working = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * The first encoder in [h264] that works on this PC, tried once on a tiny picture, for work that
+     * streams frames into FFmpeg and so cannot simply try again with the next one (lip sync, D110).
+     */
+    fun workingH264(ffmpeg: File): String = working.getOrPut(ffmpeg.path + "|" + h264.joinToString(",")) {
+        h264.firstOrNull { enc ->
+            runCatching {
+                exec(listOf(ffmpeg.path) + SAFE + listOf("-f", "lavfi", "-i", "color=c=black:s=256x256:r=25:d=0.2", "-c:v", enc, "-pix_fmt", "yuv420p", "-f", "null", "-"))
+            }.isSuccess
+        } ?: h264.last()
+    }
+
     fun run(args: List<String>) {
         val tries = if ("libopenh264" in args) h264.map { enc -> args.map { if (it == "libopenh264") enc else it } } else listOf(args)
         var last: Throwable? = null

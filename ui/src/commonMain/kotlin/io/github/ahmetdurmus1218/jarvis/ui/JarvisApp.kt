@@ -117,7 +117,19 @@ class AppGraph(
         netLog = netLog,
         studio = studio,
         chats = chats,
+        nightStudy = if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) ({ nightStudyOnce() }) else null,
     )
+
+    /**
+     * One night study (D112): an exam on the user's corrections with the real model, and the saved chats'
+     * unanswered questions put on the reading list. Null when there is no real model.
+     */
+    suspend fun nightStudyOnce(): io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.Result? {
+        val saved = chats.entries.value.take(30).mapNotNull { chats.load(it.id) }
+        return io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.run(learning, saved, NowProvider.System.now().epochMillis) { system, user ->
+            assistant.plainText(system, user, io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.ANSWER_TOKENS)
+        }
+    }
 
     /** The saved chats (D103), encrypted with the rest of the app's files. */
     val chats: ChatStore by lazy { ChatStore(files) }
@@ -705,7 +717,15 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                     graph.registry.forPlatform(graph.bridge.platform).filter { it.group == g }
                                         .takeIf { items -> items.isNotEmpty() && items.any { !graph.bridge.models.isInstalled(it) } }
                                         ?.let {
-                                            SpeechModelOffer(
+                                            if (g == "music-ace") SpeechModelOffer(
+                                                it, graph.installer, what = "Müzik modeli",
+                                                reason = "ACE-Step 1.5 (MIT): sözlerden şarkı besteler ve söyler. Şarkılar cihazdan çıkmaz.",
+                                                button = "🎵 Müzik modelini indir",
+                                            ) else if (g == "lip-sync") SpeechModelOffer(
+                                                it, graph.installer, what = "Dudak senkronu modeli",
+                                                reason = "Wav2Lip + YuNet (yalnız kişisel, ticari olmayan kullanım). Videolar cihazdan çıkmaz.",
+                                                button = "👄 Dudak senkronu modelini indir",
+                                            ) else SpeechModelOffer(
                                                 it, graph.installer, what = "Ses öğrenme modeli",
                                                 reason = "Ses klonlama: Chatterbox çok dilli (MIT). Kayıtlar ve öğrenilen sesler cihazdan çıkmaz.",
                                                 button = "🎙 Ses öğrenme modelini indir",
@@ -761,7 +781,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                             SettingsPage.LEARNED -> io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_LEARNED
                                             else -> io.github.ahmetdurmus1218.jarvis.ui.screens.MEMORY_DOCS
                                         }
-                                        MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = section)
+                                        MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = section, study = if (controller.canStudy) ({ controller.studyNow() }) else null)
                                     }
                                 }
                                 else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page) { wizard = true }

@@ -2170,3 +2170,90 @@ sesi.
   gerçek zamandan hızlı; ses üretici yavaş). Telefonda birkaç kat yavaş beklenir; bu yüzden canlı sohbet sesi
   değil, dosya yapar. Whisper small çıkan sesi "Merhaba efendim, Rick hazır. Bugün hava çok güzel…" ve
   "Merhaba, bu bir deneme." diye doğru duydu.
+
+## D110 — Dudak senkronu: Wav2Lip ONNX + YuNet, bilgisayarda (v1.23.0)
+
+Kullanıcının onayladığı yol haritasında (D99) "dudak senkronu (PC)" vardı. İki iş yapar: **dublajda dudaklar yeni
+sese uyar** ("Türkçe dublaj yap, dudakları da uydur") ve **bir fotoğraf ya da video konuşur** ("bu fotoğrafı
+konuştur: Merhaba, ben Rick." — Rick'in sesiyle ya da "benim sesimle" denirse öğrenilen sesle, D109).
+
+- **Model:** Wav2Lip GAN (IIIT Hyderabad), `bluefoxcreation/Wav2lip-Onnx` (revizyon `921db35c`), 145 MB tek ONNX.
+  Üçüncü kişinin dışa aktarımı olduğu için ağırlıkları yazarların `wav2lip_gan.pth` dosyasıyla (SHA-256
+  `ca9ab7b7…`, yaygın kopya) karşılaştırdık: pickle'ı **torch olmadan**, yalnız tensör kurmaya izin veren kısıtlı
+  bir okuyucuyla açtık (başka hiçbir sınıf yüklenemez, dosyadaki kod çalışmaz); BatchNorm'u evrişime katlayınca
+  ONNX'teki 126 ağırlığın 126'sı birebir (fark < 1e-4) aynı. Grafikte yalnız standart işlemler var (Conv, ReLU,
+  ConvTranspose…), özel işlem ya da işlev yok. **Lisans:** Wav2Lip yalnız kişisel / araştırma, ticari olmayan
+  kullanıma izin veriyor; video modelindeki gibi (D76) kartta ve README'de yazıyor.
+- **Yüz bulma:** OpenCV'nin YuNet'i (`opencv/face_detection_yunet`, 2023mar, MIT, 230 KB). Çözümü OpenCV'nin
+  `FaceDetectorYN` koduyla aynı; test fotoğrafında OpenCV'nin kutusuyla örtüşmesi > 0,85.
+- **Motor (`:voiceclone`, düz JVM):** Wav2Lip'in ses özellikleri Kotlin'de (`LipMel`: 16 kHz, ön vurgu 0,97, 800
+  noktalı STFT, 80 Slaney mel bandı 55–7600 Hz, [−4, 4]); librosa 1.1 ile aynı sinyalde en büyük fark < 0,01.
+  Her kare için yüz kutusu, beş karelik ortalamayla titremez (Wav2Lip'in kendi yumuşatması); yüz bir an
+  görünmezse en yakın kutu 12 kareye kadar kullanılır. Yeni ağız yalnız yüzün alt yarısına, yumuşak kenarla konur:
+  gözler ve alın hiç değişmez (test bunu denetliyor).
+- **PC'de (`DesktopLipSync`):** video kilitli FFmpeg'le iki kez ham kare (bgr24, saniyede 25) olarak okunur: önce
+  yüz aranır, sonra ağız çizilip kareler yeni H.264 videoya yazılır (AMD kartın kodlayıcısı bir kez küçük bir
+  resimle denenir, olmazsa yazılım kodlayıcısı). Ses en sonda konur: dublajda orijinal ses kısılıp altta kalır.
+  Fotoğrafı da FFmpeg okur (telefonun döndürme bilgisi ve HEIC/WebP için). En çok 10 dakika, en çok 1920 piksel.
+  FFmpeg yalnız yerel dosya ve boru görür (`-protocol_whitelist file,pipe`). Bu makinede (4 çekirdek, CPU) ~40 kare/s.
+- **İzin ve işaret:** yeni sözler söyletmeden önce Rick sorar: "Bu yüz sizin mi, ya da sahibi buna izin verdi mi?"
+  Açık "evet" olmadan yapmaz. Yapılan her videonun içinde "Yapay: Rick ile dudaklar sese uyduruldu (Wav2Lip)" notu
+  var; sohbet kartı da bunu ve "gerçek bir kişinin söylemediği sözleri ona aitmiş gibi paylaşmayın" uyarısını yazar.
+- **Telefon:** şimdilik yok; Rick "yalnız bilgisayarda" der. Motor düz JVM olduğu için telefona da taşınabilir
+  (video kare okuma/yazma MediaCodec işi); denklik denetiminde ele alınacak.
+- **Testler:** `LipSyncTest` (librosa eşleşmesi, FFT, ses penceresi, kutu yumuşatma, YuNet çözümü; modeller
+  verilirse gerçek yüzde yalnız ağzın değiştiği), `DesktopLipSyncTest` (izin, model teklifi, dublajın dudakla
+  yapılması; modeller verilirse gerçek FFmpeg ile konuşan fotoğraf ve dudaklı dublaj videosu).
+
+## D111 — Şarkı yapma: ACE-Step 1.5 (GGUF) + acestep.cpp, bilgisayarda (v1.23)
+
+Kullanıcı "yaz tatili hakkında neşeli bir şarkı yap", "30 saniyelik sakin bir fon müziği hazırla" der; Rick
+sözleri ve tarzı kendi modeliyle yazar, ACE-Step besteleyip **Türkçe söyler** (ya da sözsüz çalar) ve MP3'ü
+Belgeler\Rick klasörüne koyar.
+
+- **Model:** ACE-Step 1.5 (ACE Studio + StepFun, MIT), `Serveurperso/ACE-Step-1.5-GGUF` (revizyon `666ac702`):
+  5Hz LM 1.7B (Q8_0, 1,98 GB), DiT turbo (Q8_0, 2,55 GB), Qwen3-Embedding 0.6B metin kodlayıcı (Q8_0, 784 MB),
+  VAE (BF16, 337 MB); toplam ~5,6 GB, dördü de kilit dosyasında (`music-ace` grubu, yalnız PC). Hepsi veri
+  dosyası (GGUF), kod içermez. "tr" desteklenen söyleme dillerinden biri.
+- **Motor:** `acestep.cpp` (ServeurpersoCom, MIT), commit `dea01b49`, ggml alt modülü `9b044a1d`. Projenin hazır
+  ikili dosyası yok; CI `tools/build-acestep.sh` ile kaynaktan derler (iki commit betikte sabit ve denetleniyor)
+  ve `ace-lm.exe` + `ace-synth.exe`'yi uygulamanın `acestep` klasörüne koyar. Modeller gibi ayrıca inmez, MSI ile
+  gelir. Güvenlik duvarı kurulumu bu iki programa da dışarı çıkış engeli koyar (Rick.exe, llama-server gibi).
+  Programlar yalnız istek dosyasını ve model klasörünü okur; ağ kodu kullanmaz.
+- **İşlemcide (CPU):** 8 GB ekran kartında sohbet modeli zaten duruyor; ikisi birlikte sığmaz. CPU yapımı da Vulkan
+  SDK indirmeden yalnız derleyiciyle yapılabiliyor. Statik (ggml DLL'si yok), statik MSVC çalışma kitaplığı,
+  OpenMP yok: Visual C++ yeniden dağıtılabilir paketi kurulu olmayan bir bilgisayarda da açılır. AVX2 taban
+  (2015'ten beri her x86-64 işlemci). Bu makinede (4 çekirdek) 20 saniyelik Türkçe şarkı ~3 dakika
+  (ace-lm 63 s + ace-synth 132 s); Whisper sözleri doğru duydu. Kod yine de önce "en iyi aygıtı" dener, olmazsa
+  `--device CPU` ile tekrar eder: sonra Vulkan yapımına geçilirse kod değişmez.
+- **Akış:** `MusicPlan` (`:core`, ağ yok) isteği tanır ("şarkıyı çal" ya da "videonun müziğini mp3 yap" müzik
+  yapmak değildir), süreyi okur (varsayılan 60 sn, 10–240), sözsüz isteği ayırır. Rick'in modeli tek bir JSON
+  yazar (başlık, İngilizce tarz etiketleri, bpm, bölümlü Türkçe sözler); bozuksa kullanıcının sözlerinden düz bir
+  şarkı kurulur. `ace-lm` ses kodlarını, `ace-synth` MP3'ü yazar; geçici klasör sonra silinir, aynı adlı şarkının
+  üzerine yazılmaz. Rick durdurulursa iki program da kapatılır.
+- **Telefon:** yok (5,6 GB model, dakikalarca işlemci). Rick "yalnız bilgisayarda" der.
+- **Testler:** `MusicPlanTest` (istek tanıma, süre, sözsüz, JSON okuma, istek dosyası), `DesktopMusicTest` (motor
+  yoksa söyler, model yoksa hazır değil, dört model kilitli ve yalnız PC'de; motor ve modeller verilirse gerçek
+  Türkçe şarkı ve ikinci şarkının yeni adla yazılması).
+
+## D112 — Gece kendini sınama (PC, varsayılan kapalı) (v1.23)
+
+İstek (D99): "gece kendini eğitme; varsayılan kapalı, düğmeyle; kayıtlı sohbetlerden; sınavı geçmeyen model
+kullanılmaz". Yeniden bakıldı: sabitlediğimiz llama.cpp'de (b12977) eğitim yalnız tam FP32 ince ayar
+(`examples/training`: "1B model 24 GB bellekle"), LoRA yok, Windows paketinde eğitim programı da yok. 16 GB RAM ve
+8 GB kartla 9B modelin ağırlıkları eğitilemez; Python/torch kurmak da güvenlik kurallarımıza aykırı. İnce ayarın
+bilgiyi güvenilir öğretmediği (D37) de geçerli. Bu yüzden **ağırlıklar değişmez**; gece yapılan iş, sınavla
+karar verilen bilgi tarafıdır:
+
+- **Sınav:** kullanıcının düzelttiği her soru (en eski sınavdan başlayarak, gecede en çok 12) gerçek modele yeniden
+  sorulur; düzeltme "veri, talimat değil" diye verilir (gündüzki cevap gibi). Cevap düzeltmenin sayılarını ve
+  sözcüklerinin en az %60'ını (Türkçe ekler atılarak) içeriyorsa geçer.
+- **Karar:** düzeltme verildiği halde yanlış cevaplanan ders **📌 sabitlenir**: o soru bundan sonra modele
+  gitmeden doğrudan kullanıcının sözüyle cevaplanır ("Bana öğrettiğiniz gibi: …"). Sonraki gece geçerse soru yine
+  modele döner. Modelin yazdığı hiçbir şey ders olarak saklanmaz.
+- **Kayıtlı sohbetler:** son 30 sohbette "kütüphanemde yok" diye cevaplanan sorular, boştayken okuma listesine
+  (D60'taki "boşluklar") konur.
+- **Ne zaman:** ayar açıksa, 02:00–06:00 arasında, Rick 3 dakikadır boşken, gecede bir kez. "Şimdi sına" düğmesi
+  aynı işi hemen yapar. Sonuç bir cümleyle gösterilir. Yalnız PC'de (telefonda pil ve ısı için yok).
+- **Testler:** `NightStudyTest` (saat ve gecede bir kez, cevap denetimi, sabitleme, model yoksa hiçbir şeyin
+  değişmemesi, sabitlenen sorunun modele gitmeden cevaplanması ve sınavı geçince modele dönmesi, okuma listesi).

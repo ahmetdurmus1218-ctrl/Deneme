@@ -34,6 +34,8 @@ class DesktopFileWorks(
     private val media: DesktopMedia,
     private val tools: () -> DesktopMedia.Tools?,
     private val outDir: () -> File = ::defaultOutDir,
+    /** Lip sync (D110); null where its models have no place (tests). */
+    private val lips: io.github.ahmetdurmus1218.jarvis.desktop.voice.DesktopLipSync? = null,
 ) : FileWorks {
     override val group: String = DesktopMedia.GROUP
     override fun ready(): Boolean = media.ready()
@@ -50,7 +52,7 @@ class DesktopFileWorks(
     }
 
     override fun can(job: Job): Boolean = when (job) {
-        Job.CloneVoice, Job.ReadInLearnedVoice, Job.LipSync -> false
+        Job.CloneVoice, Job.ReadInLearnedVoice, is Job.LipSync -> false
         Job.Summarize, Job.Describe, is Job.Translate, Job.LabResults -> true
         else -> ready()
     }
@@ -129,6 +131,18 @@ class DesktopFileWorks(
         } finally {
             work.deleteRecursively()
         }
+    }
+
+    override val lipGroup: String? get() = lips?.let { io.github.ahmetdurmus1218.jarvis.voiceclone.LipSync.GROUP }
+    override fun lipsReady(): Boolean = lips?.ready() == true
+
+    override suspend fun lipSync(file: GivenFile, speech: Recorded, keepOriginal: Boolean, progress: (String) -> Unit): MadeFile = withContext(Dispatchers.IO) {
+        val engine = lips ?: error("Dudak senkronu yok")
+        val src = File(file.ref)
+        val out = fresh(FileWorks.outName(file.name, if (keepOriginal) "dublaj-dudak" else "konusan", "mp4"), src)
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        engine.make(need(), src, photo = file.kind == Kind.IMAGE, speech, keepOriginal, out, progress) { job?.isActive == false }
+        made(out)
     }
 
     override suspend fun saveText(name: String, text: String): MadeFile = withContext(Dispatchers.IO) {

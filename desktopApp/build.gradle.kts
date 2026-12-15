@@ -139,6 +139,16 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         check(kapiCfg.any { it == "app.mainclass=io.github.ahmetdurmus1218.jarvis.desktop.kapi.KapiProcessKt" }) { "Rick.cfg has no app.mainclass" }
         File(image, "app/rick-kapi.cfg").writeText(kapiCfg.joinToString("\r\n", postfix = "\r\n"))
         logger.lifecycle("rick-kapi launcher added to ${image.path}")
+        // D111: the music engine built by tools/build-acestep.sh, next to the launchers (firewall-blocked like them).
+        val ace = System.getenv("RICK_ACESTEP_BUILD")?.let(::File)
+        if (ace != null) {
+            check(File(ace, "ace-lm.exe").isFile && File(ace, "ace-synth.exe").isFile) { "no ace-lm.exe / ace-synth.exe in ${ace.path}" }
+            val dest = File(image, "acestep").apply { mkdirs() }
+            ace.listFiles().orEmpty().filter { it.isFile }.forEach { it.copyTo(File(dest, it.name), overwrite = true) }
+            logger.lifecycle("acestep added to ${image.path}: ${dest.list()?.joinToString()}")
+        } else {
+            logger.lifecycle("acestep: RICK_ACESTEP_BUILD not set, the image has no music engine")
+        }
     }
 }
 
@@ -196,3 +206,20 @@ tasks.matching { it.name == "packageMsi" }.configureEach { finalizedBy(jarvisMsi
 
 // The workshop's Python runtime must be in place before the resources are copied.
 tasks.matching { it.name == "jvmProcessResources" }.configureEach { dependsOn(":fetchPyodide") }
+
+// The app loads ONNX Runtime before sherpa-onnx (Main.kt), so on Windows the newer onnxruntime.dll is the one in the
+// process. In the shared test JVM an earlier test may already have loaded sherpa's older copy, so the check of that
+// order runs in a JVM of its own (D109).
+val jvmTestOrtFirst = tasks.register<Test>("jvmTestOrtFirst") {
+    val main = tasks.named<Test>("jvmTest").get()
+    testClassesDirs = main.testClassesDirs
+    classpath = main.classpath
+    filter { includeTestsMatching("*OnnxRuntimeWithSherpaTest") }
+}
+tasks.named<Test>("jvmTest") {
+    filter {
+        excludeTestsMatching("*OnnxRuntimeWithSherpaTest")
+        isFailOnNoMatchingTests = false
+    }
+    dependsOn(jvmTestOrtFirst)
+}

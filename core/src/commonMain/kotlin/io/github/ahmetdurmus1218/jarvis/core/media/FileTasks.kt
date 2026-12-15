@@ -20,15 +20,20 @@ object FileTasks {
         data object ToMp4 : Job("MP4'e çevir")
         data object Subtitles : Job("Altyazı çıkar (.srt)")
         data object BurnSubtitles : Job("Altyazıyı videoya yaz")
-        /** [toTurkish]: English → Turkish; false: Turkish → English. */
-        data class Dub(val toTurkish: Boolean) : Job(if (toTurkish) "Türkçe dublaj" else "İngilizce dublaj")
+        /** [toTurkish]: English → Turkish; false: Turkish → English. [lips]: the mouths follow the new voice (PC, D110). */
+        data class Dub(val toTurkish: Boolean, val lips: Boolean = false) :
+            Job((if (toTurkish) "Türkçe dublaj" else "İngilizce dublaj") + if (lips) " (dudaklarla)" else "")
         data class Translate(val toTurkish: Boolean) : Job(if (toTurkish) "Türkçeye çevir" else "İngilizceye çevir")
         data object Slides : Job("Slayt videosu yap")
         data object Intro : Job("İntro videosu yap")
         data object CloneVoice : Job("Bu sesi Rick'e öğret (klon)")
         /** A document read aloud in the voice Rick learned (D109), as a WAV file. */
         data object ReadInLearnedVoice : Job("Öğrenilen sesle oku")
-        data object LipSync : Job("Dudakları yeni sese uydur")
+        /**
+         * A face (a photo, or a video's) made to say [words] (D110), in Rick's voice or, with [ownVoice], the
+         * learned one. Asked only with the face owner's consent; the video is marked as made by Rick.
+         */
+        data class LipSync(val words: String = "", val ownVoice: Boolean = false) : Job("Bu yüzü konuştur")
         data object Describe : Job("Ne olduğunu anlat")
         /** A lab report (PDF, text or a photo of it): results drawn against their ranges and explained (D101). */
         data object LabResults : Job("Tahlili açıkla")
@@ -57,10 +62,10 @@ object FileTasks {
     fun offers(kind: Kind): List<Job> = when (kind) {
         Kind.VIDEO -> listOf(
             Job.Summarize, Job.ExtractAudio(AudioFormat.MP3), Job.Subtitles, Job.BurnSubtitles, Job.Dub(true), Job.Dub(false),
-            Job.ToMp4, Job.LipSync, Job.Describe,
+            Job.Dub(true, lips = true), Job.ToMp4, Job.LipSync(), Job.Describe,
         )
         Kind.AUDIO -> listOf(Job.Summarize, Job.Subtitles, Job.ExtractAudio(AudioFormat.MP3), Job.Dub(true), Job.Dub(false), Job.CloneVoice, Job.ToMp4)
-        Kind.IMAGE -> listOf(Job.Describe, Job.LabResults, Job.Intro, Job.Slides)
+        Kind.IMAGE -> listOf(Job.Describe, Job.LabResults, Job.Intro, Job.Slides, Job.LipSync())
         Kind.DOCUMENT -> listOf(Job.Summarize, Job.LabResults, Job.Slides, Job.Intro, Job.Translate(true), Job.Translate(false), Job.ReadInLearnedVoice)
         Kind.SUBTITLE -> listOf(Job.Translate(true), Job.Translate(false), Job.Summarize, Job.ReadInLearnedVoice)
         Kind.OTHER -> listOf(Job.Describe)
@@ -88,9 +93,15 @@ object FileTasks {
             has(" wav") -> AudioFormat.WAV
             else -> null
         }
+        val lips = has("dudak", "lip sync", "lipsync", "agzi", "agzini")
+        val face = kind == Kind.IMAGE || kind == Kind.VIDEO
+        val talk = has("konustur", "konussun", " desin ", "soylesin", "soyletsin", "soylet ")
         return when {
-            has("dublaj", "seslendir") && kind != Kind.DOCUMENT -> Job.Dub(toTurkish)
-            has("dudak", "lip sync", "lipsync") -> Job.LipSync
+            // "Bu fotoğrafı konuştur: Merhaba" / "bu videoda şunu söylesin: …": new words in a face (D110).
+            face && (talk || (lips && kind == Kind.IMAGE)) ->
+                Job.LipSync(spokenWords(text), ownVoice = has("sesimle", "klon ses", "ogrendigin ses"))
+            has("dublaj", "seslendir") && kind != Kind.DOCUMENT -> Job.Dub(toTurkish, lips = lips && kind == Kind.VIDEO)
+            lips && kind == Kind.VIDEO -> Job.Dub(toTurkish, lips = true)
             has("tahlil", "kan sonuc", "kan degerler", "test sonuc", "laboratuvar", "degerlerim", "sonuclarimi", "sonuclari yorumla") &&
                 (kind == Kind.DOCUMENT || kind == Kind.IMAGE) -> Job.LabResults
             has("sesimle", "klon sesle", "klon sesimle", "ogrendigin sesle", "ogrendigin sesimle") && (kind == Kind.DOCUMENT || kind == Kind.SUBTITLE) ->
@@ -109,5 +120,15 @@ object FileTasks {
             has("anlat", "ne var", "nedir", "ne bu", "bu ne") -> Job.Describe
             else -> null
         }
+    }
+
+    /**
+     * The words a face should say, from the user's own sentence (spelling kept): what follows the first
+     * colon, else what is in quotes; "" when there are none (then Rick asks).
+     */
+    fun spokenWords(text: String): String {
+        val quoted = Regex("[\"“”«»]([^\"“”«»]{2,})[\"“”«»]").find(text)?.groupValues?.get(1)
+        val afterColon = text.substringAfter(':', "").trim()
+        return (afterColon.ifEmpty { quoted.orEmpty() }).trim().trim('"', '“', '”', '«', '»').trim()
     }
 }

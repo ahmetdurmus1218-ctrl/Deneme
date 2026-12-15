@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,15 +25,19 @@ import io.github.ahmetdurmus1218.jarvis.core.AssistantName
 import io.github.ahmetdurmus1218.jarvis.core.learning.Learning
 import io.github.ahmetdurmus1218.jarvis.ui.SettingsStore
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
+import kotlinx.coroutines.launch
 
 /**
  * "Kendini geliştirme" in the Memory screen: the switch, what Rick learned from the user's
  * corrections and likes, and what it read by itself while idle — each item can be deleted.
  */
 @Composable
-fun LearningSection(learning: Learning, settings: SettingsStore) {
+fun LearningSection(learning: Learning, settings: SettingsStore, study: (suspend () -> String)? = null) {
     val s by settings.state.collectAsState()
     var refresh by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var studying by remember { mutableStateOf(false) }
+    var studied by remember { mutableStateOf<String?>(null) }
     val lessons = remember(refresh) { learning.lessons().asReversed() }
     val notes = remember(refresh) { learning.notes().asReversed() }
 
@@ -62,11 +67,34 @@ fun LearningSection(learning: Learning, settings: SettingsStore) {
         Switch(checked = s.selfLearning, onCheckedChange = { v -> settings.update { it.copy(selfLearning = v) } })
     }
 
+    if (study != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🌙 Gece kendini sına", modifier = Modifier.weight(1f))
+            Switch(checked = s.nightStudy, onCheckedChange = { v -> settings.update { it.copy(nightStudy = v) } })
+        }
+        Text(
+            "Açıksa ${AssistantName.SHORT} gece 02:00–06:00 arasında, bilgisayar açık ve boştayken, düzelttiğiniz soruları kendine yeniden " +
+                "sorar. Hâlâ yanlış bilirse o soruyu bundan sonra doğrudan sizin sözünüzle cevaplar. Kayıtlı sohbetlerde " +
+                "cevaplayamadığı soruları da boştayken okumak için sıraya koyar. Modelin kendisi eğitilmez (bu bilgisayarda " +
+                "güvenilir ve mümkün değil); hepsi cihazda kalır. Varsayılan kapalı.",
+            color = JarvisColors.TextDim, fontSize = 12.sp,
+        )
+        TextButton(enabled = !studying, onClick = {
+            studying = true
+            scope.launch {
+                studied = study()
+                studying = false
+                refresh++
+            }
+        }) { Text(if (studying) "Sınav sürüyor…" else "Şimdi sına") }
+        studied?.let { Text(it, color = JarvisColors.Cyan, fontSize = 12.sp) }
+    }
+
     Text("Öğrendiklerim (${lessons.size})", color = JarvisColors.Cyan, fontSize = 13.sp)
     if (lessons.isEmpty()) Text("Henüz yok.", color = JarvisColors.TextDim, fontSize = 12.sp)
     lessons.take(50).forEach { l ->
         Item(
-            title = (if (l.liked) "👍 " else "✏️ ") + l.question,
+            title = (if (l.liked) "👍 " else if (l.pinned) "📌 " else "✏️ ") + l.question,
             body = l.correction?.let { "Doğrusu: $it" } ?: l.answer,
         ) { learning.removeLesson(l.id); refresh++ }
     }

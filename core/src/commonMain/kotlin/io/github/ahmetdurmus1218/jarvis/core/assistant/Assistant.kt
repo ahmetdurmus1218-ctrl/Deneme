@@ -254,15 +254,14 @@ class Assistant(
         }
         val health = io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(userText)
         val learned = learning?.invoke()
-        // Without a language model, a question the user already corrected is answered from that correction.
-        if (engine.id == "mock") {
-            learned?.exactCorrection(userText)?.let { l ->
-                val scene = VerifiedScene(Sahne("Bana öğrettiğiniz gibi: ${l.correction}", Gorsel(GorselTip.BASLIK, baslik = "Sizden öğrendim")))
-                emit(AssistantEvent.SceneReady(0, scene))
-                val kaynak = listOf(Kaynak("Sizin düzeltmeniz", "arac", "öğrendiklerim"))
-                emit(AssistantEvent.Completed(VerifiedReply(listOf(scene), null, kaynak), SceneJson.encodeToString(Reply.serializer(), Reply(listOf(scene.sahne)))))
-                return@flow
-            }
+        // Without a language model, a question the user already corrected is answered from that correction;
+        // with one too when the night exam showed the model gets it wrong even with the correction (D112).
+        learned?.exactCorrection(userText)?.takeIf { engine.id == "mock" || it.pinned }?.let { l ->
+            val scene = VerifiedScene(Sahne("Bana öğrettiğiniz gibi: ${l.correction}", Gorsel(GorselTip.BASLIK, baslik = "Sizden öğrendim")))
+            emit(AssistantEvent.SceneReady(0, scene))
+            val kaynak = listOf(Kaynak("Sizin düzeltmeniz", "arac", "öğrendiklerim"))
+            emit(AssistantEvent.Completed(VerifiedReply(listOf(scene), null, kaynak), SceneJson.encodeToString(Reply.serializer(), Reply(listOf(scene.sahne)))))
+            return@flow
         }
         val lessons = learned?.relevantLessons(userText).orEmpty()
         val notes = learned?.relevantNotes(userText).orEmpty()

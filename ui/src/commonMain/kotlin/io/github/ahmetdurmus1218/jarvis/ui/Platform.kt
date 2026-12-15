@@ -51,6 +51,8 @@ interface PlatformBridge {
 
     /** Voice cloning (D109); null where the device has none. */
     val voiceCloner: VoiceCloner? get() = null
+    /** Songs from words (D111); null where the device cannot make music. */
+    val music: MusicMaker? get() = null
 
     /** A clip as a file to keep: the phone writes an MP4, the PC a Motion-JPEG AVI. Returns (extension, mime, bytes). */
     suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =
