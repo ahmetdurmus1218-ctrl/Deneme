@@ -14,6 +14,9 @@ karşılığı karşılaştırıldı; `FileWorks` ve `FileDesk` işleri tek tek 
 | Konuşma ↔ yazı (Whisper, Piper, yazgı) | ✅ | ✅ | aynı model dosyaları |
 | İnternetsiz Wikipedia, belgeler (PDF, Word, Excel, PowerPoint…) | ✅ | ✅ | D114 |
 | "Ekrana bak" (ekrandakini sorma) | ✅ her seferinde Android izni | ✅ ekran görüntüsü | D115 |
+| "Yalnız benim sesime cevap ver" | ✅ | ✅ | D118 |
+| "Gürültüyü temizle" (ses/video) | ✅ | ✅ | D118 |
+| Altyazı ve dublajda "kim konuştu" | ✅ | ✅ | D118 |
 | Stüdyo 3D, resim, video | ✅ | ✅ | büyük modeller telefonda RAM'e göre |
 | Dosya işleri (özet, ses çıkarma, MP3/MP4, altyazı, dublaj, slayt) | ✅ MediaCodec | ✅ FFmpeg | D100 |
 | Ses öğrenme ve öğrenilen sesle okuma | ✅ | ✅ | D109 |

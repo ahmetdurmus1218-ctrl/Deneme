@@ -339,8 +339,8 @@ class PiperSpeechOutput(
     }
 
     /** Speech into samples (D100): the same voices in the same order as [speak], English from the phone's voices. */
-    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
-        if (english) return fallback.record(text, rate, true)
+    override suspend fun record(text: String, rate: Float, english: Boolean, speaker: Int): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
+        if (english) return fallback.record(text, rate, true, speaker)
         fun join(parts: List<FloatArray>): FloatArray {
             val out = FloatArray(parts.sumOf { it.size }); var at = 0
             for (p in parts) { p.copyInto(out, at); at += p.size }
@@ -349,7 +349,7 @@ class PiperSpeechOutput(
         if (useYazgi()) {
             val v = loadYazgi()
             if (v != null) {
-                val who = yazgiVoice()
+                val who = io.github.ahmetdurmus1218.jarvis.ui.YazgiSynth.voiceFor(speaker, yazgiVoice(), v.voiceIds())
                 val parts = ArrayList<FloatArray>()
                 val ok = runCatching { withContext(Dispatchers.Default) { v.stream(text, who, seed = text.hashCode().toLong()) { parts += it; true } } }
                     .onFailure { Log.w(TAG, "yazgı failed while recording", it) }.isSuccess

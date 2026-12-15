@@ -1239,6 +1239,44 @@
       "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
       "origin": "hf:Serveurperso/ACE-Step-1.5-GGUF@666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
       "host": "huggingface.co"
+    },
+    {
+      "id": "voice-ear-denoise",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Gürültü temizleme (GTCRN, sherpa-onnx)",
+      "group": "voice-ear",
+      "license": "mit",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx",
+      "fileName": "gtcrn_simple.onnx",
+      "size": 535638,
+      "sha256": "e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534",
+      "revision": "speech-enhancement-models",
+      "origin": "github:k2-fsa/sherpa-onnx@speech-enhancement-models/gtcrn_simple.onnx",
+      "host": "github.com",
+      "about": "Gürültülü odada konuşmanızı temizler (yarım MB). Rick yalnız gürültü varken kullanır; temiz seste dokunmaz."
+    },
+    {
+      "id": "voice-ear-speaker",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses tanıma (CAM++, 3D-Speaker, sherpa-onnx)",
+      "group": "voice-ear",
+      "license": "apache-2.0",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+      "fileName": "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+      "size": 29596979,
+      "sha256": "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5",
+      "revision": "speaker-recongition-models",
+      "origin": "github:k2-fsa/sherpa-onnx@speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+      "host": "github.com",
+      "about": "Sesinizi tanır: \"yalnız benim sesime cevap ver\" ve dublajda kimin konuştuğunu ayırma. Ses izi yalnız cihazda, şifreli durur."
     }
   ]
 }

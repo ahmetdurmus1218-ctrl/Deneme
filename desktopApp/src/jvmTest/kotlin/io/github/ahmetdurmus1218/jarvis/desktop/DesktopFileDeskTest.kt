@@ -69,7 +69,7 @@ class DesktopFileDeskTest {
         override val engineName = "test"
         override suspend fun speak(text: String, rate: Float) {}
         override fun stop() {}
-        override suspend fun record(text: String, rate: Float, english: Boolean): Recorded {
+        override suspend fun record(text: String, rate: Float, english: Boolean, speaker: Int): Recorded {
             said += text to english
             return Recorded(FloatArray(24_000) { (kotlin.math.sin(it * 2 * Math.PI * 220 / 24_000) * 0.3).toFloat() }, 24_000, "test")
         }

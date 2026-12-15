@@ -117,6 +117,7 @@ class AppGraph(
         netLog = netLog,
         studio = studio,
         chats = chats,
+        ownerVoices = ownerVoices,
         nightStudy = if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) ({ nightStudyOnce() }) else null,
     )
 
@@ -133,6 +134,7 @@ class AppGraph(
 
     /** The saved chats (D103), encrypted with the rest of the app's files. */
     val chats: ChatStore by lazy { ChatStore(files) }
+    val ownerVoices: OwnerVoiceStore by lazy { OwnerVoiceStore(files) }
 
     /** The Studio (D61): ready drawings without a model; anything else with the real model, never the mock. */
     val studio: io.github.ahmetdurmus1218.jarvis.ui.studio.StudioModel by lazy {
@@ -787,7 +789,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                         MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = section, study = if (controller.canStudy) ({ controller.studyNow() }) else null)
                                     }
                                 }
-                                else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page) { wizard = true }
+                                else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page, ownerVoices = graph.ownerVoices) { wizard = true }
                             }
                         }
                     }

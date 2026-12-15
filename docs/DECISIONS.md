@@ -2344,3 +2344,27 @@ karar verilen bilgi tarafıdır:
   üç; ünlü ve ünsüz uyumuyla), eksi sayılar, m², m³, km/sa, kWh, V, W, mg gibi birimler. Kesmeli ek sayının sonuna
   eklenir ("1990'lı" → doksanlı). normalizer-tr'nin kodu alınmadı: kurallar elle yazıldı, sözlük indirilmiyor.
 - **Testler:** `SpokenTurkishTest` (7), mevcut `YazgiFrontendTest`, `CepFrontendTest`, `TurkishPhonemizerTest`.
+
+## D118 — Ses kulağı: yalnız benim sesim, gürültü temizleme, kim konuştu (sherpa-onnx) (v1.24)
+
+- **İstek:** sherpa-onnx'te olup kullanmadığımız özellikler: "yalnız benim sesime cevap ver", gürültülü odada daha iyi
+  duyma, dublajda "kim konuştu".
+- **Modeller** (isteğe bağlı, `voice-ear` grubu, sherpa-onnx GitHub sürümlerinden, SHA-256 kilitli, düz ONNX):
+  GTCRN gürültü temizleyici (`gtcrn_simple.onnx`, 0,5 MB, MIT) ve CAM++ konuşmacı modeli (29,6 MB, Apache-2.0).
+- **Ölçüm (VoiceEarProbe, gerçek modellerle):**
+  - GTCRN'i Whisper'ın önüne koymak 6 gürültü durumunun 5'inde hata oranını **artırdı**. Bu yüzden konuşmayı duyma
+    yolunda **kullanılmıyor**. Yalnız iki yerde: "Gürültüyü temizle" dosya işi (temiz WAV, önce/sonra dB raporu) ve ses
+    klonlamadan önce gürültülü örneklerin temizlenmesi.
+  - Gerçek insan seslerinde aynı kişi 0,83–0,91, farklı kişi en çok 0,38 benzerlik verdi → eşik `0,55`.
+    Sentetik (yazgı) sesler birbirine çok yakın (0,46–0,67); onlarla eşik ayarlanmadı.
+  - Üç konuşmacılı kayıt doğru üç gruba ayrıldı (ortalama bağlantılı gruplama, eşik 0,45; 2 saniyeden kısa parçalar
+    komşusunun grubunu alır, yoksa kısa parça 4. konuşmacı sanılıyordu).
+- **Yalnız benim sesim:** Ayarlar → Ses'te anahtar, kapalı gelir. Açılınca mikrofon düğmesiyle sorulan ilk 3 istekten
+  ses izi öğrenilir (şifreli `owner-voice.json`, yalnız sayı dizisi; ses kaydı tutulmaz). Kilit açıkken bekleme
+  modunda (adıyla çağırma) başka birinin sesi **yazıya bile dökülmeden** atılır. Çok kısa ya da değerlendirilemeyen ses
+  sahibine sayılır (kilit kullanıcıyı dışarıda bırakmasın). "Ses izimi sil" ile baştan öğrenilir.
+- **Kim konuştu:** Video/ses anlama, altyazı ve dublajda konuşma duraklamalardan bölünür, her parçanın ses izi
+  gruplanır. Altyazıda birden fazla konuşmacı varsa "[Konuşmacı N]" yazılır; dublajda her konuşmacıya ayrı ses verilir.
+  Konuşmacı modeli yoksa eskisi gibi tek ses.
+- **Testler:** `VoiceEarTest` (7), `JarvisControllerTest.onlyMyVoice*` (3), `VoiceEarProbe` (elle, gerçek modeller).
+  Gerçek telefonda mikrofonla doğrulanmalı.

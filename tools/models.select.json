@@ -1188,6 +1188,42 @@
         "revision": "666ac70204440867d8c01ba4b119cc79c95b370a",
         "file": "vae-BF16.gguf"
       }
+    },
+    {
+      "id": "voice-ear-denoise",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Gürültü temizleme (GTCRN, sherpa-onnx)",
+      "group": "voice-ear",
+      "license": "mit",
+      "source": {
+        "type": "github",
+        "repo": "k2-fsa/sherpa-onnx",
+        "tag": "speech-enhancement-models",
+        "asset": "gtcrn_simple.onnx"
+      },
+      "about": "Gürültülü odada konuşmanızı temizler (yarım MB). Rick yalnız gürültü varken kullanır; temiz seste dokunmaz."
+    },
+    {
+      "id": "voice-ear-speaker",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses tanıma (CAM++, 3D-Speaker, sherpa-onnx)",
+      "group": "voice-ear",
+      "license": "apache-2.0",
+      "source": {
+        "type": "github",
+        "repo": "k2-fsa/sherpa-onnx",
+        "tag": "speaker-recongition-models",
+        "asset": "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+      },
+      "about": "Sesinizi tanır: \"yalnız benim sesime cevap ver\" ve dublajda kimin konuştuğunu ayırma. Ses izi yalnız cihazda, şifreli durur."
     }
   ]
 }

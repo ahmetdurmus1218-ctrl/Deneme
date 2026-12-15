@@ -93,6 +93,11 @@ data class Settings(
      * listens once more by itself. Nothing is recorded or kept; talk without the name is dropped.
      */
     val handsFree: Boolean = true,
+    /**
+     * Only my voice (D118): hands-free listening answers only the owner's voice (a TV or a guest saying
+     * "Rick" is ignored). Learned from the owner's first requests through the microphone button.
+     */
+    val onlyMyVoice: Boolean = false,
     /** Rick starts listening by itself as soon as the app opens or the floating Rick appears (phone). */
     val listenOnOpen: Boolean = true,
     /** Learning from corrections / likes and reading while idle (all on the device). */
@@ -257,4 +262,29 @@ class NetworkLogStore(private val files: AppFiles) {
     }
 
     private companion object { const val FILE = "network-log.jsonl" }
+}
+
+/** The owner's learned voice print (D118), in the encrypted app files; shared by the controller and Ayarlar. */
+class OwnerVoiceStore(private val files: AppFiles) {
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<io.github.ahmetdurmus1218.jarvis.core.stt.OwnerVoice?> = _state.asStateFlow()
+
+    private fun load(): io.github.ahmetdurmus1218.jarvis.core.stt.OwnerVoice? = runCatching {
+        files.read(FILE)?.takeIf { it.isNotBlank() }?.let { json.decodeFromString(io.github.ahmetdurmus1218.jarvis.core.stt.OwnerVoice.serializer(), it) }
+    }.getOrNull()
+
+    fun save(voice: io.github.ahmetdurmus1218.jarvis.core.stt.OwnerVoice) {
+        _state.value = voice
+        files.write(FILE, json.encodeToString(io.github.ahmetdurmus1218.jarvis.core.stt.OwnerVoice.serializer(), voice))
+    }
+
+    /** Forgets the print; it is learned again from the next requests. */
+    fun forget() {
+        _state.value = null
+        files.write(FILE, "")
+    }
+
+    companion object {
+        const val FILE = "owner-voice.json"
+    }
 }

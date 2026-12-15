@@ -43,6 +43,9 @@ class WhisperSpeechInput(
     private val loadLock = Mutex()
     private val decodeLock = Mutex()
     private var transcriber: WhisperTranscriber? = null
+    @Volatile private var lastRequest: FloatArray? = null
+
+    override fun takeLastRequest(): FloatArray? = lastRequest.also { lastRequest = null }
 
     private fun item(id: String): LockedItem? = registry.lock.items.firstOrNull { it.id == id }
 
@@ -78,6 +81,7 @@ class WhisperSpeechInput(
                     return@launch
                 }
                 listener.onPartial("Anlamaya çalışıyorum…")
+                lastRequest = samples
                 val text = withContext(Dispatchers.Default) { transcribe(paths, samples) }
                 Log.i(TAG, "decoded ${samples.size} samples → ${text.length} chars")
                 if (text.isBlank()) listener.onError("Bir şey duyamadım.") else listener.onFinal(text)
@@ -233,6 +237,7 @@ class PreferWhisperSpeechInput(
     override suspend fun transcribe(samples: FloatArray): String? = whisper.transcribe(samples)
     override suspend fun transcribe(samples: FloatArray, language: String): String? = whisper.transcribe(samples, language)
     override suspend fun releaseExtra() = whisper.releaseExtra()
+    override fun takeLastRequest(): FloatArray? = (active ?: current).takeLastRequest()
     override suspend fun languagePack(): SpeechInput.LanguagePack = current.languagePack()
     override suspend fun downloadLanguagePack(): Boolean = current.downloadLanguagePack()
 }

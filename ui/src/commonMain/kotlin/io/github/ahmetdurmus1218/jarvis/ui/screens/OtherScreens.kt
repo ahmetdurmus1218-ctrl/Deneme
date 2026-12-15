@@ -292,6 +292,8 @@ fun SettingsScreen(
     titled: Boolean = true,
     /** One page of the Ayarlar tab (D87); null: every block, one after another. */
     page: SettingsPage? = null,
+    /** The owner's learned voice (D118); null: the "only my voice" switch is not shown. */
+    ownerVoices: io.github.ahmetdurmus1218.jarvis.ui.OwnerVoiceStore? = null,
     onRunWizard: () -> Unit,
 ) {
     val s by settings.state.collectAsState()
@@ -326,6 +328,8 @@ fun SettingsScreen(
             Toggle("Sürekli dinleme: “Rick, saat kaç” deyince ya da iki alkışla dinler (mikrofon yalnızca cihazda dinler, kayıt tutulmaz)", s.handsFree) { v -> settings.update { it.copy(handsFree = v) } }
             Toggle("Açılınca hemen dinle (uygulama açılınca ya da Rick ekranda belirince söylemeye başlayabilirsiniz)", s.listenOnOpen) { v -> settings.update { it.copy(listenOnOpen = v) } }
             Toggle("Sohbet modu (cevaptan sonra adını söylemeden yeniden dinler)", s.conversationMode) { v -> settings.update { it.copy(conversationMode = v) } }
+            val ear = bridge.voiceEar
+            if (ownerVoices != null && ear != null) OnlyMyVoice(s.onlyMyVoice, ear, ownerVoices, installer, registry.forPlatform(bridge.platform).filter { it.group == io.github.ahmetdurmus1218.jarvis.ui.VoiceEar.GROUP }) { v -> settings.update { it.copy(onlyMyVoice = v) } }
             Text("Konuşma hızı: ${(s.speechRate * 100).toInt()}%")
             Slider(value = s.speechRate, onValueChange = { v -> settings.update { it.copy(speechRate = v) } }, valueRange = 0.6f..1.6f)
         }
@@ -601,4 +605,49 @@ private fun VoiceTest(bridge: PlatformBridge, rate: Float) {
         }
     }) { Text("🔊 Sesi dene") }
     note?.let { Text(it, color = JarvisColors.Amber, fontSize = 12.sp) }
+}
+
+/**
+ * "Only my voice" (D118): the switch, how far Rick has learned the voice, the model download when it is
+ * missing, and forgetting the print.
+ */
+@Composable
+private fun OnlyMyVoice(
+    on: Boolean,
+    ear: io.github.ahmetdurmus1218.jarvis.ui.VoiceEar,
+    store: io.github.ahmetdurmus1218.jarvis.ui.OwnerVoiceStore,
+    installer: ModelInstaller,
+    items: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem>,
+    onChange: (Boolean) -> Unit,
+) {
+    val voice by store.state.collectAsState()
+    var installed by remember { mutableStateOf(ear.knowsVoices()) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Toggle("Yalnız benim sesime cevap ver (sürekli dinlemede televizyon ya da başkası \u201cRick\u201d dese de cevap vermez)", on, onChange)
+    if (!on) return
+    val learned = voice?.samples ?: 0
+    when {
+        !installed -> {
+            Text(
+                "Bunun için Rick'in ek kulağı gerekiyor: ses tanıma ve gürültü temizleme (yaklaşık 30 MB, onaylı indirme; sonra internetsiz çalışır).",
+                color = JarvisColors.Amber, fontSize = 12.sp,
+            )
+            OutlinedButton(onClick = {
+                scope.launch {
+                    val ok = installer.install(items, "Rick'in ek kulağı: ses tanıma ve gürültü temizleme. Sesleriniz cihazdan çıkmaz.")
+                    installed = ear.knowsVoices()
+                    note = if (ok && installed) null else "İndirme tamamlanmadı."
+                }
+            }) { Text("Ek kulağı indir (30 MB)") }
+        }
+        learned < io.github.ahmetdurmus1218.jarvis.core.stt.VoicePrint.LEARN -> Text(
+            "Sesinizi öğreniyorum: mikrofon düğmesiyle ${io.github.ahmetdurmus1218.jarvis.core.stt.VoicePrint.LEARN - learned} istek daha söyleyin " +
+                "($learned/${io.github.ahmetdurmus1218.jarvis.core.stt.VoicePrint.LEARN}). Öğrenene kadar herkese cevap veririm.",
+            color = JarvisColors.Amber, fontSize = 12.sp,
+        )
+        else -> Text("✓ Sesinizi tanıyorum. Ses iziniz şifreli, yalnız bu cihazda.", color = JarvisColors.Green, fontSize = 12.sp)
+    }
+    if (learned > 0) OutlinedButton(onClick = { store.forget() }) { Text("Ses izimi sil") }
+    note?.let { Text(it, fontSize = 12.sp) }
 }

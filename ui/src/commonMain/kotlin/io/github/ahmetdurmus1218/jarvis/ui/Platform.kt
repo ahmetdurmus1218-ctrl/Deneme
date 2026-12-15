@@ -51,6 +51,9 @@ interface PlatformBridge {
 
     /** Voice cloning (D109); null where the device has none. */
     val voiceCloner: VoiceCloner? get() = null
+
+    /** Rick's extra ear (D118): noise cleaning and voice recognition; null where it is not built in. */
+    val voiceEar: VoiceEar? get() = null
     /** Songs from words (D111); null where the device cannot make music. */
     val music: MusicMaker? get() = null
 
@@ -282,11 +285,44 @@ interface SpeechInput {
     /** Frees what [transcribe] with another language loaded. */
     suspend fun releaseExtra() {}
 
+    /**
+     * The 16 kHz samples of the last request said through the microphone button (Rick's own recognizer
+     * only), for learning the owner's voice (D118); taken once, then null.
+     */
+    fun takeLastRequest(): FloatArray? = null
+
     interface Listener {
         fun onPartial(text: String)
         fun onFinal(text: String)
         fun onError(message: String)
         fun onLevel(rms: Float) {}
+    }
+}
+
+/**
+ * Rick's extra ear (D118), on sherpa-onnx: a denoiser for noisy rooms and a speaker model that tells voices
+ * apart. Both are optional downloads in the [GROUP] lock group; everything stays on the device.
+ */
+interface VoiceEar {
+    /** The denoiser is installed. */
+    fun cleans(): Boolean
+
+    /** The speaker model is installed. */
+    fun knowsVoices(): Boolean
+
+    /** Name of the speaker model, stored with a print so a print of another model is never compared. */
+    val speakerModel: String
+
+    /** [samples] (16 kHz) with the room noise taken out; null when the denoiser is missing or fails. */
+    suspend fun clean(samples: FloatArray): FloatArray?
+
+    /** The voice in [samples] (16 kHz) as a vector; null when missing, failing or too short. */
+    suspend fun print(samples: FloatArray): FloatArray?
+
+    companion object {
+        const val GROUP = "voice-ear"
+        const val DENOISER = "voice-ear-denoise"
+        const val SPEAKER = "voice-ear-speaker"
     }
 }
 
@@ -329,8 +365,10 @@ interface SpeechOutput {
     /**
      * [text] spoken into samples instead of the speaker (narration of a slide video, a dub); null when
      * no installed voice can do it. [english]: an English voice is wanted (dubbing into English).
+     * [speaker]: who says it in a dub (D118): 0 or 1 is the usual voice, 2, 3, … another voice where
+     * the device has more than one.
      */
-    suspend fun record(text: String, rate: Float, english: Boolean = false): Recorded? = null
+    suspend fun record(text: String, rate: Float, english: Boolean = false, speaker: Int = 0): Recorded? = null
 }
 
 /** "2,4" for 2400 ms: seconds with one decimal and a Turkish comma. */

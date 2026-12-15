@@ -206,6 +206,20 @@ class YazgiSynth(private val graphs: YazgiGraphs, val recipe: YazgiRecipe) : Aut
             return out
         }
 
+        /**
+         * The voice for dub [speaker] (D118): 0 or 1 is the [chosen] one; then the others, the other sex first,
+         * so two people in a video sound different.
+         */
+        fun voiceFor(speaker: Int, chosen: String, ids: List<String>): String {
+            val others = ids.filter { it != chosen }
+            if (speaker <= 1 || others.isEmpty()) return chosen
+            val female = chosen.startsWith("female")
+            val opposite = others.filter { it.startsWith("female") != female }
+            val same = others.filter { it.startsWith("female") == female }
+            val order = (0 until maxOf(opposite.size, same.size)).flatMap { listOfNotNull(opposite.getOrNull(it), same.getOrNull(it)) }
+            return order[(speaker - 2) % order.size]
+        }
+
         /** The voices offered in Settings: id → label. Rick is a man, so the male voices come first. */
         fun label(id: String): String {
             val n = id.substringAfter('-').trimStart('0')

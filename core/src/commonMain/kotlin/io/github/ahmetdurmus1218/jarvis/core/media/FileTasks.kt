@@ -35,6 +35,8 @@ object FileTasks {
          */
         data class LipSync(val words: String = "", val ownVoice: Boolean = false) : Job("Bu yüzü konuştur")
         data object Describe : Job("Ne olduğunu anlat")
+        /** The room noise taken out of a recording's speech (D118), as a WAV file. */
+        data object CleanNoise : Job("Gürültüyü temizle")
         /** A lab report (PDF, text or a photo of it): results drawn against their ranges and explained (D101). */
         data object LabResults : Job("Tahlili açıkla")
     }
@@ -65,9 +67,9 @@ object FileTasks {
     fun offers(kind: Kind): List<Job> = when (kind) {
         Kind.VIDEO -> listOf(
             Job.Summarize, Job.ExtractAudio(AudioFormat.MP3), Job.Subtitles, Job.BurnSubtitles, Job.Dub(true), Job.Dub(false),
-            Job.Dub(true, lips = true), Job.ToMp4, Job.LipSync(), Job.Describe,
+            Job.Dub(true, lips = true), Job.ToMp4, Job.LipSync(), Job.CleanNoise, Job.Describe,
         )
-        Kind.AUDIO -> listOf(Job.Summarize, Job.Subtitles, Job.ExtractAudio(AudioFormat.MP3), Job.Dub(true), Job.Dub(false), Job.CloneVoice, Job.ToMp4)
+        Kind.AUDIO -> listOf(Job.Summarize, Job.Subtitles, Job.ExtractAudio(AudioFormat.MP3), Job.Dub(true), Job.Dub(false), Job.CloneVoice, Job.CleanNoise, Job.ToMp4)
         Kind.IMAGE -> listOf(Job.Describe, Job.LabResults, Job.Intro, Job.Slides, Job.LipSync())
         Kind.DOCUMENT -> listOf(Job.Summarize, Job.LabResults, Job.Slides, Job.Intro, Job.Translate(true), Job.Translate(false), Job.ReadInLearnedVoice)
         Kind.SUBTITLE -> listOf(Job.Translate(true), Job.Translate(false), Job.Summarize, Job.ReadInLearnedVoice)
@@ -103,6 +105,8 @@ object FileTasks {
             // "Bu fotoğrafı konuştur: Merhaba" / "bu videoda şunu söylesin: …": new words in a face (D110).
             face && (talk || (lips && kind == Kind.IMAGE)) ->
                 Job.LipSync(spokenWords(text), ownVoice = has("sesimle", "klon ses", "ogrendigin ses"))
+            has("gurultu", "parazit", "cizirti", "ugultu", "sesi temizle", "sesini temizle", "sesi netlestir", "sesini netlestir") &&
+                (kind == Kind.AUDIO || kind == Kind.VIDEO) -> Job.CleanNoise
             has("dublaj", "seslendir") && kind != Kind.DOCUMENT -> Job.Dub(toTurkish, lips = lips && kind == Kind.VIDEO)
             lips && kind == Kind.VIDEO -> Job.Dub(toTurkish, lips = true)
             has("tahlil", "kan sonuc", "kan degerler", "test sonuc", "laboratuvar", "degerlerim", "sonuclarimi", "sonuclari yorumla") &&

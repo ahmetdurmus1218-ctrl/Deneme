@@ -26,6 +26,8 @@ class FileDesk(
     private val see: suspend (ByteArray, String) -> String? = { _, _ -> null },
     /** Voice cloning (D109); null where the device has none. */
     private val cloner: VoiceCloner? = null,
+    /** Noise cleaning and telling voices apart (D118); null where the device has none. */
+    private val ear: VoiceEar? = null,
 ) {
     sealed interface Outcome {
         /** A new file; [say] is what Rick says, [detail] what the card shows under it. */
@@ -89,6 +91,7 @@ class FileDesk(
             is Job.Translate -> translate(file, job.toTurkish, progress)
             is Job.Dub -> dub(file, job.toTurkish, job.lips, progress)
             Job.Slides, Job.Intro -> slides(file, intro = job == Job.Intro, progress)
+            Job.CleanNoise -> cleanNoise(file, progress)
             Job.CloneVoice, Job.ReadInLearnedVoice, is Job.LipSync -> Outcome.Needs(needs(job))
             Job.LabResults -> labs(file, progress)
         }
@@ -102,17 +105,38 @@ class FileDesk(
         progress("Dosya okunuyor…")
         val clip = works.read(file, AudioChunks.maxSeconds(phone)) ?: return null
         val audio = clip.audio ?: return null
-        val pieces = AudioChunks.split(audio)
-        val segments = ArrayList<Segment>()
-        pieces.forEachIndexed { i, (start, samples) ->
-            progress("Dinliyorum… ${i + 1}/${pieces.size}")
-            if (!AudioChunks.quiet(samples)) {
-                stt.transcribe(samples, language)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith(NOTHING_HEARD) }?.let { segments += Segment(start, it) }
-            }
-        }
+        val segments = hear(audio, progress) { stt.transcribe(it, language) }
         if (language != "tr") stt.releaseExtra()
         if (segments.isEmpty()) return null
         return Subtitles.cues(segments, clip.durationMs)
+    }
+
+    /**
+     * The speech in [audio] as segments. With the speaker model (D118) the sound is cut at its pauses into
+     * turns, and each turn gets the number of its voice; without it, pieces of up to 28 seconds.
+     */
+    private suspend fun hear(audio: FloatArray, progress: (String) -> Unit, transcribe: suspend (FloatArray) -> String?): List<Segment> =
+        hearSpeech(audio, ear, progress, transcribe)
+
+    // ---- Noise (D118) ----
+
+    private suspend fun cleanNoise(file: GivenFile, progress: (String) -> Unit): Outcome {
+        val e = ear
+        if (e == null || !e.cleans()) return Outcome.NeedsModel(EAR_MODEL, VoiceEar.GROUP)
+        progress("Dosya okunuyor…")
+        val clip = works.read(file, AudioChunks.maxSeconds(phone)) ?: return Outcome.Needs("Bu dosyadaki sesi okuyamadım.")
+        val audio = clip.audio?.takeIf { it.isNotEmpty() } ?: return Outcome.Needs("Bu dosyada ses yok.")
+        progress("Gürültü temizleniyor…")
+        val clean = e.clean(audio) ?: return Outcome.Needs("Gürültü temizlenemedi.")
+        val before = io.github.ahmetdurmus1218.jarvis.core.stt.NoiseCheck.snrDb(audio)
+        val after = io.github.ahmetdurmus1218.jarvis.core.stt.NoiseCheck.snrDb(clean)
+        val made = works.saveBytes(FileWorks.outName(file.name, "temiz", "wav"), AudioChunks.wav(clean), "audio/wav")
+        return Outcome.Made(
+            listOf(made),
+            "Gürültüsü temizlenmiş ses hazır: ${made.name}.",
+            "${made.where}\nKonuşma / gürültü oranı: ${before.toInt()} dB → ${after.toInt()} dB. " +
+                "Konuşma sesi için yapıldı (16 kHz, tek kanal); müzik için uygun değildir.",
+        )
     }
 
     private fun noSpeech(): String =
@@ -209,12 +233,12 @@ class FileDesk(
         var voice = ""
         val speech = lines.mapIndexed { i, c ->
             progress("Seslendiriyorum… ${i + 1}/${lines.size}")
-            val r = tts.record(c.text.replace('\n', ' '), 1f, english = !toTurkish)
+            val r = tts.record(c.text.replace('\n', ' '), 1f, english = !toTurkish, speaker = c.speaker)
                 ?: return Outcome.Needs(
                     if (toTurkish) "Türkçe seslendirme için yazgı ya da Piper sesi gerekiyor (Ayarlar → Ses)."
                     else "İngilizce seslendirme için bu cihazda çevrimdışı bir İngilizce ses gerekiyor (sistemin metin okuma ayarlarından indirilebilir).",
                 )
-            if (rate == 0) { rate = r.rate; voice = r.voice }
+            if (rate == 0) { rate = r.rate; voice = r.voice } else if (r.voice !in voice.split(", ")) voice += ", " + r.voice
             if (r.rate == rate) r.samples else DubTrack.resample(r.samples, (r.samples.size.toLong() * rate / r.rate).toInt())
         }
         val track = DubTrack.mix(DubTrack.place(lines, speech, rate), ((cues.last().endMs + 500) * rate / 1000).toInt())
@@ -246,8 +270,12 @@ class FileDesk(
         val clip = works.read(file, 120)
         val samples = clip?.audio ?: FloatArray(0)
         if (wav == null && samples.isEmpty()) return Outcome.Needs("Bu dosyada ses bulamadım.")
+        // A noisy recording is cleaned first (D118): the clone would learn the room's hiss too.
+        val noisy = samples.isNotEmpty() && io.github.ahmetdurmus1218.jarvis.core.stt.NoiseCheck.noisy(samples) && ear?.cleans() == true
+        val learnWav = if (noisy) null else wav
+        val learnSamples = if (noisy) { progress("Kayıttaki gürültü temizleniyor…"); ear?.clean(samples) ?: samples } else samples
         progress("Ses öğreniliyor…")
-        val seconds = c.learn(wav, samples, progress)
+        val seconds = c.learn(learnWav, learnSamples, progress)
             ?: return Outcome.Needs("Bu kayıtta yeterince konuşma yok. Tek kişinin en az 5–10 saniye konuştuğu, gürültüsüz bir kayıt verin.")
         progress("Örnek cümle bu sesle okunuyor…")
         val sample = c.speak(io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.SAMPLE, progress)
@@ -386,6 +414,8 @@ class FileDesk(
             "\"Rick ile yapay\" diye işaretlenir. (Evet / Hayır)"
         /** About ten minutes of speech at most per request. */
         const val READ_LIMIT = 8_000
+        const val EAR_MODEL = "Bunun için Rick'in ek kulağı gerekiyor: gürültü temizleme ve ses tanıma (yaklaşık 30 MB, onaylı indirme; " +
+            "bir kez iner, sonra internetsiz çalışır)."
 
         /** What the seeing model is asked for a photo of a lab report: the lines as they are, no opinion. */
         const val LAB_READ_PROMPT =
@@ -394,9 +424,35 @@ class FileDesk(
     }
 
     fun needs(job: Job): String = when {
+        job == Job.CleanNoise && (ear == null || !ear.cleans()) -> EAR_MODEL
         job == Job.CloneVoice || job == Job.ReadInLearnedVoice -> "Ses klonlama bu cihazda yok."
         job is Job.LipSync -> LIPS_PC_ONLY
         works.group != null && !works.ready() -> "Bunun için video aracı FFmpeg gerekiyor (yaklaşık 180 MB, yalnızca bu bilgisayarda çalışır). İndirme başladı; bitince aynı isteği yeniden söyleyin."
         else -> "${job.title}: bu cihazda bunun için gereken araç kurulu değil."
     }
+}
+
+/**
+ * The speech in [audio] (16 kHz) as segments (D118). With [ear]'s speaker model the sound is cut at its pauses
+ * into turns and each turn gets the number of its voice; without it, pieces of up to 28 seconds, speaker 0.
+ */
+suspend fun hearSpeech(
+    audio: FloatArray,
+    ear: VoiceEar?,
+    progress: (String) -> Unit,
+    transcribe: suspend (FloatArray) -> String?,
+): List<Segment> {
+    val voices = ear?.takeIf { it.knowsVoices() }
+    val pieces = if (voices != null) io.github.ahmetdurmus1218.jarvis.core.stt.SpeechTurns.split(audio) else AudioChunks.split(audio)
+    val heard = ArrayList<Triple<Long, String, FloatArray>>()
+    pieces.forEachIndexed { i, (start, samples) ->
+        progress("Dinliyorum… ${i + 1}/${pieces.size}")
+        if (!AudioChunks.quiet(samples)) {
+            transcribe(samples)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith(NOTHING_HEARD) }?.let { heard += Triple(start, it, samples) }
+        }
+    }
+    if (voices == null || heard.size < 2) return heard.map { Segment(it.first, it.second) }
+    progress("Konuşanları ayırıyorum…")
+    val labels = io.github.ahmetdurmus1218.jarvis.core.stt.SpeakerGroups.labelPieces(heard.map { it.third }) { voices.print(it) }
+    return heard.mapIndexed { i, h -> Segment(h.first, h.second, labels[i]) }
 }

@@ -117,6 +117,8 @@ class JarvisControllerTest {
 
     private class Bridge(val tts: Tts, val stt: SpeechInput? = null, val mic: MicStream? = null) : PlatformBridge {
         override val micStream: MicStream? get() = mic
+        var ear: VoiceEar? = null
+        override val voiceEar: VoiceEar? get() = ear
         var pk: Pocket? = null
         override val pocket: Pocket? get() = pk
         val executed = mutableListOf<QuickCommand>()
@@ -852,6 +854,88 @@ class JarvisControllerTest {
         assertTrue(mic.open)
         c.setAppVisible(false)
         scope.cancel()
+    }
+
+    /** A speaker model that hears whoever [who] names: "owner" or anyone else. */
+    private class FakeEar(var who: String = "owner") : VoiceEar {
+        var prints = 0
+        override fun cleans() = false
+        override fun knowsVoices() = true
+        override val speakerModel = "fake-ear"
+        override suspend fun clean(samples: FloatArray): FloatArray? = null
+        override suspend fun print(samples: FloatArray): FloatArray? {
+            prints++
+            return if (who == "owner") floatArrayOf(1f, 0f, 0f) else floatArrayOf(0f, 1f, 0f)
+        }
+    }
+
+    private fun lockedSetup(scope: CoroutineScope, stt: OwnStt, mic: FakeMic, ear: FakeEar): JarvisController {
+        val (c, bridge, _) = setup(scope = scope, stt = stt, mic = mic)
+        bridge.ear = ear
+        c.setOnlyMyVoice(true)
+        c.ownerVoices.save(io.github.ahmetdurmus1218.jarvis.core.stt.OwnerVoice("fake-ear", 3, listOf(1f, 0f, 0f)))
+        return c
+    }
+
+    @Test
+    fun onlyMyVoiceDropsAStrangersCallUnheard() = runTest {
+        val scope = controllerScope()
+        val mic = FakeMic()
+        val stt = OwnStt(ArrayDeque(listOf("Rick, saat kaç")))
+        val ear = FakeEar(who = "stranger")
+        val c = lockedSetup(scope, stt, mic, ear)
+        try {
+            c.setAppVisible(true)
+            advanceTimeBy(OPENS)
+            mic.hear(quiet(1_000), voice(1_200), quiet(1_500))
+            advanceTimeBy(OPENS)
+            assertEquals(1, ear.prints, "the voice was checked")
+            assertEquals(0, stt.decoded, "someone else's speech is never even written down")
+            assertTrue(c.turns.value.isEmpty())
+        } finally {
+            c.setAppVisible(false)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun onlyMyVoiceStillAnswersTheOwner() = runTest {
+        val scope = controllerScope()
+        val mic = FakeMic()
+        val stt = OwnStt(ArrayDeque(listOf("Rick, saat kaç")))
+        val ear = FakeEar(who = "owner")
+        val c = lockedSetup(scope, stt, mic, ear)
+        try {
+            c.setAppVisible(true)
+            advanceTimeBy(OPENS)
+            mic.hear(quiet(1_000), voice(1_200), quiet(1_500))
+            advanceTimeBy(OPENS)
+            assertEquals(listOf("Saat kaç"), c.turns.value.map { it.user })
+        } finally {
+            c.setAppVisible(false)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun withTheLockOffNoVoiceIsChecked() = runTest {
+        val scope = controllerScope()
+        val mic = FakeMic()
+        val stt = OwnStt(ArrayDeque(listOf("Rick, saat kaç")))
+        val ear = FakeEar(who = "stranger")
+        val c = lockedSetup(scope, stt, mic, ear)
+        try {
+            c.setOnlyMyVoice(false)
+            c.setAppVisible(true)
+            advanceTimeBy(OPENS)
+            mic.hear(quiet(1_000), voice(1_200), quiet(1_500))
+            advanceTimeBy(OPENS)
+            assertEquals(0, ear.prints)
+            assertEquals(listOf("Saat kaç"), c.turns.value.map { it.user })
+        } finally {
+            c.setAppVisible(false)
+            scope.cancel()
+        }
     }
 
     @Test

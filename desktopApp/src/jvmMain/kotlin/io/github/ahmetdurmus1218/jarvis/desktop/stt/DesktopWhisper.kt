@@ -89,6 +89,9 @@ class DesktopWhisperSpeechInput(
     private val loadLock = Mutex()
     private val decodeLock = Mutex()
     private var transcriber: JvmWhisperTranscriber? = null
+    @Volatile private var lastRequest: FloatArray? = null
+
+    override fun takeLastRequest(): FloatArray? = lastRequest.also { lastRequest = null }
 
     private fun item(id: String): LockedItem? = registry.lock.items.firstOrNull { it.id == id }
 
@@ -124,6 +127,7 @@ class DesktopWhisperSpeechInput(
                     return@launch
                 }
                 listener.onPartial("Anlamaya çalışıyorum…")
+                lastRequest = samples
                 val text = transcribe(paths, samples)
                 if (text.isBlank()) listener.onError("Bir şey duyamadım.") else listener.onFinal(text)
             } catch (e: CancellationException) {

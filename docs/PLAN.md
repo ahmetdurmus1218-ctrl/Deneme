@@ -323,4 +323,9 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Word, Excel, PowerPoint, OpenDocument, RTF ve HTML belgeleri okunur; eski hata (docx içi anlamsız yazı) düzeldi (D114).
   - [x] "Ekrana bak": telefonda da (her seferinde Android'in ekran paylaşma izni, tek kare, kaydedilmez); sesle de istenir (D115).
   - [x] Eski sohbetleri hatırlama (claude-mem fikri): her sohbetin kısa notu, "geçen sefer" denince ya da konu açıkça aynıysa getirilir (D116).
+  - [x] Türkçe okunuş düzeltici her seste: para, kesir, Roma rakamı, kısaltma, birim (D117).
+  - [x] "Yalnız benim sesime cevap ver" (ses izi kilidi), "Gürültüyü temizle" dosya işi, altyazı/dublajda "kim konuştu" (D118).
+  - [ ] Fotoğraftaki yazıyı birebir okuma (Tesseract, D119).
+  - [ ] GitHub taramasından: balbal (Türkçe STT), EmbeddingGemma 2 (anlamsal arama), Smart Turn v3 (sözün bittiğini
+    anlama), Zemberek (deasciifier, kök bulma), LiteRT-LM 0.20, stable-diffusion.cpp yenilikleri (PC'de foto düzenleme).
   - [ ] Güvenlik denetimi (Cloudflare security-audit yöntemi), doğrulanan açıklar testleriyle düzeltilir.

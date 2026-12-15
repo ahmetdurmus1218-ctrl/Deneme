@@ -92,6 +92,8 @@ class JarvisController(
     private val chats: ChatStore? = null,
     /** One night study (D112); null where there is none (the phone, tests). Null result: no real model. */
     private val nightStudy: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.Result?)? = null,
+    /** The owner's learned voice (D118). */
+    val ownerVoices: OwnerVoiceStore = OwnerVoiceStore(bridge.files),
 ) {
     private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
     /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
@@ -690,6 +692,12 @@ class JarvisController(
             is io.github.ahmetdurmus1218.jarvis.core.stt.StandbyEar.Event.Utterance -> {
                 // The recognizer needs the processor now; the microphone opens again right after.
                 stopStandby()
+                // "Only my voice" (D118): another voice is dropped before it is even written out.
+                if (voiceLockOn() && !isOwnersVoice(ev.samples)) {
+                    standbyMisses++
+                    refreshStandby()
+                    return
+                }
                 decoding = true
                 val text = try {
                     bridge.speechInput?.transcribe(ev.samples)
@@ -715,6 +723,36 @@ class JarvisController(
             }
         }
     }
+
+    // ---- Only my voice (D118) ----
+
+    private fun voiceLockOn(): Boolean {
+        val ear = bridge.voiceEar ?: return false
+        return settings.state.value.onlyMyVoice && ownerVoices.state.value?.ready == true && ear.knowsVoices()
+    }
+
+    /** True unless the lock is on and [samples] are clearly someone else; too short to judge counts as the owner. */
+    private suspend fun isOwnersVoice(samples: FloatArray?): Boolean {
+        if (!voiceLockOn() || samples == null) return true
+        val ear = bridge.voiceEar ?: return true
+        val owner = ownerVoices.state.value?.takeIf { it.model == ear.speakerModel } ?: return true
+        val heard = runCatching { ear.print(samples) }.getOrNull() ?: return true
+        return io.github.ahmetdurmus1218.jarvis.core.stt.VoicePrint.matches(owner.array(), heard)
+    }
+
+    /** One more of the owner's requests into their voice print, until it is learned. */
+    private fun learnVoice(samples: FloatArray?) {
+        if (samples == null || !settings.state.value.onlyMyVoice) return
+        val ear = bridge.voiceEar?.takeIf { it.knowsVoices() } ?: return
+        if (ownerVoices.state.value?.let { it.ready && it.model == ear.speakerModel } == true) return
+        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val print = runCatching { ear.print(samples) }.getOrNull() ?: return@launch
+            val next = (ownerVoices.state.value ?: io.github.ahmetdurmus1218.jarvis.core.stt.OwnerVoice(ear.speakerModel, 0, emptyList())).plus(print, ear.speakerModel)
+            ownerVoices.save(next)
+        }
+    }
+
+    fun setOnlyMyVoice(on: Boolean) = settings.update { it.copy(onlyMyVoice = on) }
 
     /** Only the name was said: "Efendim?", then the microphone opens for the request itself. */
     private fun answerCall() {
@@ -1105,7 +1143,7 @@ class JarvisController(
         currentTurnId = id
         _turns.value = _turns.value + Turn(id, clean, learnable = false)
         _mode.value = CoreMode.THINKING
-        val desk = FileDesk(works, bridge.speechInput, bridge.speechOutput, { s, u, n -> assistant.plainText(s, u, n) }, phone, cloner = cloner)
+        val desk = FileDesk(works, bridge.speechInput, bridge.speechOutput, { s, u, n -> assistant.plainText(s, u, n) }, phone, cloner = cloner, ear = bridge.voiceEar)
         askJob = scope.launch {
             try {
                 showFileOutcome(id, null, works, desk.sayInLearnedVoice(words) { _partial.value = it })
@@ -1214,7 +1252,7 @@ class JarvisController(
         stopSpeaking()
         askJob?.cancel()
         currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
-        val desk = FileDesk(works, bridge.speechInput, bridge.speechOutput, { s, u, n -> assistant.plainText(s, u, n) }, phone, { b, p -> assistant.visionText(p, b) }, bridge.voiceCloner)
+        val desk = FileDesk(works, bridge.speechInput, bridge.speechOutput, { s, u, n -> assistant.plainText(s, u, n) }, phone, { b, p -> assistant.visionText(p, b) }, bridge.voiceCloner, bridge.voiceEar)
         // A question, or "özetle" / "anlat" for a video, a sound or a picture: the model looks at the file itself.
         val outcome0 = if (job == null) FileDesk.Outcome.AskModel(said) else null
         if (job != null && f.kind in setOf(io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.VIDEO, io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.AUDIO, io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.IMAGE) &&
@@ -1293,15 +1331,8 @@ class JarvisController(
         val segments = mutableListOf<io.github.ahmetdurmus1218.jarvis.core.media.Segment>()
         val audio = clip.audio
         if (audio != null && stt != null) {
-            val pieces = io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.split(audio)
-            pieces.forEachIndexed { i, (start, samples) ->
-                progress("Sesi dinliyorum… ${i + 1}/${pieces.size}")
-                if (!io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.quiet(samples)) {
-                    stt.transcribe(samples)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith(NOTHING_HEARD) }?.let {
-                        segments += io.github.ahmetdurmus1218.jarvis.core.media.Segment(start, it)
-                    }
-                }
-            }
+            // With the speaker model each line says who speaks (D118): "Konuşmacı 2: …".
+            segments += hearSpeech(audio, bridge.voiceEar, { progress(it.replace("Dinliyorum", "Sesi dinliyorum")) }) { stt.transcribe(it) }
         }
         val hears = assistant.canHear()
         val wav = if (audio != null && hears && !io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.quiet(audio)) io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.wav(io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.busiest(audio)) else null
@@ -1803,6 +1834,16 @@ class JarvisController(
                 _partial.value = ""
                 _level.value = 0f
                 if (_mode.value == CoreMode.LISTENING) _mode.value = CoreMode.IDLE
+                val heard = stt.takeLastRequest()
+                // A request through the button is the owner's: it teaches Rick their voice (D118).
+                if (!quiet) learnVoice(heard)
+                // Rick opened the microphone itself: with "only my voice", someone else is not answered.
+                if (quiet && voiceLockOn()) {
+                    scope.launch {
+                        if (isOwnersVoice(heard)) { continueAfter = nextId; send(text) }
+                    }
+                    return
+                }
                 // Set before send(): a quick command can finish synchronously inside it.
                 continueAfter = nextId
                 send(text)

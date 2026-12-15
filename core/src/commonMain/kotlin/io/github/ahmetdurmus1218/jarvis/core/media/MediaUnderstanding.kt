@@ -32,7 +32,8 @@ class MediaClip(
 }
 
 /** Speech found in the sound, from its start (ms). */
-data class Segment(val startMs: Long, val text: String)
+/** [speaker]: 1, 2, … when voices were told apart (D118); 0 when not. */
+data class Segment(val startMs: Long, val text: String, val speaker: Int = 0)
 
 object MediaPlan {
     const val MAX_FRAMES = 9
@@ -264,7 +265,8 @@ object MediaPrompt {
 
     /** "[00:12] text" lines, cut in the middle when too long. */
     fun transcript(segments: List<Segment>, max: Int = MAX_TRANSCRIPT): String {
-        val lines = segments.map { "[${MediaPlan.clock(it.startMs)}] ${it.text.trim()}" }
+        val several = segments.map { it.speaker }.filter { it > 0 }.toSet().size > 1
+        val lines = segments.map { "[${MediaPlan.clock(it.startMs)}] " + (if (several && it.speaker > 0) "Konuşmacı ${it.speaker}: " else "") + it.text.trim() }
         val all = lines.joinToString("\n")
         if (all.length <= max) return all
         val head = StringBuilder()

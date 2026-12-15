@@ -10,7 +10,8 @@ import kotlin.math.min
  * the speech closely enough to read along.
  */
 object Subtitles {
-    data class Cue(val startMs: Long, val endMs: Long, val text: String)
+    /** [speaker]: 1, 2, … when voices were told apart (D118); 0 when not. */
+    data class Cue(val startMs: Long, val endMs: Long, val text: String, val speaker: Int = 0)
 
     /** Longest line, in characters (the usual subtitle limit). */
     const val LINE = 42
@@ -37,7 +38,7 @@ object Subtitles {
             parts.forEachIndexed { k, part ->
                 val share = if (k == parts.lastIndex) seg.startMs + span - at else span * part.length / total
                 val end = at + min(MAX_MS, max(MIN_MS, share))
-                out += Cue(at, min(end, seg.startMs + span), wrap(part))
+                out += Cue(at, min(end, seg.startMs + span), wrap(part), seg.speaker)
                 at += share
             }
         }
@@ -50,9 +51,12 @@ object Subtitles {
 
     /** The text of a .srt file. */
     fun srt(cues: List<Cue>): String = buildString {
+        // With several voices each line says who speaks ("[Konuşmacı 2] …"), the usual way in subtitles.
+        val several = cues.map { it.speaker }.filter { it > 0 }.toSet().size > 1
         cues.forEachIndexed { i, c ->
             append(i + 1).append('\n')
             append(time(c.startMs)).append(" --> ").append(time(c.endMs)).append('\n')
+            if (several && c.speaker > 0) append("[Konuşmacı ").append(c.speaker).append("] ")
             append(c.text).append("\n\n")
         }
     }

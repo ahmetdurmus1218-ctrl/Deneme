@@ -43,7 +43,7 @@ class DesktopLipSyncTest {
         override val engineName = "test"
         override suspend fun speak(text: String, rate: Float) {}
         override fun stop() {}
-        override suspend fun record(text: String, rate: Float, english: Boolean): Recorded {
+        override suspend fun record(text: String, rate: Float, english: Boolean, speaker: Int): Recorded {
             said += text
             return Recorded(FloatArray(24_000) { (sin(it * 2 * Math.PI * (180 + 60 * sin(it / 2000.0)) / 24_000) * 0.4 * (0.5 + 0.5 * sin(it / 900.0))).toFloat() }, 24_000, "test")
         }

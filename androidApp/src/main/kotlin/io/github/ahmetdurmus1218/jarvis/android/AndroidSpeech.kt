@@ -365,12 +365,14 @@ class AndroidSpeechOutput(context: Context) : SpeechOutput {
      * Speech into samples (D100): the phone's own offline voice writes a WAV in the app's cache, read
      * back. [english]: an offline English voice (dubbing into English); none → null, never a network voice.
      */
-    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
+    override suspend fun record(text: String, rate: Float, english: Boolean, speaker: Int): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
         if (!initDone.await()) return null
         val v = if (english) runCatching {
             tts.voices.orEmpty().filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }
                 .filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features.orEmpty() }
-                .sortedWith(compareByDescending<Voice> { it.locale.country == "US" }.thenByDescending { it.quality }).firstOrNull()
+                .sortedWith(compareByDescending<Voice> { it.locale.country == "US" }.thenByDescending { it.quality })
+                // Another person in a dub (D118) gets the next English voice, where the phone has more than one.
+                .let { all -> all.getOrNull((speaker - 1).coerceAtLeast(0) % all.size.coerceAtLeast(1)) }
         }.getOrNull() else voice
         v ?: return null
         val file = java.io.File.createTempFile("rick-tts", ".wav", appContext.cacheDir)

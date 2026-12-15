@@ -67,17 +67,20 @@ class WindowsSapiSpeech : SpeechOutput {
     }
 
     /** Speech into a WAV of Rick's own temp folder, read back; English voices for dubbing into English (D100). */
-    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? = withContext(Dispatchers.IO) {
+    override suspend fun record(text: String, rate: Float, english: Boolean, speaker: Int): io.github.ahmetdurmus1218.jarvis.ui.Recorded? = withContext(Dispatchers.IO) {
         val culture = if (english) "en-US" else "tr-TR"
         val dir = kotlin.io.path.createTempDirectory("rick-sapi").toFile()
         try {
             val wav = File(dir, "s.wav")
             val sapiRate = ((rate - 1f) * 10f).toInt().coerceIn(-10, 10)
             val path = wav.absolutePath.replace("'", "''")
+            // Another person in a dub (D118) gets the next installed voice of the language.
+            val pick = (speaker - 1).coerceAtLeast(0)
             val script = "Add-Type -AssemblyName System.Speech; " +
                 "\$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
-                "\$v = \$s.GetInstalledVoices() | Where-Object { \$_.VoiceInfo.Culture.Name -eq '$culture' } | Select-Object -First 1; " +
-                "if (-not \$v) { exit 3 }; \$s.SelectVoice(\$v.VoiceInfo.Name); \$s.Rate = $sapiRate; " +
+                "\$all = @(\$s.GetInstalledVoices() | Where-Object { \$_.VoiceInfo.Culture.Name -eq '$culture' }); " +
+                "if (\$all.Count -eq 0) { exit 3 }; \$v = \$all[$pick % \$all.Count]; " +
+                "\$s.SelectVoice(\$v.VoiceInfo.Name); \$s.Rate = $sapiRate; " +
                 "\$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); " +
                 "\$s.SetOutputToWaveFile('$path', \$f); " +
                 "[Console]::InputEncoding = [Text.Encoding]::UTF8; \$s.Speak([Console]::In.ReadToEnd()); \$s.Dispose(); " +
@@ -262,6 +265,8 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     }
     override val cipher = DesktopCipher(File(root, "app/key.dpapi"))
     /** Voice cloning (D109): the learned voice is sealed with the same key as the rest of Rick's data. */
+    override val voiceEar: io.github.ahmetdurmus1218.jarvis.ui.VoiceEar =
+        io.github.ahmetdurmus1218.jarvis.desktop.stt.DesktopVoiceEar(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     override val voiceCloner: io.github.ahmetdurmus1218.jarvis.ui.VoiceCloner = io.github.ahmetdurmus1218.jarvis.desktop.voice.DesktopVoiceCloner(
         io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice(
             File(root, "models"), File(root, "app/learned-voice.bin"), seal = { cipher.encrypt(it) }, open = { cipher.decrypt(it) },

@@ -319,12 +319,12 @@ class DesktopPiperSpeech(
     }
 
     /** Speech into samples (D100): the same voices in the same order as [speak], English from Windows. */
-    override suspend fun record(text: String, rate: Float, english: Boolean): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
-        if (english) return fallback?.record(text, rate, true)
+    override suspend fun record(text: String, rate: Float, english: Boolean, speaker: Int): io.github.ahmetdurmus1218.jarvis.ui.Recorded? {
+        if (english) return fallback?.record(text, rate, true, speaker)
         if (useYazgi()) {
             val voice = loadYazgi()
             if (voice != null) {
-                val who = yazgiVoice()
+                val who = YazgiSynth.voiceFor(speaker, yazgiVoice(), voice.voiceIds())
                 val parts = ArrayList<FloatArray>()
                 val ok = runCatching { withContext(Dispatchers.Default) { voice.stream(text, who, seed = text.hashCode().toLong()) { parts += it; true } } }.isSuccess
                 if (ok && parts.isNotEmpty()) return io.github.ahmetdurmus1218.jarvis.ui.Recorded(join(parts), voice.sampleRate, "yazgı · ${YazgiSynth.label(who)}")
