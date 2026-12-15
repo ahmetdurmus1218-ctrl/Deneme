@@ -337,8 +337,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
     anlama), Zemberek (deasciifier, kök bulma), LiteRT-LM 0.20, stable-diffusion.cpp yenilikleri (PC'de foto düzenleme).
   - [x] Güvenlik denetimi: yeni yüzeyler tek tek okundu; PowerShell tırnak kaçışı açığı bulundu, testiyle düzeltildi (D127).
   - [x] Emülatör testi yeşil (balbal telefonda ilk kez denetlendi), v1.24.0 sürümü çıktı.
-- [ ] **v1.24.1 — telefonda bellek ve hız (kullanıcının raporu, 2026-12-15)**
+- [x] **v1.24.1 — telefonda bellek ve hız (kullanıcının raporu, 2026-12-15)**
   - [x] Android Rick'i bellek yüzünden kapatıyordu: model görme parçası olmadan yüklenir, kritik bellekte boştaki model bırakılır, iki kapanmadan sonra küçük modele geçilir, asılı kalan motor düzeltildi (D128).
   - [x] Sorular arası bekleme: eski sohbet notu soruyla gider, arka plan model işleri 2 dakika sessizlikten sonra, iç meclis telefonda kapalı (D128).
   - [x] "ending radius must be > 0" çökmesi düzeltildi (D128).
-  - [ ] CI yeşil, sonra v1.24.1 sürümü.
+  - [x] CI yeşil (emülatör dahil), v1.24.1 sürümü çıktı.
