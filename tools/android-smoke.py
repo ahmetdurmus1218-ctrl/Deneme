@@ -919,8 +919,8 @@ def main():
 
     # The place fixed last goes first (tools/smoke-first.txt): a fix that still fails shows in minutes, not after
     # the whole tour. Each one runs once; its usual place later is skipped.
-    first = read_first()
-    for key in first:
+    first_steps = read_first()
+    for key in first_steps:
         title, run = FIRST_STEPS[key]
         step(title + " (first: tools/smoke-first.txt)")
         run()
@@ -968,7 +968,7 @@ def main():
         tap(skip)
 
     # Before the steps that need the internet, so a slow download never hides how the Studio does.
-    if "studio" not in first:
+    if "studio" not in first_steps:
         step(FIRST_STEPS["studio"][0])
         studio_on_screen()
         check_no_crash()
@@ -1046,7 +1046,7 @@ def main():
         shot("08f-web-ag-kaydi")
         check_no_crash()
 
-        if "handoff" not in first:
+        if "handoff" not in first_steps:
             step(FIRST_STEPS["handoff"][0])
             handoff()
 
@@ -1241,7 +1241,7 @@ def main():
         tap(wait_for(text_has("El ile yönetim · kapat"), "close hand navigation"))
         check_no_crash()
 
-        if "floating" not in first:
+        if "floating" not in first_steps:
             step(FIRST_STEPS["floating"][0])
             floating_rick()
 
