@@ -1,0 +1,31 @@
+# Telefon ↔ PC denkliği (v1.23 denetimi, 2026-12-15)
+
+İlke (bölüm 1): iki parça birbirinden bağımsız, ikisi de tam çalışır. Ortak beyin (`:core`) ve ortak arayüz (`:ui`)
+iki tarafta aynıdır; farklar yalnız cihazın donanımından ve işletim sisteminden gelir. Bir iş bir cihazda yoksa Rick
+"yapamıyorum" demez, nerede yapılabildiğini söyler (D99).
+
+Denetim yöntemi: `PlatformBridge`'in her üyesinin Android (`AndroidBridge`) ve PC (`DesktopBridge`) tarafında
+karşılığı karşılaştırıldı; `FileWorks` ve `FileDesk` işleri tek tek sayıldı.
+
+| Yetenek | Telefon | PC | Not |
+|---|---|---|---|
+| Sohbet, araçlar, doğrulama, hafıza, kayıtlı sohbetler | ✅ | ✅ | `:core` + `:ui` ortak |
+| Dil modeli | ✅ LiteRT-LM (Gemma) | ✅ llama-server (Vulkan) | |
+| Konuşma ↔ yazı (Whisper, Piper, yazgı) | ✅ | ✅ | aynı model dosyaları |
+| İnternetsiz Wikipedia, belgeler | ✅ | ✅ | |
+| Stüdyo 3D, resim, video | ✅ | ✅ | büyük modeller telefonda RAM'e göre |
+| Dosya işleri (özet, ses çıkarma, MP3/MP4, altyazı, dublaj, slayt) | ✅ MediaCodec | ✅ FFmpeg | D100 |
+| Ses öğrenme ve öğrenilen sesle okuma | ✅ | ✅ | D109 |
+| Programdan uygulama | ✅ APK | ✅ Windows uygulaması | D108 |
+| Telefon ↔ PC ses bağlantısı | ✅ | ✅ | D58 |
+| Kendini geliştirme (düzeltmeler, boşta okuma) | ✅ | ✅ | D37 / D60 |
+| **Dudak senkronu** | ❌ | ✅ | D110: motor düz JVM, telefona taşınabilir (kare okuma/yazma MediaCodec işi); sonraki sürüm |
+| **Şarkı yapma** | ❌ | ✅ | D111: 5,6 GB model ve dakikalarca işlemci; telefonda pil ve ısı için yok |
+| **Gece kendini sınama** | ❌ | ✅ | D112: telefonda gece pil ve ısı için yok |
+| Güvenlik duvarı otomasyonu | — | ✅ | telefonda karşılığı: Kale'de INTERNET izni hiç yok |
+| Kamera, derinlik, ışık sensörü, el ile yönetim (sistem çapında) | ✅ | kısmen | PC'de web kamerası; sensörler telefonda |
+| Hatırlatıcı / alarm | ✅ AlarmManager | ✅ uygulama içi | |
+
+Telefonda olmayan üç iş için Rick, isteği duyunca "şimdilik yalnızca bilgisayarda (Rick PC) var" der
+(`LIPS_PC_ONLY`, `MUSIC_PC_ONLY`, gece sınavı düğmesi telefonda görünmez). Sıradaki denklik işi: dudak senkronunun
+telefona taşınması.

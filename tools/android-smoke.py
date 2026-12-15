@@ -343,7 +343,11 @@ def shot(name):
 
 def check_no_crash():
     log = adb("logcat", "-d", "-b", "crash", check=False)
-    if KALE in log or "FATAL EXCEPTION" in log:
+    # The uiautomator tool that reads the screen can itself die ("FATAL EXCEPTION: UiAutomation", binder gone
+    # while an app is uninstalled); that is the test harness, not an app, so only other crashes count.
+    blocks = log.split("FATAL EXCEPTION")[1:]
+    real = [b for b in blocks if not b.lstrip(": ").startswith("UiAutomation")]
+    if KALE in log or real:
         raise SystemExit("crash detected:\n" + log[-6000:])
 
 
