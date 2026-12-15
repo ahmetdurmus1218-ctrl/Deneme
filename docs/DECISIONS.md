@@ -2368,3 +2368,16 @@ karar verilen bilgi tarafıdır:
   Konuşmacı modeli yoksa eskisi gibi tek ses.
 - **Testler:** `VoiceEarTest` (7), `JarvisControllerTest.onlyMyVoice*` (3), `VoiceEarProbe` (elle, gerçek modeller).
   Gerçek telefonda mikrofonla doğrulanmalı.
+
+## D120 — LiteRT-LM 0.20.1 ve Gemma 4'te çoklu kelime tahmini (MTP) (v1.24)
+
+- **Güncelleme:** 0.19.0 → 0.20.1 (Google Maven'da doğrulandı). Kotlin arayüzü aynı; telefondaki yerel kütüphane 22 MB'tan
+  11 MB'a indi (APK küçülür). Kütüphanenin manifestinde izin yok.
+- **MTP:** Gemma 4 dosyalarındaki küçük "taslakçı" birkaç kelimeyi birden tahmin eder, model kontrol eder (Google'a göre
+  3 kata kadar hızlı, cevap aynı). LiteRT-LM'de varsayılan kapalı. Rick'te açılır, yalnız:
+  - model Gemma 4 ise ve GPU'da çalışıyorsa (Google'ın gösterdiği yol),
+  - sohbet açılırken (`ConversationConfig.speculativeDecodingConfig = ON`; taslakçı ilk kullanımda yüklenir).
+- **Güvenlik ağı:** Taslakçı ilk kelimeden önce hata verirse aynı soru normal yolla tekrar sorulur ve o oturumda MTP kapanır.
+  Yerel bir çökme yakalanamayacağı için ilk hızlandırılmış cevaptan önce telefona bir işaret yazılır; işaret bir sonraki
+  açılışta hâlâ duruyorsa o model için MTP o telefonda kalıcı olarak kapanır (model yükleme korumasının aynısı, D85).
+- **Doğrulanmadı:** Hız kazancı ve E4B'nin Android GPU'sunda MTP ile çalışması gerçek telefonda ölçülmeli.

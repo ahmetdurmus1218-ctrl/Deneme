@@ -10,6 +10,8 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.Conversation
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
@@ -48,6 +50,16 @@ class LiteRtLmEngine(
     interface LoadGuard {
         fun starting(item: LockedItem)
         fun finished(item: LockedItem)
+
+        /** Multi-token prediction (D120) has not failed or taken Rick down with this model on this phone. */
+        fun speedUpAllowed(item: LockedItem): Boolean = true
+
+        /** Written down before the first sped-up answer, since a native failure would end the process. */
+        fun speedUpStarting(item: LockedItem) {}
+
+        /** The first sped-up answer ended: [ok] false switches it off for this model on this phone. */
+        fun speedUpFinished(item: LockedItem, ok: Boolean) {}
+
         object None : LoadGuard {
             override fun starting(item: LockedItem) {}
             override fun finished(item: LockedItem) {}
@@ -57,6 +69,20 @@ class LiteRtLmEngine(
     @Volatile private var engine: Engine? = null
     @Volatile private var backendName: String = ""
     private val lock = Mutex()
+
+    /** The loaded engine runs on the GPU, where Google shows Gemma 4's multi-token prediction working. */
+    @Volatile private var onGpu = false
+
+    /** Multi-token prediction (D120): proven to work in this run, or switched off after a failure. */
+    @Volatile private var mtpProven = false
+    @Volatile private var mtpBroken = false
+
+    /**
+     * Gemma 4's drafter guesses several words at once and the model checks them (up to 3 times faster,
+     * the same answer). Only Gemma 4 files carry the drafter; on any failure Rick answers the normal way.
+     */
+    private fun mtpWanted(): Boolean =
+        onGpu && !mtpBroken && item.id.startsWith("llm-gemma4") && loadGuard.speedUpAllowed(item)
 
     override val id: String
         get() = item.title.substringBefore(" (") + if (backendName.isNotEmpty()) " · $backendName" else ""
@@ -135,6 +161,7 @@ class LiteRtLmEngine(
                 engine = e
                 loadedWindow = window
                 backendName = backend.name
+                onGpu = backend is Backend.GPU
                 visionLoaded = withVision
                 audioLoaded = withVision && audio
                 return e
@@ -231,6 +258,9 @@ class LiteRtLmEngine(
      * new message is read; see PromptLayout and ConversationTracker in :core.
      */
     private var live: Conversation? = null
+
+    /** The kept conversation was made with multi-token prediction. */
+    private var liveMtp = false
     private val tracker = ConversationTracker { ConversationTracker.charsFor(contextTokens()) }
     private val conversationLock = Mutex()
 
@@ -252,15 +282,18 @@ class LiteRtLmEngine(
             try {
                 fun open(): Conversation {
                     closeLive()
+                    val mtp = mtpWanted()
                     return e.createConversation(
                         ConversationConfig(
                             systemInstruction = turn.system?.let { Contents.of(it) },
                             initialMessages = turn.history.map { m -> if (m.role == Role.ASSISTANT) Message.model(m.content) else Message.user(m.content) },
                             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = config.temperature.toDouble()),
                             maxOutputToken = MAX_OUTPUT,
+                            speculativeDecodingConfig = if (mtp) SpeculativeDecodingConfig(SpeculativeDecodingMode.ON) else null,
                         ),
                     ).also {
                         live = it
+                        liveMtp = mtp
                         tracker.started(key, turn.history)
                     }
                 }
@@ -276,14 +309,38 @@ class LiteRtLmEngine(
                     }
                 }
                 val kept = live?.takeIf { it.isAlive && tracker.canContinue(key, turn.history) }
+                val thinking = ThinkingConfig(enableThinking = config.thinking)
                 // Thinking is switched on or off explicitly (as before). A model that refuses the switch
                 // before saying a word is asked again without it, in a fresh conversation (the refused
                 // message may already be in the old one).
+                suspend fun answer(conversation: Conversation) {
+                    val first = liveMtp && !mtpProven
+                    if (first) loadGuard.speedUpStarting(item)
+                    try {
+                        send(conversation, thinking)
+                        if (first) { mtpProven = true; loadGuard.speedUpFinished(item, ok = true) }
+                    } catch (t: Throwable) {
+                        if (first && t !is kotlinx.coroutines.CancellationException) loadGuard.speedUpFinished(item, ok = reply.isNotEmpty())
+                        else if (first) loadGuard.speedUpFinished(item, ok = true)
+                        throw t
+                    }
+                }
                 try {
-                    send(kept ?: open(), ThinkingConfig(enableThinking = config.thinking))
+                    answer(kept ?: open())
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException || reply.isNotEmpty()) throw t
-                    send(open(), null)
+                    if (liveMtp) {
+                        // The drafter failed before a word was said: the normal way from now on.
+                        mtpBroken = true
+                        try {
+                            send(open(), thinking)
+                        } catch (t2: Throwable) {
+                            if (t2 is kotlinx.coroutines.CancellationException || reply.isNotEmpty()) throw t2
+                            send(open(), null)
+                        }
+                    } else {
+                        send(open(), null)
+                    }
                 }
                 tracker.completed(turn.last?.content.orEmpty(), turn.send, reply.toString())
                 finished = true
@@ -400,6 +457,19 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         // commit(): on disk before the load starts, since the process may not survive it.
         override fun starting(item: LockedItem) { guardPrefs.edit().putString("loading", item.id).commit() }
         override fun finished(item: LockedItem) { guardPrefs.edit().remove("loading").apply() }
+
+        override fun speedUpAllowed(item: LockedItem) = item.id !in noSpeedUp
+        override fun speedUpStarting(item: LockedItem) { guardPrefs.edit().putString("speeding", item.id).commit() }
+        override fun speedUpFinished(item: LockedItem, ok: Boolean) {
+            if (!ok) noSpeedUp += item.id
+            guardPrefs.edit().remove("speeding").putStringSet("no-speed-up", noSpeedUp.toSet()).apply()
+        }
+    }
+
+    /** Models whose multi-token prediction failed or took Rick down on this phone (D120); kept for good. */
+    private val noSpeedUp: MutableSet<String> = guardPrefs.getStringSet("no-speed-up", emptySet()).orEmpty().toMutableSet().apply {
+        guardPrefs.getString("speeding", null)?.let { add(it) }
+        guardPrefs.edit().remove("speeding").putStringSet("no-speed-up", toSet()).commit()
     }
 
     private fun noteChoice(chosenId: String?) {
