@@ -106,4 +106,41 @@ class UtteranceCaptureTest {
         val e = assertFailsWith<IllegalStateException> { capture({ _, _, _ -> -3 }) }
         assertTrue("-3" in e.message!!)
     }
+
+    private fun withTurn(pcm: ShortArray, chance: Float?, asked: MutableList<Int>) = UtteranceCapture.capture(
+        source(pcm, 1600), { false }, onLevel = {}, waitForData = {},
+        turnEnd = { _, size -> asked += size; chance },
+    )
+
+    @Test
+    fun aSurelyFinishedSentenceEndsAfterHalfASecond() {
+        val pcm = recording(before = 500, voice = 2000, after = 4000)
+        val asked = mutableListOf<Int>()
+        val u = withTurn(pcm, 0.95f, asked)
+        assertEquals(Decision.END, u.decision)
+        assertEquals(1, asked.size, "asked once per pause")
+        assertEquals((500 + 2000 + 500) * rate / 1000, u.samples!!.size, "ended 0.5 s into the pause, not 1.6 s")
+    }
+
+    @Test
+    fun anUnfinishedSentenceGetsALongerPause() {
+        // A 2 s pause in the middle: the plain endpointer ends there (1.6 s); Smart Turn says "not done".
+        val pcm = recording(before = 500, voice = 1500, after = 2000) + recording(before = 0, voice = 1500, after = 4000)
+        val asked = mutableListOf<Int>()
+        val chances = ArrayDeque(listOf(0.05f, 0.95f))
+        val u = UtteranceCapture.capture(source(pcm, 1600), { false }, onLevel = {}, waitForData = {},
+            turnEnd = { _, size -> asked += size; chances.removeFirst() })
+        assertEquals(2, asked.size)
+        assertTrue(u.samples!!.size > (500 + 1500 + 2000 + 1500) * rate / 1000, "the second half was heard")
+    }
+
+    @Test
+    fun anUnsureModelChangesNothing() {
+        val pcm = recording(before = 500, voice = 2000, after = 4000)
+        val plain = capture(source(pcm, 1600))
+        val unsure = withTurn(pcm, 0.5f, mutableListOf())
+        val failing = UtteranceCapture.capture(source(pcm, 1600), { false }, onLevel = {}, waitForData = {}, turnEnd = { _, _ -> error("broken") })
+        assertEquals(plain.samples!!.size, unsure.samples!!.size)
+        assertEquals(plain.samples!!.size, failing.samples!!.size)
+    }
 }

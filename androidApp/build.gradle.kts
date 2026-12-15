@@ -158,6 +158,8 @@ android {
     sourceSets.getByName("main").assets.srcDir(rootProject.file("assets"))
     // Python for the code workshop (D90): workshop/pyodide, fetched and hash-checked by :fetchPyodide.
     sourceSets.getByName("main").assets.srcDir(rootProject.layout.buildDirectory.dir("generated/pyodide").get().asFile)
+    // Tesseract's language files (D119): tessdata/, fetched and hash-checked by :fetchTessdata.
+    sourceSets.getByName("main").assets.srcDir(rootProject.layout.buildDirectory.dir("generated/tessdata").get().asFile)
     // Programs made in the code workshop become APKs (v1.23): the unsigned :appshell template, as
     // assets/appshell/shell.apk; :packager fills and signs it on the phone.
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/appshell").get().asFile)
@@ -199,6 +201,10 @@ android {
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        // bytedeco (D119) ships GraalVM native-image configs, unused on Android and clashing between its jars.
+        resources.excludes += setOf("/META-INF/native-image/**")
+        // …and its build leftovers: C headers, cmake/pkgconfig files and a command-line tesseract program.
+        resources.excludes += setOf("lib/*/include/**", "lib/*/lib/**", "lib/*/tesseract", "lib/*/bin/**")
         jniLibs.pickFirsts += setOf("**/libc++_shared.so")
         // Only the ZIM reader of java-libkiwix is used (AndroidZim loads c++_shared, zim, zim_wrapper);
         // the Kiwix server libraries would add ~30 MB per CPU type.
@@ -232,6 +238,12 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.litertlm.android)
+    // D119: reading text in photos, native code for both APK splits (arm64-v8a phones, x86_64 emulators).
+    for (lib in listOf(libs.bytedeco.tesseract, libs.bytedeco.leptonica, libs.bytedeco.javacpp)) {
+        implementation(lib)
+        implementation(variantOf(lib) { classifier("android-arm64") })
+        implementation(variantOf(lib) { classifier("android-x86_64") })
+    }
     implementation(libs.kiwix.libkiwix)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
@@ -262,4 +274,4 @@ val copyShellApk by tasks.registering(Copy::class) {
 }
 
 // The workshop's Python runtime must be in place before the assets are merged.
-tasks.named("preBuild") { dependsOn(":fetchPyodide", copyShellApk) }
+tasks.named("preBuild") { dependsOn(":fetchPyodide", ":fetchTessdata", copyShellApk) }

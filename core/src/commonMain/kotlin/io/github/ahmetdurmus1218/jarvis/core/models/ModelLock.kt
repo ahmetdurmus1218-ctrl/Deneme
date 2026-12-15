@@ -84,6 +84,8 @@ class ModelRegistry(val lock: ModelLock) {
         val groups = buildList {
             add(llmGroup)
             add("stt-whisper-small")
+            // Knows when a sentence is finished (D121); 9 MB.
+            add("voice-turn")
             // Rick's voice: yazgı-tts-1 (D79) when this build locks it, else Piper.
             add(if (items.any { it.group == "tts-yazgi" }) "tts-yazgi" else "tts-piper-tr")
             add("wiki-tr")

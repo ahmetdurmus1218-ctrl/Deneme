@@ -455,6 +455,10 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | YuNet yüz bulma (ONNX) | `opencv/face_detection_yunet` | MIT |
 | ACE-Step 1.5 (şarkı yapma; GGUF, 4 dosya; yalnız PC) | `Serveurperso/ACE-Step-1.5-GGUF` (aslı ACE Studio + StepFun `ACE-Step-1.5`), revizyon `666ac702` | MIT |
 | acestep.cpp (müzik motoru, uygulamanın içinde) | `ServeurpersoCom/acestep.cpp` commit `dea01b49`, CI'da kaynaktan derlenir (D111) | MIT |
+| GTCRN gürültü temizleyici, CAM++ konuşmacı modeli (ONNX; "yalnız benim sesim", "kim konuştu") | `k2-fsa/sherpa-onnx` GitHub sürümleri (CAM++: 3D-Speaker) | MIT; Apache-2.0 |
+| Smart Turn v3.2 (sözün bittiğini anlama, ONNX) | `pipecat-ai/smart-turn-v3` (Hugging Face), revizyon `f766f81d` | BSD-2-Clause |
+| Tesseract 5.5.3 + Leptonica (fotoğraftaki yazıyı okuma; uygulamanın içinde gelir) | `org.bytedeco:tesseract` / `leptonica` / `javacpp` (Maven Central) | Apache-2.0; Leptonica BSD-2; JavaCPP Apache-2.0 / GPLv2+CE |
+| Tesseract Türkçe ve İngilizce dil dosyaları (uygulamanın içinde gelir) | `tesseract-ocr/tessdata_fast` 4.1.0, SHA-256 kilitli | Apache-2.0 |
 
 Kesin sürümler, adresler ve SHA-256 özetleri: [`models.lock.json`](models.lock.json).
 

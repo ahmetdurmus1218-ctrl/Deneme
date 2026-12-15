@@ -54,6 +54,9 @@ interface PlatformBridge {
 
     /** Rick's extra ear (D118): noise cleaning and voice recognition; null where it is not built in. */
     val voiceEar: VoiceEar? get() = null
+
+    /** Reads the text in a photo letter by letter (D119, Tesseract); null where the platform has none. */
+    val textReader: TextReader? get() = null
     /** Songs from words (D111); null where the device cannot make music. */
     val music: MusicMaker? get() = null
 
@@ -613,4 +616,10 @@ interface Pocket {
     val label: String
     /** Puts the window away; false if it could not (no window, no permission). */
     fun enter(): Boolean
+}
+
+/** The text in a photo, read letter by letter on the device (D119). Nothing leaves it. */
+interface TextReader {
+    /** The text of [jpeg] with Tesseract's confidence; null when it cannot be read (not a picture, or it fails). */
+    suspend fun read(jpeg: ByteArray): io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading?
 }

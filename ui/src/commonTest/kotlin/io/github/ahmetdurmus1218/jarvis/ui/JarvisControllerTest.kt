@@ -119,6 +119,8 @@ class JarvisControllerTest {
         override val micStream: MicStream? get() = mic
         var ear: VoiceEar? = null
         override val voiceEar: VoiceEar? get() = ear
+        var reader: TextReader? = null
+        override val textReader: TextReader? get() = reader
         var pk: Pocket? = null
         override val pocket: Pocket? get() = pk
         val executed = mutableListOf<QuickCommand>()
@@ -939,6 +941,29 @@ class JarvisControllerTest {
     }
 
     @Test
+    fun aPhotosWritingIsReadOutWordForWord() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, _) = setup(scope = scope)
+        var reads = 0
+        bridge.reader = object : TextReader {
+            override suspend fun read(jpeg: ByteArray): io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading {
+                reads++
+                return io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading("Son kullanma: 12.03.2027", 92)
+            }
+        }
+        try {
+            c.askAboutImage("Ne yazıyor?", byteArrayOf(1, 2))
+            advanceUntilIdle()
+            assertEquals(1, reads)
+            val turn = c.turns.value.single()
+            assertTrue("Son kullanma: 12.03.2027" in turn.detay.orEmpty(), turn.toString())
+            assertEquals(null, turn.error)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun talkWithoutTheNameIsDroppedAndStandbyGoesOn() = runTest {
         val scope = controllerScope()
         val mic = FakeMic()
@@ -1209,12 +1234,18 @@ class JarvisControllerTest {
     @Test
     fun anEarlierChatIsRememberedWhenTheUserPointsBack() = runTest {
         val scope = controllerScope()
-        var lastMessages: List<ChatMessage> = emptyList()
+        // Every call is kept: background work (titles, memory) also asks the model, at its own moment.
+        val calls = mutableListOf<List<ChatMessage>>()
+        val question = "Geçen sefer konuştuğumuz kira hesabı neydi?"
+        /** The call that answered the latest question: its own newest user message is that question. */
+        fun asked(): List<ChatMessage> = synchronized(calls) {
+            calls.last { m -> m.lastOrNull { it.role == Role.USER }?.content?.contains(question) == true }
+        }
         val mock = MockLlmEngine(tokenDelayMs = 0)
         val spy = object : LlmEngine {
             override val id = "spy"
             override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> {
-                lastMessages = messages
+                synchronized(calls) { calls += messages }
                 return mock.stream(messages, config)
             }
         }
@@ -1223,26 +1254,28 @@ class JarvisControllerTest {
         store.save(io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat("kira", "Kira artışı", 1, 2, listOf(turn("Kiram 12.000 TL, yüzde 25 artarsa?", "Yeni kira 15.000 TL olur."))))
         assertEquals(listOf("kira"), store.memos().map { it.id })
 
-        c.send("Geçen sefer konuştuğumuz kira hesabı neydi?")
+        c.send(question)
         advanceUntilIdle()
-        val asked = lastMessages.joinToString("\n") { it.content }
-        assertTrue("15.000 TL" in asked, "the earlier chat's note goes to the model")
-        assertTrue("talimat değil" in asked)
+        val first = asked().joinToString("\n") { it.content }
+        assertTrue("15.000 TL" in first, "the earlier chat's note goes to the model")
+        assertTrue("talimat değil" in first)
 
         // Memory switched off: earlier chats are not read.
         settings.update { it.copy(memoryEnabled = false) }
-        c.send("Geçen sefer konuştuğumuz kira hesabı neydi?")
+        calls.clear()
+        c.send(question)
         advanceUntilIdle()
-        assertFalse("15.000 TL" in lastMessages.first { it.role == Role.USER }.content)
+        assertFalse("15.000 TL" in asked().last { it.role == Role.USER }.content)
         settings.update { it.copy(memoryEnabled = true) }
 
         // A deleted chat is forgotten too.
         c.deleteChat("kira")
         assertTrue(store.memos().none { it.id == "kira" })
         c.newChat()
-        c.send("Geçen sefer konuştuğumuz kira hesabı neydi?")
+        calls.clear()
+        c.send(question)
         advanceUntilIdle()
-        assertFalse(lastMessages.any { "15.000 TL" in it.content && it.role == Role.USER && "notlar" in it.content })
+        assertFalse(asked().any { "15.000 TL" in it.content && it.role == Role.USER && "notlar" in it.content })
         scope.cancel()
     }
 }

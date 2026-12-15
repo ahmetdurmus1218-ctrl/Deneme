@@ -58,6 +58,13 @@ fun fetchVerified(url: String, expected: String, target: File) {
     if (!tmp.renameTo(target)) throw GradleException("could not move ${tmp.name} into place")
 }
 
+// D119: Tesseract OCR (bytedeco's prebuilt JNI, Maven Central), with the natives of one platform each.
+val bytedecoLibs = listOf(
+    "tesseract" to libs.versions.bytedeco.tesseract.get(),
+    "leptonica" to libs.versions.bytedeco.leptonica.get(),
+    "javacpp" to libs.versions.bytedeco.javacpp.get(),
+)
+
 kotlin {
     jvmToolchain(21)
     jvm {
@@ -68,6 +75,8 @@ kotlin {
         jvmMain.get().resources.srcDir(rootProject.file("assets"))
         // Python for the code workshop (D90): workshop/pyodide, fetched and hash-checked by :fetchPyodide.
         jvmMain.get().resources.srcDir(rootProject.layout.buildDirectory.dir("generated/pyodide"))
+        // Tesseract's language files (D119): tessdata/, fetched and hash-checked by :fetchTessdata.
+        jvmMain.get().resources.srcDir(rootProject.layout.buildDirectory.dir("generated/tessdata"))
         jvmMain.dependencies {
             implementation(project(":ui"))
             implementation(compose.desktop.currentOs)
@@ -80,12 +89,18 @@ kotlin {
             // The Studio's picture model (D69) and voice cloning (D109).
             implementation(libs.onnxruntime.jvm)
             implementation(project(":voiceclone"))
+            // D119: reading text in photos (Windows natives; the Linux ones only for the tests below).
+            for ((name, version) in bytedecoLibs) {
+                implementation("org.bytedeco:$name:$version")
+                implementation("org.bytedeco:$name:$version:windows-x86_64")
+            }
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(compose.desktop.uiTestJUnit4)
             implementation(sherpaJar("sherpa-onnx-native-lib-linux-x64-$sherpaVersion.jar"))
+            for ((name, version) in bytedecoLibs) implementation("org.bytedeco:$name:$version:linux-x86_64")
         }
     }
 }
@@ -205,7 +220,7 @@ val jarvisMsiWithKapi = tasks.register("jarvisMsiWithKapi") {
 tasks.matching { it.name == "packageMsi" }.configureEach { finalizedBy(jarvisMsiWithKapi) }
 
 // The workshop's Python runtime must be in place before the resources are copied.
-tasks.matching { it.name == "jvmProcessResources" }.configureEach { dependsOn(":fetchPyodide") }
+tasks.matching { it.name == "jvmProcessResources" }.configureEach { dependsOn(":fetchPyodide", ":fetchTessdata") }
 
 // The app loads ONNX Runtime before sherpa-onnx (Main.kt), so on Windows the newer onnxruntime.dll is the one in the
 // process. In the shared test JVM an earlier test may already have loaded sherpa's older copy, so the check of that

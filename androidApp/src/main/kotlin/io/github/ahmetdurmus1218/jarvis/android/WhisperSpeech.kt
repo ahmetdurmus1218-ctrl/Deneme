@@ -44,6 +44,7 @@ class WhisperSpeechInput(
     private val decodeLock = Mutex()
     private var transcriber: WhisperTranscriber? = null
     @Volatile private var lastRequest: FloatArray? = null
+    private val smartTurn = SmartTurn(storage, registry)
 
     override fun takeLastRequest(): FloatArray? = lastRequest.also { lastRequest = null }
 
@@ -130,7 +131,8 @@ class WhisperSpeechInput(
         val minBuf = AudioRecord.getMinBufferSize(WHISPER_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, WHISPER_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, WHISPER_SAMPLE_RATE / 2),
+            // One second of 16-bit audio, in bytes: nothing is lost while Smart Turn decides (D121).
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, WHISPER_SAMPLE_RATE * 2),
         )
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
@@ -146,6 +148,8 @@ class WhisperSpeechInput(
                 isStopped = { stopRequested },
                 onLevel = listener::onLevel,
                 waitForData = { Thread.sleep(10) },
+                // Smart Turn (D121): ends a surely finished sentence early, waits longer for an unfinished one.
+                turnEnd = smartTurn::chance,
             ).samples
         } finally {
             runCatching { rec.stop() }

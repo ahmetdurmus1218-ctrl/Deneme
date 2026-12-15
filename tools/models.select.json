@@ -1224,6 +1224,23 @@
         "asset": "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
       },
       "about": "Sesinizi tanır: \"yalnız benim sesime cevap ver\" ve dublajda kimin konuştuğunu ayırma. Ses izi yalnız cihazda, şifreli durur."
+    },
+    {
+      "id": "voice-turn",
+      "kind": "stt",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Söz sonu (Smart Turn v3.2, pipecat)",
+      "group": "voice-turn",
+      "license": "bsd-2-clause",
+      "source": {
+        "type": "hf",
+        "repo": "pipecat-ai/smart-turn-v3",
+        "file": "smart-turn-v3.2-cpu.onnx"
+      },
+      "about": "Sözünüzün bittiğini sesinizden anlar (23 dil, Türkçe dahil): Rick cümle bitince hemen cevaplar, düşünürken duraklarsanız lafınızı kesmez."
     }
   ]
 }

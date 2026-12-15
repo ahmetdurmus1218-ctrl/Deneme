@@ -265,6 +265,9 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     }
     override val cipher = DesktopCipher(File(root, "app/key.dpapi"))
     /** Voice cloning (D109): the learned voice is sealed with the same key as the rest of Rick's data. */
+    override val textReader: io.github.ahmetdurmus1218.jarvis.ui.TextReader =
+        io.github.ahmetdurmus1218.jarvis.desktop.vision.DesktopTextReader(File(root, "ocr"))
+
     override val voiceEar: io.github.ahmetdurmus1218.jarvis.ui.VoiceEar =
         io.github.ahmetdurmus1218.jarvis.desktop.stt.DesktopVoiceEar(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     override val voiceCloner: io.github.ahmetdurmus1218.jarvis.ui.VoiceCloner = io.github.ahmetdurmus1218.jarvis.desktop.voice.DesktopVoiceCloner(

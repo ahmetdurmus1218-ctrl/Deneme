@@ -1,0 +1,106 @@
+package io.github.ahmetdurmus1218.jarvis.desktop.vision
+
+import io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText
+import io.github.ahmetdurmus1218.jarvis.ui.TextReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.bytedeco.javacpp.BytePointer
+import org.bytedeco.tesseract.TessBaseAPI
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.awt.image.DataBufferByte
+import java.io.File
+import java.security.MessageDigest
+import javax.imageio.ImageIO
+
+/**
+ * Reads the text in a photo with Tesseract (D119), on this PC. The picture is decoded by Java and only its gray
+ * pixels are handed to Tesseract, so Leptonica's own image decoders never see a file. The language files ship with
+ * the app (tessdata/ on the classpath) and are copied next to the app's data once, checked against their SHA-256.
+ */
+class DesktopTextReader(private val dir: File) : TextReader {
+    private val lock = Mutex()
+
+    override suspend fun read(jpeg: ByteArray): PhotoText.Reading? = withContext(Dispatchers.Default) {
+        lock.withLock {
+            val image = runCatching { ImageIO.read(jpeg.inputStream()) }.getOrNull() ?: return@withLock null
+            val data = prepared() ?: return@withLock null
+            readGray(data, gray(image))
+        }
+    }
+
+    /** The folder that holds tessdata/, made on first use; null when the bundled files are missing or damaged. */
+    private fun prepared(): File? {
+        val tessdata = File(dir, "tessdata").apply { mkdirs() }
+        for ((name, sha) in PINS) {
+            val target = File(tessdata, name)
+            if (target.isFile && target.length() > 0 && sha256(target) == sha) continue
+            val res = DesktopTextReader::class.java.getResourceAsStream("/tessdata/$name") ?: return null
+            val tmp = File(tessdata, "$name.part")
+            res.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            if (sha256(tmp) != sha) { tmp.delete(); return null }
+            if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+        }
+        return tessdata
+    }
+
+    companion object {
+        /** The same files and hashes as :fetchTessdata (tessdata_fast 4.1.0). */
+        val PINS = mapOf(
+            "tur.traineddata" to "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7",
+            "eng.traineddata" to "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+        )
+
+        /** Longest side handed to Tesseract: enough for a page photo, not so much that it takes seconds. */
+        const val MAX_SIDE = 2_600
+
+        /** Shorter pictures are enlarged: Tesseract wants letters of 20 px or more. */
+        const val MIN_SIDE = 900
+
+        /** [image] as 8-bit gray, scaled into [MIN_SIDE]..[MAX_SIDE]. */
+        fun gray(image: BufferedImage): BufferedImage {
+            val long = maxOf(image.width, image.height).toDouble()
+            val scale = when {
+                long > MAX_SIDE -> MAX_SIDE / long
+                long < MIN_SIDE -> MIN_SIDE / long
+                else -> 1.0
+            }
+            val w = (image.width * scale).toInt().coerceAtLeast(1)
+            val h = (image.height * scale).toInt().coerceAtLeast(1)
+            val out = BufferedImage(w, h, BufferedImage.TYPE_BYTE_GRAY)
+            val g = out.createGraphics()
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            g.drawImage(image, 0, 0, w, h, null)
+            g.dispose()
+            return out
+        }
+
+        /** Tesseract on a gray picture, Turkish and English; null when it cannot start. */
+        fun readGray(tessdata: File, gray: BufferedImage): PhotoText.Reading? {
+            val px = (gray.raster.dataBuffer as DataBufferByte).data
+            val stride = gray.raster.let { r -> (r.sampleModel as java.awt.image.ComponentSampleModel).scanlineStride }
+            val api = TessBaseAPI()
+            val buf = BytePointer(px.size.toLong())
+            try {
+                if (api.Init(tessdata.path, "tur+eng") != 0) return null
+                buf.put(*px)
+                api.SetImage(buf, gray.width, gray.height, 1, stride)
+                val out = api.GetUTF8Text() ?: return null
+                val text = try { out.getString(Charsets.UTF_8) } finally { out.deallocate() }
+                return PhotoText.Reading(PhotoText.clean(text), api.MeanTextConf())
+            } finally {
+                api.End()
+                api.close()
+                buf.deallocate()
+            }
+        }
+
+        private fun sha256(f: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
+}

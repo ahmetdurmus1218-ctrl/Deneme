@@ -78,3 +78,41 @@ val fetchPyodide by tasks.registering {
         if (missing.isNotEmpty()) throw GradleException("Pyodide archive lacks $missing")
     }
 }
+
+// Tesseract's Turkish and English word lists (D119), from tessdata_fast 4.1.0 (Apache-2.0), fetched at build time
+// and checked against these SHA-256. Both apps bundle them under tessdata/; nothing is downloaded at run time.
+val tessdataPins = mapOf(
+    "tur.traineddata" to "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7",
+    "eng.traineddata" to "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+)
+val tessdataOut = layout.buildDirectory.dir("generated/tessdata")
+
+val fetchTessdata by tasks.registering {
+    description = "Downloads and checks Tesseract's language files for reading text in photos"
+    inputs.property("pins", tessdataPins.toString())
+    outputs.dir(tessdataOut)
+    val cacheDir = file(".gradle/rick-cache")
+    val outDir = tessdataOut.map { it.dir("tessdata").asFile }
+    val pins = tessdataPins
+    doLast {
+        fun sha(f: File): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+        val out = outDir.get().apply { mkdirs() }
+        for ((name, expected) in pins) {
+            val cached = File(cacheDir, "tessdata-fast-4.1.0-$name")
+            if (!cached.isFile || sha(cached) != expected) {
+                cacheDir.mkdirs()
+                val url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$name"
+                val tmp = File(cacheDir, cached.name + ".part")
+                java.net.URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                val got = sha(tmp)
+                if (got != expected) { tmp.delete(); throw GradleException("$name hash mismatch: $got") }
+                tmp.renameTo(cached)
+            }
+            cached.copyTo(File(out, name), overwrite = true)
+        }
+    }
+}

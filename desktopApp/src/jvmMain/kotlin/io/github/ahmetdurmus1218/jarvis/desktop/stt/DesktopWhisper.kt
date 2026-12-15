@@ -90,6 +90,7 @@ class DesktopWhisperSpeechInput(
     private val decodeLock = Mutex()
     private var transcriber: JvmWhisperTranscriber? = null
     @Volatile private var lastRequest: FloatArray? = null
+    private val smartTurn = SmartTurn(storage, registry)
 
     override fun takeLastRequest(): FloatArray? = lastRequest.also { lastRequest = null }
 
@@ -187,6 +188,8 @@ class DesktopWhisperSpeechInput(
                 isStopped = { stopRequested },
                 onLevel = onLevel,
                 waitForData = { Thread.sleep(10) },
+                // Smart Turn (D121): ends a surely finished sentence early, waits longer for an unfinished one.
+                turnEnd = smartTurn::chance,
             ).samples
         } finally {
             runCatching { line.stop() }
@@ -277,7 +280,8 @@ class DesktopWhisperSpeechInput(
                 if (!AudioSystem.isLineSupported(info)) continue
                 try {
                     val line = AudioSystem.getLine(info) as TargetDataLine
-                    line.open(format, rate) // half a second of buffer (2 bytes per sample)
+                    // One second of buffer (2 bytes per sample): nothing is lost while Smart Turn decides (D121).
+                    line.open(format, rate * 2)
                     return MicLine(line, rate)
                 } catch (e: LineUnavailableException) {
                     last = e

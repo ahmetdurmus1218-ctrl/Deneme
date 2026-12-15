@@ -196,6 +196,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override val cipher = KeystoreCipher()
     /** Voice cloning (D109): the learned voice is sealed with the Keystore key, the model is in models/. */
     /** Noise cleaning and telling voices apart (D118), from the verified model folder. */
+    override val textReader: io.github.ahmetdurmus1218.jarvis.ui.TextReader = AndroidTextReader(app)
+
     override val voiceEar: io.github.ahmetdurmus1218.jarvis.ui.VoiceEar = AndroidVoiceEar(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)
     override val voiceCloner: io.github.ahmetdurmus1218.jarvis.ui.VoiceCloner = AndroidVoiceCloner(
         io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice(

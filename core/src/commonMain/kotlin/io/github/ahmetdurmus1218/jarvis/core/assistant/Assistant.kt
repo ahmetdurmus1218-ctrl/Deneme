@@ -521,18 +521,42 @@ class Assistant(
         return sb.toString()
     }
 
-    fun askAboutImage(question: String, jpeg: ByteArray): Flow<AssistantEvent> = flow {
+    /**
+     * A question about a photo. [reading] is the photo's text read letter by letter (D119): "yazıyı oku" is answered
+     * with it as is, and any other question gets it as data, which also lets a number card from the photo stand.
+     */
+    fun askAboutImage(question: String, jpeg: ByteArray, reading: io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading? = null): Flow<AssistantEvent> = flow {
+        val text = reading?.takeIf { io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.useful(it) }
+        if (text != null && io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.wantsText(question)) {
+            emit(photoTextReply(text.text, null))
+            return@flow
+        }
         val vision = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.vision
             ?: (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm)?.takeIf { it.canSee() }
         if (vision == null) {
+            if (text != null) {
+                emit(photoTextReply(text.text, "Görme modeli kurulu olmadığı için resmi yorumlayamıyorum, ama üzerindeki yazıyı okudum."))
+                return@flow
+            }
             emit(finish(listOf(Sahne(NO_VISION_TEXT, Gorsel(GorselTip.BASLIK, baslik = "Görme kurulu değil"))), null, emptyList(), emptyList(), false, ""))
             return@flow
         }
         val messages = listOf(
             ChatMessage(Role.SYSTEM, SystemPrompt.vision(now.now())),
-            ChatMessage(Role.USER, question),
+            ChatMessage(Role.USER, if (text != null) io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.withReading(question, text) else question),
         )
-        emitScenes(vision.streamWithImage(messages, jpeg, GenerationConfig(maxTokens = 600)))
+        emitScenes(vision.streamWithImage(messages, jpeg, GenerationConfig(maxTokens = 600)), listOfNotNull(text?.text))
+    }
+
+    /** The photo's text itself, shown whole and its start spoken; no model, nothing guessed. */
+    private fun photoTextReply(text: String, note: String?): AssistantEvent.Completed {
+        val spoken = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.spokenPart(text)
+        val scenes = listOfNotNull(
+            note?.let { Sahne(it, Gorsel(GorselTip.BASLIK, baslik = "Resimdeki yazı")) },
+            Sahne("Resimde şöyle yazıyor: $spoken", Gorsel(GorselTip.BASLIK, baslik = "Resimdeki yazı")),
+        )
+        val detay = "**Resimdeki yazı** (harfi harfine okundu):\n\n```\n$text\n```"
+        return finish(scenes, detay, emptyList(), listOf(text), false, text)
     }
 
     /**
@@ -572,7 +596,7 @@ class Assistant(
     }
 
     /** Streams a model's JSON answer as verified scenes (shared by the picture and media questions). */
-    private suspend fun kotlinx.coroutines.flow.FlowCollector<AssistantEvent>.emitScenes(tokens: Flow<String>) {
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AssistantEvent>.emitScenes(tokens: Flow<String>, evidence: List<String> = emptyList()) {
         val pending = mutableListOf<Sahne>()
         val emitted = mutableListOf<VerifiedScene>()
         val parser = SceneStreamParser { pending += it }
@@ -580,7 +604,7 @@ class Assistant(
         tokens.collect { token ->
             parser.feed(stripper.feed(token))
             while (pending.isNotEmpty()) {
-                val v = Verifier.verifyScene(pending.removeAt(0), emptyList(), false)
+                val v = Verifier.verifyScene(pending.removeAt(0), evidence, false)
                 emitted += v
                 emit(AssistantEvent.SceneReady(emitted.size - 1, v))
             }
@@ -588,7 +612,7 @@ class Assistant(
         when (val outcome = parser.finish()) {
             is SceneStreamParser.Outcome.Parsed -> {
                 outcome.reply.sahneler.drop(emitted.size).forEach { s ->
-                    val v = Verifier.verifyScene(s, emptyList(), false)
+                    val v = Verifier.verifyScene(s, evidence, false)
                     emitted += v
                     emit(AssistantEvent.SceneReady(emitted.size - 1, v))
                 }

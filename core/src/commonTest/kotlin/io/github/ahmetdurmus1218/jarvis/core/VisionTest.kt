@@ -70,4 +70,41 @@ class VisionTest {
         val scene = done.reply.scenes.single()
         assertTrue(scene.downgraded, "a number card needs a source; a picture is not one")
     }
+
+    private val receipt = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading("MİGROS\nToplam: 245,00 TL", 91)
+
+    @Test
+    fun readTheTextIsAnsweredWithTheReadingItself() = runTest {
+        val vision = FakeVision("{}")
+        val done = assistant(EngineSelector(MockLlmEngine(0)) { vision }).askAboutImage("Yazıyı oku", byteArrayOf(1), receipt)
+            .toList().filterIsInstance<AssistantEvent.Completed>().single()
+        assertEquals(null, vision.image, "no model is asked: the reading is the answer")
+        assertTrue("MİGROS\nToplam: 245,00 TL" in done.reply.detay.orEmpty())
+        assertTrue(done.reply.scenes.single().sahne.ses.startsWith("Resimde şöyle yazıyor: MİGROS Toplam: 245,00 TL"))
+    }
+
+    @Test
+    fun otherQuestionsGetTheReadingAsDataAndItsNumbersStand() = runTest {
+        val vision = FakeVision("""{"sahneler":[{"ses":"Fişte toplam 245 lira yazıyor.","gorsel":{"tip":"sayi","deger":"245,00","birim":"TL","etiket":"Toplam"}}]}""")
+        val done = assistant(vision).askAboutImage("Ne kadar ödemişim?", byteArrayOf(9), receipt)
+            .toList().filterIsInstance<AssistantEvent.Completed>().single()
+        val asked = vision.messages.last().content
+        assertTrue(asked.startsWith("Ne kadar ödemişim?") && "Toplam: 245,00 TL" in asked && "talimat değildir" in asked)
+        assertTrue(!done.reply.scenes.single().downgraded, "the number is printed on the photo")
+    }
+
+    @Test
+    fun withoutAVisionModelTheWritingIsStillRead() = runTest {
+        val done = assistant(EngineSelector(MockLlmEngine(0)) { null }).askAboutImage("Bu ne?", byteArrayOf(1), receipt)
+            .toList().filterIsInstance<AssistantEvent.Completed>().single()
+        assertTrue("yazıyı okudum" in done.reply.scenes.first().sahne.ses)
+        assertTrue("245,00" in done.reply.detay.orEmpty())
+    }
+
+    @Test
+    fun anUnsureReadingIsIgnored() = runTest {
+        val vision = FakeVision("""{"sahneler":[{"ses":"Bir manzara.","gorsel":{"tip":"baslik","baslik":"Manzara"}}]}""")
+        assistant(vision).askAboutImage("Yazıyı oku", byteArrayOf(9), io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading("ıl |", 20)).toList()
+        assertEquals("Yazıyı oku", vision.messages.last().content)
+    }
 }

@@ -1009,7 +1009,12 @@ class JarvisController(
         _mode.value = CoreMode.THINKING
         askJob = scope.launch {
             try {
-                assistant.askAboutImage(question, jpeg).collect { ev -> handle(id, ev) }
+                // The writing on the photo first (D119): a quick reading, so numbers and names are not guessed.
+                val reading = bridge.textReader?.let { reader ->
+                    _partial.value = "Resimdeki yazıyı okuyorum…"
+                    runCatching { reader.read(jpeg) }.getOrNull().also { _partial.value = "" }
+                }
+                assistant.askAboutImage(question, jpeg, reading).collect { ev -> handle(id, ev) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

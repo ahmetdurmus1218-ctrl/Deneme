@@ -27,6 +27,15 @@ class SpeechEndpointer(
     private var elapsed = 0
     private var loudRun = 0
     private var silence = 0
+    private var endAfter = endSilenceMs
+
+    /** Quiet after speech so far, in ms (0 while speaking). */
+    val silenceMs: Int get() = silence
+
+    /** This pause may last up to [ms] before the turn ends (the speaker is not done, D121); speech resets it. */
+    fun waitLonger(ms: Int) {
+        endAfter = max(endAfter, ms)
+    }
 
     fun feed(rms: Float): Decision {
         elapsed += chunkMs
@@ -36,6 +45,7 @@ class SpeechEndpointer(
         if (loud) {
             loudRun++
             silence = 0
+            endAfter = endSilenceMs
             if (loudRun >= minSpeechChunks) heardSpeech = true
         } else {
             loudRun = 0
@@ -44,7 +54,7 @@ class SpeechEndpointer(
             if (heardSpeech) silence += chunkMs
         }
         return when {
-            heardSpeech && silence >= endSilenceMs -> Decision.END
+            heardSpeech && silence >= endAfter -> Decision.END
             !heardSpeech && elapsed >= noSpeechMs -> Decision.NO_SPEECH
             elapsed >= maxMs -> Decision.END
             else -> Decision.CONTINUE

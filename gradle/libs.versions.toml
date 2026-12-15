@@ -32,6 +32,11 @@ camerax = "1.6.2"
 mediapipe-tasks = "1.2.1"
 # GitHub release asset of k2-fsa/sherpa-onnx (not on Maven); SHA-256 pinned in androidApp/build.gradle.kts
 sherpa-onnx = "2.0.1"
+# D119: Tesseract OCR through bytedeco's prebuilt JNI (Maven Central, verified 2026-12-15). Only grayscale pixels are
+# handed to it, so Leptonica's image decoders are never used.
+bytedeco-tesseract = "5.5.3-1.5.14"
+bytedeco-leptonica = "1.87.0-1.5.14"
+bytedeco-javacpp = "1.5.14"
 # Maven Central, checked 2026-12-15: the Studio's picture model (D69) and voice cloning (D109). 1.32.0 because
 # 1.28-1.31 take ~50 s to open the voice decoder (1395 external weights); 1.32 takes ~5 s. sherpa-onnx keeps
 # its own 1.28.2 copy: renamed on the phone (D69), and on the PC ONNX Runtime is loaded first so both work.
@@ -61,6 +66,9 @@ androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "a
 androidx-fragment-ktx = { module = "androidx.fragment:fragment-ktx", version.ref = "androidx-fragment" }
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "androidx-lifecycle" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+bytedeco-tesseract = { module = "org.bytedeco:tesseract", version.ref = "bytedeco-tesseract" }
+bytedeco-leptonica = { module = "org.bytedeco:leptonica", version.ref = "bytedeco-leptonica" }
+bytedeco-javacpp = { module = "org.bytedeco:javacpp", version.ref = "bytedeco-javacpp" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }

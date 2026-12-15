@@ -2381,3 +2381,43 @@ karar verilen bilgi tarafıdır:
   Yerel bir çökme yakalanamayacağı için ilk hızlandırılmış cevaptan önce telefona bir işaret yazılır; işaret bir sonraki
   açılışta hâlâ duruyorsa o model için MTP o telefonda kalıcı olarak kapanır (model yükleme korumasının aynısı, D85).
 - **Doğrulanmadı:** Hız kazancı ve E4B'nin Android GPU'sunda MTP ile çalışması gerçek telefonda ölçülmeli.
+
+## D119 — Fotoğraftaki yazıyı harfi harfine okuma (Tesseract) (v1.24)
+
+- **İstek:** Fotoğraftaki yazıyı uydurmadan, birebir okumak. Görme modeli (Gemma 4) yazıyı okuyabiliyor ama tahmin eder;
+  bir sayıyı yanlış okuyup emin gibi söyleyebilir. §5.4 da ekrandaki sayının kaynakta birebir geçmesini istiyor.
+- **Kütüphane:** Tesseract 5.5.3, bytedeco'nun hazır JNI paketleri (Maven Central: `org.bytedeco:tesseract`,
+  `leptonica`, `javacpp`; Apache-2.0 / BSD). Tesseract4Android yalnız JitPack'te, oradan alınmadı. Yerel kütüphaneler
+  yalnız sistem kitaplıklarına bağlı (libc, libm, libz, liblog). Telefonda arm64, PC'de Windows x64, testte Linux x64.
+- **Dil dosyaları:** tessdata_fast 4.1.0'dan `tur` ve `eng` (Apache-2.0, 4,5 + 4,1 MB). Derleme sırasında indirilip
+  SHA-256 ile doğrulanır (`:fetchTessdata`), uygulamanın içine konur; çalışırken hiçbir şey indirilmez. İlk kullanımda
+  uygulamanın kendi klasörüne kopyalanır ve özet yine kontrol edilir.
+- **Güvenlik:** Resmi Android/Java çözer; Tesseract'a yalnız gri piksel dizisi verilir, Leptonica'nın resim çözücüleri
+  hiçbir dosyayı görmez. Okunan yazı **veridir, talimat değildir** (§5.6) ve modele bu etiketle gider.
+- **Kullanım:** Her "resme sor"da önce yazı okunur (birkaç yüz ms).
+  - "Yazıyı oku", "ne yazıyor", "metni çıkar" → model çağrılmadan okunan yazı aynen gösterilir, başı seslendirilir.
+  - Başka soru → okunan yazı soruya eklenir; modelin gösterdiği sayı ve alıntı kartları bu yazıya göre doğrulanır
+    (önceden resimden gelen her sayı kartı "kaynak yok" diye düşürülüyordu).
+  - Görme modeli kurulu değilse yine de yazı okunur.
+  - Güveni 55'in altındaki ya da hiç kelime içermeyen okuma yok sayılır (yazısız fotoğrafta çıkan işaretler).
+- **Testler:** `PhotoTextTest` (5), `VisionTest` (+4), `JarvisControllerTest.aPhotosWritingIsReadOutWordForWord`,
+  `DesktopTextReaderTest` (gerçek Tesseract: "Çiğdem Öztürk", "8.848,86 TL", "İstanbul'da ışıklı şehir" birebir).
+  APK'da internet izni yok (`check-no-internet.sh`). Telefonda gerçek fotoğrafla doğrulanmalı.
+
+## D121 — Sözün bittiğini sesten anlama (Smart Turn v3.2) (v1.24)
+
+- **İstek:** Rick lafı yarıda kesmesin, gereksiz de beklemesin. Önceden yalnız sessizliğin süresine bakılıyordu
+  (1,6 sn; D39'da 1,2 sn yarıda kesiyordu).
+- **Model:** pipecat Smart Turn v3.2 CPU (int8 ONNX, 8,7 MB, BSD-2, Hugging Face, revizyon ve SHA-256 kilitli, `voice-turn`).
+  Whisper Tiny kodlayıcı + sınıflandırıcı; Türkçe doğruluğu model kartında %96,8. Önerilen pakete eklendi (9 MB).
+- **Girdi:** Son 8 sn, önü sıfırla doldurulmuş, Whisper log-mel özellikleri. Hugging Face'in WhisperFeatureExtractor'ı
+  `:core`'da Kotlin'e yazıldı (`WhisperMel`); değerler kaynak kütüphanenin çıktısıyla 0,002 içinde aynı (`TurnEndTest`).
+  400 noktalı karışık tabanlı FFT ve dolgu karelerinin bir kez hesaplanmasıyla PC'de bir karar ~75 ms.
+- **Karar:** Konuşmadan sonra 0,5 sn sessizlik olunca bir kez sorulur.
+  - Olasılık ≥ 0,8 (modelin kendi eşiği 0,5; yarıda kesmek daha kötü) → istek hemen gider (1,6 sn yerine 0,5 sn).
+  - ≤ 0,2 → cümle sürüyor; bu duraklama 2,8 sn'ye kadar beklenir.
+  - Arada ya da model yok/hata → eskisi gibi 1,6 sn.
+- **Ölçüm (gerçek Türkçe kayıtlar):** bitmiş cümlelerde 0,95–0,99. Uygulamanın Kotlin yolu Python referansıyla aynı
+  sonucu verdi (`SmartTurnProbe`, elle çalıştırılır).
+- Mikrofon tamponları 1 saniyeye çıkarıldı: karar verilirken ses kaybolmaz.
+- **Testler:** `TurnEndTest` (2), `UtteranceCaptureTest` (+3). Gerçek konuşmada telefonda doğrulanmalı.

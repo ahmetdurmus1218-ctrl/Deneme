@@ -30,6 +30,11 @@ object UtteranceCapture {
         onLevel: (Float) -> Unit,
         waitForData: () -> Unit,
         endpointer: SpeechEndpointer = SpeechEndpointer(chunkMs = CHUNK_MS),
+        /**
+         * Smart Turn (D121): the chance the speaker has finished, given the samples so far ([out], [size]); null
+         * when it cannot tell. Asked once a pause reaches [TurnEnd.ASK_AFTER_MS].
+         */
+        turnEnd: ((FloatArray, Int) -> Float?)? = null,
     ): Utterance {
         val chunk = ShortArray(SAMPLE_RATE * CHUNK_MS / 1000)
         var filled = 0
@@ -62,6 +67,16 @@ object UtteranceCapture {
             val rms = sqrt(sum / chunk.size).toFloat()
             onLevel((rms * 12f).coerceIn(0f, 1f))
             decision = endpointer.feed(rms)
+            if (decision == SpeechEndpointer.Decision.CONTINUE && turnEnd != null && endpointer.heardSpeech &&
+                endpointer.silenceMs == TurnEnd.ASK_AFTER_MS
+            ) {
+                val done = runCatching { turnEnd(out, size) }.getOrNull()
+                when {
+                    done == null -> {}
+                    done >= TurnEnd.SURELY_DONE -> decision = SpeechEndpointer.Decision.END
+                    done <= TurnEnd.SURELY_UNFINISHED -> endpointer.waitLonger(TurnEnd.UNFINISHED_WAIT_MS)
+                }
+            }
             if (decision != SpeechEndpointer.Decision.CONTINUE) break
         }
         val enough = endpointer.heardSpeech || (isStopped() && size >= SAMPLE_RATE / 2)
