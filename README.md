@@ -459,6 +459,8 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Smart Turn v3.2 (sözün bittiğini anlama, ONNX) | `pipecat-ai/smart-turn-v3` (Hugging Face), revizyon `f766f81d` | BSD-2-Clause |
 | Tesseract 5.5.3 + Leptonica (fotoğraftaki yazıyı okuma; uygulamanın içinde gelir) | `org.bytedeco:tesseract` / `leptonica` / `javacpp` (Maven Central) | Apache-2.0; Leptonica BSD-2; JavaCPP Apache-2.0 / GPLv2+CE |
 | Tesseract Türkçe ve İngilizce dil dosyaları (uygulamanın içinde gelir) | `tesseract-ocr/tessdata_fast` 4.1.0, SHA-256 kilitli | Apache-2.0 |
+| Zemberek (Türkçe kelime kökleri ve harf düzeltme; uygulamanın içinde gelir) | kod 0.17.1 (`ahmetaa/maven-repo`), sözlükler 0.22.0 (`io.github.ahmetaa`, Maven Central), SHA-256 kilitli | Apache-2.0 |
+| ANTLR 4.7.2 çalışma kitaplığı ve Guava (Zemberek için) | `org.antlr:antlr4-runtime`, `com.google.guava:guava` (Maven Central) | BSD-3-Clause; Guava Apache-2.0 |
 
 Kesin sürümler, adresler ve SHA-256 özetleri: [`models.lock.json`](models.lock.json).
 

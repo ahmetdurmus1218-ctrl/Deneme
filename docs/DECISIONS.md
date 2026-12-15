@@ -2421,3 +2421,36 @@ karar verilen bilgi tarafıdır:
   sonucu verdi (`SmartTurnProbe`, elle çalıştırılır).
 - Mikrofon tamponları 1 saniyeye çıkarıldı: karar verilirken ses kaybolmaz.
 - **Testler:** `TurnEndTest` (2), `UtteranceCaptureTest` (+3). Gerçek konuşmada telefonda doğrulanmalı.
+
+## D122 — Türkçe kelime kökleri ile belge araması (Zemberek) (v1.24)
+
+- **İstek:** GitHub listesinden 4. madde: Zemberek. Amaç belge aramasının Türkçe ekleri doğru tanıması.
+  Önceden her kelimenin ilk 5 harfine bakılıyordu:
+  - "evlerinde" ile "ev", "ağaçların" ile "ağaç", "gidiyorduk" ile "gitmek" eşleşmiyordu;
+  - "bilgisayar" ile "bilgi" yanlışlıkla eşleşiyordu.
+- **Sürüm seçimi:**
+  - Maven Central'daki 0.22.0 (Aralık 2026) Java 21 için derlenmiş. `Locale.of`, `Stream.toList`, `Math.clamp`
+    gibi Android 13–16 işlevlerini çağırıyor. Android SDK'nın API listesiyle tarandı; Android 12–15'te çökerdi.
+  - 0.17.1 (Java 8) bu taramadan temiz geçti. Yazarın kendi Maven deposundan (raw.githubusercontent.com) alınır.
+  - Sözlükler 0.22.0'ın güncel metin sözlükleri (~67 000 kök; Maven Central). Metin olarak okunur: 0.17'nin
+    protobuf'lu `lexicon.bin` dosyası telefondaki protobuf-javalite ile çakışırdı.
+    0.17'nin anlamadığı 48 satır (yeni etiketler) atlanır.
+- **Güvenlik:**
+  - Altı dosyanın SHA-256'sı `build.gradle.kts` içinde sabit (`:fetchZemberek`); eşleşmezse derleme durur.
+  - Jar'lar inceltilir: süreç çalıştırıcı (`zemberek/core/process`), ikili sözlük, cümle belirsizlik modeli ve
+    normalleştirme paketinin deasciifier dışındaki her şeyi çıkarılır. Toplam 1,2 MB.
+  - Ağ, süreç ya da sınıf yükleme taraması yapıldı. Kalan `java.net.URL` kullanımı yalnız kaynak dosyası okuma
+    yardımcılarında; Rick bunları çağırmıyor.
+- **Kullanım:**
+  - Yalnız belge araması (`belge_ara`, BM25): dizin bellekte kurulur, diske yazılmaz.
+  - Kayıtlı sohbet notları (D116) ve dersler eski 5 harf kuralında kalır. Diske yazılmış terimler yeni kurala
+    göre kurulmuş sorularla uyuşmazdı.
+  - Türkçe harfsiz yazılan kelime ("kitaplarimizdan") önce harfleri geri konarak çözümlenir (Zemberek
+    deasciifier: "cok guzel bir gun" → "çok güzel bir gün").
+  - Bilinmeyen kelimeler, sayılar ve Zemberek yüklenene kadar her şey eski kuralla devam eder.
+  - Zemberek yüklenince belge dizini bir kez, arka planda yeniden kurulur.
+- **Bellek ve hız:** Açılışta düşük öncelikli arka plan iş parçacığında yüklenir. PC'de ~1 sn, ~50 MB; kelime
+  başına ~50 µs (önbellekle daha az).
+- **Testler:** `TurkishWordsTest` (4, sahte sözlükle kurallar ve dizinin yeniden kurulması), `ZemberekWordsTest`
+  (3, gerçek Zemberek: kitap, ev, ağaç, git, yaz, bilgisayar kökleri; Türkçe harflerin geri gelmesi).
+  Telefonda gerçek belgeyle doğrulanmalı.

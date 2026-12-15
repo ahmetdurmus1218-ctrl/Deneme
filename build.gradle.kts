@@ -116,3 +116,95 @@ val fetchTessdata by tasks.registering {
         }
     }
 }
+
+// Zemberek (D122): Turkish word roots for document search, and Turkish letters put back into text typed without them.
+// The code is Zemberek 0.17.1 (Java 8, so it runs on Android 12; 0.22 needs Android 16 APIs) from the author's own
+// Maven repository; the dictionaries are the current ones from 0.22.0 on Maven Central (read as text, so the
+// protobuf-based lexicon.bin and its runtime are not needed). Every file is checked against these SHA-256, then
+// slimmed to what Rick uses: no process runner, no binary lexicon, no disambiguation model, and only the
+// deasciifier from the normalization jar. Apache-2.0.
+val zemberekPins = mapOf(
+    "zemberek-core-0.17.1.jar" to "7f26282de8aba4e490566182341e3f5f72fa0b563418db469de8c5d9adfd8a68",
+    "zemberek-tokenization-0.17.1.jar" to "19013840de8173eb42afd8af765c83b1b79b7bffa94673266d245bffa43c43c3",
+    "zemberek-lm-0.17.1.jar" to "b62a930ff0324e3017768e9acb367d7336067de8964df2456be76718bf703423",
+    "zemberek-morphology-0.17.1.jar" to "c7327c346f104876a45051cccbbd6cc8468ddf592a1f0e1fdc7641ed886fae68",
+    "zemberek-normalization-0.17.1.jar" to "d36ef0a5b9fee90c1dad3199c386dc324afba244ea7e7ba080fa94f118a69dd9",
+    "zemberek-morphology-0.22.0.jar" to "5acb89a4cee4302cd7787acfa8082ebef66545c955cb1f2bc2cf93351581f6ca",
+)
+val zemberekDictionaries = listOf("master-dictionary", "non-tdk", "proper", "proper-from-corpus", "abbreviations", "person-names")
+val zemberekOut = layout.buildDirectory.dir("generated/zemberek")
+/** The slimmed jars both apps put on their class path. */
+val zemberekJars = listOf("zemberek-core", "zemberek-tokenization", "zemberek-lm", "zemberek-morphology", "zemberek-deasciifier", "zemberek-dict")
+    .map { zemberekOut.get().file("$it-rick.jar").asFile }
+
+val fetchZemberek by tasks.registering {
+    description = "Downloads, checks and slims Zemberek for Turkish word roots"
+    inputs.property("pins", zemberekPins.toString())
+    inputs.property("dictionaries", zemberekDictionaries.toString())
+    outputs.files(zemberekJars)
+    val cacheDir = file(".gradle/rick-cache")
+    val pins = zemberekPins
+    val dictionaries = zemberekDictionaries
+    val outDir = zemberekOut.map { it.asFile }
+    doLast {
+        fun sha(f: File): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+        fun fetched(name: String): File {
+            val expected = pins.getValue(name)
+            val cached = File(cacheDir, name)
+            if (cached.isFile && sha(cached) == expected) return cached
+            cacheDir.mkdirs()
+            val version = name.substringAfterLast('-').removeSuffix(".jar")
+            val artifact = name.removeSuffix("-$version.jar")
+            val url = if (version == "0.17.1") {
+                "https://raw.githubusercontent.com/ahmetaa/maven-repo/master/zemberek-nlp/$artifact/$version/$name"
+            } else {
+                "https://repo1.maven.org/maven2/io/github/ahmetaa/$artifact/$version/$name"
+            }
+            val tmp = File(cacheDir, "$name.part")
+            java.net.URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            val got = sha(tmp)
+            if (got != expected) { tmp.delete(); throw GradleException("$name hash mismatch: $got") }
+            tmp.renameTo(cached)
+            return cached
+        }
+        /** Copies the entries of [from] that [keep] accepts (renamed by it) into [to], with fixed times. */
+        fun slim(from: File, to: File, keep: (String) -> String?) {
+            java.util.zip.ZipFile(from).use { zip ->
+                java.util.zip.ZipOutputStream(to.outputStream()).use { out ->
+                    val seen = HashSet<String>()
+                    for (e in zip.entries().toList().sortedBy { it.name }) {
+                        if (e.isDirectory) continue
+                        val name = keep(e.name) ?: continue
+                        if (!seen.add(name)) continue
+                        out.putNextEntry(java.util.zip.ZipEntry(name).apply { time = 315532800000L })
+                        zip.getInputStream(e).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
+        }
+        val out = outDir.get().apply { mkdirs() }
+        val meta = { n: String -> n.startsWith("META-INF/") }
+        slim(fetched("zemberek-core-0.17.1.jar"), File(out, "zemberek-core-rick.jar")) { n ->
+            n.takeUnless { meta(it) || it.startsWith("zemberek/core/process/") }
+        }
+        slim(fetched("zemberek-tokenization-0.17.1.jar"), File(out, "zemberek-tokenization-rick.jar")) { n -> n.takeUnless(meta) }
+        slim(fetched("zemberek-lm-0.17.1.jar"), File(out, "zemberek-lm-rick.jar")) { n -> n.takeUnless(meta) }
+        slim(fetched("zemberek-morphology-0.17.1.jar"), File(out, "zemberek-morphology-rick.jar")) { n ->
+            n.takeUnless { meta(it) || it == "tr/lexicon.bin" || it.startsWith("tr/ambiguity/") }
+        }
+        slim(fetched("zemberek-normalization-0.17.1.jar"), File(out, "zemberek-deasciifier-rick.jar")) { n ->
+            n.takeIf { it.startsWith("zemberek/normalization/deasciifier/") || it == "patterns/turkishPatternTable" }
+        }
+        val wanted = dictionaries.associateBy { "tr/$it.dict" }
+        slim(fetched("zemberek-morphology-0.22.0.jar"), File(out, "zemberek-dict-rick.jar")) { n ->
+            wanted[n]?.let { "zemberek-dict/$it.dict" }
+        }
+    }
+}
+/** The jars, built by :fetchZemberek, for :core (compile only), Rick and the PC app. */
+extra["zemberekFiles"] = files(zemberekJars).builtBy(fetchZemberek)

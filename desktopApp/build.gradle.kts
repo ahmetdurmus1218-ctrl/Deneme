@@ -79,6 +79,10 @@ kotlin {
         jvmMain.get().resources.srcDir(rootProject.layout.buildDirectory.dir("generated/tessdata"))
         jvmMain.dependencies {
             implementation(project(":ui"))
+            // D122: Zemberek (fetched, checked and slimmed by :fetchZemberek) and what it needs.
+            implementation(rootProject.extra["zemberekFiles"] as FileCollection)
+            implementation(libs.antlr4.runtime)
+            implementation("com.google.guava:guava:${libs.versions.guava.get()}-jre")
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(sherpaJar("sherpa-onnx-jvm-$sherpaVersion.jar"))

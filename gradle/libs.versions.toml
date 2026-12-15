@@ -37,6 +37,10 @@ sherpa-onnx = "2.0.1"
 bytedeco-tesseract = "5.5.3-1.5.14"
 bytedeco-leptonica = "1.87.0-1.5.14"
 bytedeco-javacpp = "1.5.14"
+# D122: what Zemberek 0.17.1 needs besides its own jars (fetched by :fetchZemberek). ANTLR stays on 4.7.x, the runtime
+# its generated Turkish lexer was made with; Guava in its Android flavour on the phone.
+antlr4-runtime = "4.7.2"
+guava = "33.7.2"
 # Maven Central, checked 2026-12-15: the Studio's picture model (D69) and voice cloning (D109). 1.32.0 because
 # 1.28-1.31 take ~50 s to open the voice decoder (1395 external weights); 1.32 takes ~5 s. sherpa-onnx keeps
 # its own 1.28.2 copy: renamed on the phone (D69), and on the PC ONNX Runtime is loaded first so both work.
@@ -69,6 +73,7 @@ okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 bytedeco-tesseract = { module = "org.bytedeco:tesseract", version.ref = "bytedeco-tesseract" }
 bytedeco-leptonica = { module = "org.bytedeco:leptonica", version.ref = "bytedeco-leptonica" }
 bytedeco-javacpp = { module = "org.bytedeco:javacpp", version.ref = "bytedeco-javacpp" }
+antlr4-runtime = { module = "org.antlr:antlr4-runtime", version.ref = "antlr4-runtime" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 litert-gpu = { module = "com.google.ai.edge.litert:litert-gpu", version.ref = "litert" }

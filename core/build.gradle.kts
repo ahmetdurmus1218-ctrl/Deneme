@@ -36,6 +36,9 @@ val generateLockedModels = tasks.register("generateLockedModels") {
     }
 }
 
+// Zemberek (D122), fetched, checked and slimmed by the root project's :fetchZemberek.
+val zemberek = rootProject.extra["zemberekFiles"] as FileCollection
+
 kotlin {
     jvmToolchain(21)
 
@@ -58,6 +61,21 @@ kotlin {
                 api(libs.kotlinx.serialization.json)
                 api(libs.kotlinx.datetime)
             }
+        }
+        // The Zemberek adapter is the same Kotlin on the PC and the phone. Only compiled against here: the apps
+        // (Rick and the PC app) carry the libraries, so Kapı, which also uses :core, gets none of them.
+        jvmMain {
+            kotlin.srcDir("src/jvmShared/kotlin")
+            dependencies { compileOnly(zemberek) }
+        }
+        androidMain {
+            kotlin.srcDir("src/jvmShared/kotlin")
+            dependencies { compileOnly(zemberek) }
+        }
+        jvmTest.dependencies {
+            implementation(zemberek)
+            implementation(libs.antlr4.runtime)
+            implementation("com.google.guava:guava:${libs.versions.guava.get()}-jre")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

@@ -1,11 +1,14 @@
 package io.github.ahmetdurmus1218.jarvis.core.knowledge
 
 import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
+import io.github.ahmetdurmus1218.jarvis.core.text.TurkishWords
 import io.github.ahmetdurmus1218.jarvis.core.tools.Tool
 import io.github.ahmetdurmus1218.jarvis.core.tools.ToolOutput
 import io.github.ahmetdurmus1218.jarvis.core.tools.Trust
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -78,6 +81,11 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
     }
 
     suspend fun search(query: String, limit: Int = 4): List<DocHit> = lock.withLock {
+        // Word analysis arrived (or changed) since the index was built: build it again, off the caller's thread.
+        if (index.version != TurkishWords.version) {
+            val chunks = state.chunks
+            index = withContext(Dispatchers.Default) { InvertedIndex(chunks) }
+        }
         val byId = state.docs.associateBy { it.id }
         index.search(query, limit).mapNotNull { (chunk, score) -> byId[chunk.docId]?.let { DocHit(it, chunk, score) } }
     }
@@ -150,13 +158,15 @@ object Chunker {
 
 /** BM25 over chunks (k1 = 1.2, b = 0.75). */
 internal class InvertedIndex(private val chunks: List<DocChunk>) {
+    /** The word analysis the index was built with (D122); a later one means a rebuild. */
+    val version: Int = TurkishWords.version
     private val postings = HashMap<String, MutableList<Pair<Int, Int>>>() // term → (chunk index, frequency)
     private val lengths = IntArray(chunks.size)
     private val avgLength: Double
 
     init {
         chunks.forEachIndexed { i, c ->
-            val terms = Terms.of(c.text)
+            val terms = Terms.roots(c.text)
             lengths[i] = terms.size
             terms.groupingBy { it }.eachCount().forEach { (t, f) -> postings.getOrPut(t) { mutableListOf() } += i to f }
         }
@@ -167,7 +177,7 @@ internal class InvertedIndex(private val chunks: List<DocChunk>) {
         val n = chunks.size
         if (n == 0) return emptyList()
         val scores = HashMap<Int, Double>()
-        for (t in Terms.of(query).distinct()) {
+        for (t in Terms.roots(query).distinct()) {
             val list = postings[t] ?: continue
             val idf = ln(1.0 + (n - list.size + 0.5) / (list.size + 0.5))
             for ((i, f) in list) {
@@ -193,10 +203,41 @@ object Terms {
     )
     private val split = Regex("[^\\p{L}\\p{N}]+")
 
-    fun of(text: String): List<String> = Turkish.normalize(text.replace('’', '\'').replace(Regex("'\\p{L}+"), " "))
+    private val apostropheSuffix = Regex("'\\p{L}+")
+
+    fun of(text: String): List<String> = Turkish.normalize(text.replace('’', '\'').replace(apostropheSuffix, " "))
         .split(split)
         .filter { it.isNotEmpty() && it !in stop && (it.length > 1 || it[0].isDigit()) }
         .map { if (it[0].isDigit()) it else it.take(5) }
+
+    /**
+     * Document search words by dictionary root where Turkish word analysis is installed (D122): "evlerinde" meets
+     * "ev", "ağaçların" "ağaç", "gidiyorduk" "gitmek", and "bilgisayar" no longer meets "bilgi". A word typed
+     * without Turkish letters ("kitaplarimizdan") is analysed with them put back. Unknown words, and everything
+     * when no analysis is installed, keep the five-letter rule of [of]. Not used for anything saved to disk.
+     */
+    fun roots(text: String, words: TurkishWords? = TurkishWords.installed): List<String> {
+        if (words == null) return of(text)
+        return Turkish.lowercase(text.replace('’', '\'').replace(apostropheSuffix, " ")).split(split).mapNotNull { w ->
+            val n = Turkish.normalize(w)
+            when {
+                n.isEmpty() || n in stop || (n.length == 1 && !n[0].isDigit()) -> null
+                n[0].isDigit() -> n
+                else -> when (val root = rootOf(w, words)?.let(Turkish::normalize)) {
+                    null, "" -> n.take(5)
+                    else -> root.takeUnless { it in stop || it.length == 1 }
+                }
+            }
+        }
+    }
+
+    private fun rootOf(word: String, words: TurkishWords): String? = runCatching {
+        words.root(word) ?: if (word.all { it.code < 128 }) {
+            words.restoreLetters(word).takeIf { it != word }?.let(words::root)
+        } else {
+            null
+        }
+    }.getOrNull()
 }
 
 private fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull

@@ -19,6 +19,7 @@ karşılığı karşılaştırıldı; `FileWorks` ve `FileDesk` işleri tek tek 
 | Altyazı ve dublajda "kim konuştu" | ✅ | ✅ | D118 |
 | Fotoğraftaki yazıyı birebir okuma (Tesseract) | ✅ | ✅ | D119 |
 | Sözün bittiğini sesten anlama (Smart Turn) | ✅ | ✅ | D121 |
+| Belge aramada Türkçe kelime kökleri (Zemberek) | ✅ | ✅ | D122 |
 | Stüdyo 3D, resim, video | ✅ | ✅ | büyük modeller telefonda RAM'e göre |
 | Dosya işleri (özet, ses çıkarma, MP3/MP4, altyazı, dublaj, slayt) | ✅ MediaCodec | ✅ FFmpeg | D100 |
 | Ses öğrenme ve öğrenilen sesle okuma | ✅ | ✅ | D109 |

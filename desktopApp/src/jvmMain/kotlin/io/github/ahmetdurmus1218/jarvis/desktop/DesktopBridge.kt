@@ -115,6 +115,9 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     private val partial = File(root, "models/.partial")
     override val platform = Platform.DESKTOP
 
+    // Turkish word roots for document search (D122), loaded on a background thread.
+    init { io.github.ahmetdurmus1218.jarvis.core.text.ZemberekWords.installInBackground() }
+
     // Phone ↔ PC link (D58): tones out of the PC's speakers, the phone's tones in through micStream.
     override val linkSpeaker: io.github.ahmetdurmus1218.jarvis.ui.LinkSpeaker = DesktopLinkSpeaker()
 

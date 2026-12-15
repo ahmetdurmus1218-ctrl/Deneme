@@ -54,6 +54,9 @@ class AndroidFiles(context: Context) : AppFiles {
 class AndroidBridge(private val app: Context) : PlatformBridge {
     @Volatile var activity: MainActivity? = null
 
+    // Turkish word roots for document search (D122), loaded on a background thread.
+    init { io.github.ahmetdurmus1218.jarvis.core.text.ZemberekWords.installInBackground() }
+
     override val platform = Platform.ANDROID
 
     override fun bundledImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {

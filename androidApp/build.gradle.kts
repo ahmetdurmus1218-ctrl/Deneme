@@ -244,6 +244,10 @@ dependencies {
         implementation(variantOf(lib) { classifier("android-arm64") })
         implementation(variantOf(lib) { classifier("android-x86_64") })
     }
+    // D122: Zemberek (fetched, checked and slimmed by :fetchZemberek) and what it needs.
+    implementation(rootProject.extra["zemberekFiles"] as FileCollection)
+    implementation(libs.antlr4.runtime)
+    implementation("com.google.guava:guava:${libs.versions.guava.get()}-android")
     implementation(libs.kiwix.libkiwix)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
