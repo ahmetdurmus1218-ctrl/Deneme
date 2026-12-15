@@ -16,8 +16,8 @@ val generateLockedModels = tasks.register("generateLockedModels") {
     doLast {
         val src = input.asFile
         val json = if (src.exists()) src.readText() else """{"schemaVersion":1,"items":[]}"""
-        val escaped = buildString {
-            for (c in json) when (c) {
+        fun escape(part: String) = buildString {
+            for (c in part) when (c) {
                 '\\' -> append("\\\\")
                 '"' -> append("\\\"")
                 '$' -> append("\\$")
@@ -26,12 +26,23 @@ val generateLockedModels = tasks.register("generateLockedModels") {
                 else -> append(c)
             }
         }
+        // A JVM string constant holds at most 65535 bytes (UTF-8): the file goes in as pieces joined at start.
+        val pieces = ArrayList<String>()
+        var at = 0
+        while (at < json.length) {
+            var end = minOf(json.length, at + 8_000)
+            if (end < json.length && Character.isHighSurrogate(json[end - 1])) end--
+            pieces += escape(json.substring(at, end))
+            at = end
+        }
         val file = outDir.get().file("io/github/ahmetdurmus1218/jarvis/core/models/LockedModelsJson.kt").asFile
         file.parentFile.mkdirs()
         file.writeText(
             "package io.github.ahmetdurmus1218.jarvis.core.models\n\n" +
                 "/** Generated from models.lock.json at build time. Do not edit. */\n" +
-                "internal const val LOCKED_MODELS_JSON: String = \"$escaped\"\n"
+                "internal val LOCKED_MODELS_JSON: String = listOf(\n" +
+                pieces.joinToString("") { "    \"$it\",\n" } +
+                ").joinToString(\"\")\n"
         )
     }
 }

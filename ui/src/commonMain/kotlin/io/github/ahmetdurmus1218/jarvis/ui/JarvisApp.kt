@@ -689,7 +689,12 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                             val offer = remember(installed, stt) {
                                 stt?.ownModelGroup?.let { g ->
                                     graph.registry.forPlatform(graph.bridge.platform).filter { it.group == g }
-                                        .takeIf { it.isNotEmpty() }?.let { SpeechModelOffer(it, graph.installer) }
+                                        .takeIf { it.isNotEmpty() }?.let {
+                                            if (g == io.github.ahmetdurmus1218.jarvis.core.stt.Balbal.GROUP) SpeechModelOffer(
+                                                it, graph.installer, what = "Ses tanıma",
+                                                reason = "Mikrofon: ${AssistantName.SHORT}'in kendi Türkçe ses tanıması (balbal-v2). Kurulduktan sonra ses tanıma tamamen internetsiz çalışır.",
+                                            ) else SpeechModelOffer(it, graph.installer)
+                                        }
                                 }
                             }
                             val tts = graph.bridge.speechOutput
@@ -725,6 +730,10 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                                 it, graph.installer, what = "Müzik modeli",
                                                 reason = "ACE-Step 1.5 (MIT): sözlerden şarkı besteler ve söyler. Şarkılar cihazdan çıkmaz.",
                                                 button = "🎵 Müzik modelini indir",
+                                            ) else if (g == "picture-klein") SpeechModelOffer(
+                                                it, graph.installer, what = "Fotoğraf düzenleme modeli",
+                                                reason = "FLUX.2 klein 4B (Apache-2.0): fotoğrafı tarif ettiğiniz gibi değiştirir. Fotoğraflar bilgisayardan çıkmaz.",
+                                                button = "🎨 Fotoğraf düzenleme modelini indir",
                                             ) else if (g == "lip-sync") SpeechModelOffer(
                                                 it, graph.installer, what = "Dudak senkronu modeli",
                                                 reason = "Wav2Lip + YuNet (yalnız kişisel, ticari olmayan kullanım). Videolar cihazdan çıkmaz.",

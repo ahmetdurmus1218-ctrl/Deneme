@@ -50,6 +50,7 @@ class Probes : Instrumentation() {
         val ok = try {
             when (val probe = args.getString("probe") ?: "whisper") {
                 "whisper" -> whisper(out)
+                "balbal" -> balbal(out)
                 "wiki" -> wiki(out)
                 "tracking" -> tracking(out)
                 "piper" -> piper(out)
@@ -65,6 +66,24 @@ class Probes : Instrumentation() {
         }
         out.putString("result", if (ok) "PASS" else "FAIL")
         finish(if (ok) Activity.RESULT_OK else Activity.RESULT_CANCELED, out)
+    }
+
+    /**
+     * balbal-v2 ON the device (D123): the files the app installed through Kapı (graph, renamed weights, pieces)
+     * hear the Turkish test sentence, the way the microphone's Turkish goes.
+     */
+    private fun balbal(out: Bundle): Boolean {
+        val storage = AndroidModelStorage(targetContext) { null }
+        val engine = io.github.ahmetdurmus1218.jarvis.android.BalbalOnnx(storage, ModelRegistry.bundled)
+        if (!engine.isInstalled()) error("balbal files are not installed in the app")
+        val pcm = readWav16kMono(context.assets.open("tr-merhaba.wav").use { it.readBytes() })
+        val samples = FloatArray(pcm.size) { pcm[it] / 32768f }
+        val t0 = System.nanoTime()
+        val text = try { engine.transcribe(samples) } finally { engine.close() } ?: error("balbal gave no text (see logcat RickBalbal)")
+        out.putString("text", text)
+        out.putString("ms", ((System.nanoTime() - t0) / 1_000_000).toString())
+        val n = Turkish.normalize(text)
+        return "merhaba" in n && "hava" in n
     }
 
     private fun whisper(out: Bundle): Boolean {

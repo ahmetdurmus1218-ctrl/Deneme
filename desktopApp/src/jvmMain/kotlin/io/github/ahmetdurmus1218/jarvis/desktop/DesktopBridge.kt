@@ -73,7 +73,7 @@ class WindowsSapiSpeech : SpeechOutput {
         try {
             val wav = File(dir, "s.wav")
             val sapiRate = ((rate - 1f) * 10f).toInt().coerceIn(-10, 10)
-            val path = wav.absolutePath.replace("'", "''")
+            val path = io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.quote(wav.absolutePath)
             // Another person in a dub (D118) gets the next installed voice of the language.
             val pick = (speaker - 1).coerceAtLeast(0)
             val script = "Add-Type -AssemblyName System.Speech; " +
@@ -82,7 +82,7 @@ class WindowsSapiSpeech : SpeechOutput {
                 "if (\$all.Count -eq 0) { exit 3 }; \$v = \$all[$pick % \$all.Count]; " +
                 "\$s.SelectVoice(\$v.VoiceInfo.Name); \$s.Rate = $sapiRate; " +
                 "\$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); " +
-                "\$s.SetOutputToWaveFile('$path', \$f); " +
+                "\$s.SetOutputToWaveFile($path, \$f); " +
                 "[Console]::InputEncoding = [Text.Encoding]::UTF8; \$s.Speak([Console]::In.ReadToEnd()); \$s.Dispose(); " +
                 "Write-Output \$v.VoiceInfo.Name"
             val p = ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
@@ -164,6 +164,7 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     override val fileWorks = DesktopFileWorks(
         media, { media.tools() },
         lips = io.github.ahmetdurmus1218.jarvis.desktop.voice.DesktopLipSync(File(root, "models")) { println("RickLips: $it") },
+        photoEdit = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPhotoEdit(models, File(root, "bin")),
     )
     override val pictures = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.model(models, File(root, "bin"))
     /** Words → a short clip (D76), on the graphics card. */

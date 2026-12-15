@@ -75,4 +75,17 @@ class FirewallTest {
         }
         assertTrue(fw.state().isEmpty(), "rules removed")
     }
+
+    /** A PowerShell literal cannot be ended early by any kind of single quote (security review, v1.24). */
+    @Test
+    fun powershellLiteralsDoubleEveryKindOfSingleQuote() {
+        assertEquals("'C:\\Oyunlar\\Rick.lnk'", WindowsFirewall.quote("C:\\Oyunlar\\Rick.lnk"))
+        assertEquals("'O''Brien'", WindowsFirewall.quote("O'Brien"))
+        assertEquals("'Assassin\u2019\u2019s Creed'", WindowsFirewall.quote("Assassin\u2019s Creed"))
+        assertEquals("'a\u2018\u2018b\u201A\u201Ac\u201B\u201Bd'", WindowsFirewall.quote("a\u2018b\u201Ac\u201Bd"))
+        // A planted name stays one literal: every quote inside is doubled, so nothing after it runs.
+        val evil = "x\u2019; Write-Output planted; \u2019"
+        val q = WindowsFirewall.quote(evil)
+        assertEquals(evil.length + 2 + 2, q.length)
+    }
 }

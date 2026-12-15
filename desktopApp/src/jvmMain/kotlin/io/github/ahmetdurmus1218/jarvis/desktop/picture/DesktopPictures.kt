@@ -213,12 +213,45 @@ object SdCli {
         "--vae-tiling",
     )
 
+    /** A photo edit (D125): FLUX.2 klein with the photo as its reference image, 4 steps, no guidance. */
+    data class EditJob(
+        val modelPath: String, val vaePath: String, val textEncoderPath: String,
+        val inputPath: String, val instruction: String,
+        val width: Int, val height: Int, val seed: Long, val steps: Int = 4,
+    )
+
+    /**
+     * FLUX.2 klein edit (D125), the same layout as Z-Image: the diffusion model on the graphics card, Qwen3 (the
+     * words) on the CPU, the decoder in tiles so an 8 GB card has room. `-r` is the photo to change.
+     */
+    fun editArgs(exe: String, j: EditJob, promptFile: String, out: String): List<String> = listOf(
+        exe, "--mmap",
+        "--diffusion-model", j.modelPath,
+        "--llm", j.textEncoderPath,
+        "--vae", j.vaePath,
+        "--backend", "te=cpu",
+        "-r", j.inputPath,
+        "--prompt-file", promptFile,
+        "-o", out,
+        "-W", j.width.toString(), "-H", j.height.toString(),
+        "--steps", j.steps.toString(),
+        "--cfg-scale", "1.0",
+        "--sampling-method", "euler",
+        "-s", j.seed.toString(),
+        "--vae-tiling",
+    )
+
+    fun edit(zip: File, binDir: File, j: EditJob): ImageTo3D.Pixels? =
+        run(zip, binDir) { exe, prompt, out -> prompt.writeText(j.instruction); editArgs(exe, j, prompt.absolutePath, out.absolutePath) }
+
     fun zimage(zip: File, binDir: File, j: ZImagePictureModel.Job): ImageTo3D.Pixels? =
         run(zip, binDir) { exe, prompt, out -> prompt.writeText(j.prompt); zimageArgs(exe, j, prompt.absolutePath, out.absolutePath) }
 
     fun draw(zip: File, binDir: File, r: GgufPictureModel.Request): ImageTo3D.Pixels? =
         run(zip, binDir) { exe, prompt, out -> prompt.writeText(r.prompt); args(exe, r, prompt.absolutePath, out.absolutePath) }
 
+    // One sd-cli at a time: the Studio's pictures and photo edits share the work folder and the graphics card.
+    @Synchronized
     private fun run(zip: File, binDir: File, command: (exe: String, prompt: File, out: File) -> List<String>): ImageTo3D.Pixels? {
         val exe = exe(zip, binDir).also { it.setExecutable(true) }
         val work = File(binDir, "sd-work").apply { mkdirs() }

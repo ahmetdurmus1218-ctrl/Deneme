@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T10:54:56Z",
+  "generatedAt": "2026-12-15T16:05:40Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -885,6 +885,75 @@
       "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
       "origin": "hf:Comfy-Org/Z-Image-Turbo@6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors",
       "host": "huggingface.co"
+    },
+    {
+      "id": "picture-klein-4b-q4",
+      "kind": "picture",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Fotoğraf düzenleme modeli FLUX.2 klein (4B, GGUF, 4 bit)",
+      "group": "picture-klein",
+      "license": "apache-2.0",
+      "about": "Fotoğraf düzenleme: Black Forest Labs FLUX.2 klein (4B), 4 bit. Verdiğiniz fotoğrafı tarif ettiğiniz gibi değiştirir (renk, arka plan, nesne ekleme/çıkarma, stil); gerisini korur. Yalnız bilgisayarda, ekran kartında. Dört dosya birlikte iner; Z-Image kuruluysa metin kodlayıcı ve sd-cli yeniden inmez.",
+      "url": "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q4_0.gguf",
+      "fileName": "flux-2-klein-4b-Q4_0.gguf",
+      "size": 2460378560,
+      "sha256": "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4",
+      "revision": "3b1f5a9dc3abb32238b053aeb3d823c30afdacbd",
+      "origin": "hf:leejet/FLUX.2-klein-4B-GGUF@3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q4_0.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-klein-vae",
+      "kind": "picture",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "FLUX.2 görüntü kod çözücüsü (VAE)",
+      "group": "picture-klein",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+      "fileName": "flux2-vae.safetensors",
+      "size": 336211292,
+      "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+      "revision": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+      "origin": "hf:Comfy-Org/Flux-2-Klein-4B@5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-klein-qwen3-4b",
+      "kind": "picture",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "FLUX.2 klein metin kodlayıcısı (Qwen3 4B, Z-Image ile aynı dosya)",
+      "group": "picture-klein",
+      "license": "apache-2.0",
+      "url": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "fileName": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "size": 2497281120,
+      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+      "revision": "a06e946bb6b655725eafa393f4a9745d460374c9",
+      "origin": "hf:unsloth/Qwen3-4B-Instruct-2507-GGUF@a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "picture-klein-cli",
+      "kind": "binary",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "stable-diffusion.cpp sd-cli (Windows, Vulkan; resim modeliyle aynı dosya)",
+      "group": "picture-klein",
+      "license": "mit",
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1231-d813f43/sd-master-d813f43-bin-win-vulkan-x64.zip",
+      "fileName": "sd-master-d813f43-bin-win-vulkan-x64.zip",
+      "size": 32655841,
+      "sha256": "3aff1f57267cbaa59a124edcda190f185f34344f6201a8eb06929a56b2f3f904",
+      "revision": "master-1231-d813f43",
+      "origin": "github:leejet/stable-diffusion.cpp@master-1231-d813f43/sd-master-d813f43-bin-win-vulkan-x64.zip",
+      "host": "github.com"
     },
     {
       "id": "video-self-forcing-q8",

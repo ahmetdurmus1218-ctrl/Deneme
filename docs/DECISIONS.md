@@ -2521,6 +2521,39 @@ karar verilen bilgi tarafıdır:
 - **Testler:** `MeaningSearchTest` (6): başka kelimelerle söyleneni bulma, ilgisizi getirmeme, vektörlerin
   saklanması ve belgeyle silinmesi, model değişimi, model yokken hiç çağrılmaması, küçültülmüş vektörün yönü.
 
+## D125 — PC'de fotoğraf düzenleme: FLUX.2 klein 4B (stable-diffusion.cpp) (v1.24)
+
+İstek (madde 13, "stable-diffusion.cpp'nin yeni özellikleri, fark varsa eklensin"): sd.cpp artık FLUX.2 klein'ı ve
+referans resimle düzenlemeyi (`-r`) destekliyor. Rick'te resim çizme vardı, var olan bir fotoğrafı değiştirme yoktu.
+
+- **Model:** `leejet/FLUX.2-klein-4B-GGUF` Q4_0 (2,46 GB, Apache-2.0; aslı Black Forest Labs FLUX.2 klein 4B),
+  VAE `Comfy-Org/Flux-2-Klein-4B` `flux2-vae.safetensors`. Metin kodlayıcı Qwen3-4B: Comfy'nin klein ve Z-Image
+  paketlerindeki `qwen_3_4b.safetensors` dosyaları bayt bayt aynı (SHA-256 `6c671498…`), bu yüzden Z-Image için
+  kilitli olan GGUF (`unsloth/Qwen3-4B-Instruct-2507` Q4_K_M) klein'da da kullanılıyor.
+- **Yerelde denendi (bu makinede, CPU, sd-cli master-1231-d813f43):** 384×384 kırmızı araba çizildi (4 adım, 247 s), sonra
+  `-r car.png -p "make the car blue"` ile düzenlendi (502 s). Sonuç: araba maviye döndü; sokak, binalar, plaka, gölgeler
+  aynı kaldı. Ekran kartında (Vulkan) bu süreler saniyeler mertebesine iner.
+- **Komut:** Z-Image ile aynı düzen: `--diffusion-model klein --llm qwen3 --vae flux2-vae --backend te=cpu -r giriş
+  --prompt-file … --cfg-scale 1.0 --steps 4 --sampling-method euler --vae-tiling`. Fotoğraf önce Rick'in iş
+  klasörüne, şekli korunarak en uzun kenarı 1024 ve kenarları 16'nın katı olacak boyda PNG olarak yazılır. İstek komut
+  satırında değil dosyada gider. Aynı anda tek sd-cli çalışır (Stüdyo resimleri ve düzenleme aynı iş klasörünü ve
+  ekran kartını paylaşır).
+- **Türkçe istek:** klein kısa İngilizce talimatı en iyi anlar. Kullanıcının cümlesi yerel dil modeline "tek kısa
+  İngilizce düzenleme talimatı" olarak çevirtilir; cevap boş, Türkçe ya da bozuksa kullanıcının kendi cümlesi gider.
+  Fotoğraf dil modeline gitmez.
+- **Hangi cümle düzenleme:** resim verilmişken "… yap / değiştir / kaldır / ekle / haline getir / tarzında / arka plan /
+  siyah beyaz …" gibi sözler. Soru ("ne var", "nedir"), yazı çevirisi ("yazıyı Türkçeye çevir"), tahlil, konuştur,
+  intro gibi işler önce kendi yollarına gider.
+- **Güvenlik:** kişiyi soyma, çıplak/cinsel içerik istekleri hem Türkçe cümlede hem modele giden İngilizce talimatta
+  aranır ve reddedilir. Sonuç kartında "yapay zekâyla düzenlendi; gerçek kişilerin düzenlenmiş fotoğraflarını izinsiz
+  ya da gerçekmiş gibi paylaşmayın" notu var. Kullanıcının dosyası yalnız okunur, sonuç yeni dosyadır.
+- **Kilit:** dört öğe, grup `picture-klein` (yalnız masaüstü). Qwen3 ve sd-cli zip'i başka gruplarla aynı dosya:
+  kilit denetimi artık aynı dosya adını yalnız SHA-256 ve boyut aynıysa kabul ediyor (iki farklı dosya hâlâ hata).
+  Model ekranından bir grup silinirken, başka kurulu bir grubun da kullandığı ortak dosya silinmez. sd-cli öğesinin
+  özeti, aynı sürümün zaten kilitli `bin-sd-cpp-vulkan` öğesinden alındı (buradan api.github.com'a erişilemiyor).
+- **Telefon:** yok. 4B difüzyon + 4B metin kodlayıcı birlikte telefon belleğini zorlar ve dakikalar sürer; sonraki
+  sürümde denenecek (PARITY).
+
 ## D126 — Telefon ekrandayken dil modeli bellekten bırakılmaz (D104 daraltıldı) (v1.24)
 
 Kullanıcı (v1.23.0, 16 GB RAM'li telefon, "Genişletilmiş RAM" açık, kullanılan bellek 15/16 GB): "Bu sefer eskisinden
@@ -2539,3 +2572,19 @@ yavaş oldu, konuşmaya başlayınca kasıyor, donuyor, bazen atıyor. İlk baş
     açıksa model yalnız bellek kritik düzeye inerse bırakılır.
   - Rick yeniden öne gelince model hemen arka planda yüklenmeye başlar; kullanıcı konuşmaya başladığında hazır olur.
 - Duvar kağıdı sorunu (D104'ün nedeni) Rick arka plandayken bellek tutmasından geliyordu; o durumda model hâlâ bırakılıyor.
+
+## D127 — v1.24 güvenlik incelemesi (#63)
+
+Kullanıcı: "güvenliğe de dikkat et; telefona ve PC'ye alacağız". v1.24'teki yeni yüzeyler tek tek okundu: "saldırgan
+ne verebilir (dosya, ekran, model dosyası, program adı), nereye ulaşır, ne yaparsa zarar olur" diye soruldu.
+
+| Yüzey | Ne bakıldı | Sonuç |
+|---|---|---|
+| Office belgeleri (D114) | XML dış varlık (XXE), "milyar kahkaha", ZIP bombası, makro | XML ayrıştırıcı yok (düz desen okuma, DTD işlenmez); ZIP açılırken parça 32 MB, toplam 64 MB, 20 000 girdi sınırı akış sırasında sayılır; makro hiç çalışmaz. Sorun yok. |
+| Belge dizini ve anlam vektörleri (D124) | Diskte açık mı | `EncryptedFiles` (Keystore / DPAPI) ile şifreli. Sorun yok. |
+| "Ekrana bak" (D115) | Kalıcı izin, kayıt | Her seferinde Android izni, tek kare bellekte, servis ve onay ekranı dışa kapalı (`exported=false`). Sorun yok. |
+| Dışa açık bileşenler | Manifest | Yalnız başlatıcı etkinliği (hiçbir intent verisi okumaz) ve sistemin bağlanma izniyle korunan erişilebilirlik servisi. İnternet izni yok (CI denetimi). Sorun yok. |
+| Model dosyaları (D123–D125) | Kod çalıştıran biçim, yol oyunu | Yalnız ONNX/GGUF/safetensors/json/txt, SHA-256 kilitli; ağırlık dosyası adı sabit ve aynı klasörde. Kilitte aynı dosya adı artık yalnız aynı özet ve boyutla kabul. Sorun yok. |
+| sd-cli fotoğraf düzenleme (D125) | Komut enjeksiyonu | Argüman listesi (kabuk yok), istek dosyada, fotoğraf Rick'in iş klasörüne kopyalanır. Sorun yok. |
+| PC'de program açma, Windows sesi (PowerShell) | Tırnak kaçışı | **Bulundu ve düzeltildi:** PowerShell ‘ ’ ‚ ‛ işaretlerini de tek tırnak sayar; yalnız `'` ikileniyordu. Adında ’ geçen bir kısayol ("Assassin’s Creed") komutu bozabiliyor, kötü niyetle adlandırılmış bir kısayol araya komut sokabiliyordu. Artık tek bir `WindowsFirewall.quote` dört türü de ikiliyor; program açma, Windows sesi dosya yolu (kullanıcı adında `'` olunca da bozuluyordu) ve güvenlik duvarı kuralları bunu kullanıyor. Test: `FirewallTest.powershellLiteralsDoubleEveryKindOfSingleQuote`. |
+| Bellek bırakma (D126) | Hizmet reddi | Ekrandayken bırakmamak bellek baskısını Android'in arka plan uygulamalarını kapatmasına bırakır; Rick arka plandayken eskisi gibi bırakılır. Sorun yok. |

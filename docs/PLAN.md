@@ -320,6 +320,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Telefon belleği daralınca dil modeli bırakılır (D104): canlı duvar kağıdı Rick yüzünden kapanmasın.
 
 - [ ] **v1.24 — videolardan ve GitHub taramasından gelenler (kullanıcının onayı, 2026-12-15)**
+  - [x] PC'de fotoğraf düzenleme: FLUX.2 klein 4B (sd-cli), "arabayı mavi yap"; Türkçe istek yerel modelle kısa İngilizce talimata çevrilir; soyma/cinsel istekler reddedilir (D125).
   - [x] Telefon hızı: Rick ekrandayken dil modeli bellek uyarılarında bırakılmaz, öne gelince hemen yüklenir; v1.23'teki yavaşlık/kasma düzeldi (D126).
   - [x] Word, Excel, PowerPoint, OpenDocument, RTF ve HTML belgeleri okunur; eski hata (docx içi anlamsız yazı) düzeldi (D114).
   - [x] "Ekrana bak": telefonda da (her seferinde Android'in ekran paylaşma izni, tek kare, kaydedilmez); sesle de istenir (D115).

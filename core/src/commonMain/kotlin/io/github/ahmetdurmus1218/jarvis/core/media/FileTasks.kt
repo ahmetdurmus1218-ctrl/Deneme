@@ -39,6 +39,8 @@ object FileTasks {
         data object CleanNoise : Job("Gürültüyü temizle")
         /** A lab report (PDF, text or a photo of it): results drawn against their ranges and explained (D101). */
         data object LabResults : Job("Tahlili açıkla")
+        /** The photo changed as the user said ([instruction], their own words; D125). PC: FLUX.2 klein. */
+        data class EditPhoto(val instruction: String = "") : Job("Fotoğrafı düzenle")
     }
 
     private val VIDEO = setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "wmv", "flv", "mpg", "mpeg", "ts")
@@ -70,7 +72,7 @@ object FileTasks {
             Job.Dub(true, lips = true), Job.ToMp4, Job.LipSync(), Job.CleanNoise, Job.Describe,
         )
         Kind.AUDIO -> listOf(Job.Summarize, Job.Subtitles, Job.ExtractAudio(AudioFormat.MP3), Job.Dub(true), Job.Dub(false), Job.CloneVoice, Job.CleanNoise, Job.ToMp4)
-        Kind.IMAGE -> listOf(Job.Describe, Job.LabResults, Job.Intro, Job.Slides, Job.LipSync())
+        Kind.IMAGE -> listOf(Job.Describe, Job.EditPhoto(), Job.LabResults, Job.Intro, Job.Slides, Job.LipSync())
         Kind.DOCUMENT -> listOf(Job.Summarize, Job.LabResults, Job.Slides, Job.Intro, Job.Translate(true), Job.Translate(false), Job.ReadInLearnedVoice)
         Kind.SUBTITLE -> listOf(Job.Translate(true), Job.Translate(false), Job.Summarize, Job.ReadInLearnedVoice)
         Kind.OTHER -> listOf(Job.Describe)
@@ -123,11 +125,25 @@ object FileTasks {
             format != null -> Job.ExtractAudio(format)
             has("mp4", "videoya cevir", "video yap") && kind != Kind.IMAGE && kind != Kind.DOCUMENT -> Job.ToMp4
             has("cevir", "tercume", "translate") && (kind == Kind.DOCUMENT || kind == Kind.SUBTITLE) -> Job.Translate(toTurkish)
+            kind == Kind.IMAGE && editsPhoto(t) -> Job.EditPhoto(text.trim())
             has("ozet", "ozetle", "kisaca", "ne anlatiyor", "ne diyor") -> Job.Summarize
             has("anlat", "ne var", "nedir", "ne bu", "bu ne") -> Job.Describe
             else -> null
         }
     }
+
+    /** Words that ask for a change in a picture ("arka planı deniz yap", "arabayı mavi yap", "kış manzarasına çevir"). */
+    private val photoEdits = listOf(
+        "duzenle", "arka plan", "arkaplan", "arka tarafi", "rengini", "renklendir", "siyah beyaz", "degistir", "donustur",
+        " ekle", "kaldir", "sil ", " silin", "yok et", "stiline", "tarzinda", "tarzina", "cizgi film", "anime", "yagli boya",
+        "sulu boya", "karakalem", "kis manzara", "karli yap", "gece yap", "gunduz yap", "gun batimi", "yaslandir", "genclestir",
+        "gozluk", "sapka", "mavi yap", "kirmizi yap", "yesil yap", "sari yap", "beyaz yap", "siyah yap", "mor yap",
+        "pembe yap", "turuncu yap", "gri yap", "kahverengi yap", "fotografi yap", "resmi yap", "haline getir", "cevir",
+    )
+
+    // A question about the picture ("ne var", "nedir") or a translation of its words is not an edit.
+    private fun editsPhoto(t: String): Boolean = photoEdits.any { t.contains(it) } &&
+        listOf(" ne ", "nedir", "turkce", "ingilizce", "english", "yaziyi", "yazisini").none { t.contains(it) }
 
     /**
      * The words a face should say, from the user's own sentence (spelling kept): what follows the first

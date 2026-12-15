@@ -38,11 +38,15 @@ def main(path):
         if tag in ids:
             errors.append(f"{tag}: duplicate id")
         ids.add(tag)
-        # Every model file lies in one folder under its fileName: two entries with one name would overwrite each other.
+        # Every model file lies in one folder under its fileName: two entries with one name would overwrite each other,
+        # unless they are the very same file (one download shared by two groups, D125: same size and SHA-256).
         fname = it.get("fileName", "").lower()
         if fname in names:
-            errors.append(f"{tag}: fileName {fname} already used by {names[fname]}")
-        names[fname] = tag
+            first = names[fname]
+            if (first.get("sha256"), first.get("size")) != (it.get("sha256"), it.get("size")):
+                errors.append(f"{tag}: fileName {fname} already used by {first.get('id')} for another file")
+        else:
+            names[fname] = it
         if it.get("kind") not in KINDS:
             errors.append(f"{tag}: unknown kind {it.get('kind')}")
         if not set(it.get("platforms", [])) <= PLATFORMS or not it.get("platforms"):

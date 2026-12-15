@@ -437,6 +437,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Video metin kodlayıcı umT5-XXL (Q3_K_S GGUF), Wan 2.1 VAE | `city96/umt5-xxl-encoder-gguf`, `Comfy-Org/Wan_2.1_ComfyUI_repackaged` | Apache-2.0 |
 | Z-Image-Turbo (en iyi resim modeli, Q4_K GGUF) | `leejet/Z-Image-Turbo-GGUF` (stable-diffusion.cpp'nin yazarı; aslı Tongyi-MAI/Z-Image-Turbo) | Apache-2.0 |
 | Z-Image metin kodlayıcısı Qwen3 4B Instruct 2507 (Q4_K_M GGUF), FLUX VAE | `unsloth/Qwen3-4B-Instruct-2507-GGUF`, `Comfy-Org/Z-Image-Turbo` | Apache-2.0 |
+| FLUX.2 klein 4B (fotoğraf düzenleme, Q4_0 GGUF; yalnız PC) ve FLUX.2 VAE | `leejet/FLUX.2-klein-4B-GGUF` (aslı black-forest-labs/FLUX.2-klein-4B), `Comfy-Org/Flux-2-Klein-4B` | Apache-2.0 |
 | TAEHV (küçük video çözücü) | `OzzyGT/taew2_1` (aslı `madebyollin/taehv`) | MIT |
 | Piper `tr_TR-dfki-medium` | `k2-fsa/sherpa-onnx` `tts-models` (kaynak: `rhasspy/piper-voices`) | piper-voices deposu MIT; sesin eğitim verisi DFKI'nin Türkçe ses verisidir — ayrıntı için model kartına bakın: <https://huggingface.co/rhasspy/piper-voices/blob/main/tr/tr_TR/dfki/medium/MODEL_CARD> |
 | Türkçe Wikipedia (ZIM) | Kiwix | CC BY-SA 4.0 |

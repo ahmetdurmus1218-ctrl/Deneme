@@ -54,7 +54,7 @@ class AndroidFileWorks(
         return given(context, uri)
     }
 
-    override fun can(job: Job): Boolean = job != Job.CloneVoice && job !is Job.LipSync
+    override fun can(job: Job): Boolean = job != Job.CloneVoice && job !is Job.LipSync && job !is Job.EditPhoto
 
     override suspend fun read(file: GivenFile, maxSeconds: Int): MediaClip? = withContext(Dispatchers.IO) {
         (media as? AndroidMedia)?.let { m -> runCatching { m.readUri(Uri.parse(file.ref), maxSeconds) }.onFailure { Log.w(TAG, "read failed", it) }.getOrNull() }

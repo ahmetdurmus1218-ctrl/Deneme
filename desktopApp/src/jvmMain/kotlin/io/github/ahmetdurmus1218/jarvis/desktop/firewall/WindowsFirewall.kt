@@ -23,7 +23,7 @@ class WindowsFirewall(
 
     fun displayName(r: Rule) = "$prefix - ${r.name}"
 
-    private fun q(s: String) = "'" + s.replace("'", "''") + "'"
+    private fun q(s: String) = quote(s)
 
     /**
      * Rule name → enabled, for the rules that exist (reading rules needs no elevation). No double
@@ -158,6 +158,22 @@ class WindowsFirewall(
         const val LEGACY_PREFIX = "Jarvis"
 
         const val GATE_MINUTES = 10
+
+        /**
+         * [s] as a PowerShell single-quoted literal. PowerShell also takes the typographic quotes ‘ ’ ‚ ‛ as single
+         * quotes, so each of them is doubled too; otherwise a name such as "Assassin’s Creed" would end the
+         * literal early (and the rest would run as a command).
+         */
+        fun quote(s: String): String = buildString {
+            append('\'')
+            for (c in s) {
+                append(c)
+                if (c in SINGLE_QUOTES) append(c)
+            }
+            append('\'')
+        }
+
+        private const val SINGLE_QUOTES = "'\u2018\u2019\u201A\u201B"
 
         fun powershell(command: String): ShellResult {
             val p = ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command)

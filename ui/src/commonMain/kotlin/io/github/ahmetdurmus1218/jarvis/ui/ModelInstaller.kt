@@ -451,7 +451,13 @@ class ModelInstaller(
     }
 
     fun delete(item: LockedItem) {
-        bridge.models.delete(item)
+        // One file can serve two groups (D125: the Qwen3 text encoder of Z-Image and FLUX.2 klein); it stays while
+        // the other group is still installed (any of its own files is there).
+        val items = registry.lock.items
+        val shared = items.filter { it.id != item.id && it.fileName.equals(item.fileName, ignoreCase = true) }.any { other ->
+            items.any { g -> g.group == other.group && !g.fileName.equals(item.fileName, ignoreCase = true) && runCatching { bridge.models.isInstalled(g) }.getOrDefault(false) }
+        }
+        if (!shared) bridge.models.delete(item)
         _status.value = _status.value - item.id
         _installedVersion.value++
     }

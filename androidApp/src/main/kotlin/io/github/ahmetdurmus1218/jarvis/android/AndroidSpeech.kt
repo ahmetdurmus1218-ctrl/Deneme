@@ -245,7 +245,7 @@ class AndroidSpeechInput(
     private companion object {
         const val TAG = "JarvisMic"
         const val READY_TIMEOUT_MS = 6_000L
-        const val WHISPER_HINT = "Aşağıdaki düğmeyle Rick'in kendi ses tanımasını (Whisper, 375 MB) indirin; her telefonda internetsiz çalışır."
+        const val WHISPER_HINT = "Aşağıdaki düğmeyle Rick'in kendi Türkçe ses tanımasını indirin (yaklaşık 200 MB); her telefonda internetsiz çalışır."
         const val TURKISH_UNSUPPORTED = "Bu telefonun kendi ses tanıması Türkçe'yi internetsiz desteklemiyor. $WHISPER_HINT"
         const val NOT_STARTING = "Telefonun cihaz içi ses tanıma servisi cevap vermedi. $WHISPER_HINT"
         const val NOTHING_HEARD = "Bir şey duyamadım. Mikrofona dokunun ve konuşun; susunca kendisi durur."

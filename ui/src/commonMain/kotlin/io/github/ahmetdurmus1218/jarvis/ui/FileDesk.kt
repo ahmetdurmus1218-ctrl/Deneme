@@ -6,6 +6,7 @@ import io.github.ahmetdurmus1218.jarvis.core.media.DubTrack
 import io.github.ahmetdurmus1218.jarvis.core.media.FileTasks
 import io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job
 import io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind
+import io.github.ahmetdurmus1218.jarvis.core.media.PhotoEdit
 import io.github.ahmetdurmus1218.jarvis.core.media.Segment
 import io.github.ahmetdurmus1218.jarvis.core.media.SlidePlan
 import io.github.ahmetdurmus1218.jarvis.core.media.Subtitles
@@ -55,6 +56,7 @@ class FileDesk(
         if (job == Job.CloneVoice) return cloneVoice(file, consent, progress)
         if (job == Job.ReadInLearnedVoice) return readInLearnedVoice(file, progress)
         if (job is Job.LipSync) return talkingFace(file, job, consent, progress)
+        if (job is Job.EditPhoto) return editPhoto(file, job, progress)
         if (!works.can(job)) return Outcome.Needs(needs(job))
         return when (job) {
             Job.Describe -> when (file.kind) {
@@ -92,7 +94,7 @@ class FileDesk(
             is Job.Dub -> dub(file, job.toTurkish, job.lips, progress)
             Job.Slides, Job.Intro -> slides(file, intro = job == Job.Intro, progress)
             Job.CleanNoise -> cleanNoise(file, progress)
-            Job.CloneVoice, Job.ReadInLearnedVoice, is Job.LipSync -> Outcome.Needs(needs(job))
+            Job.CloneVoice, Job.ReadInLearnedVoice, is Job.LipSync, is Job.EditPhoto -> Outcome.Needs(needs(job))
             Job.LabResults -> labs(file, progress)
         }
     }
@@ -358,6 +360,25 @@ class FileDesk(
         )
     }
 
+    /** The photo changed as the user said (D125): their sentence → a short English instruction → the edit model. */
+    private suspend fun editPhoto(file: GivenFile, job: Job.EditPhoto, progress: (String) -> Unit): Outcome {
+        if (file.kind != Kind.IMAGE) return Outcome.Needs("Düzenlemek için bir fotoğraf verin (JPG, PNG, WEBP).")
+        if (PhotoEdit.refused(job.instruction)) return Outcome.Needs(PhotoEdit.REFUSAL)
+        val group = works.editGroup ?: return Outcome.Needs(EDIT_PC_ONLY)
+        if (job.instruction.isBlank()) return Outcome.Needs(EDIT_HOW)
+        if (!works.editReady()) return Outcome.NeedsModel(EDIT_MODEL, group)
+        progress("İsteğinizi anlıyorum…")
+        val english = PhotoEdit.instruction(runCatching { model(PhotoEdit.SYSTEM, job.instruction, 120) }.getOrNull()) ?: job.instruction
+        if (PhotoEdit.refused(english)) return Outcome.Needs(PhotoEdit.REFUSAL)
+        progress("Fotoğraf düzenleniyor…")
+        val made = works.editPhoto(file, english, progress)
+        return Outcome.Made(
+            listOf(made), "Düzenlenmiş fotoğraf hazır: ${made.name}.",
+            "${made.where}\nİstek: ${job.instruction}\nModele giden: $english\n\nFotoğraf FLUX.2 klein ile yapay zekâyla düzenlendi; " +
+                "asıl dosyanıza dokunulmadı. Gerçek kişilerin düzenlenmiş fotoğraflarını izinsiz ya da gerçekmiş gibi paylaşmayın.",
+        )
+    }
+
     private suspend fun slides(file: GivenFile, intro: Boolean, progress: (String) -> Unit): Outcome {
         val title = file.name.substringBeforeLast('.').replace('_', ' ').replace('-', ' ').trim().ifEmpty { "Rick" }
         val picture = if (file.kind == Kind.IMAGE) works.bytes(file, 32L shl 20) else null
@@ -412,6 +433,11 @@ class FileDesk(
             "\"bu sesi Rick'e öğret\" deyin."
         const val LIP_MODEL = "Dudak senkronu için Wav2Lip modeli gerekiyor (yaklaşık 145 MB, onaylı indirme; bir kez iner, sonra " +
             "internetsiz çalışır; yalnız kişisel, ticari olmayan kullanım). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden söyleyin."
+        const val EDIT_PC_ONLY = "Fotoğraf düzenleme şimdilik yalnızca bilgisayarda (Rick PC, ekran kartıyla) var: fotoğrafı oraya verin."
+        const val EDIT_HOW = "Nasıl düzenleyeyim? Örneğin: \"arabayı mavi yap\", \"arka planı deniz kenarı yap\", \"siyah beyaz yap\", " +
+            "\"suluboya tablo haline getir\", \"masadaki bardağı kaldır\"."
+        const val EDIT_MODEL = "Fotoğraf düzenlemek için FLUX.2 klein modeli gerekiyor (yaklaşık 5,3 GB; Z-Image kuruluysa ~2,8 GB, onaylı indirme; " +
+            "bir kez iner, sonra internetsiz çalışır). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden söyleyin."
         const val LIPS_PC_ONLY = "Dudak senkronu şimdilik yalnızca bilgisayarda (Rick PC) var: dosyayı oraya verin."
         const val FACE_QUESTION = "Bu yüz sizin mi, ya da sahibi buna izin verdi mi? Yalnızca öyleyse yaparım; yapılan video " +
             "\"Rick ile yapay\" diye işaretlenir. (Evet / Hayır)"
@@ -430,6 +456,7 @@ class FileDesk(
         job == Job.CleanNoise && (ear == null || !ear.cleans()) -> EAR_MODEL
         job == Job.CloneVoice || job == Job.ReadInLearnedVoice -> "Ses klonlama bu cihazda yok."
         job is Job.LipSync -> LIPS_PC_ONLY
+        job is Job.EditPhoto -> EDIT_PC_ONLY
         works.group != null && !works.ready() -> "Bunun için video aracı FFmpeg gerekiyor (yaklaşık 180 MB, yalnızca bu bilgisayarda çalışır). İndirme başladı; bitince aynı isteği yeniden söyleyin."
         else -> "${job.title}: bu cihazda bunun için gereken araç kurulu değil."
     }

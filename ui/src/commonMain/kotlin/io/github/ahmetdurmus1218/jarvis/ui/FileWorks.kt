@@ -65,6 +65,17 @@ interface FileWorks {
     suspend fun lipSync(file: GivenFile, speech: Recorded, keepOriginal: Boolean, progress: (String) -> Unit): MadeFile =
         throw UnsupportedOperationException("lipSync")
 
+    /** Lock-file group of the photo-editing model (D125); null where the device cannot edit photos. */
+    val editGroup: String? get() = null
+    fun editReady(): Boolean = false
+
+    /**
+     * [file] (a photo) changed as [instruction] (short English) says (D125): a new picture next to the other made
+     * files; the user's photo is only read.
+     */
+    suspend fun editPhoto(file: GivenFile, instruction: String, progress: (String) -> Unit): MadeFile =
+        throw UnsupportedOperationException("editPhoto")
+
     /** A text file (an .srt) next to the other made files. */
     suspend fun saveText(name: String, text: String): MadeFile
 

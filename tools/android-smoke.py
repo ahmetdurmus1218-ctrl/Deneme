@@ -1142,11 +1142,11 @@ def main():
             step(FIRST_STEPS["handoff"][0])
             handoff()
 
-        step("Whisper from the chat: mic → 'Turkish unsupported' → one-tap download (3 files, one approval)")
+        step("speech from the chat: mic → 'Turkish unsupported' → one-tap download of balbal (3 files, one approval, D123)")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
         open_tab("Sohbet")
         tap(wait_for(text_is("Mikrofon"), "mic button"))
-        offer = wait_for(lambda n: label(n).startswith("Rick'in ses tanımasını indir"), "Whisper offer in the chat", timeout=30)
+        offer = wait_for(lambda n: label(n).startswith("Rick'in ses tanımasını indir"), "speech model offer in the chat", timeout=30)
         shot("09-kale-whisper-teklif")
         tap(offer)
         wait_for(text_is("İnternet erişimi onayı"), "approval screen")
@@ -1159,35 +1159,69 @@ def main():
         end = time.time() + 900
         while time.time() < end:
             texts = screen_texts()
-            busy = [t for t in texts if t.startswith("Whisper indiriliyor") or t.startswith("Whisper hazırlanıyor")]
+            busy = [t for t in texts if t.startswith(("Ses tanıma indiriliyor", "Ses tanıma hazırlanıyor", "Whisper indiriliyor", "Whisper hazırlanıyor"))]
             if busy:
                 if not seen_progress:
                     print("progress:", busy[0])
                 seen_progress = True
             elif seen_progress:
                 if any(t.startswith("Rick'in ses tanımasını indir") for t in texts):
-                    raise SystemExit("Whisper download failed: " + " | ".join(texts))
+                    raise SystemExit("speech model download failed: " + " | ".join(texts))
                 break
             time.sleep(3)
         else:
-            raise SystemExit("Whisper download did not finish: " + " | ".join(screen_texts()))
+            raise SystemExit("speech model download did not finish: " + " | ".join(screen_texts()))
         wait_for(text_has("Ses tanıma hazır"), "'ready' notice replaces the old error in the chat")
         shot("10-kale-whisper-indi")
-        open_tab("Modeller")
-        scroll_find(lambda n: label(n).startswith("Whisper small (tokens)"), "Whisper rows")
-        texts = screen_texts()
-        if any(t.startswith("İndir (3 dosya") for t in texts):
-            raise SystemExit("Whisper group still shows a download button")
         open_tab("Ağ")
         time.sleep(1)
         ok_entries = sum(1 for t in screen_texts() if "Sonuç: tamam" in t)
         print("network log 'tamam' entries:", ok_entries)
         if ok_entries < 4:
-            raise SystemExit("expected Piper + 3 Whisper files in the network log")
+            raise SystemExit("expected Piper + 3 balbal files in the network log")
+        check_no_crash()
+
+        step("balbal hears Turkish ON the device with the installed files (graph + renamed weights, D123)")
+        adb("install", "-r", find_apk(apk_dir, "androidApp-release-androidTest.apk"))
+        out = adb("shell", "am", "instrument", "-w", "-e", "probe", "balbal", PROBES, check=False)
+        print(out)
+        if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+            print(adb("logcat", "-d", "-s", "RickBalbal", check=False)[-3000:])
+            raise SystemExit("balbal probe failed")
+
+        step("Whisper from Modeller (other languages; the ear of the voice probes): 3 files, one approval")
+        open_tab("Modeller")
+        target = None
+        for _ in range(12):
+            ns = nodes(dump())
+            idx = next((i for i, n in enumerate(ns) if label(n).startswith("Whisper small (tokens)")), None)
+            if idx is not None:
+                after = [n for n in ns[idx + 1:] if label(n).startswith("İndir (3 dosya")]
+                if after:
+                    target = after[0]
+                    break
+            adb("shell", "input", "swipe", "540", "1600", "540", "900", "400")
+            time.sleep(1)
+        if target is None:
+            raise SystemExit("could not find the Whisper download button")
+        tap(target)
+        wait_for(text_is("İnternet erişimi onayı"), "approval screen")
+        wait_for(text_has("3 dosya indirilecek"), "one approval for the whole group")
+        tap(wait_for(text_is("Onayla"), "approve button"))
+        time.sleep(4)
+        enter_pin()
+        end = time.time() + 900
+        while time.time() < end:
+            open_tab("Ağ")
+            time.sleep(2)
+            if sum(1 for t in screen_texts() if "Sonuç: tamam" in t) >= ok_entries + 3:
+                break
+            time.sleep(10)
+        else:
+            raise SystemExit("Whisper download did not finish: " + " | ".join(screen_texts()))
         check_no_crash()
 
         step("Whisper decodes Turkish ON the device with the installed files (same code path as the mic)")
-        adb("install", "-r", find_apk(apk_dir, "androidApp-release-androidTest.apk"))
         out = adb("shell", "am", "instrument", "-w", "-e", "probe", "whisper", PROBES, check=False)
         print(out)
         if "INSTRUMENTATION_RESULT: result=PASS" not in out:
@@ -1264,13 +1298,13 @@ def main():
         if "INSTRUMENTATION_RESULT: result=PASS" not in out:
             raise SystemExit("tracking probe failed")
 
-        step("mic with Whisper installed: tap → listening → feedback")
+        step("mic with balbal installed: tap → listening → feedback")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
         open_tab("Sohbet")
         mic_feedback()
         shot("11-kale-mikrofon-whisper")
         open_tab("Ses")
-        scroll_find(text_has("Ses tanıma: Whisper small"), "Whisper is the active recognizer")
+        scroll_find(text_has("Ses tanıma: balbal-v2"), "balbal is the active recognizer for Turkish")
         check_no_crash()
 
         step("the day's news: 'Gunun haberleri' → PIN → Kapı → feeds.bbci.co.uk (pinned) → headlines read aloud → Ağ log")

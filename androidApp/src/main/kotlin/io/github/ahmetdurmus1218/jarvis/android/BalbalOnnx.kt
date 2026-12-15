@@ -48,7 +48,7 @@ class BalbalOnnx(private val files: () -> Files?) {
                     }
                 }
             }
-        }.getOrNull()
+        }.onFailure { android.util.Log.w("RickBalbal", "transcribe failed, Whisper takes over", it) }.getOrNull()
     }
 
     private fun open(f: Files): OrtSession {

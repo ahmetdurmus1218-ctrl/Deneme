@@ -854,6 +854,76 @@
       }
     },
     {
+      "id": "picture-klein-4b-q4",
+      "kind": "picture",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Fotoğraf düzenleme modeli FLUX.2 klein (4B, GGUF, 4 bit)",
+      "group": "picture-klein",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "leejet/FLUX.2-klein-4B-GGUF",
+        "revision": "3b1f5a9dc3abb32238b053aeb3d823c30afdacbd",
+        "file": "flux-2-klein-4b-Q4_0.gguf"
+      },
+      "about": "Fotoğraf düzenleme: Black Forest Labs FLUX.2 klein (4B), 4 bit. Verdiğiniz fotoğrafı tarif ettiğiniz gibi değiştirir (renk, arka plan, nesne ekleme/çıkarma, stil); gerisini korur. Yalnız bilgisayarda, ekran kartında. Dört dosya birlikte iner; Z-Image kuruluysa metin kodlayıcı ve sd-cli yeniden inmez."
+    },
+    {
+      "id": "picture-klein-vae",
+      "kind": "picture",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "FLUX.2 görüntü kod çözücüsü (VAE)",
+      "group": "picture-klein",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "Comfy-Org/Flux-2-Klein-4B",
+        "revision": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+        "file": "split_files/vae/flux2-vae.safetensors",
+        "saveAs": "flux2-vae.safetensors"
+      }
+    },
+    {
+      "id": "picture-klein-qwen3-4b",
+      "kind": "picture",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "FLUX.2 klein metin kodlayıcısı (Qwen3 4B, Z-Image ile aynı dosya)",
+      "group": "picture-klein",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+        "revision": "a06e946bb6b655725eafa393f4a9745d460374c9",
+        "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+      }
+    },
+    {
+      "id": "picture-klein-cli",
+      "kind": "binary",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "stable-diffusion.cpp sd-cli (Windows, Vulkan; resim modeliyle aynı dosya)",
+      "group": "picture-klein",
+      "license": "mit",
+      "optional": true,
+      "source": {
+        "type": "github",
+        "repo": "leejet/stable-diffusion.cpp",
+        "tag": "master-1231-d813f43",
+        "assetRegex": "^sd-master-[0-9a-f]+-bin-win-vulkan-x64\\.zip$"
+      }
+    },
+    {
       "id": "video-self-forcing-q8",
       "kind": "picture",
       "platforms": [

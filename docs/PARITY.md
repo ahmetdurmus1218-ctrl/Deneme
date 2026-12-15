@@ -29,6 +29,7 @@ karşılığı karşılaştırıldı; `FileWorks` ve `FileDesk` işleri tek tek 
 | Telefon ↔ PC ses bağlantısı | ✅ | ✅ | D58 |
 | Kendini geliştirme (düzeltmeler, boşta okuma) | ✅ | ✅ | D37 / D60 |
 | **Dudak senkronu** | ❌ | ✅ | D110: motor düz JVM, telefona taşınabilir (kare okuma/yazma MediaCodec işi); sonraki sürüm |
+| **Fotoğraf düzenleme** ("arabayı mavi yap") | ❌ | ✅ | D125: FLUX.2 klein 4B, sd-cli ile ekran kartında; telefonda 4B model + 4B metin kodlayıcı birlikte belleğe sığmıyor (Z-Image gibi dakikalar sürer); sonraki sürümde denenecek |
 | **Şarkı yapma** | ❌ | ✅ | D111: 5,6 GB model ve dakikalarca işlemci; telefonda pil ve ısı için yok |
 | **Gece kendini sınama** | ❌ | ✅ | D112: telefonda gece pil ve ısı için yok |
 | Güvenlik duvarı otomasyonu | — | ✅ | telefonda karşılığı: Kale'de INTERNET izni hiç yok |

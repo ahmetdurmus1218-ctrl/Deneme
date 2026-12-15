@@ -170,7 +170,7 @@ class DesktopActions(
 
         /** Explorer's "open" for a program name, a shortcut or a URI scheme; the target is a single-quoted literal. */
         fun shellOpen(target: String) {
-            val r = WindowsFirewall.powershell("Start-Process -FilePath '" + target.replace("'", "''") + "'")
+            val r = WindowsFirewall.powershell("Start-Process -FilePath " + WindowsFirewall.quote(target))
             check(r.exit == 0) { r.out.trim().take(200) }
         }
     }

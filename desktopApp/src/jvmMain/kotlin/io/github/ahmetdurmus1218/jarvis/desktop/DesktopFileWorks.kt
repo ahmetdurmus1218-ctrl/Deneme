@@ -36,6 +36,8 @@ class DesktopFileWorks(
     private val outDir: () -> File = ::defaultOutDir,
     /** Lip sync (D110); null where its models have no place (tests). */
     private val lips: io.github.ahmetdurmus1218.jarvis.desktop.voice.DesktopLipSync? = null,
+    /** Photo editing (D125); null where its models have no place (tests). */
+    private val photoEdit: io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPhotoEdit? = null,
 ) : FileWorks {
     override val group: String = DesktopMedia.GROUP
     override fun ready(): Boolean = media.ready()
@@ -53,6 +55,7 @@ class DesktopFileWorks(
 
     override fun can(job: Job): Boolean = when (job) {
         Job.CloneVoice, Job.ReadInLearnedVoice, is Job.LipSync -> false
+        is Job.EditPhoto -> photoEdit != null
         Job.Summarize, Job.Describe, is Job.Translate, Job.LabResults -> true
         else -> ready()
     }
@@ -142,6 +145,21 @@ class DesktopFileWorks(
         val out = fresh(FileWorks.outName(file.name, if (keepOriginal) "dublaj-dudak" else "konusan", "mp4"), src)
         val job = coroutineContext[kotlinx.coroutines.Job]
         engine.make(need(), src, photo = file.kind == Kind.IMAGE, speech, keepOriginal, out, progress) { job?.isActive == false }
+        made(out)
+    }
+
+    override val editGroup: String? get() = photoEdit?.let { io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPhotoEdit.GROUP }
+    override fun editReady(): Boolean = photoEdit?.ready() == true
+
+    override suspend fun editPhoto(file: GivenFile, instruction: String, progress: (String) -> Unit): MadeFile = withContext(Dispatchers.IO) {
+        val engine = photoEdit ?: error("Fotoğraf düzenleme yok")
+        val src = File(file.ref)
+        val out = fresh(FileWorks.outName(file.name, "duzenlendi", "png"), src)
+        progress("Fotoğraf düzenleniyor (ekran kartında, yaklaşık yarım dakika)…")
+        if (!engine.edit(src, instruction, out)) {
+            out.delete()
+            throw kotlinx.coroutines.CancellationException("durduruldu")
+        }
         made(out)
     }
 
