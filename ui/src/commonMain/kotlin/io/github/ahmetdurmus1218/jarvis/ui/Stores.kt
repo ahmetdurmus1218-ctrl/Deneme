@@ -153,9 +153,51 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
         val entry = io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry(chat.id, chat.title, chat.updated, chat.turns.size)
         var list = (listOf(entry) + _entries.value.filter { it.id != chat.id }).sortedByDescending { it.updated }
         // The oldest go once there are too many.
-        list.drop(io.github.ahmetdurmus1218.jarvis.core.chat.Chats.MAX_CHATS).forEach { files.write(file(it.id), "") }
+        val gone = list.drop(io.github.ahmetdurmus1218.jarvis.core.chat.Chats.MAX_CHATS)
+        gone.forEach { files.write(file(it.id), "") }
         list = list.take(io.github.ahmetdurmus1218.jarvis.core.chat.Chats.MAX_CHATS)
         writeIndex(list)
+        updateMemos { m -> (m - gone.map { it.id }.toSet()) + (chat.id to io.github.ahmetdurmus1218.jarvis.core.chat.PastChats.memo(chat)) }
+    }
+
+    // ---- Notes of each chat, for remembering it from another one (D116) ----
+
+    @kotlin.concurrent.Volatile
+    private var memoCache: Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>? = null
+
+    /**
+     * The notes of every saved chat. Built once from the chats when the notes file is missing (the first run
+     * after an update reads each chat once); kept up to date as chats are saved, renamed and deleted.
+     */
+    fun memos(): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo> = memoMap().values.toList()
+
+    /** The notes if they are already loaded, without reading any file (for the moment a question is sent). */
+    fun memosIfReady(): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>? = memoCache?.values?.toList()
+
+    private fun memoMap(): Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo> {
+        memoCache?.let { return it }
+        val read = files.read(MEMOS)?.takeIf { it.isNotBlank() }?.let {
+            runCatching { json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo.serializer()), it) }.getOrNull()
+        }
+        val ids = _entries.value.map { it.id }.toSet()
+        val map = if (read != null) {
+            read.filter { it.id in ids }.associateBy { it.id }
+        } else {
+            _entries.value.mapNotNull { e -> load(e.id)?.let(io.github.ahmetdurmus1218.jarvis.core.chat.PastChats::memo) }.associateBy { it.id }
+                .also(::writeMemos)
+        }
+        memoCache = map
+        return map
+    }
+
+    private fun updateMemos(f: (Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>) -> Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>) {
+        val next = f(memoMap())
+        memoCache = next
+        writeMemos(next)
+    }
+
+    private fun writeMemos(map: Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>) {
+        files.write(MEMOS, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo.serializer()), map.values.toList()))
     }
 
     fun rename(id: String, title: String) {
@@ -167,11 +209,14 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
     fun delete(id: String) {
         files.write(file(id), "")
         writeIndex(_entries.value.filter { it.id != id })
+        updateMemos { it - id }
     }
 
     fun deleteAll() {
         _entries.value.forEach { files.write(file(it.id), "") }
         writeIndex(emptyList())
+        memoCache = emptyMap()
+        writeMemos(emptyMap())
     }
 
     /** Chats whose title or words match [query], newest first. */
@@ -192,6 +237,7 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
 
     private companion object {
         const val INDEX = "chats.json"
+        const val MEMOS = "chat-memos.json"
     }
 }
 

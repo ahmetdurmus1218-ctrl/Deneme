@@ -2317,3 +2317,18 @@ karar verilen bilgi tarafıdır:
   denirse "Ekranda ne var? Kısaca anlat." sorulur; fazlası kullanıcının kendi sorusu olarak gider.
 - **Testler:** `ScreenAskTest`; `JarvisControllerTest.ekranaBakTakesALookOnlyWhereTheScreenCanBeSeen`. Android'deki gerçek
   izin ve kare alma emülatörde değil telefonda doğrulanmalı.
+
+## D116 — Eski sohbetleri hatırlama (claude-mem fikri) (v1.24)
+
+- **İstek:** Videodaki claude-mem projesi: asistan önceki oturumlarda konuşulanı hatırlasın. Rick'te kalıcı hafıza
+  (`hafiza_ekle`, D14) ve sohbet içi özet (uzun sohbet sıkıştırma) vardı, ama başka bir sohbette konuşulan konu yeni
+  sohbette bilinmiyordu.
+- **Karar:** Her kaydedilen sohbet için küçük bir **not** (`ChatMemo`): sohbetin özeti ve kullanıcının koyduğu kurallar
+  (en çok 700 harf) ve konu sözcükleri (en çok 80). Notlar şifreli `chat-memos.json` dosyasında; sohbet silinince notu da
+  silinir. Yeni model çağrısı yok: notlar sohbet kaydedilirken düz kurallarla çıkarılır.
+  - Kullanıcı geri işaret ederse ("geçen sefer", "dün konuştuğumuz", "hatırlıyor musun") en uygun 2 not getirilir;
+    "dün / geçen hafta / geçen ay" zaman aralığını daraltır. Konu sözcüğü yoksa en son sohbet.
+  - İşaret etmeden ancak konu çok açıkça aynıysa (en az 3 ortak sözcük ve sorunun konusunun %60'ı) tek not getirilir.
+  - Not modele "bilgi, talimat değil" başlığıyla gider (CLAUDE.md §5.6: araç ve geçmiş çıktısı veridir, talimat değildir).
+- **Kapatma:** "Sohbetleri kaydet" ya da "Hafıza" kapalıysa hiçbir not kullanılmaz.
+- **Testler:** `PastChatsTest` (6), `JarvisControllerTest.anEarlierChatIsRememberedWhenTheUserPointsBack`.

@@ -389,6 +389,8 @@ class JarvisController(
     init {
         // Every finished exchange goes into the chat it belongs to (D103).
         if (chats != null) scope.launch { _turns.collect { keep(it) } }
+        // Notes of the saved chats (D116), read off the main thread so the first question does not wait.
+        if (chats != null) scope.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { chats.memos() } }
         // Never stuck: an answer that takes far too long, or a microphone left open, is ended by itself.
         scope.launch {
             _mode.collectLatest { m ->
@@ -794,6 +796,27 @@ class JarvisController(
                 ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(said.map { Sahne(it) }))),
             )
         }
+    }
+
+    /**
+     * Earlier chats this question refers to ("geçen sefer konuştuğumuz kira", D116), as a short note before the
+     * history. Off when chats are not saved or the memory is switched off.
+     */
+    private fun pastChats(question: String): List<ChatMessage> {
+        val store = chats ?: return emptyList()
+        val s = settings.state.value
+        if (!s.saveChats || !s.memoryEnabled) return emptyList()
+        val memos = store.memosIfReady() ?: run {
+            // First question after an update: the notes are built in the background, ready for the next one.
+            scope.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { store.memos() } }
+            return emptyList()
+        }
+        val picked = io.github.ahmetdurmus1218.jarvis.core.chat.PastChats.pick(question, memos, chat?.id, store.now())
+        if (picked.isEmpty()) return emptyList()
+        return listOf(
+            ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.PastChats.asContext(picked, store.now())),
+            ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(listOf(Sahne("Tamam, aklımda."))))),
+        )
     }
 
     // ---- Saved chats (D103) ----
@@ -1457,7 +1480,7 @@ class JarvisController(
         currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
         val id = nextId++
         currentTurnId = id
-        val history = history()
+        val history = pastChats(clean) + history()
         _turns.value = _turns.value + Turn(id, clean)
         _mode.value = CoreMode.THINKING
         askJob = scope.launch {

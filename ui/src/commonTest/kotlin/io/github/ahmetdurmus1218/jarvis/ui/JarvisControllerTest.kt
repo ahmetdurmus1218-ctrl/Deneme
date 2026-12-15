@@ -1120,4 +1120,45 @@ class JarvisControllerTest {
         assertEquals(2, bridge.looks)
         scope.cancel()
     }
+
+    /** D116: an earlier chat comes back when the user points at it; a deleted one does not; memory off, none. */
+    @Test
+    fun anEarlierChatIsRememberedWhenTheUserPointsBack() = runTest {
+        val scope = controllerScope()
+        var lastMessages: List<ChatMessage> = emptyList()
+        val mock = MockLlmEngine(tokenDelayMs = 0)
+        val spy = object : LlmEngine {
+            override val id = "spy"
+            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> {
+                lastMessages = messages
+                return mock.stream(messages, config)
+            }
+        }
+        val (c, store, settings) = chatSetup(scope, spy)
+        fun turn(u: String, r: String) = io.github.ahmetdurmus1218.jarvis.core.chat.SavedTurn(u, listOf(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(r)), at = 1)
+        store.save(io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat("kira", "Kira artışı", 1, 2, listOf(turn("Kiram 12.000 TL, yüzde 25 artarsa?", "Yeni kira 15.000 TL olur."))))
+        assertEquals(listOf("kira"), store.memos().map { it.id })
+
+        c.send("Geçen sefer konuştuğumuz kira hesabı neydi?")
+        advanceUntilIdle()
+        val asked = lastMessages.joinToString("\n") { it.content }
+        assertTrue("15.000 TL" in asked, "the earlier chat's note goes to the model")
+        assertTrue("talimat değil" in asked)
+
+        // Memory switched off: earlier chats are not read.
+        settings.update { it.copy(memoryEnabled = false) }
+        c.send("Geçen sefer konuştuğumuz kira hesabı neydi?")
+        advanceUntilIdle()
+        assertFalse("15.000 TL" in lastMessages.first { it.role == Role.USER }.content)
+        settings.update { it.copy(memoryEnabled = true) }
+
+        // A deleted chat is forgotten too.
+        c.deleteChat("kira")
+        assertTrue(store.memos().none { it.id == "kira" })
+        c.newChat()
+        c.send("Geçen sefer konuştuğumuz kira hesabı neydi?")
+        advanceUntilIdle()
+        assertFalse(lastMessages.any { "15.000 TL" in it.content && it.role == Role.USER && "notlar" in it.content })
+        scope.cancel()
+    }
 }
