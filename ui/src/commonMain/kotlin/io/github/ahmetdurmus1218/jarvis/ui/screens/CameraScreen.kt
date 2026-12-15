@@ -515,7 +515,7 @@ private fun DrawScope.drawHand(h: Hand, m: ImageMapper, iw: Float, ih: Float, t:
     pts.forEachIndexed { i, p -> if (i !in TIPS) drawCircle(Color.White.copy(alpha = 0.8f), radius = palm * 0.03f, center = p) }
     TIPS.forEachIndexed { k, i ->
         val r = palm * 0.08f * (0.75f + 0.25f * sin(t * 6f + k))
-        drawCircle(Brush.radialGradient(listOf(Color.White, c, Color.Transparent), center = pts[i], radius = r * 1.8f), radius = r * 1.8f, center = pts[i])
+        drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(Color.White, c, Color.Transparent), center = pts[i], radius = r * 1.8f), radius = r * 1.8f, center = pts[i])
     }
 }
 

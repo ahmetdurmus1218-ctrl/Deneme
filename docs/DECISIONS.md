@@ -2588,3 +2588,33 @@ ne verebilir (dosya, ekran, model dosyası, program adı), nereye ulaşır, ne y
 | sd-cli fotoğraf düzenleme (D125) | Komut enjeksiyonu | Argüman listesi (kabuk yok), istek dosyada, fotoğraf Rick'in iş klasörüne kopyalanır. Sorun yok. |
 | PC'de program açma, Windows sesi (PowerShell) | Tırnak kaçışı | **Bulundu ve düzeltildi:** PowerShell ‘ ’ ‚ ‛ işaretlerini de tek tırnak sayar; yalnız `'` ikileniyordu. Adında ’ geçen bir kısayol ("Assassin’s Creed") komutu bozabiliyor, kötü niyetle adlandırılmış bir kısayol araya komut sokabiliyordu. Artık tek bir `WindowsFirewall.quote` dört türü de ikiliyor; program açma, Windows sesi dosya yolu (kullanıcı adında `'` olunca da bozuluyordu) ve güvenlik duvarı kuralları bunu kullanıyor. Test: `FirewallTest.powershellLiteralsDoubleEveryKindOfSingleQuote`. |
 | Bellek bırakma (D126) | Hizmet reddi | Ekrandayken bırakmamak bellek baskısını Android'in arka plan uygulamalarını kapatmasına bırakır; Rick arka plandayken eskisi gibi bırakılır. Sorun yok. |
+
+## D128 — Telefonda bellek ve hız: Rick'i kapatan ve bekleten nedenler (v1.24.1)
+
+Kullanıcı (v1.24.0, 16 GB telefon): "Yine olmadı, konuşamıyor, çok yavaş, donuyor. Küre sürekli dönüyor, düşünüyor,
+uzun süre duruyor." Ayarlar → Rick hakkında ekranı: aynı gün dört kez "bellek yetmedi, Android kapattı"
+(biri OOM KILL) ve 13.12'de bir çökme: "ending radius must be > 0" (RadialGradient, drawCircle).
+
+- **Bellek.** Android Rick'i, ekrandayken bile, bellek yetmediği için kapatıyordu. Rick'i büyüten ve bir sonraki
+  cevabı bekleten şeyler:
+  - Dil modeli her açılışta **görme parçasıyla** yükleniyordu (yüzlerce MB). Artık yalnız metin yüklenir; görme parçası
+    bir resim sorulduğunda eklenir (önce GPU'da, olmazsa CPU'da).
+  - Başka bir model seçilirken yükleme sürüyorsa, eski motor yüklemeyi bitirip bellekte asılı kalabiliyordu.
+    Kapatılmış bir motor artık yüklediğini hemen bırakır.
+  - D126 ekrandayken modeli hiç bırakmıyordu; telefon tümüyle dolunca Android Rick'i kapattı. Artık ekrandayken
+    bellek **kritik** düzeye inerse ve 2 dakikadır soru sorulmadıysa model bırakılır. Konuşma sürerken bırakılmaz.
+  - Android Rick'i bir model bellekteyken **iki kez** bellek yüzünden kapatırsa, bir sonraki açılışta kurulu daha küçük
+    model kullanılır (12B → E4B → E2B) ve kullanıcıya söylenir. Ayarlar → Beyin'den yeniden seçmek bunu sıfırlar.
+- **Bekleme.** Telefon sohbeti açık tutar ve yalnız yeni mesajı okur (PromptLayout). Bu bağı koparan üç şey vardı:
+  - Eski sohbetlerden notlar (D116) sohbet geçmişinin **başına** ekleniyordu. Not sorudan soruya değiştiği için
+    telefon bütün sohbeti baştan okuyordu. Not artık sorunun yanında, değişen kısımda gider.
+  - Hafızaya bilgi çıkarma ve uzun sohbet özeti cevaptan hemen sonra aynı modeli kullanıyordu. Kullanıcı hemen yeni
+    soru sorarsa soru bu işin bitmesini bekliyordu; iş de açık sohbeti kapattığı için sonraki soru yine baştan
+    okunuyordu. Artık bu işler Rick 2 dakika sessiz kaldıktan sonra yapılır. Yeni bir soru özeti hemen durdurur;
+    bekleyen cümleler kaybolmaz, sırası gelince okunur.
+  - İç meclis (D57) telefonda da açıktı (D59): zor bir soru üç ayrı model çağrısı demekti ve her biri sohbeti baştan
+    okutuyordu. Telefonda varsayılan yeniden **kapalı**; Ayarlar → Beyin'den açılabilir. PC'de açık kalır.
+- **Çökme.** Bir ışıma sıfır boyuta inince Android "ending radius must be > 0" diye uygulamayı kapatıyordu. Tüm radyal
+  geçişler artık `safeRadialGradient` ile en az yarım piksel yarıçap alır.
+- Testler: `PromptLayoutTest.notesFromEarlierChatsTravelWithTheQuestionSoTheKeptConversationGoesOn`,
+  `MemorySafetyTest` (yarıçap, iç meclis varsayılanı).

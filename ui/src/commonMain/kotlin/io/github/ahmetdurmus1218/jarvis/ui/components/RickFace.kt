@@ -180,7 +180,7 @@ fun RickFace(
         // Glow behind, wider with the voice while listening.
         val glow = r * (1.55f + 0.3f * listen * mic)
         drawCircle(
-            Brush.radialGradient(listOf(spark.copy(alpha = 0.22f + 0.2f * listen * mic + 0.08f * speak - 0.12f * asleep), Color.Transparent), center = c, radius = glow),
+            io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(spark.copy(alpha = 0.22f + 0.2f * listen * mic + 0.08f * speak - 0.12f * asleep), Color.Transparent), center = c, radius = glow),
             radius = glow, center = c,
         )
         if (listen > 0.01f) {
@@ -280,10 +280,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOrb(s: LookStat
     val r = w * 0.33f
     val col = lerp(s.accent, Color(0xFF203040), 0.6f * s.asleep)
     val g = r * (1.7f + 0.3f * s.listen * s.mic)
-    drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.3f - 0.2f * s.asleep), Color.Transparent), c, g), g, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(col.copy(alpha = 0.3f - 0.2f * s.asleep), Color.Transparent), c, g), g, c)
     val bob = Offset(0f, sin(s.t * 1.7f) * r * 0.02f + s.asleep * r * 0.05f)
     val o = c + bob
-    drawCircle(Brush.radialGradient(0f to Color(0xFF1E2A3E), 0.6f to Color(0xFF0A1220), 1f to Color(0xFF04070D), center = o - Offset(r * 0.35f, r * 0.4f), radius = r * 1.6f), r, o)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(0f to Color(0xFF1E2A3E), 0.6f to Color(0xFF0A1220), 1f to Color(0xFF04070D), center = o - Offset(r * 0.35f, r * 0.4f), radius = r * 1.6f), r, o)
     drawCircle(col.copy(alpha = 0.6f), r, o, style = Stroke(w * 0.006f))
     drawOval(Color.White.copy(alpha = 0.07f), o - Offset(r * 0.55f, r * 0.85f), androidx.compose.ui.geometry.Size(r * 0.7f, r * 0.3f))
     val closed = maxOf(s.blink, s.asleep)
@@ -297,7 +297,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOrb(s: LookStat
         } else {
             val eh = r * (0.42f + 0.1f * s.listen - 0.08f * s.think) * (1f - closed)
             val ew = r * 0.2f
-            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.45f), Color.Transparent), e, r * 0.35f), r * 0.35f, e)
+            drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(col.copy(alpha = 0.45f), Color.Transparent), e, r * 0.35f), r * 0.35f, e)
             drawRoundRect(col, Offset(e.x - ew / 2f, e.y - eh / 2f), androidx.compose.ui.geometry.Size(ew, eh), androidx.compose.ui.geometry.CornerRadius(ew / 2f))
         }
     }
@@ -321,7 +321,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRing(s: LookSta
     val r = w * 0.3f * (1f - 0.15f * s.asleep) * (1f + 0.04f * sin(s.t * 1.7f))
     val cols = listOf(Color(0xFF22D3EE), Color(0xFF8B7CF6), Color(0xFFF472B6)).map { lerp(lerp(it, s.accent, 0.25f), Color(0xFF1A2230), 0.7f * s.asleep) }
     val amp = 0.03f + 0.13f * s.listen * (0.5f + s.mic) + 0.1f * s.speak * mouthWave(s.t) + 0.04f * s.think - 0.025f * s.asleep
-    drawCircle(Brush.radialGradient(listOf(cols[0].copy(alpha = 0.2f), Color.Transparent), c, r * 1.7f), r * 1.7f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(cols[0].copy(alpha = 0.2f), Color.Transparent), c, r * 1.7f), r * 1.7f, c)
     cols.forEachIndexed { k, col ->
         val path = androidx.compose.ui.graphics.Path()
         val spin = s.t * (0.5f + 0.25f * k) * (if (k % 2 == 0) 1f else -1f) + s.think * s.t * 2f
@@ -374,11 +374,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass(s: LookSt
     val v = s.voice()
     val c = center + Offset(s.gaze.x * w * 0.025f, s.gaze.y * w * 0.025f + s.asleep * w * 0.02f)
     val r = w * 0.34f * (1f - 0.14f * s.asleep) * (1f + 0.015f * sin(s.t * 1.7f) + 0.05f * v)
-    drawCircle(Brush.radialGradient(listOf(s.neon(NEON_CYAN, 0.24f - 0.14f * s.asleep), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(s.neon(NEON_CYAN, 0.24f - 0.14f * s.asleep), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
     val low = c + Offset(r * 0.3f, r * 0.4f)
-    drawCircle(Brush.radialGradient(listOf(s.neon(NEON_VIOLET, 0.18f - 0.1f * s.asleep), Color.Transparent), low, r * 1.5f), r * 1.5f, low)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(s.neon(NEON_VIOLET, 0.18f - 0.1f * s.asleep), Color.Transparent), low, r * 1.5f), r * 1.5f, low)
     drawCircle(
-        Brush.radialGradient(0f to Color(0xFF16233A), 0.55f to Color(0xFF070C18), 1f to Color(0xFF020409), center = c - Offset(r * 0.3f, r * 0.4f), radius = r * 1.7f),
+        io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(0f to Color(0xFF16233A), 0.55f to Color(0xFF070C18), 1f to Color(0xFF020409), center = c - Offset(r * 0.3f, r * 0.4f), radius = r * 1.7f),
         r, c,
     )
     val turn = s.t * (0.3f + 1.6f * s.think) * (1f - 0.8f * s.asleep)
@@ -417,7 +417,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHudCore(s: Look
     val c = center + Offset(s.gaze.x * w * 0.02f, s.gaze.y * w * 0.02f)
     val r = w * 0.31f * (1f - 0.12f * s.asleep)
     val green = lerp(NEON_GREEN, s.accent, 0.12f)
-    drawCircle(Brush.radialGradient(listOf(s.neon(green, 0.22f - 0.12f * s.asleep), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(s.neon(green, 0.22f - 0.12f * s.asleep), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
     val tau = 2f * PI.toFloat()
     val live = 0.35f + 0.9f * v + 0.3f * s.think - 0.25f * s.asleep
     for (i in 0 until 96) {
@@ -450,8 +450,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHudCore(s: Look
         drawPath(tri, s.neon(green, 0.8f), style = Stroke(w * 0.0045f))
     }
     val core = r * (0.36f + 0.12f * v - 0.14f * s.asleep) * (1f - 0.25f * s.blink)
-    drawCircle(Brush.radialGradient(listOf(s.neon(green, 0.75f), Color.Transparent), c, core * 1.7f), core * 1.7f, c)
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f - 0.6f * s.asleep), s.neon(green, 0.5f), Color.Transparent), c, core), core, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(s.neon(green, 0.75f), Color.Transparent), c, core * 1.7f), core * 1.7f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(Color.White.copy(alpha = 0.95f - 0.6f * s.asleep), s.neon(green, 0.5f), Color.Transparent), c, core), core, c)
 }
 
 /** A thick blue ring with the voice as waves inside it: flat while waiting, tall while listening and speaking. */
@@ -460,8 +460,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWave(s: LookSta
     val v = s.voice()
     val c = center + Offset(s.gaze.x * w * 0.02f, s.gaze.y * w * 0.02f)
     val r = w * 0.33f * (1f - 0.12f * s.asleep) * (1f + 0.012f * sin(s.t * 1.7f))
-    drawCircle(Brush.radialGradient(listOf(s.neon(NEON_BLUE, 0.3f - 0.18f * s.asleep), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
-    drawCircle(Brush.radialGradient(listOf(Color(0xFF0A1730), Color(0xFF04070F)), c, r * 0.82f), r * 0.82f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(s.neon(NEON_BLUE, 0.3f - 0.18f * s.asleep), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(Color(0xFF0A1730), Color(0xFF04070F)), c, r * 0.82f), r * 0.82f, c)
     val ring = Brush.sweepGradient(listOf(s.neon(NEON_CYAN), s.neon(NEON_BLUE), s.neon(Color(0xFF7C5CFF)), s.neon(NEON_BLUE), s.neon(NEON_CYAN)), c)
     withTransform({ rotate(s.t * (14f + 90f * s.think) * (1f - s.asleep), c) }) {
         drawCircle(ring, r * 0.92f, c, alpha = 0.25f, style = Stroke(w * (0.085f + 0.03f * v)))
@@ -505,7 +505,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRobot(s: LookSt
     val r = w * 0.27f
     val cy = s.neon(lerp(NEON_CYAN, s.accent, 0.15f))
     val vi = s.neon(NEON_VIOLET)
-    drawCircle(Brush.radialGradient(listOf(cy.copy(alpha = 0.22f - 0.12f * s.asleep), Color.Transparent), c, r * 2.1f), r * 2.1f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(cy.copy(alpha = 0.22f - 0.12f * s.asleep), Color.Transparent), c, r * 2.1f), r * 2.1f, c)
     val hw = r * 1.86f
     val hh = r * 1.62f
     val tl = Offset(c.x - hw / 2f, c.y - hh / 2f)
@@ -519,11 +519,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRobot(s: LookSt
     val tip = Offset(c.x, c.y - hh / 2f - r * 0.30f)
     drawLine(cy.copy(alpha = 0.9f), Offset(c.x, c.y - hh / 2f), tip, strokeWidth = w * 0.007f, cap = StrokeCap.Round)
     val bulb = 0.55f + 0.45f * (s.think * abs(sin(s.t * 6f)) + s.listen) - 0.4f * s.asleep
-    drawCircle(Brush.radialGradient(listOf(cy.copy(alpha = 0.8f * bulb.coerceIn(0f, 1f)), Color.Transparent), tip, r * 0.22f), r * 0.22f, tip)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(cy.copy(alpha = 0.8f * bulb.coerceIn(0f, 1f)), Color.Transparent), tip, r * 0.22f), r * 0.22f, tip)
     drawCircle(Color.White.copy(alpha = (0.4f + 0.6f * bulb).coerceIn(0f, 1f)), r * 0.055f, tip)
     // The head.
     drawRoundRect(
-        Brush.radialGradient(0f to Color(0xFF18263E), 0.55f to Color(0xFF080E1B), 1f to Color(0xFF03050A), center = c - Offset(r * 0.4f, r * 0.6f), radius = r * 2f),
+        io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(0f to Color(0xFF18263E), 0.55f to Color(0xFF080E1B), 1f to Color(0xFF03050A), center = c - Offset(r * 0.4f, r * 0.6f), radius = r * 2f),
         tl, head, corner,
     )
     val rim = Brush.linearGradient(listOf(cy, vi), tl, tl + Offset(hw, hh))
@@ -546,7 +546,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRobot(s: LookSt
             drawPath(lid, cy.copy(alpha = 0.8f), style = Stroke(w * 0.011f, cap = StrokeCap.Round))
         } else {
             val open = 1f - closed
-            drawCircle(Brush.radialGradient(listOf(cy.copy(alpha = 0.5f), Color.Transparent), e, eyeR * 2.1f), eyeR * 2.1f, e)
+            drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(cy.copy(alpha = 0.5f), Color.Transparent), e, eyeR * 2.1f), eyeR * 2.1f, e)
             val box = androidx.compose.ui.geometry.Size(eyeR * 2f, eyeR * 2f * open)
             drawOval(cy.copy(alpha = 0.3f), Offset(e.x - eyeR, e.y - eyeR * open), box, style = Stroke(w * 0.022f))
             drawOval(cy, Offset(e.x - eyeR, e.y - eyeR * open), box, style = Stroke(w * 0.011f))
@@ -610,7 +610,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCore3d(s: LookS
         return Offset(c.x + x1 * rr * k * 1.25f, c.y - y2 * rr * k * 1.25f) to z2
     }
     // Glow behind.
-    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = (0.28f + 0.2f * s.listen * s.mic + 0.1f * s.speak) * dim), Color.Transparent), c, r * 2.1f), r * 2.1f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(accent.copy(alpha = (0.28f + 0.2f * s.listen * s.mic + 0.1f * s.speak) * dim), Color.Transparent), c, r * 2.1f), r * 2.1f, c)
     // Wire globe: latitudes and longitudes, the back half fainter.
     val stroke = w * 0.0035f
     for (i in 1..5) {
@@ -636,7 +636,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCore3d(s: LookS
     // Nucleus.
     val pulse = 1f + 0.12f * s.speak * mouthWave(s.t * 1.3f) + 0.05f * sin(s.t * tau / 3.6f)
     val nucleus = r * 0.34f * pulse
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f * dim), accent.copy(alpha = 0.9f * dim), accent.copy(alpha = 0f)), c, nucleus * 1.6f), nucleus * 1.6f, c)
+    drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(Color.White.copy(alpha = 0.95f * dim), accent.copy(alpha = 0.9f * dim), accent.copy(alpha = 0f)), c, nucleus * 1.6f), nucleus * 1.6f, c)
     // Two tilted orbits, each with a spark running round.
     for ((k, tilt) in listOf(0.55f, -0.9f).withIndex()) {
         val ct = cos(tilt); val st = sin(tilt)
@@ -652,7 +652,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCore3d(s: LookS
         val a = s.t * (1.1f + 0.7f * k + 2f * s.think) + k * 2f
         val (sp2, depth) = proj(cos(a), -sin(a) * st, sin(a) * ct, rr)
         val big = w * (0.012f + 0.006f * depth)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = dim), accent.copy(alpha = 0f)), sp2, big * 3f), big * 3f, sp2)
+        drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(Color.White.copy(alpha = dim), accent.copy(alpha = 0f)), sp2, big * 3f), big * 3f, sp2)
     }
     // Points of light that drift round.
     for (i in 0 until 14) {

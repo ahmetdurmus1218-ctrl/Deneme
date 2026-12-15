@@ -319,7 +319,7 @@ fun SettingsScreen(
                     Switch(checked = s.llmId == m.id, onCheckedChange = { on -> settings.update { it.copy(llmId = if (on) m.id else null) } })
                 }
             }
-            Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap, birkaç saniye daha uzun)", s.council ?: true) { v -> settings.update { it.copy(council = v) } }
+            Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap; telefonda çok daha uzun sürer)", io.github.ahmetdurmus1218.jarvis.ui.councilDefault(s.council, bridge.platform)) { v -> settings.update { it.copy(council = v) } }
             Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
             Toggle("Uzun belgeler için geniş bağlam (bir kitabın büyük kısmını aynı anda okur; daha çok bellek kullanır, model yeniden yüklenir)", s.wideContext) { v -> settings.update { it.copy(wideContext = v) } }
         }

@@ -840,21 +840,20 @@ class JarvisController(
      * Earlier chats this question refers to ("geçen sefer konuştuğumuz kira", D116), as a short note before the
      * history. Off when chats are not saved or the memory is switched off.
      */
-    private fun pastChats(question: String): List<ChatMessage> {
-        val store = chats ?: return emptyList()
+    private fun pastChats(question: String): String? {
+        val store = chats ?: return null
         val s = settings.state.value
-        if (!s.saveChats || !s.memoryEnabled) return emptyList()
+        if (!s.saveChats || !s.memoryEnabled) return null
         val memos = store.memosIfReady() ?: run {
             // First question after an update: the notes are built in the background, ready for the next one.
             scope.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { store.memos() } }
-            return emptyList()
+            return null
         }
         val picked = io.github.ahmetdurmus1218.jarvis.core.chat.PastChats.pick(question, memos, chat?.id, store.now())
-        if (picked.isEmpty()) return emptyList()
-        return listOf(
-            ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.PastChats.asContext(picked, store.now())),
-            ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(listOf(Sahne("Tamam, aklımda."))))),
-        )
+        if (picked.isEmpty()) return null
+        // Given with the question, not before the history: a note in front of the history changed the start of
+        // the conversation, so the phone read the whole chat again for that answer (D128).
+        return io.github.ahmetdurmus1218.jarvis.core.chat.PastChats.asContext(picked, store.now())
     }
 
     // ---- Saved chats (D103) ----
@@ -890,8 +889,8 @@ class JarvisController(
     private fun compactLater(store: ChatStore) {
         if (compactJob?.isActive == true) return
         compactJob = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            // The model is shared: it summarises only while Rick is not answering.
-            while (_mode.value != CoreMode.IDLE || queued > 0) delay(500)
+            // The model is shared: it summarises only once the talk has paused (D128).
+            waitUntilQuiet()
             val before = chat ?: return@launch
             val done = io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.compact(before, factModel())
             chatLock.withLockSafe {
@@ -1516,12 +1515,16 @@ class JarvisController(
         currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
         val id = nextId++
         currentTurnId = id
-        val history = pastChats(clean) + history()
+        // A summary being written now would make this question wait for the shared model (D128); it is made later.
+        compactJob?.cancel()
+        asks++
+        val recall = pastChats(clean)
+        val history = history()
         _turns.value = _turns.value + Turn(id, clean)
         _mode.value = CoreMode.THINKING
         askJob = scope.launch {
             try {
-                assistant.ask(clean, history).collect { ev -> handle(id, ev) }
+                assistant.ask(clean, history, recall).collect { ev -> handle(id, ev) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1890,15 +1893,47 @@ class JarvisController(
     private fun learnFrom(userText: String) {
         val extractor = io.github.ahmetdurmus1218.jarvis.core.memory.FactExtractor
         factJob?.cancel()
-        factJob = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        // The model is asked only about sentences that talk about the user, and only once the talk has paused
+        // (D128): the model is shared, and asking it between two questions made the next answer wait and threw
+        // away the conversation the phone keeps. Sentences said meanwhile wait their turn.
+        factJob = scope.launch {
             if (!memory.enabled()) return@launch
-            val byRules = extractor.byRules(userText)
-            addFacts(byRules)
-            // The model is asked only about sentences that talk about the user, and only once Rick has
-            // finished speaking: the model is shared, so this must never hold up the next answer.
-            val model = factModel()?.takeIf { extractor.worthAsking(userText) } ?: return@launch
-            while (_mode.value != CoreMode.IDLE || queued > 0) delay(300)
-            addFacts(extractor.byModel(model, userText))
+            addFacts(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { extractor.byRules(userText) })
+            if (factModel() != null && extractor.worthAsking(userText) && userText !in factWaiting) {
+                factWaiting += userText
+                while (factWaiting.size > FACT_WAITING_MAX) factWaiting.removeAt(0)
+            }
+            if (factWaiting.isNotEmpty()) learnWaiting()
+        }
+    }
+
+    /** Sentences about the user still to be read by the model for lasting facts (touched only on [scope]'s thread). */
+    private val factWaiting = mutableListOf<String>()
+
+    private suspend fun learnWaiting() {
+        val extractor = io.github.ahmetdurmus1218.jarvis.core.memory.FactExtractor
+        waitUntilQuiet()
+        val model = factModel() ?: return
+        while (factWaiting.isNotEmpty()) {
+            val text = factWaiting.first()
+            addFacts(extractor.byModel(model, text))
+            factWaiting.remove(text)
+        }
+    }
+
+    /** Questions asked so far; see [waitUntilQuiet]. */
+    private var asks = 0L
+
+    /**
+     * Waits until Rick is idle and nothing has been asked for [QUIET_BEFORE_SIDE_JOBS_MS]: background model work
+     * (lasting facts, chat summaries) then never sits between two questions of a conversation (D128).
+     */
+    private suspend fun waitUntilQuiet() {
+        while (true) {
+            while (_mode.value != CoreMode.IDLE || queued > 0) delay(1_000)
+            val seen = asks
+            delay(QUIET_BEFORE_SIDE_JOBS_MS)
+            if (seen == asks && _mode.value == CoreMode.IDLE && queued == 0) return
         }
     }
 
@@ -2010,5 +2045,11 @@ class JarvisController(
 
         /** Earlier exchanges given to the model with each question. */
         const val HISTORY_TURNS = 4
+
+        /** Quiet time before background model work starts (D128). */
+        const val QUIET_BEFORE_SIDE_JOBS_MS = 120_000L
+
+        /** Sentences kept for the model's fact reading while the user keeps talking. */
+        const val FACT_WAITING_MAX = 8
     }
 }

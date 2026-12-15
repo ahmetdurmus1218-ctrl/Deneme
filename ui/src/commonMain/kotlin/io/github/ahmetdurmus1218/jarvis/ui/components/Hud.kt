@@ -73,7 +73,7 @@ fun HudCore(mode: CoreMode, level: Float, modifier: Modifier = Modifier, size: D
 
         // 1. Halo
         drawCircle(
-            Brush.radialGradient(
+            io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(
                 listOf(accent.copy(alpha = 0.10f + 0.20f * activity), accent.copy(alpha = 0.04f), Color.Transparent),
                 center = c, radius = r,
             ),
@@ -146,7 +146,7 @@ fun HudCore(mode: CoreMode, level: Float, modifier: Modifier = Modifier, size: D
         }
         val orb = r * 0.34f * (breath + voice)
         drawCircle(
-            Brush.radialGradient(
+            io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(
                 listOf(Color.White.copy(alpha = 0.95f), accent.copy(alpha = 0.95f), accent.copy(alpha = 0.25f), Color.Transparent),
                 center = c, radius = orb * 1.25f,
             ),

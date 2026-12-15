@@ -123,7 +123,11 @@ class Assistant(
     /** When the question being answered was asked (for [speed]). */
     private var askedAt: kotlin.time.TimeMark? = null
 
-    fun ask(userText: String, history: List<ChatMessage> = emptyList()): Flow<AssistantEvent> = flow {
+    /**
+     * [recall]: notes from earlier chats this question points back to (D116). It goes into the changing part
+     * of the prompt, after the conversation, so the phone's kept conversation stays valid (D128).
+     */
+    fun ask(userText: String, history: List<ChatMessage> = emptyList(), recall: String? = null): Flow<AssistantEvent> = flow {
         askedAt = kotlin.time.TimeSource.Monotonic.markNow()
         // "Günün haberleri", "gündemde ne var": the headlines, after the approval.
         if (OnlineNews.matches(userText)) {
@@ -265,7 +269,7 @@ class Assistant(
         }
         val lessons = learned?.relevantLessons(userText).orEmpty()
         val notes = learned?.relevantNotes(userText).orEmpty()
-        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = moodLine, health = health)))
+        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = moodLine, health = health, recall = recall)))
         messages += history.filter { it.role != Role.SYSTEM }
         messages += ChatMessage(Role.USER, userText)
         // The user's own corrections and the verbatim research notes may be quoted (section 5.4).
@@ -285,7 +289,7 @@ class Assistant(
             // knowledge. Every scene carries the "kaynaksız" badge (no evidence), numbers and quotes are not shown as facts.
             if (nothing && engine.id != "mock" && generalKnowledge()) {
                 val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
-                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health))
+                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall))
                 generate(turn, config, knowledge)
                 return@flow
             }

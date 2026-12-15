@@ -422,7 +422,7 @@ private fun DrawScope.drawFade(eye: EyeAssets, left: Float, top: Float, k: Float
     clipRect(ex0, ey0, ex0 + ew, ey0 + eh) {
         withTransform({ scale(1f, v.ry / v.rx, vc) }) {
             drawCircle(
-                Brush.radialGradient(
+                io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(
                     0f to gone.copy(alpha = 0f), 0.20f to gone.copy(alpha = 0f), 0.40f to gone.copy(alpha = 0.37f),
                     0.60f to gone.copy(alpha = 0.67f), 0.80f to gone.copy(alpha = 0.89f), 1f to gone,
                     center = vc, radius = rx,

@@ -52,6 +52,8 @@ ${tools.describe()}
         sourceless: SourcelessMode = SourcelessMode.OFF,
         mood: String? = null,
         health: Boolean = false,
+        /** Notes from earlier chats (D116); here, not before the history, so the kept conversation stays valid (D128). */
+        recall: String? = null,
     ): String = buildString {
         appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
@@ -88,6 +90,7 @@ ${tools.describe()}
             appendLine("Boştayken okuduğun notlar (Wikipedia'dan birebir; kullanırsan kaynağa başlığı yaz):")
             notes.forEach { appendLine("- [${it.title}] ${it.text.take(500)}") }
         }
+        recall?.takeIf { it.isNotBlank() }?.let { appendLine(it) }
     }.trimEnd()
 
     /** For questions about a picture (camera / screenshot). */
@@ -128,7 +131,8 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         sourceless: SourcelessMode = SourcelessMode.OFF,
         mood: String? = null,
         health: Boolean = false,
-    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood, health)
+        recall: String? = null,
+    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood, health, recall)
 
     /** The model answers from its own knowledge; every scene is shown with the "kaynaksız" badge. */
     const val SOURCELESS_RULE =

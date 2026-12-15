@@ -137,12 +137,12 @@ private fun DrawScope.drawPlanet(p: Planet, m: ImageMapper, t: Float) {
     val c = m.o(p.x, p.y)
     val k = p.kind
     if (k.glow != 0L) {
-        drawCircle(Brush.radialGradient(listOf(argb(k.glow, 0.55f), Color.Transparent), center = c, radius = r * 2.2f), radius = r * 2.2f, center = c, blendMode = BlendMode.Plus)
+        drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(argb(k.glow, 0.55f), Color.Transparent), center = c, radius = r * 2.2f), radius = r * 2.2f, center = c, blendMode = BlendMode.Plus)
     }
     if (k.ring) drawRing(p, c, r, back = true)
     // Body: lit from the top left
     drawCircle(
-        Brush.radialGradient(listOf(argb(k.body.last()), argb(k.body.first()), argb(k.body[1]).copy(red = argb(k.body[1]).red * 0.35f, green = argb(k.body[1]).green * 0.35f, blue = argb(k.body[1]).blue * 0.35f)),
+        io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(argb(k.body.last()), argb(k.body.first()), argb(k.body[1]).copy(red = argb(k.body[1]).red * 0.35f, green = argb(k.body[1]).green * 0.35f, blue = argb(k.body[1]).blue * 0.35f)),
             center = Offset(c.x - r * 0.35f, c.y - r * 0.35f), radius = r * 1.6f),
         radius = r, center = c,
     )
@@ -180,7 +180,7 @@ private fun DrawScope.drawPlanet(p: Planet, m: ImageMapper, t: Float) {
             }
         }
         // Night side
-        drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)), center = Offset(c.x - r * 0.4f, c.y - r * 0.4f), radius = r * 2f), radius = r, center = c)
+        drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)), center = Offset(c.x - r * 0.4f, c.y - r * 0.4f), radius = r * 2f), radius = r, center = c)
     }
     if (k.ring) drawRing(p, c, r, back = false)
     // Atmosphere rim

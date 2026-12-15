@@ -145,7 +145,7 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
     // Glow behind, never past the core's own square (a cut glow shows as a box).
     val glow = min(r * (1.7f + 0.3f * s.listen * s.voice + 0.2f * f.surprised), w * 0.5f - abs(bounce))
     drawCircle(
-        Brush.radialGradient(listOf(tint.copy(alpha = 0.035f + 0.12f * s.voice + 0.1f * f.strength - 0.05f * s.asleep), Color.Transparent), center, glow),
+        io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(tint.copy(alpha = 0.035f + 0.12f * s.voice + 0.1f * f.strength - 0.05f * s.asleep), Color.Transparent), center, glow),
         glow, center,
     )
 

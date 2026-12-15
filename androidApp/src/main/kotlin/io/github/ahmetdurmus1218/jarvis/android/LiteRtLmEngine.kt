@@ -60,6 +60,9 @@ class LiteRtLmEngine(
         /** The first sped-up answer ended: [ok] false switches it off for this model on this phone. */
         fun speedUpFinished(item: LockedItem, ok: Boolean) {}
 
+        /** The model is in memory now ([inMemory] true) or was given back (D128). */
+        fun resident(item: LockedItem, inMemory: Boolean) {}
+
         object None : LoadGuard {
             override fun starting(item: LockedItem) {}
             override fun finished(item: LockedItem) {}
@@ -113,10 +116,9 @@ class LiteRtLmEngine(
 
     private suspend fun loadLocked(): Engine = lock.withLock {
         engine?.let { return it }
-        // Speed first: the GPU (with the vision part if it fits there, else text only), then the
-        // CPU with text only. Vision on the CPU is loaded later, only when a picture is asked about
-        // (see ensureVision), because it makes every ordinary answer slower.
-        val attempts = listOf(true to Backend.GPU(), false to Backend.GPU(), false to Backend.CPU())
+        // Text only, the GPU first (D128): the vision part took several hundred MB on every phone for every chat
+        // and a 16 GB phone ran out of memory. It is loaded only when a picture is asked about (see ensureVision).
+        val attempts = listOf(false to Backend.GPU(), false to Backend.CPU())
         load(attempts)?.let { return it }
         // A larger window may not fit this phone's memory: the same order again with the model's default window.
         if (maxNumTokens != null) load(attempts, window = null)?.let { return it }
@@ -158,7 +160,13 @@ class LiteRtLmEngine(
                     ),
                 )
                 e.initialize()
+                // Closed (another model was picked) while this one loaded: never keep it, or two models sit in memory (D128).
+                if (closed) {
+                    runCatching { e.close() }
+                    return null
+                }
                 engine = e
+                loadGuard.resident(item, true)
                 loadedWindow = window
                 backendName = backend.name
                 onGpu = backend is Backend.GPU
@@ -186,7 +194,7 @@ class LiteRtLmEngine(
             conversationLock.withLock { closeLive() }
             runCatching { engine?.close() }
             engine = null
-            load(listOf(true to Backend.CPU()), loadedWindow)
+            load(listOf(true to Backend.GPU(), true to Backend.CPU()), loadedWindow)
                 ?: (load(listOf(false to Backend.GPU(), false to Backend.CPU()), loadedWindow).also { visionNotPossible = true }
                     ?: throw IllegalStateException("${item.title} yeniden yüklenemedi", lastError))
         }
@@ -395,6 +403,7 @@ class LiteRtLmEngine(
                 closeLive()
                 runCatching { engine?.close() }
                 engine = null
+                loadGuard.resident(item, false)
                 visionLoaded = null
                 audioLoaded = false
             } finally {
@@ -406,9 +415,14 @@ class LiteRtLmEngine(
         }
     }
 
+    /** Set once this engine is replaced; a load still running then frees what it made. */
+    @Volatile private var closed = false
+
     fun close() {
+        closed = true
         closeLive()
         runCatching { engine?.close() }
+        if (engine != null) loadGuard.resident(item, false)
         engine = null
     }
 
@@ -464,7 +478,36 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
             if (!ok) noSpeedUp += item.id
             guardPrefs.edit().remove("speeding").putStringSet("no-speed-up", noSpeedUp.toSet()).apply()
         }
+        override fun resident(item: LockedItem, inMemory: Boolean) {
+            if (inMemory) guardPrefs.edit().putString("resident", item.id).putLong("resident-at", System.currentTimeMillis()).commit()
+            else guardPrefs.edit().remove("resident").remove("resident-at").apply()
+        }
     }
+
+    /**
+     * Models Android closed Rick for, for lack of memory, twice while they were loaded (D128). A 16 GB phone with
+     * many apps open was killed again and again with a big model in memory: the next smaller installed model is
+     * used instead until the user picks a model again in Settings.
+     */
+    private val tooBig: MutableSet<String> = guardPrefs.getStringSet("too-big", emptySet()).orEmpty().toMutableSet().apply {
+        val id = guardPrefs.getString("resident", null)
+        val at = guardPrefs.getLong("resident-at", 0L)
+        val edit = guardPrefs.edit().remove("resident").remove("resident-at")
+        if (id != null && killedForMemorySince(at)) {
+            val kills = guardPrefs.getInt("oom-$id", 0) + 1
+            edit.putInt("oom-$id", kills)
+            if (kills >= OOM_KILLS_BEFORE_STEP_DOWN) add(id)
+        }
+        edit.putStringSet("too-big", toSet()).commit()
+    }
+
+    /** Whether Android's own record says Rick's last end was for lack of memory, after [since] (ms). */
+    private fun killedForMemorySince(since: Long): Boolean = runCatching {
+        val am = context.getSystemService(ActivityManager::class.java)
+        val last = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return false
+        last.timestamp >= since && (last.reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY ||
+            (last.reason == android.app.ApplicationExitInfo.REASON_SIGNALED && last.description.orEmpty().contains("oom", ignoreCase = true)))
+    }.getOrDefault(false)
 
     /** Models whose multi-token prediction failed or took Rick down on this phone (D120); kept for good. */
     private val noSpeedUp: MutableSet<String> = guardPrefs.getStringSet("no-speed-up", emptySet()).orEmpty().toMutableSet().apply {
@@ -475,7 +518,10 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     private fun noteChoice(chosenId: String?) {
         if (guardPrefs.getString("chosen", null) == chosenId) return
         crashed.clear()
-        guardPrefs.edit().putString("chosen", chosenId).putStringSet("crashed", emptySet()).apply()
+        tooBig.clear()
+        val edit = guardPrefs.edit().putString("chosen", chosenId).putStringSet("crashed", emptySet()).putStringSet("too-big", emptySet())
+        guardPrefs.all.keys.filter { it.startsWith("oom-") }.forEach { edit.remove(it) }
+        edit.apply()
     }
     private var cached: LiteRtLmEngine? = null
     private var cachedWindow: Int? = null
@@ -489,14 +535,33 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     @Synchronized
     fun release(idleMs: Long = 30_000): Boolean = cached?.releaseIfIdle(idleMs) ?: false
 
+    private var noticeGiven = false
+
+    companion object {
+        /** Kills for memory with the same model loaded before a smaller one is used (D128). */
+        const val OOM_KILLS_BEFORE_STEP_DOWN = 2
+
+        @Volatile private var notice: String? = null
+
+        /** The step-down message, once (shown when Rick opens). */
+        fun takeNotice(): String? = notice.also { notice = null }
+    }
+
     @Synchronized
     fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false): LlmEngine? {
         noteChoice(chosenId)
         val usable = registry.forPlatform(Platform.ANDROID)
             .filter { it.kind == "llm" && it.id !in failed && storage.isInstalled(it) }
         // Nothing else is installed: the model is tried again rather than having no brain at all.
-        val installed = usable.filter { it.id !in crashed }.ifEmpty { usable }
+        val installed = usable.filter { it.id !in crashed && it.id !in tooBig }.ifEmpty { usable }
         if (installed.isEmpty()) return null
+        usable.firstOrNull { it.id in tooBig && (it.id == chosenId || chosenId == null) }?.let { big ->
+            if (installed.none { it.id == big.id } && !noticeGiven) {
+                noticeGiven = true
+                notice = "Telefonun belleği ${big.title.substringBefore(" (")} için yetmedi; Android Rick'i kapattı. " +
+                    "Daha küçük modelle devam ediyorum. Ayarlar → Beyin'den yeniden seçebilirsiniz."
+            }
+        }
         val choice = installed.firstOrNull { it.id == chosenId }
             ?: installed.firstOrNull { it.group == "llm-android-e4b" && ramGb >= 11.5 }
             ?: installed.firstOrNull { it.group == "llm-android-e2b" }

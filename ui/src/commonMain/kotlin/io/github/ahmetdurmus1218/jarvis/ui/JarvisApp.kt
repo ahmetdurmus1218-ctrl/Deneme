@@ -305,9 +305,11 @@ class AppGraph(
         council = { councilOn() },
     )
 
-    /** The inner council: on by default on the PC (fast graphics card), off on the phone (each step is a model call). */
-    /** On by default on the phone too (D59): both are meant to be as capable; it only runs on hard questions. */
-    fun councilOn(): Boolean = settings.state.value.council ?: true
+    /**
+     * The inner council: on by default on the PC (fast graphics card). Off by default on the phone again (D128):
+     * three model calls a hard question, each re-reading the chat, kept a phone thinking for minutes. The user can switch it on.
+     */
+    fun councilOn(): Boolean = councilDefault(settings.state.value.council, bridge.platform)
 
     /** A gate is there and the user allows Rick to offer online lookups (Wikipedia, the news). */
     fun webReady(): Boolean {
@@ -543,6 +545,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                 runCatching { graph.engine.warmUp() }
                 runCatching { graph.bridge.speechInput?.warmUp() }
             }
+            graph.bridge.modelNotice()?.let { controller.showNotice(it) }
         }
 
         // Edge-to-edge on Android: keep everything clear of the status bar, navigation bar and keyboard.
@@ -1064,3 +1067,7 @@ private fun MemoryHeader(graph: AppGraph) {
         }
     }
 }
+
+/** The inner council's setting, or the platform's default when the user never chose (D128): on on the PC, off on the phone. */
+fun councilDefault(chosen: Boolean?, platform: io.github.ahmetdurmus1218.jarvis.core.models.Platform): Boolean =
+    chosen ?: (platform != io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID)

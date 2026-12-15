@@ -80,4 +80,24 @@ class PromptLayoutTest {
         tr.completed("Soru", "x".repeat(80), "y".repeat(80))
         assertFalse(tr.canContinue("S", listOf(ChatMessage(Role.USER, "Soru"))))
     }
+
+    @Test
+    fun notesFromEarlierChatsTravelWithTheQuestionSoTheKeptConversationGoesOn() {
+        // D128: the note used to sit before the history; the start changed and the phone re-read the whole chat.
+        val tracker = ConversationTracker(10_000)
+        val now = NowProvider.System.now()
+        fun turn(history: List<ChatMessage>, q: String, recall: String?) = PromptLayout.split(
+            listOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now, emptyList(), ComplexityScorer.budget(q), recall = recall))) +
+                history + ChatMessage(Role.USER, q),
+        )
+        val history = listOf(ChatMessage(Role.USER, "Merhaba"), ChatMessage(Role.ASSISTANT, "{\"sahneler\":[{\"ses\":\"Selam\"}]}"))
+        val first = turn(history, "Kira hesabını hatırlıyor musun?", "Kullanıcıyla daha önceki sohbetlerden notlar: kira 12.000 TL")
+        tracker.started(first.system, first.history)
+        tracker.completed(first.last!!.content, first.send, "{}")
+        assertTrue(first.send.contains("kira 12.000 TL"), "the note goes with the question")
+        assertFalse(first.system!!.contains("kira 12.000 TL"), "and never into the part the model keeps")
+        val next = turn(history + ChatMessage(Role.USER, "Kira hesabını hatırlıyor musun?") + ChatMessage(Role.ASSISTANT, "{}"), "Peki yüzde 25 artarsa?", null)
+        assertEquals(first.system, next.system)
+        assertTrue(tracker.canContinue(next.system, next.history), "the next question only adds to the kept conversation")
+    }
 }

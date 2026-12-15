@@ -969,7 +969,7 @@ private fun MicButton(active: Boolean, level: Float, onTap: () -> Unit, onHoldSt
             Modifier
                 .size(58.dp)
                 .graphicsLayer { scaleX = ring; scaleY = ring }
-                .background(Brush.radialGradient(listOf(color.copy(alpha = 0.45f), Color.Transparent)), CircleShape),
+                .background(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(color.copy(alpha = 0.45f), Color.Transparent)), CircleShape),
         )
         Box(
             Modifier

@@ -127,7 +127,7 @@ fun SleepScreen(
             val c = Offset(size.width / 2, size.height / 2)
             val listening = phase == Phase.PHRASE
             val r = (if (listening) 22.dp.toPx() else 7.dp.toPx()) * (0.85f + 0.15f * breath)
-            drawCircle(Brush.radialGradient(listOf(JarvisColors.Cyan.copy(alpha = 0.5f * breath), Color.Transparent), center = c, radius = r * 4), radius = r * 4, center = c)
+            drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(JarvisColors.Cyan.copy(alpha = 0.5f * breath), Color.Transparent), center = c, radius = r * 4), radius = r * 4, center = c)
             drawCircle(JarvisColors.CyanBright.copy(alpha = 0.4f + 0.6f * breath), radius = r, center = c)
             if (listening) {
                 val rr = 70.dp.toPx()
@@ -190,7 +190,7 @@ fun WakeSequence(checks: List<Pair<String, String>>, greeting: String, onGreet: 
                 drawArc(JarvisColors.Cyan.copy(alpha = 0.9f - k * 0.18f), -90f + k * 30f, 360f * f, false,
                     topLeft = Offset(c.x - r, c.y - r), size = Size(r * 2, r * 2), style = Stroke(width = (3 - k * 0.5f).dp.toPx()))
             }
-            drawCircle(Brush.radialGradient(listOf(Color.White, JarvisColors.Cyan, Color.Transparent), center = c, radius = 60.dp.toPx() * ring), radius = 60.dp.toPx() * ring.coerceAtLeast(0.01f), center = c)
+            drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(Color.White, JarvisColors.Cyan, Color.Transparent), center = c, radius = 60.dp.toPx() * ring), radius = 60.dp.toPx() * ring.coerceAtLeast(0.01f), center = c)
         }
         Column(Modifier.align(Alignment.BottomStart).padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("R.I.C.K · SİSTEM KONTROLÜ", color = JarvisColors.Cyan, fontFamily = FontFamily.Monospace, fontSize = 12.sp, letterSpacing = 2.sp)

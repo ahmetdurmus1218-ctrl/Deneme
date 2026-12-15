@@ -40,7 +40,12 @@ class JarvisApplication : Application() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (BubbleService.appInFront.value) return
+        if (BubbleService.appInFront.value) {
+            // On screen but the phone is about to close apps, Rick included (D128): give the model back if no question
+            // needed it for a while. Never in the middle of a conversation.
+            if (level >= TRIM_MEMORY_RUNNING_CRITICAL) freeMemory("trim $level (front, idle)", FRONT_IDLE_MS)
+            return
+        }
         val away = hiddenSince != 0L && android.os.SystemClock.uptimeMillis() - hiddenSince >= HIDDEN_BEFORE_TRIM_MS
         val critical = level >= TRIM_MEMORY_COMPLETE
         if (BubbleService.running.value) {
@@ -55,11 +60,11 @@ class JarvisApplication : Application() {
         if (!BubbleService.appInFront.value) freeMemory("low")
     }
 
-    private fun freeMemory(why: String) {
+    private fun freeMemory(why: String, idleMs: Long = 30_000) {
         if (!llmLazy.isInitialized()) return
         // Freeing native memory can take a moment: not on the main thread.
         kotlin.concurrent.thread(name = "rick-free-memory") {
-            val freed = llm.release()
+            val freed = llm.release(idleMs)
             android.util.Log.i("RickMemory", "$why: language model ${if (freed) "released" else "kept (in use or not loaded)"}")
         }
     }
@@ -101,5 +106,8 @@ private const val BACKGROUND_RELEASE_MS = 5 * 60_000L
 
 /** Out of sight at least this long before a memory warning releases the model (D126): a quick look elsewhere keeps it. */
 private const val HIDDEN_BEFORE_TRIM_MS = 60_000L
+
+/** On screen, critical memory frees the model only after this long without a question (D128). */
+private const val FRONT_IDLE_MS = 120_000L
 
 private data class Keep(val downloading: Boolean, val coding: Boolean, val drawing: Boolean)

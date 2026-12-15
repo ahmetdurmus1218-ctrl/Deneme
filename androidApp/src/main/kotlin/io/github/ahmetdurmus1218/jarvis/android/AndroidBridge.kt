@@ -223,6 +223,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         (app.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
     override fun lastExits(): List<String> = ExitLog.entries(app)
 
+    override fun modelNotice(): String? = AndroidLlm.takeNotice()
+
     override fun clearExits() = ExitLog.clear(app)
 
     override fun memoryUsedMb(): Long = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1_048_576 } +

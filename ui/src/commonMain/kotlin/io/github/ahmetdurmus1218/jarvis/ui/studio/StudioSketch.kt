@@ -201,8 +201,8 @@ private fun DrawScope.threeD(sc: StudioScene, yaw: Float, pitch: Float, t: Float
             }
             "line", "tube" -> o.to?.let { to -> drawLine(col, c, project(P(to[0], to.getOrElse(1) { 0.0 }, to.getOrElse(2) { 0.0 })).first, max(1.5f, r * 0.5f)) }
             else -> {
-                if (o.glow > 0.2) drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.45f), Color.Transparent), c, r * 2.2f), r * 2.2f, c)
-                drawCircle(Brush.radialGradient(listOf(col, col.copy(red = col.red * 0.35f, green = col.green * 0.35f, blue = col.blue * 0.35f)), Offset(c.x - r * 0.35f, c.y - r * 0.35f), r * 1.4f), r, c)
+                if (o.glow > 0.2) drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(col.copy(alpha = 0.45f), Color.Transparent), c, r * 2.2f), r * 2.2f, c)
+                drawCircle(io.github.ahmetdurmus1218.jarvis.ui.components.safeRadialGradient(listOf(col, col.copy(red = col.red * 0.35f, green = col.green * 0.35f, blue = col.blue * 0.35f)), Offset(c.x - r * 0.35f, c.y - r * 0.35f), r * 1.4f), r, c)
             }
         }
         if (sc.labels && o.label != null) label(m, o.label!!, Offset(c.x, c.y - r - 12f), text, 11f)

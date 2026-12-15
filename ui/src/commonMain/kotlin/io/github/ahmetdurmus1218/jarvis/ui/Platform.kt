@@ -85,6 +85,9 @@ interface PlatformBridge {
     /** Why Rick closed the last few times (crash, out of memory, ...), newest first; empty where unknown. */
     fun lastExits(): List<String> = emptyList()
 
+    /** Something the user should hear about once the model is chosen (D128: a smaller model after running out of memory). */
+    fun modelNotice(): String? = null
+
     /** Forgets the crash Rick recorded itself (the system's own list stays). */
     fun clearExits() {}
 
