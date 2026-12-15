@@ -333,6 +333,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Belge aramada Türkçe kelime kökleri (Zemberek, D122).
   - [x] Türkçe ses tanıma balbal-v2, sayılar rakamla (D123).
   - [x] Belgelerde anlamla arama, EmbeddingGemma 2 (D124).
-  - [ ] GitHub taramasından: balbal (Türkçe STT), EmbeddingGemma 2 (anlamsal arama), Smart Turn v3 (sözün bittiğini
+  - [x] GitHub taramasından: balbal (Türkçe STT), EmbeddingGemma 2 (anlamsal arama), Smart Turn v3 (sözün bittiğini
     anlama), Zemberek (deasciifier, kök bulma), LiteRT-LM 0.20, stable-diffusion.cpp yenilikleri (PC'de foto düzenleme).
-  - [ ] Güvenlik denetimi (Cloudflare security-audit yöntemi), doğrulanan açıklar testleriyle düzeltilir.
+  - [x] Güvenlik denetimi: yeni yüzeyler tek tek okundu; PowerShell tırnak kaçışı açığı bulundu, testiyle düzeltildi (D127).
+  - [x] Emülatör testi yeşil (balbal telefonda ilk kez denetlendi), v1.24.0 sürümü çıktı.
