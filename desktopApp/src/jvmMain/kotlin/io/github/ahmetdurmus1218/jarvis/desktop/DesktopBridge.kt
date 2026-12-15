@@ -60,7 +60,7 @@ class WindowsSapiSpeech : SpeechOutput {
             .redirectErrorStream(true)
             .start()
         current = p
-        p.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
+        p.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(io.github.ahmetdurmus1218.jarvis.core.tts.SpokenTurkish.of(text)) }
         p.inputStream.readBytes()
         p.waitFor()
         current = null

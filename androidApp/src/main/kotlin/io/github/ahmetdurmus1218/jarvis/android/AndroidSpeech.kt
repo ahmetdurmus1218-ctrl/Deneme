@@ -345,7 +345,7 @@ class AndroidSpeechOutput(context: Context) : SpeechOutput {
         val done = CompletableDeferred<Unit>()
         pending[id] = done
         val params = Bundle().apply { putString(TextToSpeech.Engine.KEY_FEATURE_EMBEDDED_SYNTHESIS, "true") }
-        if (tts.speak(text, TextToSpeech.QUEUE_ADD, params, id) != TextToSpeech.SUCCESS) {
+        if (tts.speak(io.github.ahmetdurmus1218.jarvis.core.tts.SpokenTurkish.of(text), TextToSpeech.QUEUE_ADD, params, id) != TextToSpeech.SUCCESS) {
             pending.remove(id)
             return
         }

@@ -31,7 +31,7 @@ class AndroidVoiceCloner(private val voice: LearnedVoice, private val installed:
         if (!voice.has()) return@withContext null
         val job = coroutineContext[Job]
         val samples = voice.speak(
-            text,
+            io.github.ahmetdurmus1218.jarvis.core.tts.SpokenTurkish.of(text),
             progress = { done, total -> progress("Öğrenilen sesle okunuyor… %${100 * done / maxOf(1, total)}") },
             stop = { job?.isActive == false },
         )

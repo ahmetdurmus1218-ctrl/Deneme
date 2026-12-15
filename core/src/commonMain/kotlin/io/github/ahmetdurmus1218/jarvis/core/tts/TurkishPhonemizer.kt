@@ -17,7 +17,7 @@ object TurkishPhonemizer {
 
     /** Sentences of phonemes; each becomes one row of sherpa-onnx's phoneme_codepoints. */
     fun sentences(text: String): List<String> =
-        splitSentences(TurkishNumberWords.spellOut(text)).map(::phonemizeSentence).filter { it.isNotBlank() }
+        splitSentences(SpokenTurkish.of(text)).map(::phonemizeSentence).filter { s -> s.any { it.isLetter() } }
 
     fun codepoints(text: String): Array<IntArray> =
         sentences(text).map { s -> s.toCodePointArray() }.toTypedArray()

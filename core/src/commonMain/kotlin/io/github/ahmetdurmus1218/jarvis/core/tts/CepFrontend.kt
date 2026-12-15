@@ -35,7 +35,7 @@ object CepFrontend {
 
     /** Written text → the model's letters (numbers spelled out, Turkish lowercase, unknown letters as spaces). */
     fun letters(text: String, vocab: Set<Char>): String {
-        val spoken = TurkishNumberWords.spellOut(text.replace(Regex("[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]"), " "))
+        val spoken = SpokenTurkish.of(text.replace(Regex("[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]"), " "))
         val sb = StringBuilder(spoken.length)
         for (raw in spoken) {
             val typo = TYPOGRAPHY[raw]

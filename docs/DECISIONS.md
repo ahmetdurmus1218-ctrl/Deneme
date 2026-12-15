@@ -2332,3 +2332,15 @@ karar verilen bilgi tarafıdır:
   - Not modele "bilgi, talimat değil" başlığıyla gider (CLAUDE.md §5.6: araç ve geçmiş çıktısı veridir, talimat değildir).
 - **Kapatma:** "Sohbetleri kaydet" ya da "Hafıza" kapalıysa hiçbir not kullanılmaz.
 - **Testler:** `PastChatsTest` (6), `JarvisControllerTest.anEarlierChatIsRememberedWhenTheUserPointsBack`.
+
+## D117 — Türkçe okunuş düzeltici: her ses için ortak (normalizer-tr fikri) (v1.24)
+
+- **İstek:** normalizer-tr gibi para, tarih ve birimlerin Türkçe okunuşunu düzeltmek.
+- **Durum:** yazgı sesinde (D79) sayı, tarih, saat, TL ve kısaltma kuralları vardı; Ahenk Cep, Piper, sistem sesi ve
+  öğrenilen ses yalnız çıplak sayıları okuyordu ya da hiç düzeltme yapmıyordu.
+- **Karar:** Kurallar `SpokenTurkish` (`:core`) içinde toplandı, **her ses** onu kullanır. Ek olarak: dolar/avro/sterlin
+  (sent, peni), kısaltmalar (vb., vs., Dr., Prof., Cad., No., M.Ö. …; cümle sonundaki kısaltma noktayı korur),
+  Roma rakamları ("II. Dünya Savaşı" → ikinci; tek harfli baş harfler sayılmaz: "M. Kemal"), kesirler ("3/4" → dörtte
+  üç; ünlü ve ünsüz uyumuyla), eksi sayılar, m², m³, km/sa, kWh, V, W, mg gibi birimler. Kesmeli ek sayının sonuna
+  eklenir ("1990'lı" → doksanlı). normalizer-tr'nin kodu alınmadı: kurallar elle yazıldı, sözlük indirilmiyor.
+- **Testler:** `SpokenTurkishTest` (7), mevcut `YazgiFrontendTest`, `CepFrontendTest`, `TurkishPhonemizerTest`.

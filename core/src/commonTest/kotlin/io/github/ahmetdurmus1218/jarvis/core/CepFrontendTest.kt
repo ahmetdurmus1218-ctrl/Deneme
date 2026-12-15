@@ -17,7 +17,7 @@ class CepFrontendTest {
         assertEquals("ıstanbul'da iki bin yirmi altı.", CepFrontend.letters("ISTANBUL'da 2026.", letters))
         assertEquals("izmir", CepFrontend.letters("İzmir", letters))
         assertEquals("cafe ve naive", CepFrontend.letters("Café ve naïve", letters))
-        assertEquals("ücret bin iki yüz elli tl", CepFrontend.letters("Ücret 1.250 TL", letters))
+        assertEquals("ücret bin iki yüz elli lira", CepFrontend.letters("Ücret 1.250 TL", letters))
         // Emoji and other symbols become spaces, then collapse.
         assertEquals("merhaba dünya", CepFrontend.letters("Merhaba 🙂   dünya", letters))
         assertEquals("\"tamam\" - dedi...", CepFrontend.letters("“Tamam” — dedi…", letters))
