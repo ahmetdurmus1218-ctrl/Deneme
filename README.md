@@ -127,6 +127,13 @@ internete çıkan o uygulamadır, Rick değil, ve Ağ sekmesine yazılır. "İnt
 sorudan sonra "online ol, bak" derseniz Rick parmak izi/PIN ile onay isteyip Wikipedia'da kendisi bakar (bunun
 için `rick-kapi.apk` kurulu olmalı; yoksa Rick bunu söyler ve tarayıcıda açmayı teklif eder).
 
+**Sesinizi öğrenme (izninizle):** bir ses kaydı (en az 4 saniye konuşma; en iyisi 10 saniye, sessiz bir odada) ekleyip
+"bu sesi klonla" ya da "sesimi öğren" deyin. Rick önce **"Bu ses sizin mi, ya da sahibinin izni var mı?"** diye sorar;
+"evet" demeden hiçbir şey öğrenmez. İlk seferde ses öğrenme modelini (~1 GB, onaylı indirme) ister. Sonra
+"sesimle oku: …" ya da bir belge ekleyip "öğrendiğin sesle oku" derseniz o sesle okur ve WAV dosyası yapar. Öğrenilen
+ses cihazda şifreli durur, kaydın kendisi saklanmaz; "öğrendiğin sesi unut" deyince silinir. Her dosyaya "Yapay ses"
+notu yazılır. Başkasının sesini izni olmadan kullanmayın.
+
 ## 4. Modelleri tekrar indirmemek
 
 Rick bir dosyayı indirmeden önce **bu cihazda zaten var mı** diye bakar. Varsa ve SHA-256 özeti kilit listesiyle
@@ -432,6 +439,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Pyodide 314.0.8 (Atölye'de Python; uygulamanın içinde gelir) | `pyodide/pyodide` GitHub Releases, SHA-256 kilitli | MPL-2.0 (CPython: PSF lisansı) |
 | MediaPipe el/yüz modelleri (hand_landmarker, BlazeFace) | Google (`storage.googleapis.com/mediapipe-models`) | Apache-2.0 |
 | Görme eklentileri (mmproj GGUF) | `unsloth` / `ggml-org` | Apache-2.0 |
+| Chatterbox çok dilli (ses öğrenme; ONNX, 4-bit dil modeli) | `onnx-community/chatterbox-multilingual-ONNX` (aslı Resemble AI `chatterbox`), revizyon `452d3f43` | MIT. Öğrenilen sesle yapılan her dosyaya "Yapay ses" notu yazılır. |
 
 Kesin sürümler, adresler ve SHA-256 özetleri: [`models.lock.json`](models.lock.json).
 

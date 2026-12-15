@@ -49,6 +49,9 @@ interface PlatformBridge {
     /** Making files from a file the user gives: sound, MP4, subtitles, slides, dubs (D100); null where there is none. */
     val fileWorks: FileWorks? get() = null
 
+    /** Voice cloning (D109); null where the device has none. */
+    val voiceCloner: VoiceCloner? get() = null
+
     /** A clip as a file to keep: the phone writes an MP4, the PC a Motion-JPEG AVI. Returns (extension, mime, bytes). */
     suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =
         runCatching { Triple("avi", "video/x-msvideo", io.github.ahmetdurmus1218.jarvis.core.studio.MjpegAvi.write(jpegFrames, width, height, fps)) }.getOrNull()

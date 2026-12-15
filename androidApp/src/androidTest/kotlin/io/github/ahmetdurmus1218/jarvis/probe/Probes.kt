@@ -56,6 +56,7 @@ class Probes : Instrumentation() {
                 "yazgi" -> yazgi(out)
                 "files" -> files(out)
                 "app" -> app(out)
+                "onnx" -> onnx(out)
                 else -> error("unknown probe $probe")
             }
         } catch (t: Throwable) {
@@ -155,6 +156,27 @@ class Probes : Instrumentation() {
         out.putString("same_key", (sa.isNotEmpty() && sa == sb).toString())
         sa.isNotEmpty() && sa == sb && ia.packageName == io.github.ahmetdurmus1218.jarvis.packager.AppPackager.packageNameFor("probe-app") &&
             ia.requestedPermissions.isNullOrEmpty()
+    }
+
+    /**
+     * D109: the official ONNX Runtime (1.32, pictures and voice cloning) and sherpa-onnx's own renamed copy
+     * (speech) load in one process, and ONNX Runtime runs.
+     */
+    private fun onnx(out: Bundle): Boolean {
+        val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+        out.putString("ort", env.version)
+        System.loadLibrary("sherpa-onnx-jni")
+        val sum = ai.onnxruntime.OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(floatArrayOf(1f, 2f, 3f)), longArrayOf(3)).use { t ->
+            val b = t.floatBuffer
+            (0 until b.remaining()).sumOf { b.get(it).toDouble() }
+        }
+        out.putString("sum", sum.toString())
+        // The voice model's own text side, on the phone: the golden ids from the reference tokenizer.
+        val text = io.github.ahmetdurmus1218.jarvis.voiceclone.ChatterboxText(context.assets.open("chatterbox-tokenizer.json").use { it.readBytes().decodeToString() })
+        val ids = text.ids("Merhaba efendim, Jarvis hazır.").toList()
+        out.putString("ids", ids.take(12).joinToString(","))
+        return env.version.startsWith("1.32") && sum == 6.0 &&
+            ids.take(12) == listOf(6563L, 255L, 712L, 26L, 44L, 102L, 15L, 14L, 2L, 18L, 19L, 204L)
     }
 
     private fun files(out: Bundle): Boolean = runBlocking {

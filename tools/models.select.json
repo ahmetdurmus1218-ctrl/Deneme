@@ -920,6 +920,170 @@
         "repo": "OzzyGT/taew2_1",
         "file": "taew2_1.safetensors"
       }
+    },
+    {
+      "id": "voice-clone-encoder",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses kodlayıcı",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/speech_encoder.onnx"
+      },
+      "about": "Chatterbox çok dilli (Resemble AI, MIT): kısa bir kayıttan bir sesi öğrenir ve yazıyı o sesle Türkçe okur. Yalnızca sizin ya da izni olan birinin sesi için. Sesler cihazdan çıkmaz. Dokuz dosya birlikte iner (yaklaşık 1,6 GB)."
+    },
+    {
+      "id": "voice-clone-encoder-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses kodlayıcı (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/speech_encoder.onnx_data"
+      }
+    },
+    {
+      "id": "voice-clone-embed",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: metin gömme",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/embed_tokens.onnx"
+      }
+    },
+    {
+      "id": "voice-clone-embed-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: metin gömme (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/embed_tokens.onnx_data"
+      }
+    },
+    {
+      "id": "voice-clone-lm",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: konuşma modeli (4-bit)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/language_model_q4.onnx"
+      }
+    },
+    {
+      "id": "voice-clone-lm-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: konuşma modeli (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/language_model_q4.onnx_data"
+      }
+    },
+    {
+      "id": "voice-clone-decoder",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses üretici",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/conditional_decoder.onnx"
+      }
+    },
+    {
+      "id": "voice-clone-decoder-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses üretici (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "onnx/conditional_decoder.onnx_data"
+      }
+    },
+    {
+      "id": "voice-clone-tokenizer",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: sözlük",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "source": {
+        "type": "hf",
+        "repo": "onnx-community/chatterbox-multilingual-ONNX",
+        "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+        "file": "tokenizer.json",
+        "saveAs": "chatterbox-tokenizer.json"
+      }
     }
   ]
 }

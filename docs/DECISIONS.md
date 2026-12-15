@@ -2132,3 +2132,41 @@ GitHub bağlantısını (v1.22, henüz yok) ve internet gerektirirdi. Bunun yeri
   "Program çalışıyor: 42" görür, INTERNET izni olmadığını denetler. Windows testi kısayolun Başlat menüsünde
   oluştuğunu denetler.
 
+
+## D109 — Ses klonlama: Chatterbox çok dilli (ONNX), izinle, telefonda ve PC'de (v1.23.0)
+
+İstek (D99): "sesimi öğren, yazdıklarımı benim sesimle oku". Kural: yalnızca kullanıcının ya da izni olan birinin
+sesi.
+
+- **Model:** `onnx-community/chatterbox-multilingual-ONNX` (Resemble AI'ın Chatterbox çok dilli modeli, MIT;
+  revizyon `452d3f4`). Türkçe dahil 23 dil. Yalnız ONNX dosyaları (ağırlık + çizge) ve `tokenizer.json`; Python ya
+  da pickle yok. Dört parça: ses kodlayıcı (591 MB), metin gömme (68 MB), 0,5B konuşma modeli (4-bit, 354 MB),
+  ses üretici (534 MB). Toplam ~1,6 GB, dokuz dosya `models.lock.json` içinde SHA-256 ile kilitli (grup
+  `voice-clone`). İndirilen dosyaların özetleri Hugging Face'teki LFS özetleriyle burada da karşılaştırıldı.
+- **`.onnx_data`:** ONNX'in büyük modellerde ağırlıkları yanına ayrı dosya olarak koyduğu biçim (yalnız ham tensör
+  baytları, kod yok). Kapı'nın uzantı listesine eklendi; kilit denetimi bu dosyanın yanında kilitli `.onnx`'i
+  olmasını şart koşuyor.
+- **Motor (`:voiceclone`, düz JVM, telefon ve PC ortak):**
+  - Metin tarafı Kotlin'de: eğitimdeki temizlik (noktalama, küçük harf, NFKD, `[tr]` etiketi) ve `tokenizer.json`
+    (eklenmiş belirteçler, `[SPACE]`, BPE). Hugging Face'in başvuru tokenizer'ıyla 6 Türkçe örnekte birebir aynı.
+  - Ses öğrenme: kaydın en çok konuşma olan 10 saniyesi seçilir, ses kodlayıcı bir kez çalışır. Saklanan yalnız
+    modelin sesten tuttuğu (~250 KB), cihazın anahtarıyla şifreli (telefonda Keystore, PC'de DPAPI). Kayıt saklanmaz.
+  - Konuşma: cümlelere bölünür; konuşma modeli anahtar/değer önbelleğiyle belirteç belirteç (açgözlü, tekrar
+    cezası 1,2: dışa aktaranın başvuru betiği gibi), sonra ses üretici 24 kHz ses yapar. Parçalar sırayla açılıp
+    kapanır; telefon dördünü birden bellekte tutmaz.
+- **ONNX Runtime 1.32.0 (1.28.0'dan):** 1.28–1.31 ses üreticiyi açarken ~50 saniye bekliyor (1395 dış ağırlık);
+  1.32 ~5 saniyede açıyor (Python'da 1.28/1.29/1.30/1.31/1.32 tek tek ölçüldü). Telefonda sherpa-onnx'in kendi
+  kopyası zaten ayrı adla duruyor (D69). PC'de Windows'ta iki `onnxruntime.dll` aynı süreçte: Rick açılırken önce
+  ONNX Runtime yüklenir, böylece Java köprüsü doğru kopyaya bağlanır; yeni sürüm sherpa'nın eski API isteğine de
+  cevap verir. Bunu PC testi (Windows CI'da da) ve emülatör denemesi (`onnx`) denetliyor.
+- **İzin kuralı:** "Bu sesi Rick'e öğret" denince Rick önce sorar: "Bu kayıttaki ses sizin mi, ya da sahibi izin
+  verdi mi?" Açık bir "evet" (benim sesim / izni var) gelmeden öğrenmez; "hayır" ya da başka bir cümle kaydı bırakır.
+  Yapılan her WAV'ın başlığında "Yapay ses: Rick ile, sesin sahibinin izniyle klonlandı" notu var. Chatterbox'ın
+  Python'daki görünmez filigranı (Perth) ONNX'te yok; bu not onun yerine dürüst bir işaret. "Öğrendiğin sesi unut"
+  sesi siler.
+- **Kullanım:** ses kaydı ver → "bu sesi Rick'e öğret" → izin → örnek WAV. Belge ver → "benim sesimle oku" → WAV.
+  Sohbette "benim sesimle oku: …" → WAV. Model kurulu değilse sohbetin altında indirme düğmesi çıkar (onaylı).
+- **Hız (bu makinede, 4 çekirdek):** öğrenme 1,5 s; 5,7 saniyelik iki cümle 20 s (konuşma modeli ~45 belirteç/s,
+  gerçek zamandan hızlı; ses üretici yavaş). Telefonda birkaç kat yavaş beklenir; bu yüzden canlı sohbet sesi
+  değil, dosya yapar. Whisper small çıkan sesi "Merhaba efendim, Rick hazır. Bugün hava çok güzel…" ve
+  "Merhaba, bu bir deneme." diye doğru duydu.

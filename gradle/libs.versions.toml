@@ -32,9 +32,10 @@ camerax = "1.6.2"
 mediapipe-tasks = "1.2.1"
 # GitHub release asset of k2-fsa/sherpa-onnx (not on Maven); SHA-256 pinned in androidApp/build.gradle.kts
 sherpa-onnx = "2.0.1"
-# Maven Central, checked 2026-12-11: the Studio's picture model (D69). 1.28.0 on purpose: sherpa-onnx 2.0.1
-# ships its own libonnxruntime 1.28.2, and both must share one native library (same C API version).
-onnxruntime = "1.28.0"
+# Maven Central, checked 2026-12-15: the Studio's picture model (D69) and voice cloning (D109). 1.32.0 because
+# 1.28-1.31 take ~50 s to open the voice decoder (1395 external weights); 1.32 takes ~5 s. sherpa-onnx keeps
+# its own 1.28.2 copy: renamed on the phone (D69), and on the PC ONNX Runtime is loaded first so both work.
+onnxruntime = "1.32.0"
 android-compileSdk = "37"
 android-targetSdk = "37"
 android-minSdk = "31"

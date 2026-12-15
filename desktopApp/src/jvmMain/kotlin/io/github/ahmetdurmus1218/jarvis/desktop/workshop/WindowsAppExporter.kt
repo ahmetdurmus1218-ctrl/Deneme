@@ -40,6 +40,10 @@ class WindowsAppExporter(private val root: File, private val windows: Boolean = 
         }
     }
 
+    /** What PowerShell said when the last shortcut failed (for the log and the tests). */
+    @Volatile var lastError: String? = null
+        private set
+
     /** Desktop and Start menu shortcuts, made with Windows' own shell object; the paths go in as variables. */
     private fun shortcuts(name: String, page: File): Boolean {
         val edge = listOfNotNull(System.getenv("ProgramFiles(x86)"), System.getenv("ProgramFiles"))
@@ -63,7 +67,10 @@ class WindowsAppExporter(private val root: File, private val windows: Boolean = 
             }
         """.trimIndent()
         return runCatching {
-            val pb = ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true)
+            // -EncodedCommand (UTF-16LE, Base64): no quoting, and "Programları" survives any code page.
+            val encoded = java.util.Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
+            val pb = ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded)
+                .redirectErrorStream(true)
             pb.environment().apply {
                 put("RICK_APP_NAME", name); put("RICK_APP_TARGET", target); put("RICK_APP_ARGS", args)
                 put("RICK_APP_DIR", page.parentFile.path); put("RICK_APP_ICON", icon)
@@ -72,7 +79,10 @@ class WindowsAppExporter(private val root: File, private val windows: Boolean = 
             val log = p.inputStream.bufferedReader().readText()
             val done = p.waitFor(60, TimeUnit.SECONDS)
             if (!done) p.destroyForcibly()
-            if (!done || p.exitValue() != 0) System.err.println("Rick app shortcut failed: $log")
+            if (!done || p.exitValue() != 0) {
+                lastError = log.takeLast(600)
+                System.err.println("Rick app shortcut failed: $log")
+            }
             done && p.exitValue() == 0
         }.getOrDefault(false)
     }

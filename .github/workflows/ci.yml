@@ -87,7 +87,7 @@ jobs:
         env:
           JARVIS_WHISPER_DIR: ${{ runner.temp }}/whisper
           JARVIS_PIPER_ARCHIVE: ${{ runner.temp }}/whisper/vits-piper-tr_TR-dfki-medium.tar.bz2
-        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest :desktopApp:jvmTest :gate:testDebugUnitTest :packager:test
+        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest :desktopApp:jvmTest :gate:testDebugUnitTest :packager:test :voiceclone:test
       - name: Desktop UI walkthrough (text of every screen)
         if: always()
         run: |

@@ -252,6 +252,17 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         }
     }
     override val cipher = DesktopCipher(File(root, "app/key.dpapi"))
+    /** Voice cloning (D109): the learned voice is sealed with the same key as the rest of Rick's data. */
+    override val voiceCloner: io.github.ahmetdurmus1218.jarvis.ui.VoiceCloner = io.github.ahmetdurmus1218.jarvis.desktop.voice.DesktopVoiceCloner(
+        io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice(
+            File(root, "models"), File(root, "app/learned-voice.bin"), seal = { cipher.encrypt(it) }, open = { cipher.decrypt(it) },
+            log = { println("RickClone $it") },
+        ),
+    ) {
+        io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled.forPlatform(io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP)
+            .filter { it.group == io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice.GROUP }
+            .let { items -> items.isNotEmpty() && items.all(models::isInstalled) }
+    }
     override fun memoryUsedMb(): Long = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1_048_576 }
     /** Piper (the same Turkish voice as the phone) once installed; Windows SAPI tr-TR until then. */
     override val speechOutput: SpeechOutput = io.github.ahmetdurmus1218.jarvis.desktop.tts.DesktopPiperSpeech(

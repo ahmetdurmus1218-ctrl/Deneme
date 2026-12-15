@@ -224,6 +224,7 @@ tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("bui
 dependencies {
     implementation(project(":ui"))
     implementation(project(":packager"))
+    implementation(project(":voiceclone"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)

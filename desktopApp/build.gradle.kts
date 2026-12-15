@@ -77,8 +77,9 @@ kotlin {
             implementation(libs.pdfbox.desktop)
             implementation(libs.commons.compress)
             implementation(libs.webview)
-            // The Studio's picture model (D69).
+            // The Studio's picture model (D69) and voice cloning (D109).
             implementation(libs.onnxruntime.jvm)
+            implementation(project(":voiceclone"))
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

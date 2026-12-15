@@ -50,7 +50,7 @@ class DesktopFileWorks(
     }
 
     override fun can(job: Job): Boolean = when (job) {
-        Job.CloneVoice, Job.LipSync -> false
+        Job.CloneVoice, Job.ReadInLearnedVoice, Job.LipSync -> false
         Job.Summarize, Job.Describe, is Job.Translate, Job.LabResults -> true
         else -> ready()
     }
@@ -134,6 +134,12 @@ class DesktopFileWorks(
     override suspend fun saveText(name: String, text: String): MadeFile = withContext(Dispatchers.IO) {
         val out = fresh(name, null)
         out.writeText(text)
+        made(out)
+    }
+
+    override suspend fun saveBytes(name: String, bytes: ByteArray, mime: String): MadeFile = withContext(Dispatchers.IO) {
+        val out = fresh(name, null)
+        out.writeBytes(bytes)
         made(out)
     }
 

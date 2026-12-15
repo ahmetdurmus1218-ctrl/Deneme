@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T10:12:24Z",
+  "generatedAt": "2026-12-15T04:05:17Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -956,6 +956,178 @@
       "sha256": "04766eac0221b5390b985ae3fdcca652cbb4b1e8b82b28ea7ff89dfad1b1a93f",
       "revision": "4f23bfa06fbb9bc3331d70db8c1dfc5eb2cd1441",
       "origin": "hf:OzzyGT/taew2_1@4f23bfa06fbb9bc3331d70db8c1dfc5eb2cd1441/taew2_1.safetensors",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-encoder",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses kodlayıcı",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "about": "Chatterbox çok dilli (Resemble AI, MIT): kısa bir kayıttan bir sesi öğrenir ve yazıyı o sesle Türkçe okur. Yalnızca sizin ya da izni olan birinin sesi için. Sesler cihazdan çıkmaz. Dokuz dosya birlikte iner (yaklaşık 1,6 GB).",
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/speech_encoder.onnx",
+      "fileName": "speech_encoder.onnx",
+      "size": 1184608,
+      "sha256": "8f1c8a0f89b77bf9cd5dd8f2e034eb2c79dc00fe70d41196b28c257643b00ccb",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/speech_encoder.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-encoder-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses kodlayıcı (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/speech_encoder.onnx_data",
+      "fileName": "speech_encoder.onnx_data",
+      "size": 591274880,
+      "sha256": "92f8f290fc9720e169bc2412c507209e20b03f6564bc3243739e25c56f7dfb8f",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/speech_encoder.onnx_data",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-embed",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: metin gömme",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/embed_tokens.onnx",
+      "fileName": "embed_tokens.onnx",
+      "size": 13286,
+      "sha256": "f785819ca4f6271262d5bb8971d62796c3a909e3b031982c113dbe83a4c3b854",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/embed_tokens.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-embed-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: metin gömme (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/embed_tokens.onnx_data",
+      "fileName": "embed_tokens.onnx_data",
+      "size": 68390912,
+      "sha256": "2a15f7dd73b2ee47f6edf87740324011594b5a528ed6471ae55e327ed6cad68c",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/embed_tokens.onnx_data",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-lm",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: konuşma modeli (4-bit)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/language_model_q4.onnx",
+      "fileName": "language_model_q4.onnx",
+      "size": 227911,
+      "sha256": "7f8cdca83b2493536cbf3acf421199808a3d68736f55f4eabd20ef8a99da4313",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/language_model_q4.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-lm-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: konuşma modeli (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/language_model_q4.onnx_data",
+      "fileName": "language_model_q4.onnx_data",
+      "size": 353621248,
+      "sha256": "e79ab8784122a501718868b9631ff46e151c552d9b24e50f25d721f375e3526c",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/language_model_q4.onnx_data",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-decoder",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses üretici",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/conditional_decoder.onnx",
+      "fileName": "conditional_decoder.onnx",
+      "size": 6350448,
+      "sha256": "1656d0d31332bae1854839959a3139300ebb67c178651dfa3f8c5fbfa5351351",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/conditional_decoder.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-decoder-data",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: ses üretici (ağırlıklar)",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/conditional_decoder.onnx_data",
+      "fileName": "conditional_decoder.onnx_data",
+      "size": 533970816,
+      "sha256": "51d58345a272747665ec9d5bb61e01835258a940e321a288582ac4c18cf01b5a",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/onnx/conditional_decoder.onnx_data",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "voice-clone-tokenizer",
+      "kind": "voice",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Ses klonlama: sözlük",
+      "group": "voice-clone",
+      "license": "mit",
+      "minRamGb": 6,
+      "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/tokenizer.json",
+      "fileName": "chatterbox-tokenizer.json",
+      "size": 71798,
+      "sha256": "29d48c4a178f6af3ad5130097c34744639e9294847b38a7b912c8c68027cb819",
+      "revision": "452d3f434aa592098f1eedac9099f33642ab2da5",
+      "origin": "hf:onnx-community/chatterbox-multilingual-ONNX@452d3f434aa592098f1eedac9099f33642ab2da5/tokenizer.json",
       "host": "huggingface.co"
     }
   ]

@@ -26,6 +26,8 @@ object FileTasks {
         data object Slides : Job("Slayt videosu yap")
         data object Intro : Job("İntro videosu yap")
         data object CloneVoice : Job("Bu sesi Rick'e öğret (klon)")
+        /** A document read aloud in the voice Rick learned (D109), as a WAV file. */
+        data object ReadInLearnedVoice : Job("Öğrenilen sesle oku")
         data object LipSync : Job("Dudakları yeni sese uydur")
         data object Describe : Job("Ne olduğunu anlat")
         /** A lab report (PDF, text or a photo of it): results drawn against their ranges and explained (D101). */
@@ -59,8 +61,8 @@ object FileTasks {
         )
         Kind.AUDIO -> listOf(Job.Summarize, Job.Subtitles, Job.ExtractAudio(AudioFormat.MP3), Job.Dub(true), Job.Dub(false), Job.CloneVoice, Job.ToMp4)
         Kind.IMAGE -> listOf(Job.Describe, Job.LabResults, Job.Intro, Job.Slides)
-        Kind.DOCUMENT -> listOf(Job.Summarize, Job.LabResults, Job.Slides, Job.Intro, Job.Translate(true), Job.Translate(false))
-        Kind.SUBTITLE -> listOf(Job.Translate(true), Job.Translate(false), Job.Summarize)
+        Kind.DOCUMENT -> listOf(Job.Summarize, Job.LabResults, Job.Slides, Job.Intro, Job.Translate(true), Job.Translate(false), Job.ReadInLearnedVoice)
+        Kind.SUBTITLE -> listOf(Job.Translate(true), Job.Translate(false), Job.Summarize, Job.ReadInLearnedVoice)
         Kind.OTHER -> listOf(Job.Describe)
     }
 
@@ -91,6 +93,8 @@ object FileTasks {
             has("dudak", "lip sync", "lipsync") -> Job.LipSync
             has("tahlil", "kan sonuc", "kan degerler", "test sonuc", "laboratuvar", "degerlerim", "sonuclarimi", "sonuclari yorumla") &&
                 (kind == Kind.DOCUMENT || kind == Kind.IMAGE) -> Job.LabResults
+            has("sesimle", "klon sesle", "klon sesimle", "ogrendigin sesle", "ogrendigin sesimle") && (kind == Kind.DOCUMENT || kind == Kind.SUBTITLE) ->
+                Job.ReadInLearnedVoice
             has("klon", "sesimi ogren", "bu sesi ogren", "sesini ogren", "bu sesle konus", "bu sesle oku") -> Job.CloneVoice
             has("altyazi", " srt", "subtitle") && has("gom", "yaz ", "videoya", "ekle", "bas ", "yak ") && kind == Kind.VIDEO -> Job.BurnSubtitles
             has("altyazi", " srt", "subtitle") && kind != Kind.SUBTITLE -> Job.Subtitles

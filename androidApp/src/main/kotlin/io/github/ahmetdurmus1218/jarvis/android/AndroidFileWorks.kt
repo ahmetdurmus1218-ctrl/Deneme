@@ -326,6 +326,16 @@ class AndroidFileWorks(
         }
     }
 
+    override suspend fun saveBytes(name: String, bytes: ByteArray, mime: String): MadeFile = withContext(Dispatchers.IO) {
+        val f = work(name.substringAfterLast('.', "bin"))
+        try {
+            f.writeBytes(bytes)
+            publish(f, name, mime)
+        } finally {
+            f.delete()
+        }
+    }
+
     override fun show(made: MadeFile): Boolean {
         val uri = this.made[made.where] ?: return false
         return runCatching {

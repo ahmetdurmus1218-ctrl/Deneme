@@ -189,6 +189,18 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         }
     }
     override val cipher = KeystoreCipher()
+    /** Voice cloning (D109): the learned voice is sealed with the Keystore key, the model is in models/. */
+    override val voiceCloner: io.github.ahmetdurmus1218.jarvis.ui.VoiceCloner = AndroidVoiceCloner(
+        io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice(
+            java.io.File(app.filesDir, "models"), java.io.File(app.noBackupFilesDir, "learned-voice.bin"),
+            seal = { cipher.encrypt(it) }, open = { cipher.decrypt(it) },
+            log = { android.util.Log.i("RickClone", it) },
+        ),
+    ) {
+        io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled.forPlatform(io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID)
+            .filter { it.group == io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice.GROUP }
+            .let { items -> items.isNotEmpty() && items.all(models::isInstalled) }
+    }
     override fun batteryPercent(): Int? =
         (app.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
     override fun lastExits(): List<String> = ExitLog.entries(app)

@@ -303,7 +303,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Galeri ve kullanıcı onayı (bölüm 10): kullanıcı 2026-12-14'te hepsini onayladı; v1.21 ile birlikte v1.22.0 olarak yayınlandı.
 
 - [ ] **v1.23 — sonraki adımlar (v1.22'den taşındı)**
-  - [ ] Ses klonlama (Chatterbox, izin kuralıyla) — şimdilik gereken modeli söyler.
+  - [x] Ses klonlama (Chatterbox çok dilli ONNX, izin kuralıyla; telefonda ve PC'de, D109): ses öğren, belgeyi ya da
+    yazılanı öğrenilen sesle WAV yap, unut. ONNX Runtime 1.32'ye geçildi.
   - [ ] Dudak senkronu (Wav2Lip, PC) — şimdilik gereken modeli söyler.
   - [ ] Müzik (ACE-Step, yalnız ONNX / GGUF).
   - [x] Programdan APK (telefonda yapılır, imzalı) ve Windows uygulaması (PC, kısayolla; MSI yerine, D108).

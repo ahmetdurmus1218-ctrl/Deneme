@@ -56,6 +56,10 @@ interface FileWorks {
     /** A text file (an .srt) next to the other made files. */
     suspend fun saveText(name: String, text: String): MadeFile
 
+    /** Any made file (a WAV in a learned voice) next to the other made files. */
+    suspend fun saveBytes(name: String, bytes: ByteArray, mime: String): MadeFile =
+        throw UnsupportedOperationException("saveBytes")
+
     /** Opens the folder that holds [made] (PC) or the file itself (phone); false if it cannot. */
     fun show(made: MadeFile): Boolean = false
 

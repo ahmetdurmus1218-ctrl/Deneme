@@ -24,6 +24,8 @@ class FileDesk(
     private val phone: Boolean,
     /** The seeing model: (picture, prompt) → text; null when none is installed. */
     private val see: suspend (ByteArray, String) -> String? = { _, _ -> null },
+    /** Voice cloning (D109); null where the device has none. */
+    private val cloner: VoiceCloner? = null,
 ) {
     sealed interface Outcome {
         /** A new file; [say] is what Rick says, [detail] what the card shows under it. */
@@ -34,13 +36,22 @@ class FileDesk(
         data class AskModel(val question: String) : Outcome
         /** What it would take; nothing was made. */
         data class Needs(val say: String) : Outcome
+        /** A model must be downloaded first ([group] in the lock file); [say] explains it. */
+        data class NeedsModel(val say: String, val group: String) : Outcome
+        /** Rick asks before going on ([say] is the question); the same job runs again with consent. */
+        data class Consent(val say: String) : Outcome
         /** Lab results read from the file; [evidence] is the text they were read from (D101). */
         data class Labs(val values: List<io.github.ahmetdurmus1218.jarvis.core.health.LabValue>, val evidence: String, val source: String) : Outcome
     }
 
     private val textLimit get() = if (phone) 8_000 else 16_000
 
-    suspend fun run(file: GivenFile, job: Job, progress: (String) -> Unit): Outcome {
+    suspend fun run(file: GivenFile, job: Job, progress: (String) -> Unit): Outcome = run(file, job, consent = false, progress)
+
+    /** [consent]: the user said the recording's voice is theirs or its owner allowed it (D109). */
+    suspend fun run(file: GivenFile, job: Job, consent: Boolean, progress: (String) -> Unit): Outcome {
+        if (job == Job.CloneVoice) return cloneVoice(file, consent, progress)
+        if (job == Job.ReadInLearnedVoice) return readInLearnedVoice(file, progress)
         if (!works.can(job)) return Outcome.Needs(needs(job))
         return when (job) {
             Job.Describe -> when (file.kind) {
@@ -77,7 +88,7 @@ class FileDesk(
             is Job.Translate -> translate(file, job.toTurkish, progress)
             is Job.Dub -> dub(file, job.toTurkish, progress)
             Job.Slides, Job.Intro -> slides(file, intro = job == Job.Intro, progress)
-            Job.CloneVoice, Job.LipSync -> Outcome.Needs(needs(job))
+            Job.CloneVoice, Job.ReadInLearnedVoice, Job.LipSync -> Outcome.Needs(needs(job))
             Job.LabResults -> labs(file, progress)
         }
     }
@@ -215,6 +226,63 @@ class FileDesk(
         )
     }
 
+    // ---- A learned voice (D109) ----
+
+    private suspend fun cloneVoice(file: GivenFile, consent: Boolean, progress: (String) -> Unit): Outcome {
+        val c = cloner ?: return Outcome.Needs(needs(Job.CloneVoice))
+        if (file.kind != Kind.AUDIO && file.kind != Kind.VIDEO) return Outcome.Needs("Ses öğrenmek için bir ses kaydı ya da video verin.")
+        if (!c.ready()) return Outcome.NeedsModel(CLONE_MODEL, c.group)
+        if (!consent) return Outcome.Consent(io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.QUESTION)
+        progress("Kayıt okunuyor…")
+        val wav = if (file.name.lowercase().endsWith(".wav")) works.bytes(file, 64L shl 20) else null
+        val clip = works.read(file, 120)
+        val samples = clip?.audio ?: FloatArray(0)
+        if (wav == null && samples.isEmpty()) return Outcome.Needs("Bu dosyada ses bulamadım.")
+        progress("Ses öğreniliyor…")
+        val seconds = c.learn(wav, samples, progress)
+            ?: return Outcome.Needs("Bu kayıtta yeterince konuşma yok. Tek kişinin en az 5–10 saniye konuştuğu, gürültüsüz bir kayıt verin.")
+        progress("Örnek cümle bu sesle okunuyor…")
+        val sample = c.speak(io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.SAMPLE, progress)
+        val made = sample?.let { works.saveBytes(FileWorks.outName(file.name, "ogrenilen-ses", "wav"), c.wav(it), "audio/wav") }
+        return Outcome.Made(
+            listOfNotNull(made),
+            "Sesi öğrendim (${seconds.toInt()} saniyelik konuşmadan). Örnek: ${made?.name ?: "yapılamadı"}.",
+            listOfNotNull(
+                made?.where,
+                "Bundan sonra: bir belge verip \"benim sesimle oku\" deyin, ya da \"benim sesimle oku: …\" diye yazın. " +
+                    "Yapılan sesler dosyanın içinde \"Rick ile yapay ses\" diye işaretlidir. \"Öğrendiğin sesi unut\" derseniz silerim.",
+            ).joinToString("\n"),
+        )
+    }
+
+    private suspend fun readInLearnedVoice(file: GivenFile, progress: (String) -> Unit): Outcome {
+        val c = cloner ?: return Outcome.Needs(needs(Job.CloneVoice))
+        if (!c.ready()) return Outcome.NeedsModel(CLONE_MODEL, c.group)
+        if (!c.hasVoice()) return Outcome.Needs(NO_VOICE)
+        progress("Okuyorum…")
+        val text = documentText(file) ?: return Outcome.Needs("Bu dosyadan yazı okuyamadım.")
+        val cut = text.length > READ_LIMIT
+        val sound = c.speak(text.take(READ_LIMIT), progress) ?: return Outcome.Needs(NO_VOICE)
+        val made = works.saveBytes(FileWorks.outName(file.name, "sesli", "wav"), c.wav(sound), "audio/wav")
+        val minutes = sound.samples.size / sound.rate / 60.0
+        return Outcome.Made(
+            listOf(made), "Öğrenilen sesle okundu: ${made.name}.",
+            made.where + (if (cut) "\n(İlk ${READ_LIMIT / 1000} bin karakter okundu.)" else "") +
+                "\nSüre: " + (if (minutes >= 1) "${minutes.toInt()} dk" else "${(minutes * 60).toInt()} sn"),
+        )
+    }
+
+    /** Words typed or said in the chat ("benim sesimle oku: …"), as a WAV. */
+    suspend fun sayInLearnedVoice(words: String, progress: (String) -> Unit): Outcome {
+        val c = cloner ?: return Outcome.Needs(needs(Job.CloneVoice))
+        if (!c.ready()) return Outcome.NeedsModel(CLONE_MODEL, c.group)
+        if (!c.hasVoice()) return Outcome.Needs(NO_VOICE)
+        val sound = c.speak(words.take(READ_LIMIT), progress) ?: return Outcome.Needs(NO_VOICE)
+        val name = words.take(24).replace(Regex("[^\\p{L}\\p{N} ]"), "").trim().ifEmpty { "rick" } + ".wav"
+        val made = works.saveBytes(FileWorks.outName(name, "sesim", "wav"), c.wav(sound), "audio/wav")
+        return Outcome.Made(listOf(made), "Öğrenilen sesle okundu.", made.where)
+    }
+
     private suspend fun slides(file: GivenFile, intro: Boolean, progress: (String) -> Unit): Outcome {
         val title = file.name.substringBeforeLast('.').replace('_', ' ').replace('-', ' ').trim().ifEmpty { "Rick" }
         val picture = if (file.kind == Kind.IMAGE) works.bytes(file, 32L shl 20) else null
@@ -262,6 +330,14 @@ class FileDesk(
 
     /** What a job needs that this device does not have (the capability guide, D99). */
     companion object {
+        const val CLONE_MODEL = "Ses öğrenmek için Chatterbox çok dilli ses modeli gerekiyor (yaklaşık 1,6 GB, onaylı indirme; " +
+            "bir kez iner, sonra internetsiz çalışır). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden söyleyin. " +
+            "Kural: yalnızca sizin ya da izni olan birinin sesi."
+        const val NO_VOICE = "Henüz bir ses öğrenmedim. Önce sesinizin kaydını (en az 10 saniye, tek kişi, gürültüsüz) verip " +
+            "\"bu sesi Rick'e öğret\" deyin."
+        /** About ten minutes of speech at most per request. */
+        const val READ_LIMIT = 8_000
+
         /** What the seeing model is asked for a photo of a lab report: the lines as they are, no opinion. */
         const val LAB_READ_PROMPT =
             "Bu bir laboratuvar (tahlil) sonucu. Her testi ayrı bir satıra, gördüğün gibi yaz: test adı, sonuç, birim, referans aralığı ve " +
@@ -269,8 +345,7 @@ class FileDesk(
     }
 
     fun needs(job: Job): String = when {
-        job == Job.CloneVoice -> "Ses klonlama için Chatterbox çok dilli ses modeli gerekiyor (yaklaşık 1,5 GB, onaylı indirme). " +
-            "Kural: yalnızca sizin ya da izni olan birinin sesi; kayıttaki kişinin izni sorulur."
+        job == Job.CloneVoice || job == Job.ReadInLearnedVoice -> "Ses klonlama bu cihazda yok."
         job == Job.LipSync -> "Dudak senkronu için Wav2Lip modeli gerekiyor (yaklaşık 150 MB, yalnızca bilgisayarda)."
         works.group != null && !works.ready() -> "Bunun için video aracı FFmpeg gerekiyor (yaklaşık 180 MB, yalnızca bu bilgisayarda çalışır). İndirme başladı; bitince aynı isteği yeniden söyleyin."
         else -> "${job.title}: bu cihazda bunun için gereken araç kurulu değil."

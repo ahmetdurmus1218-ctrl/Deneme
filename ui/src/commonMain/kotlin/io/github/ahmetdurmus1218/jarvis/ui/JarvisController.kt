@@ -972,12 +972,104 @@ class JarvisController(
         if (bridge.fileWorks?.show(made) != true) showNotice(made.where)
     }
 
-    private fun workOnFile(f: GivenFile, job: io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job?, said: String) {
+    /** A recording waiting for the user's consent before Rick learns its voice (D109). */
+    private var cloneConsent: GivenFile? = null
+
+    private val _modelWanted = MutableStateFlow<String?>(null)
+    /** A lock-file group a request needs (the voice model): the chat offers it until it is installed. */
+    val modelWanted: StateFlow<String?> = _modelWanted.asStateFlow()
+
+    fun modelOfferDone(ok: Boolean) {
+        if (ok) {
+            _modelWanted.value = null
+            showNotice("Model hazır. İsteğinizi yeniden söyleyin.")
+        }
+    }
+
+    /** The consent answer for a waiting recording; true when the sentence was handled. */
+    private fun cloneConsentAnswer(clean: String): Boolean {
+        val f = cloneConsent ?: return false
+        cloneConsent = null
+        return when (io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.answer(clean)) {
+            true -> { workOnFile(f, io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job.CloneVoice, clean, consent = true); true }
+            false -> { quickTurn(clean, io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.DECLINED); true }
+            null -> false
+        }
+    }
+
+    /** "benim sesimle oku: …" and "öğrendiğin sesi unut" (D109); true when the sentence was one of them. */
+    private fun learnedVoiceCommand(clean: String): Boolean {
+        val cloner = bridge.voiceCloner ?: return false
+        if (io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.isForget(clean)) {
+            val had = cloner.hasVoice()
+            quickTurn(clean, if (!had) "Öğrenilmiş bir ses yok." else if (cloner.forget()) "Öğrendiğim sesi sildim." else "Sesi silemedim.")
+            return true
+        }
+        val words = io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.speakRequest(clean) ?: return false
+        val works = bridge.fileWorks ?: return false
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, clean, learnable = false)
+        _mode.value = CoreMode.THINKING
+        val desk = FileDesk(works, bridge.speechInput, bridge.speechOutput, { s, u, n -> assistant.plainText(s, u, n) }, phone, cloner = cloner)
+        askJob = scope.launch {
+            try {
+                showFileOutcome(id, null, works, desk.sayInLearnedVoice(words) { _partial.value = it })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _partial.value = ""
+                updateTurn(id) { it.copy(done = true, error = "Ses yapılamadı: ${e.message ?: e::class.simpleName}") }
+            } finally {
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+        return true
+    }
+
+    /** A short answer of its own (no model): the user's words and Rick's reply. */
+    private fun quickTurn(user: String, say: String) {
+        stopSpeaking()
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, user, learnable = false)
+        finishWith(id, say)
+    }
+
+    private suspend fun showFileOutcome(id: Long, f: GivenFile?, works: FileWorks, outcome: FileDesk.Outcome) {
+        _partial.value = ""
+        when (outcome) {
+            is FileDesk.Outcome.Made -> {
+                updateTurn(id) { it.copy(made = outcome.files, detay = outcome.detail) }
+                finishWith(id, outcome.say)
+            }
+            is FileDesk.Outcome.Answer -> {
+                updateTurn(id) { it.copy(detay = outcome.detail) }
+                finishWith(id, outcome.say)
+            }
+            is FileDesk.Outcome.Needs -> finishWith(id, outcome.say)
+            is FileDesk.Outcome.NeedsModel -> {
+                _modelWanted.value = outcome.group
+                finishWith(id, outcome.say)
+            }
+            is FileDesk.Outcome.Consent -> {
+                cloneConsent = f
+                finishWith(id, outcome.say)
+            }
+            is FileDesk.Outcome.AskModel -> { finishWith(id, "Bakıyorum."); f?.let { lookAt(it, works, outcome.question) } }
+            is FileDesk.Outcome.Labs -> assistant.labReply(outcome.values, outcome.source, outcome.evidence).collect { ev -> handle(id, ev) }
+        }
+    }
+
+    private fun workOnFile(f: GivenFile, job: io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job?, said: String, consent: Boolean = false) {
         val works = bridge.fileWorks ?: run { showNotice("Bu cihazda dosya işleri yok."); return }
         stopSpeaking()
         askJob?.cancel()
         currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
-        val desk = FileDesk(works, bridge.speechInput, bridge.speechOutput, { s, u, n -> assistant.plainText(s, u, n) }, phone, { b, p -> assistant.visionText(p, b) })
+        val desk = FileDesk(works, bridge.speechInput, bridge.speechOutput, { s, u, n -> assistant.plainText(s, u, n) }, phone, { b, p -> assistant.visionText(p, b) }, bridge.voiceCloner)
         // A question, or "özetle" / "anlat" for a video, a sound or a picture: the model looks at the file itself.
         val outcome0 = if (job == null) FileDesk.Outcome.AskModel(said) else null
         if (job != null && f.kind in setOf(io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.VIDEO, io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.AUDIO, io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.IMAGE) &&
@@ -996,21 +1088,8 @@ class JarvisController(
         _mode.value = CoreMode.THINKING
         askJob = scope.launch {
             try {
-                val outcome = if (job == null) askDocument(f, works, said) else desk.run(f, job) { _partial.value = it }
-                _partial.value = ""
-                when (outcome) {
-                    is FileDesk.Outcome.Made -> {
-                        updateTurn(id) { it.copy(made = outcome.files, detay = outcome.detail) }
-                        finishWith(id, outcome.say)
-                    }
-                    is FileDesk.Outcome.Answer -> {
-                        updateTurn(id) { it.copy(detay = outcome.detail) }
-                        finishWith(id, outcome.say)
-                    }
-                    is FileDesk.Outcome.Needs -> finishWith(id, outcome.say)
-                    is FileDesk.Outcome.AskModel -> { finishWith(id, "Bakıyorum."); lookAt(f, works, outcome.question) }
-                    is FileDesk.Outcome.Labs -> assistant.labReply(outcome.values, outcome.source, outcome.evidence).collect { ev -> handle(id, ev) }
-                }
+                val outcome = if (job == null) askDocument(f, works, said) else desk.run(f, job, consent) { _partial.value = it }
+                showFileOutcome(id, f, works, outcome)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1194,6 +1273,8 @@ class JarvisController(
         }
         if (learnCorrection(clean)) return
         learnImplicitly(clean)
+        if (cloneConsentAnswer(clean)) return
+        if (learnedVoiceCommand(clean)) return
         if (fileRequest(clean)) return
         // "geri", "ana ekran", "aşağı kaydır": move around without a new answer covering the screen.
         when (val nav = io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter.route(clean)) {

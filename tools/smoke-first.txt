@@ -1,3 +1,4 @@
 # The emulator test runs these steps right after the app opens, before the full tour (tools/android-smoke.py).
-# Put here the place fixed last, so a fix that still fails shows in minutes. Known: studio, handoff, floating, app
+# Put here the place fixed last, so a fix that still fails shows in minutes. Known: studio, handoff, floating, app, onnx
+onnx
 app

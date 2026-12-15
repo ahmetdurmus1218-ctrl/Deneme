@@ -145,6 +145,8 @@ fun ChatScreen(
     onMenu: (() -> Unit)? = null,
     /** Where ☰ is, for the guide's "Yerini göster". */
     onMenuBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** A model a request asked for (the voice model, D109). */
+    wantedModel: SpeechModelOffer? = null,
 ) {
     val turns by controller.turns.collectAsState()
     val mode by controller.mode.collectAsState()
@@ -310,7 +312,9 @@ fun ChatScreen(
                 )
             }
         }
-        if (voiceModel != null && voiceMissing != null && mode != CoreMode.LISTENING) {
+        if (wantedModel != null && mode != CoreMode.LISTENING) {
+            SpeechModelBar(wantedModel) { ok -> controller.modelOfferDone(ok) }
+        } else if (voiceModel != null && voiceMissing != null && mode != CoreMode.LISTENING) {
             SpeechModelBar(voiceModel) { ok ->
                 if (ok) {
                     controller.voiceInstalled()

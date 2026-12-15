@@ -90,7 +90,9 @@ def dismiss_system_anr(root):
     """A freshly booted emulator sometimes shows "<System app> isn't responding" (not our app)."""
     texts = screen_texts(root)
     if any(t.endswith("isn't responding") and not t.startswith("Rick") for t in texts):
-        wait = find(text_is("Wait"), root)
+        # The launcher can stay stuck after apps are installed and removed (the APK step): "Wait" only
+        # brings the dialog back, so it is closed and Android starts it again.
+        wait = find(text_is("Close app" if any(t.startswith("Pixel Launcher") for t in texts) else "Wait"), root)
         if wait is not None:
             print("dismissing system ANR dialog:", [t for t in texts if "responding" in t])
             tap(wait)
@@ -825,6 +827,17 @@ def app_export():
         raise SystemExit("the program's app is not on screen")
     adb("uninstall", pkg, check=False)
     check_no_crash()
+    time.sleep(3)  # the launcher reloads its apps after the uninstall
+    reopen_kale()
+
+
+def onnx_probe():
+    """D109: ONNX Runtime 1.32 (pictures, voice cloning) next to sherpa-onnx's own copy (speech), on the phone."""
+    adb("install", "-r", find_apk(APK_DIR, "androidApp-release-androidTest.apk"))
+    out = adb("shell", "am", "instrument", "-w", "-e", "probe", "onnx", PROBES, check=False)
+    print(out)
+    if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+        raise SystemExit("ONNX Runtime / sherpa-onnx probe failed")
     reopen_kale()
 
 
@@ -907,6 +920,7 @@ FIRST_STEPS = {
     "handoff": ("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged", lambda: handoff()),
     "app": ("APK from a workshop program (v1.23): made on the phone, installed, opened, no permission", lambda: app_export()),
     "floating": ("floating Rick: overlay permission → Settings toggle → face over the home screen → tap / hold", lambda: floating_rick()),
+    "onnx": ("ONNX Runtime 1.32 and sherpa-onnx in one app; the voice model's tokenizer (D109)", lambda: onnx_probe()),
 }
 
 

@@ -12,10 +12,10 @@ ALLOWED_HOSTS = [r"huggingface\.co", r".+\.huggingface\.co", r"hf\.co", r".+\.hf
                  r"download\.kiwix\.org", r".+\.download\.kiwix\.org",
                  r"github\.com", r"objects\.githubusercontent\.com", r"release-assets\.githubusercontent\.com",
                  r"storage\.googleapis\.com"]
-EXT_ANDROID = (".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors", ".tensors")
+EXT_ANDROID = (".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors", ".tensors", ".onnx_data")
 EXT_DESKTOP_BINARY = (".zip",)
 FORBIDDEN = (".apk", ".dex", ".so", ".jar", ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".msi")
-KINDS = {"llm", "stt", "tts", "zim", "embedding", "binary", "vision", "mmproj", "picture", "llm-part"}
+KINDS = {"llm", "stt", "tts", "zim", "embedding", "binary", "vision", "mmproj", "picture", "llm-part", "voice"}
 PLATFORMS = {"android", "desktop"}
 REQUIRED = {"id": str, "kind": str, "platforms": list, "title": str, "group": str, "url": str, "host": str,
             "fileName": str, "size": int, "sha256": str, "revision": str, "origin": str}
@@ -66,6 +66,9 @@ def main(path):
                 errors.append(f"{tag}: offset must be a non-negative integer")
             elif it["offset"] > 0 and f"#bytes={it['offset']}-{it['offset'] + it.get('size', 0) - 1}" not in it.get("origin", ""):
                 errors.append(f"{tag}: origin must name the byte range")
+        if name.endswith(".onnx_data") and not any(o.get("fileName", "").lower() == name[: -len("_data")]
+                                                   for o in lock.get("items", [])):
+            errors.append(f"{tag}: .onnx_data only next to its locked .onnx")
         if name.endswith(".tensors") and not it.get("offset"):
             errors.append(f"{tag}: .tensors is only for a byte range of a locked file")
     for e in errors:

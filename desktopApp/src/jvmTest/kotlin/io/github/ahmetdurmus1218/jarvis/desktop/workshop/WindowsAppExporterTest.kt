@@ -23,14 +23,15 @@ class WindowsAppExporterTest {
         val root = Files.createTempDirectory("apps").toFile()
         val stale = File(root, "Not defteri/old.js").apply { parentFile.mkdirs(); writeText("x") }
         // On Windows this also makes the shortcuts (the CI Windows job runs it there).
-        val line = WindowsAppExporter(root).export(project)
+        val exporter = WindowsAppExporter(root)
+        val line = exporter.export(project)
         val page = File(root, "Not defteri/index.html")
         assertTrue(page.isFile, line)
         assertTrue("Merhaba" in page.readText() && "connect-src 'none'" in page.readText())
         assertFalse(stale.exists(), "the old copy is gone")
         assertFalse(File(root, "Not defteri/tests.js").exists())
         if (WindowsAppExporter.isWindows()) {
-            assertTrue("Windows uygulaması hazır" in line, line)
+            assertTrue("Windows uygulaması hazır" in line, line + "\nPowerShell: " + exporter.lastError)
             val lnk = File(System.getenv("APPDATA"), "Microsoft/Windows/Start Menu/Programs/Rick Programları/Not defteri.lnk")
             assertTrue(lnk.isFile, "Start menu shortcut: $lnk")
             lnk.delete()

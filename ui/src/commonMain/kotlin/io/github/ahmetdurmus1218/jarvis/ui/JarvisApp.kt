@@ -698,6 +698,21 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                     )
                                 }
                             }
+                            // A model a request asked for (the voice model, D109), offered until installed.
+                            val wantedGroup by controller.modelWanted.collectAsState()
+                            val wantedOffer = remember(installed, wantedGroup) {
+                                wantedGroup?.let { g ->
+                                    graph.registry.forPlatform(graph.bridge.platform).filter { it.group == g }
+                                        .takeIf { items -> items.isNotEmpty() && items.any { !graph.bridge.models.isInstalled(it) } }
+                                        ?.let {
+                                            SpeechModelOffer(
+                                                it, graph.installer, what = "Ses öğrenme modeli",
+                                                reason = "Ses klonlama: Chatterbox çok dilli (MIT). Kayıtlar ve öğrenilen sesler cihazdan çıkmaz.",
+                                                button = "🎙 Ses öğrenme modelini indir",
+                                            )
+                                        }
+                                }
+                            }
                             val vision = VisionActions(
                                 // The phone opens its camera; the PC opens hand control as a demo.
                                 openCamera = { cameraOpen = true },
@@ -711,6 +726,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                 // The ☰ menu became the Araçlar tab (v1.9).
                                 ChatScreen(
                                     controller, graph.engineLabel, stt != null, offer, vision, voiceOffer, brainOffer, onTools = { toolsOpen = true },
+                                    wantedModel = wantedOffer,
                                     onMenu = { menuOpen = true },
                                     onMenuBounds = { r -> tabBounds[Tab.STUDIO] = r; tabBounds[Tab.SETTINGS] = r },
                                 )
