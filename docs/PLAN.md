@@ -302,7 +302,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
     (şifreli); uzun sohbet model için özetlenir; alt sekmeler kalktı, Stüdyo ve Ayarlar menüde (PC'de Stüdyo yanda).
   - [x] Galeri ve kullanıcı onayı (bölüm 10): kullanıcı 2026-12-14'te hepsini onayladı; v1.21 ile birlikte v1.22.0 olarak yayınlandı.
 
-- [ ] **v1.23 — sonraki adımlar (v1.22'den taşındı)**
+- [x] **v1.23 — sonraki adımlar (v1.22'den taşındı)** (v1.23.0; CI baştan sona yeşil: Windows'ta müzik motoru derlendi, emülatörde gerçek indirme doğrulandı)
   - [x] Ses klonlama (Chatterbox çok dilli ONNX, izin kuralıyla; telefonda ve PC'de, D109): ses öğren, belgeyi ya da
     yazılanı öğrenilen sesle WAV yap, unut. ONNX Runtime 1.32'ye geçildi.
   - [x] Dudak senkronu (Wav2Lip ONNX + YuNet, PC, D110): dudaklı dublaj ve konuşan fotoğraf / video, izin kuralıyla.
