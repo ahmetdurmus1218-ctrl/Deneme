@@ -2605,6 +2605,10 @@ uzun süre duruyor." Ayarlar → Rick hakkında ekranı: aynı gün dört kez "b
     bellek **kritik** düzeye inerse ve 2 dakikadır soru sorulmadıysa model bırakılır. Konuşma sürerken bırakılmaz.
   - Android Rick'i bir model bellekteyken **iki kez** bellek yüzünden kapatırsa, bir sonraki açılışta kurulu daha küçük
     model kullanılır (12B → E4B → E2B) ve kullanıcıya söylenir. Ayarlar → Beyin'den yeniden seçmek bunu sıfırlar.
+  - Kullanıcı en başından beri **Gemma 4 12B** kullanıyor (~7 GB) ve "ilk başlarda sorun yoktu" dedi. 16 GB'lık
+    telefonda 12B zaten sınırda; v1.24'teki çoklu kelime tahmini (D120) yanına ikinci bir küçük model koyuyordu.
+    Hızlandırıcı artık yalnız telefon RAM'inin en çok %30'unu tutan modellerde açılır (E4B evet, 12B hayır). Böyle
+    büyük bir modelde "geniş bağlam" açık olsa da pencere 8 bin tokende kalır.
 - **Bekleme.** Telefon sohbeti açık tutar ve yalnız yeni mesajı okur (PromptLayout). Bu bağı koparan üç şey vardı:
   - Eski sohbetlerden notlar (D116) sohbet geçmişinin **başına** ekleniyordu. Not sorudan soruya değiştiği için
     telefon bütün sohbeti baştan okuyordu. Not artık sorunun yanında, değişen kısımda gider.

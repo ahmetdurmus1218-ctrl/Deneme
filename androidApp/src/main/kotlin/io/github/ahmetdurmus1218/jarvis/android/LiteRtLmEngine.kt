@@ -472,7 +472,9 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         override fun starting(item: LockedItem) { guardPrefs.edit().putString("loading", item.id).commit() }
         override fun finished(item: LockedItem) { guardPrefs.edit().remove("loading").apply() }
 
-        override fun speedUpAllowed(item: LockedItem) = item.id !in noSpeedUp
+        // The drafter is a second model in memory: only where the main model leaves room (D128). Gemma 4 12B on a
+        // 16 GB phone already takes ~7 GB; with the drafter beside it Android closed Rick.
+        override fun speedUpAllowed(item: LockedItem) = item.id !in noSpeedUp && item.size <= ramGb * GIB * SPEED_UP_MAX_SHARE
         override fun speedUpStarting(item: LockedItem) { guardPrefs.edit().putString("speeding", item.id).commit() }
         override fun speedUpFinished(item: LockedItem, ok: Boolean) {
             if (!ok) noSpeedUp += item.id
@@ -541,6 +543,11 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         /** Kills for memory with the same model loaded before a smaller one is used (D128). */
         const val OOM_KILLS_BEFORE_STEP_DOWN = 2
 
+        /** Multi-token prediction only for a model up to this share of the phone's RAM (D128). */
+        const val SPEED_UP_MAX_SHARE = 0.3
+
+        private const val GIB = 1_073_741_824.0
+
         @Volatile private var notice: String? = null
 
         /** The step-down message, once (shown when Rick opens). */
@@ -566,7 +573,9 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
             ?: installed.firstOrNull { it.group == "llm-android-e4b" && ramGb >= 11.5 }
             ?: installed.firstOrNull { it.group == "llm-android-e2b" }
             ?: installed.first()
-        val window = LiteRtLmEngine.windowFor(ramGb, wideContext)
+        // A model taking a large share of the RAM keeps the normal window even with "geniş bağlam" on (D128).
+        val big = choice.size > ramGb * GIB * SPEED_UP_MAX_SHARE
+        val window = LiteRtLmEngine.windowFor(ramGb, wideContext && !big)
         if (cached?.item?.id != choice.id || cachedWindow != window) {
             cached?.close()
             cachedWindow = window
