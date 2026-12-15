@@ -1190,6 +1190,9 @@ def main():
             raise SystemExit("balbal probe failed")
 
         step("Whisper from Modeller (other languages; the ear of the voice probes): 3 files, one approval")
+        # The probe restarts Kale's process; whatever ran before it (YouTube from the hand-off step) is in front now.
+        adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+        time.sleep(2)
         open_tab("Modeller")
         target = None
         for _ in range(12):
@@ -1210,11 +1213,20 @@ def main():
         tap(wait_for(text_is("Onayla"), "approve button"))
         time.sleep(4)
         enter_pin()
+        def whisper_done():
+            # Newest entries are on top; older ones may be scrolled off, so count only Whisper's own files.
+            texts = screen_texts()
+            done = 0
+            for i, t in enumerate(texts):
+                if t.startswith("small-") and i + 1 < len(texts) and "Sonuç: tamam" in texts[i + 1]:
+                    done += 1
+            return done
+
         end = time.time() + 900
         while time.time() < end:
             open_tab("Ağ")
             time.sleep(2)
-            if sum(1 for t in screen_texts() if "Sonuç: tamam" in t) >= ok_entries + 3:
+            if whisper_done() >= 3:
                 break
             time.sleep(10)
         else:
