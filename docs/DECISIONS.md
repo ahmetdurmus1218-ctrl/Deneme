@@ -2257,3 +2257,24 @@ karar verilen bilgi tarafıdır:
   aynı işi hemen yapar. Sonuç bir cümleyle gösterilir. Yalnız PC'de (telefonda pil ve ısı için yok).
 - **Testler:** `NightStudyTest` (saat ve gecede bir kez, cevap denetimi, sabitleme, model yoksa hiçbir şeyin
   değişmemesi, sabitlenen sorunun modele gitmeden cevaplanması ve sınavı geçince modele dönmesi, okuma listesi).
+
+## D113 — Dersler soru eşleşmesi: konu + sorulan şey (wtable-lm fikri) (v1.23)
+- **Sorun:** Bir dersin (kullanıcının düzeltmesi) hangi soruya ait olduğu yalnız ortak kelimelerle bulunuyordu.
+  "nerede, kimdir, kaç" gibi soru sözcükleri atıldığı için "Ankara kimdir?" için öğretilen ders "Ankara nerede?"
+  sorusuna da uyuyordu. Sabitlenmiş derslerde (D112) bu yanlış cevabı doğrudan söyletirdi. Tersine "başkenti
+  neresi" için öğretilen ders "başkenti hangi şehir" sorusunu kaçırıyordu.
+- **Esin:** wtable-lm (Kim-Ai-gpu, MIT, 2026 ön baskı). Eğitimsiz bilgi ekleme katmanı bir bilgiyi yalnız konu
+  soruda geçtiğinde **ve** soru anlam olarak kayıtlı soruya benzediğinde kullanıyor. 10.000 bilgide %99,9 hatırlıyor,
+  modelin geri kalanını bozmuyor. İnce ayar ve LoRA %24–36'da kalıyor ve modeli bozuyor. Bu, D37/D112'nin "ağırlık
+  eğitme, düzeltmeyi ayrı tut" yolunu destekliyor. Modelin kendisi alınmadı: ağırlıkları yayımlanmadı, yalnız
+  İngilizce, `.pt` biçiminde (cihaza konmaz) ve çok küçük.
+- **Karar:** `QuestionMatch` (`:core`, saf Kotlin, ek model ve indirme yok). Soru iki parçaya ayrılır:
+  - **sorulan şey:** yer, kişi, sayı, zaman, neden, nasıl, ne. Normalleştirilmiş Türkçe kalıplarla bulunur
+    ("ne zaman", "kaç yılında", "hangi şehir", "neresi"…). "hangi/hangisi" türü belirtmez;
+  - **konu:** geri kalan içerik kelimeleri, 5 harflik kökler (D27).
+- **Doğrudan cevap** (`exactCorrection`): sorulan şey aynı olmalı. Dersin konusunun en az %80'i soruda, sorunun
+  konusunun en az %75'i derste geçmeli. En iyi eşleşme, eşitlikte en yenisi kazanır.
+- **İpucu** (`relevantLessons`): sorulan şeyler çakışan dersler isteme eklenmez. Sıralama ortak konu kelimesine göre.
+- **Sınırlar:** wtable'daki gibi eş anlamlı adları (Türkiye/TC) ve ters soruları yakalamaz. Gerçek anlam benzerliği
+  için yerel embedding modeli gerekir; o, belge araması için de seçilmedi (D27).
+- **Testler:** `QuestionMatchTest`; `LearningTest`, `NightStudyTest`, `LinkTest` değişmeden geçiyor.

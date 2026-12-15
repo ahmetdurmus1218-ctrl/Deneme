@@ -309,6 +309,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Müzik (ACE-Step 1.5 GGUF + acestep.cpp, PC, D111).
   - [x] Programdan APK (telefonda yapılır, imzalı) ve Windows uygulaması (PC, kısayolla; MSI yerine, D108).
   - [x] Gece kendini sınama (PC, varsayılan kapalı, düğmeyle; düzeltmelerden sınav, kayıtlı sohbetlerden okuma listesi; ağırlık eğitimi bu donanımda mümkün değil, D112).
+  - [x] Dersler soru eşleşmesi: konu + sorulan şey (wtable-lm'in eğitimsiz bilgi ekleme fikri), telefonda ve PC'de (D113).
   - [x] Telefon ↔ PC denklik denetimi (`docs/PARITY.md`): telefonda olmayanlar dudak senkronu, şarkı ve gece sınavı; Rick bunları sorulunca "yalnız bilgisayarda" der.
   - [x] Emülatör: Stüdyo'nun 3D çizimi ekranda boş görünüyordu (D105): boyut değişince geç gelen kare yeni çizimin
     yerine geçiyordu; kareler artık numaralı. Emülatör testi Stüdyo'yu internet gerektiren adımlardan önce dener.

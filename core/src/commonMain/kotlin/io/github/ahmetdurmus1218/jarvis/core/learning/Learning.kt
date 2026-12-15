@@ -145,21 +145,37 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
     }
 
     /** Lessons about questions like [question], corrections first, best match first. */
-    fun relevantLessons(question: String, limit: Int = 3): List<Lesson> =
-        ranked(question, state.lessons) { it.question }.sortedBy { it.liked }.take(limit).also { l -> used(l.map { it.id }.toSet(), emptySet()) }
+    fun relevantLessons(question: String, limit: Int = 3): List<Lesson> {
+        val q = QuestionMatch.shape(question)
+        if (q.subject.isEmpty()) return emptyList()
+        return state.lessons.map { it to QuestionMatch.shape(it.question) }
+            // A lesson about another kind of question (where vs. who, how many vs. when) is no help (D113).
+            .filterNot { (_, s) -> QuestionMatch.conflict(q, s) }
+            .map { (l, s) -> l to QuestionMatch.shared(q.subject, s.subject) }
+            // At least two shared subject words, or every word of a one/two-word subject.
+            .filter { (_, shared) -> shared >= 2 || (q.subject.size <= 2 && shared >= q.subject.size) }
+            .sortedWith(compareBy<Pair<Lesson, Int>> { it.first.liked }.thenByDescending { it.second })
+            .map { it.first }
+            .take(limit)
+            .also { l -> used(l.map { it.id }.toSet(), emptySet()) }
+    }
 
     /** Notes whose title or text share enough words with [question]. */
     fun relevantNotes(question: String, limit: Int = 2): List<ResearchNote> =
         ranked(question, state.notes) { it.title + " " + it.text.take(400) }.take(limit).also { n -> used(emptySet(), n.map { it.id }.toSet()) }
 
-    /** The lesson for this very question, if the user taught one (a near-identical question). */
+    /**
+     * The lesson for this very question, if the user taught one: the same subject and the same kind of
+     * question, however it is worded ("başkenti neresi" = "başkenti hangi şehir"; not "Ankara kimdir"
+     * for "Ankara nerede"). The best match wins, the newest on a tie (D113).
+     */
     fun exactCorrection(question: String): Lesson? {
-        val q = Terms.of(question).toSet()
-        if (q.isEmpty()) return null
-        return state.lessons.filter { !it.liked }.firstOrNull { l ->
-            val t = Terms.of(l.question).toSet()
-            t.isNotEmpty() && (q intersect t).size >= maxOf(q.size, t.size) * 0.8
-        }
+        val q = QuestionMatch.shape(question)
+        return state.lessons.filter { !it.liked }
+            .map { it to QuestionMatch.sameQuestion(q, QuestionMatch.shape(it.question)) }
+            .filter { it.second > 0.0 }
+            .maxWithOrNull(compareBy<Pair<Lesson, Double>> { it.second }.thenBy { it.first.at })
+            ?.first
     }
 
     private fun <T> ranked(question: String, items: List<T>, text: (T) -> String): List<T> {
