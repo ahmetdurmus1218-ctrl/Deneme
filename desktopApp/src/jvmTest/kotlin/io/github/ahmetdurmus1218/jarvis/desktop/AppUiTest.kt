@@ -151,6 +151,15 @@ class AppUiTest {
         rule.waitUntil(timeoutMs) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Each text must have been on screen at some moment, not necessarily together (short notices go away). */
+    private fun waitForAll(vararg texts: String, timeoutMs: Long = 10_000) {
+        val seen = BooleanArray(texts.size)
+        rule.waitUntil(timeoutMs) {
+            texts.forEachIndexed { i, t -> if (!seen[i] && rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()) seen[i] = true }
+            seen.all { it }
+        }
+    }
+
     /** Scrolls the node into view first: long screens (bundle list, models) put buttons below the fold. */
     private fun click(node: SemanticsNodeInteraction) {
         runCatching { node.performScrollTo() }
@@ -261,8 +270,8 @@ class AppUiTest {
         rule.backToChat()
         waitForText("Hazır · internetsiz")
         ask("Rick, bana bol köpüklü bir Türk kahvesi yap")
-        waitForText("Hemen efendim.", substring = true)
-        waitForText("TÜRK KAHVESİ · PİŞİYOR", substring = true)
+        // The notice stays 3.5 s; on a slow machine the reply can come later than that. Watch for both at once.
+        waitForAll("Hemen efendim.", "TÜRK KAHVESİ · PİŞİYOR", timeoutMs = 20_000)
         shot("08a-ev-kahve")
         click(rule.onNodeWithContentDescription("Araçlar"))
         click("Ev")
