@@ -383,3 +383,28 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Kale: Kapı üzerinden yerel boru (Unix soket çifti; Kale'de ağ soketi yok, internet izni yok).
   - [x] PC: dinleyici (TCP+UDP 47313, yalnız yerel ağ), güvenlik duvarı gelen izin kuralı (UAC).
   - [x] Testler, belgeler. CI (emülatör dahil) ve sürüm: bkz. üst satır.
+
+- [ ] **v1.26.0 — Beyin merdiveni ve hız (D136, kullanıcı 2026-12-16)**
+  - Kullanıcı: "üst ve alt beyinlere geçiş sağlansın, ama bir sürü var, nasıl seçilecek bilmiyorum; bellek dolu kalmasın,
+    boşalabilsin"; "en iyi beyni en hızlı çalıştırmak için iyice düşün, çözüm üret, sadece öğretilene bağlı kalma".
+  - [ ] Merdiven (core): kurulu ve belleğe sığan beyinler güç sırasıyla (PC: Qwen 4B → Gemma E4B → Qwen 9B → Gemma 12B →
+    Gemma 26B → Qwen4 35B; telefon: E2B → E4B → 12B). Komutlar: "üst beyne geç", "en güçlü beyne geç", "alt beyne geç",
+    "normal beyne dön", "kendini zorla / daha iyi cevap ver / bu yeterli değil" (son soru bir üst beyinle, düşünerek).
+  - [ ] Zor soruda kendiliğinden üst beyin (Ayarlar'dan kapatılır). Tek beyin yüklü; geçişte eskisi bellekten çıkar,
+    PC'de eski llama-server kapanması beklenir. Güçlü beyin 3 dk kullanılmazsa normal beyne dönülür.
+  - [ ] PC: 10 dk boşta beyin bellekten çıkar (llama-server --sleep-idle-seconds, b12977'de var).
+  - [ ] Kendini ölçen merdiven (Claude'un yöntemi): her beyin bu cihazda bir kez ölçülür (yükleme süresi, ilk kelime,
+    saniyede kelime). "Normal beyin" = ilk kelimesi 1,5 sn'de gelen ve konuşma hızından hızlı yazan en güçlü beyin.
+  - [ ] Bayrak cevabı (Claude'un yöntemi): ilk cümleyi hızlı beyin hemen söyler; güçlü beyin o cümleden devam eder,
+    ilk cümle okunurken onun bekleme süresi saklanır. Telefonda: telefon ilk cümle, PC devamı (hotspot).
+  - [ ] PC: konuşurken / yazarken ön okuma (talimat + geçmiş + yazılan kadarı önceden işlenir).
+  - [ ] Soru zor görünmeye başlayınca güçlü beyin arkada yüklenmeye başlar.
+  - [ ] PC: her beynin sabit talimat kısmının işlenmiş hali diske kaydedilir (llama-server slot save/restore).
+  - [ ] Telefon: hotspot bağlıyken her soru PC'ye (PC daha hızlı); bağlantı yoksa kendi beyni.
+  - [ ] Düşünmeye üst sınır (--reasoning-budget); "kendini zorla" sınırı kaldırır.
+  - [ ] Her yöntem önce burada küçük beyinle ölçülür; hızlandırmayan eklenmez.
+- [ ] **v1.27.0 — Gece cevap bankası ve tahminci dosyaları**
+  - [ ] PC boştayken güçlü beyin ilgi alanlarındaki ve "bilmiyorum" denen sorulara cevap hazırlar (şifreli); gündüz
+    hızlı beyin benzer soruda bunu kullanır; eşitleme ile telefona gider.
+  - [ ] Gemma 12B / 26B için küçük tahminci (~250 MB, isteğe bağlı), Qwen 9B için MTP'li sürüm (isteğe bağlı, eski dosya
+    silinmez); tahminci cevabı değiştiremez, yalnız hızı etkiler.
