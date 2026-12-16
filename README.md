@@ -8,7 +8,7 @@ anahtarı ya da reklam yoktur.
 > indirdiğiniz modeller, hafıza ve ayarlar yerinde kalır; bilgisayarda `%LOCALAPPDATA%\Jarvis` klasörü
 > ilk açılışta kendiliğinden `%LOCALAPPDATA%\Rick` olur. "Hey Jarvis" demeye devam ederseniz de anlar.
 
-> **v1.24.1 tabanlı geliştirme sürümü.** Yerel dil modelleri (telefonda Gemma 4, PC'de Qwen 3.5 9B), Rick'in kendi
+> **v1.24.2.** Yerel dil modelleri (telefonda Gemma 4, PC'de Qwen 3.5 9B), Rick'in kendi
 > ses tanıması (Whisper) ve kendi Türkçe sesi (Piper), internetsiz Wikipedia ve belgeleriniz, şifreli hafıza, kamera
 > ile el kontrolü (tam ekran; izin verdiğiniz YouTube, Spotify, tarayıcı gibi uygulamalarda arka planda da — banka,
 > mesajlaşma ve ödeme uygulamalarında asla), 5 farklı canlı simge görünümü, ev simülasyonu, kitaplık, alkışla

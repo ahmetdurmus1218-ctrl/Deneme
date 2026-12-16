@@ -65,3 +65,27 @@ fi
 
 if [[ $fail -ne 0 ]]; then exit 1; fi
 echo "OK: Kale has no network permission."
+
+# Official updates must install over the published v1.24.1 apps. Local CI builds
+# use a public test key, which must never be published as an update.
+if [[ "${GITHUB_WORKFLOW:-}" == "release" ]]; then
+  APKSIGNER="$(dirname "$AAPT2")/apksigner"
+  release_cert=165e449e230b221e3df1d93aa30f286ec6989b16f6a4e879c656510a0ca25deb
+  check_upgrade() {
+    local apk="$1" package="$2" cert info code
+    cert="$("$APKSIGNER" verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: //p')"
+    if [[ "$cert" != "$release_cert" ]]; then
+      echo "::error::Signing certificate differs from Rick v1.24.1 for $apk"
+      exit 1
+    fi
+    info="$("$AAPT2" dump badging "$apk" | sed -n '/^package: /p')"
+    code="$(sed -n "s/.*versionCode='\\([0-9]*\\)'.*/\\1/p" <<<"$info")"
+    if [[ "$info" != "package: name='$package' "* || -z "$code" || "$code" -le 12401 ]]; then
+      echo "::error::Not an in-place upgrade of $package v1.24.1"
+      exit 1
+    fi
+    echo "OK: $package versionCode=$code matches the v1.24.1 signing certificate."
+  }
+  check_upgrade "$KALE_APK" io.github.ahmetdurmus1218.jarvis
+  check_upgrade "${GATE_APK:?Gate APK required for release}" io.github.ahmetdurmus1218.jarvis.gate
+fi
