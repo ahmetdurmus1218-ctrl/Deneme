@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -63,6 +64,12 @@ class ChatViewsUiTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** The big core is on screen (D130: it writes out neither the question nor the answer). */
+    private fun waitForStage() {
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("rick-stage").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+    }
+
     @Test
     fun typingShrinksTheCoreAndTalkingBringsItBack() {
         val graph = AppGraph(AppUiTest.UiTestBridge(Mic("Bugün günlerden ne?")), MockLlmEngine(tokenDelayMs = 0))
@@ -87,7 +94,7 @@ class ChatViewsUiTest {
 
         // A tap on the small core: Rick listens, and the big core is back for the spoken turn.
         rule.onNodeWithContentDescription("Konuşmak için dokunun").performClick()
-        waitForText("› Bugün günlerden ne?", substring = false)
+        waitForStage()
         assertTrue(rule.onAllNodesWithContentDescription("Konuşmak için dokunun").fetchSemanticsNodes().isEmpty())
         shot("36b-sohbet-sesli")
 
@@ -141,7 +148,7 @@ class ChatViewsUiTest {
         assertTrue(graph.settings.state.value.coreBig)
         rule.chatBox().performTextInput("Saat kaç?")
         rule.onNodeWithText("Gönder").performClick()
-        waitForText("› Saat kaç?", substring = false)
+        waitForStage()
         assertTrue(rule.onAllNodesWithContentDescription(dock).fetchSemanticsNodes().isEmpty(), "typing keeps it big now")
 
         // Big core pulled down: small, the messages again.
@@ -154,7 +161,7 @@ class ChatViewsUiTest {
 
         // Big again by talking, then flicked up: the notification bar.
         rule.onNodeWithContentDescription(dock).performClick()
-        waitForText("› Bugün günlerden ne?", substring = false)
+        waitForStage()
         rule.onNodeWithTag("rick-stage").performTouchInput { down(Offset(centerX, height - 40f)); moveBy(Offset(0f, -70f)); moveBy(Offset(0f, -90f)) }
         waitForText("Bırakın: Rick bildirim çubuğunda sürsün", substring = false)
         shot("37c-bildirime-gonderiliyor")

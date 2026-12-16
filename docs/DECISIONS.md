@@ -2654,3 +2654,32 @@ istedi.
   takıltıyordu.
 - PC'de llama-server zaten istem önbelleğini kullanıyor; `prime` orada yalnız sunucuyu başlatır (eski `warmUp`).
 - Fiziksel telefonda (vivo X300) buradan deneme yapılamıyor; doğrulama birim testleri ve CI emülatörüyle yapıldı.
+
+## D130 — yazgı sesleri sessizdi; küre yuvarlak ve tek renk, büyük kürede yazı yok (v1.24.4)
+
+Kullanıcı: "Yazgı sesleri gelmiyor, basıyorum ses yok." "Konuşurken küre ezik görünmesin." "Yazılar ekranda
+görünmesin, küre hareket etsin konuşuyor gibi; küreyi aşağı çekince zaten yazılanları görüyoruz." "Küre rengi
+değişmesin." Kullanıcı hız konusundaki önerileri (D129 sonrası) şimdilik bıraktı.
+
+- **Sessiz ses.** Android'de akışlı bir `AudioTrack`, varsayılan olarak tamponu **tamamen dolunca** çalmaya başlar.
+  yazgı'nın tamponu 4 sn; "Merhaba, ben Rick. Sesim böyle." gibi kısa bir cümle tamponu hiç doldurmuyordu. Ses
+  üretiliyor, sonra çalınmadan atılıyordu. CI emülatörünün sesi kapalı olduğu (`-noaudio`) için test bunu yakalamadı;
+  kayıt zaten "0,0 sn hoparlörden çaldı" diyordu. Artık:
+  - Çalma eşiği `setStartThresholdInFrames` ile çeyrek saniyeye indirildi.
+  - Yazma bitince `stop()` çağrılır: Android kalan sesi çalar, sonra durur.
+  - Aynısı Piper ve Ahenk Cep'in kullandığı yolda da yapıldı.
+- **Rick kendi sesini soru sanıyordu.** Sürekli dinleme açıkken Ayarlar'daki ▶ örneği ("Merhaba, ben **Rick**…")
+  mikrofona geliyordu. İçinde adı geçtiği için istek sayılıp modele gönderiliyordu (kullanıcının ekranında
+  "Merhaba, Benrik, sesim böyle…"). `SpeechOutput.soundingWithin`: Rick'in sesi çalarken ve durduktan sonraki
+  0,8 sn içinde duyulan söz atılır (telefon ve PC).
+- **Küre.** Düşünürken basıklaşma, sevinç/hüzünde sıkışma ve hüzünde aşağı sarkma kaldırıldı; küre hep yuvarlak.
+  Dinlerken ve konuşurken dalgalar kürenin çevresinde 8 dalga olarak döner, böylece en ve boy eşit kalır.
+  Renk, kipe (dinliyor, düşünüyor, konuşuyor) ve duyguya göre artık değişmiyor; temanın ana rengi kalıyor, yalnız
+  uykuda kararıyor. Kullanıcı: "Rengi kırmızı beyaz gibiydi, öyle olacaktı." Sabit mavi ikinci renk de kalktı; ikinci
+  renk artık ana rengin koyu tonu. Varsayılan temada küre kırmızı-beyaz. Konuşurken küre hecelerle daha belirgin büyüyüp küçülüyor.
+- **Büyük kürede yazı yok.** Sizin sözünüz, Rick'in altyazısı ve "…" satırı büyük kürenin altında yazılmıyor. Hata,
+  evet/hayır düğmeleri, "Ayrıntılar aşağıda" ve uzun işlerin ilerleme satırı ("Çiziyorum…") kaldı; çizim donmuş
+  görünmesin diye. Dinlerken duyulan söz ve uyarılar da görünmeye devam ediyor.
+- Testler: `ParticleCoreUiTest` artık her durumda tek renk (renkli noktaların %95'i kırmızı temanın ±25° tonunda) ve yuvarlaklık denetliyor (genişlik/yükseklik 0,9–1,1).
+  Masaüstü arayüz testleri büyük kürede soru yazısının **görünmediğini** denetliyor.
+- Telefonda gerçek ses çıkışı buradan denenemiyor (emülatörün sesi kapalı); kullanıcının telefonunda doğrulanmalı.

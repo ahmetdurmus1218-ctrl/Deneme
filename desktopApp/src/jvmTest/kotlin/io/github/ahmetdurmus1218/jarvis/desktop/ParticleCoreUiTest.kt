@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 /**
  * The particle core (v1.16): every state and feeling is drawn (a gallery for review, CLAUDE.md §10), the
- * points stay inside the core's square, each feeling has its own colour and shape (no drawn face), and a
+ * points stay inside the core's square, it keeps one colour and stays round in every state (D130), and a
  * cycle through all of them is written as frames for a short clip.
  */
 class ParticleCoreUiTest {
@@ -58,6 +58,36 @@ class ParticleCoreUiTest {
         return if (n == 0) doubleArrayOf(0.0, 0.0, 0.0, 0.0) else doubleArrayOf(r / n, g / n, b / n, n.toDouble())
     }
 
+    /** Of the clearly coloured pixels, the share whose hue is within 25° of the theme accent's (Rick's red). */
+    private fun accentShare(img: BufferedImage): Double {
+        val want = FloatArray(3)
+        java.awt.Color.RGBtoHSB((ACCENT.red * 255).toInt(), (ACCENT.green * 255).toInt(), (ACCENT.blue * 255).toInt(), want)
+        var coloured = 0; var near = 0
+        val hsb = FloatArray(3)
+        for (y in 0 until img.height) for (x in 0 until img.width) {
+            val c = img.getRGB(x, y)
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            if (maxOf(r, g, b) - minOf(r, g, b) < 60) continue
+            coloured++
+            java.awt.Color.RGBtoHSB(r, g, b, hsb)
+            val apart = kotlin.math.abs(hsb[0] - want[0]) * 360f
+            if (minOf(apart, 360f - apart) <= 25f) near++
+        }
+        return if (coloured == 0) 1.0 else near.toDouble() / coloured
+    }
+
+    /** Width / height of the sphere's body (rows and columns with many lit pixels; sparks and tears do not count). */
+    private fun roundness(img: BufferedImage): Double {
+        val bg = JarvisColors.Background
+        val floor = ((bg.red + bg.green + bg.blue) * 255).toInt() + 90
+        fun on(x: Int, y: Int): Boolean { val c = img.getRGB(x, y); return ((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) > floor }
+        val perRow = (0 until img.height).map { y -> (0 until img.width).count { on(it, y) } }
+        val perCol = (0 until img.width).map { x -> (0 until img.height).count { on(x, it) } }
+        val rows = perRow.indices.filter { perRow[it] >= perRow.max() * 0.12 }
+        val cols = perCol.indices.filter { perCol[it] >= perCol.max() * 0.12 }
+        return (cols.last() - cols.first() + 1).toDouble() / (rows.last() - rows.first() + 1)
+    }
+
     @Test
     fun everyStateAndFeelingIsDrawn() {
         val tiles = listOf(
@@ -78,11 +108,6 @@ class ParticleCoreUiTest {
         // Everything is drawn, and asleep is the dimmest.
         for ((name, s) in stats) assertTrue(s[3] > 800, "$name: too few lit pixels (${s[3]})")
         assertTrue(stats.getValue("Uyku")[3] < stats.getValue("Sakin")[3], "asleep is dimmer")
-        // Each feeling has its own colour: anger red, sadness blue, joy warm.
-        val angry = stats.getValue("Sinirli"); val sad = stats.getValue("Hüzün"); val joy = stats.getValue("Gülme")
-        assertTrue(angry[0] > angry[2] + 25, "anger is red: ${angry.toList()}")
-        assertTrue(sad[2] > sad[0] + 25, "sadness is blue: ${sad.toList()}")
-        assertTrue(joy[0] > joy[2] + 25, "joy is warm: ${joy.toList()}")
         // Nothing is drawn outside the core's square: the borders stay background.
         for ((name, img) in images) {
             val edge = (0 until px).flatMap { listOf(img.getRGB(it, 0), img.getRGB(it, px - 1), img.getRGB(0, it), img.getRGB(px - 1, it)) }
@@ -106,6 +131,19 @@ class ParticleCoreUiTest {
         }
         g.dispose()
         ImageIO.write(sheet, "jpg", File(out, "40-parcacik-duygular.jpg"))
+        // D130 (the user's wish): one colour whatever Rick does or feels, and always round.
+        // The coloured points are the theme's accent (Rick's red) in every state: no blue, warm or violet for a mode or a feeling.
+        for ((name, img) in images) {
+            if (name == "Uyku") continue
+            val share = accentShare(img)
+            assertTrue(share > 0.95, "$name: only ${(share * 100).toInt()} % of the coloured points are the accent's red")
+        }
+        for ((name, img) in images) {
+            // Sadness lets a few points fall below like tears: the sphere itself stays round (seen in the sheet).
+            if (name == "Hüzün") continue
+            val ratio = roundness(img)
+            assertTrue(ratio in 0.9..1.1, "$name is not round (width / height = $ratio)")
+        }
     }
 
     @Test
@@ -131,6 +169,6 @@ class ParticleCoreUiTest {
     }
 
     private companion object {
-        val ACCENT = Color(0xFF35E6FF)
+        val ACCENT = Color(0xFFEF2D38) // the default "Rick · gece kırmızı" theme
     }
 }

@@ -342,6 +342,12 @@ interface SpeechOutput {
     fun stop()
 
     /**
+     * True while this voice is playing, or stopped less than [ms] ago (D130). The always-on microphone drops what
+     * it hears then: Rick's own voice (a ▶ sample in Settings says "Merhaba, ben Rick") was taken for a request.
+     */
+    fun soundingWithin(ms: Long): Boolean = false
+
+    /**
      * Why nothing can be heard right now (for example: no Turkish voice works offline on this phone),
      * or null when speaking works. The chat shows it instead of staying silent without a word.
      */

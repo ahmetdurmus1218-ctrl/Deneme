@@ -347,3 +347,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Model açılışta talimatları ve sohbeti önceden okur; ilk "merhaba" yalnız kendi kelimelerini okur (D129).
   - [x] "Beyin belleğe yükleniyor…" durumu, model çalışırken küre 30 kare/sn, Zemberek açılıştan 25 sn sonra (D129).
   - [x] CI yeşil (emülatör dahil), v1.24.3 sürümü çıktı.
+- [ ] **v1.24.4 — ses ve küre (kullanıcının raporu, 2026-12-16)**
+  - [x] yazgı sesleri sessizdi: kısa cümle 4 sn'lik tamponu doldurmadığı için hiç çalmıyordu; çalma eşiği düşürüldü, kalan ses çalınıyor (D130).
+  - [x] Sürekli dinleme Rick'in kendi sesini soru sanıyordu: Rick konuşurken duyulan söz atılıyor (D130).
+  - [x] Küre hep yuvarlak ve tek renk; büyük kürede yazı yok (uzun işlerin "Çiziyorum…" satırı kalır), konuşurken küre hareket ediyor (D130).
+  - [ ] CI yeşil (emülatör dahil), v1.24.4 sürümü.

@@ -292,7 +292,8 @@ fun ChatScreen(
                 )
             }
         }
-        val caption = partial.ifBlank { if (mode == CoreMode.SPEAKING) "" else subtitle }
+        // The big core shows no subtitles (D130); what is heard while listening and notices still show.
+        val caption = partial.ifBlank { if (mode == CoreMode.SPEAKING || !compact) "" else subtitle }
         if (caption.isNotBlank()) {
             Text(
                 caption,
@@ -716,23 +717,11 @@ private fun Stage(
         if (last == null) {
             Greeting()
         } else {
-            Text(
-                "› ${last.user}",
-                color = JarvisColors.TextDim,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (mode == CoreMode.SPEAKING && subtitle.isNotBlank()) {
-                Typewriter(subtitle, Modifier.fillMaxWidth())
-            }
-            // D102: spoken, the screen is the core and what is being said; the cards, the details, the sources,
-            // the file chips and the drawings are in the message list (pull the core down, or tap the line below).
-            if (!last.done) {
-                Text(
-                    last.working ?: if (last.tools.isEmpty()) "…" else "Araçlar: ${last.tools.joinToString(", ")}",
-                    color = JarvisColors.TextDim, fontSize = 12.sp, textAlign = TextAlign.Center,
-                )
+            // D130: with the big core no words are written out (neither yours nor Rick's): the core itself moves as
+            // Rick speaks. Everything said is in the message list (pull the core down, or tap the line below).
+            // A long job's progress ("Çiziyorum…") stays, so a drawing does not look frozen.
+            if (!last.done) last.working?.let {
+                Text(it, color = JarvisColors.TextDim, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
             last.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center) }
             // "Hangisini açayım?" is answered with a name, not with yes / no buttons.

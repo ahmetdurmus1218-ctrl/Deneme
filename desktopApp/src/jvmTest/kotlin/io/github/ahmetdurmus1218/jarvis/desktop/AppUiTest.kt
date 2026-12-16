@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +50,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /**
  * End-to-end walk through the shared UI on the desktop target, with the mock LLM:
@@ -198,7 +200,10 @@ class AppUiTest {
         // brings the big core back, the same one returns to the messages.
         waitForText("12 çarpı 7 sonucunu söyler misin")
         rule.onNodeWithContentDescription("Büyük küre").performClick()
-        waitForText("› 12 çarpı 7 sonucunu söyler misin")
+        // D130: the big core writes nothing out; the words are in the message list.
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("rick-stage").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodes(hasText("› 12 çarpı 7", substring = true)).fetchSemanticsNodes().isEmpty(), "no subtitles under the big core")
         shot("03b-sohbet-buyuk-kure")
         rule.onNodeWithContentDescription("Sohbet").performClick()
         waitForText("Saat kaç?")

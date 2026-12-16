@@ -279,7 +279,23 @@ class PiperSpeechOutput(
         return all to engine.sampleRate()
     }
 
+    private val playing = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var quietSince = 0L
+
+    override fun soundingWithin(ms: Long): Boolean =
+        playing.get() > 0 || android.os.SystemClock.uptimeMillis() - quietSince < ms
+
     override suspend fun speak(text: String, rate: Float) {
+        playing.incrementAndGet()
+        try {
+            speakNow(text, rate)
+        } finally {
+            quietSince = android.os.SystemClock.uptimeMillis()
+            playing.decrementAndGet()
+        }
+    }
+
+    private suspend fun speakNow(text: String, rate: Float) {
         report = null
         // A media volume at zero would make every answer silent: turn it up (the user asked for a
         // spoken answer; "Sesli yanıt" in Settings turns speaking off altogether).
@@ -380,7 +396,36 @@ class PiperSpeechOutput(
         .setTransferMode(AudioTrack.MODE_STREAM)
         // A larger buffer for streamed speech: the next pieces are still being made while it plays.
         .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT) * 4, sampleRate * 4 * 4))
-        .build()
+        .build().also { startEarly(it, sampleRate) }
+
+    /**
+     * A streamed track starts playing only once its whole buffer is full (Android's default start threshold).
+     * The buffer holds 4 s, so a short sentence like "Merhaba, ben Rick. Sesim böyle." never started: it was
+     * made and thrown away in silence (D130). Start after a quarter of a second instead.
+     */
+    private fun startEarly(track: AudioTrack, sampleRate: Int) {
+        runCatching { track.setStartThresholdInFrames(minOf(track.bufferSizeInFrames, sampleRate / 4)) }
+            .onFailure { Log.w(TAG, "start threshold not set", it) }
+    }
+
+    /**
+     * Everything is written: let the track play what is left ([AudioTrack.stop] drains a streamed track, also one
+     * that never reached its start threshold) and wait until it has been heard. Returns the frames played.
+     */
+    private fun finish(out: AudioTrack, written: Long, sampleRate: Int, gen: Int): Long {
+        if (gen == generation && written > 0) runCatching { out.stop() }
+        val deadline = System.currentTimeMillis() + 2_000 + written * 1000 / sampleRate
+        var played = 0L
+        while (gen == generation && System.currentTimeMillis() < deadline) {
+            val head = out.playbackHeadPosition.toLong() and 0xffffffffL
+            if (head > played) played = head
+            if (played >= written) break
+            // Some phones reset the position once a stopped track has drained.
+            if (played > 0 && head == 0L && out.playState == AudioTrack.PLAYSTATE_STOPPED) { played = written; break }
+            Thread.sleep(15)
+        }
+        return played
+    }
 
     /** Plays audio as [produce] makes it, on the voice thread (writing blocks while the track is full). */
     private suspend fun stream(sampleRate: Int, produce: (Int, (FloatArray) -> Unit) -> Unit): Pair<Long, Long?> {
@@ -404,11 +449,7 @@ class PiperSpeechOutput(
                         written += n
                     }
                 }
-                val deadline = System.currentTimeMillis() + 2_000 + written * 1000 / sampleRate
-                while (gen == generation && (out.playbackHeadPosition.toLong() and 0xffffffffL) < written &&
-                    System.currentTimeMillis() < deadline
-                ) Thread.sleep(15)
-                heard = out.playbackHeadPosition.toLong() and 0xffffffffL
+                heard = finish(out, written, sampleRate, gen)
             } finally {
                 track = null
                 runCatching { out.pause(); out.flush() }
@@ -428,7 +469,7 @@ class PiperSpeechOutput(
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT) * 4)
-                .build()
+                .build().also { startEarly(it, sampleRate) }
             track = out
             audioFocus(true)
             var written = 0L
@@ -449,10 +490,7 @@ class PiperSpeechOutput(
                     }
                 }
                 // The tail is still in the track's buffer: wait until it has actually been heard.
-                val deadline = System.currentTimeMillis() + 2_000 + written * 1000 / sampleRate
-                while (gen == generation && (out.playbackHeadPosition.toLong() and 0xffffffffL) < written &&
-                    System.currentTimeMillis() < deadline
-                ) Thread.sleep(15)
+                finish(out, written, sampleRate, gen)
             } finally {
                 track = null
                 runCatching { out.pause(); out.flush() }

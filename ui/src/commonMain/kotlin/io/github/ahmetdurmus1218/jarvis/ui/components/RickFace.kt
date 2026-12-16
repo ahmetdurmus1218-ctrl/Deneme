@@ -169,7 +169,7 @@ fun RickFace(
             "ring" -> { drawRing(st); return@Canvas }
             "particles" -> {
                 val voice = (listen * (0.25f + 0.75f * mic) + speak * mouthWave(t)).coerceIn(0f, 1f)
-                drawParticleCore(ParticleState(t, listen, speak, think, asleep, voice, gaze, accent, ParticleFeel(fHappy, fJoy, fSad, fAngry, fSurprised)))
+                drawParticleCore(ParticleState(t, listen, speak, think, asleep, voice, gaze, JarvisColors.Cyan, ParticleFeel(fHappy, fJoy, fSad, fAngry, fSurprised)))
                 return@Canvas
             }
         }

@@ -268,7 +268,24 @@ class DesktopPiperSpeech(
         }
     }
 
+    private val playing = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var quietSince = 0L
+
+    /** Rick's own voice is not taken for a request by the always-on microphone (D130). */
+    override fun soundingWithin(ms: Long): Boolean =
+        playing.get() > 0 || System.nanoTime() / 1_000_000 - quietSince < ms
+
     override suspend fun speak(text: String, rate: Float) {
+        playing.incrementAndGet()
+        try {
+            speakNow(text, rate)
+        } finally {
+            quietSince = System.nanoTime() / 1_000_000
+            playing.decrementAndGet()
+        }
+    }
+
+    private suspend fun speakNow(text: String, rate: Float) {
         report = null
         if (useYazgi()) {
             val voice = loadYazgi()

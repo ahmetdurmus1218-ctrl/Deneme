@@ -691,6 +691,11 @@ class JarvisController(
                 startListening()
             }
             is io.github.ahmetdurmus1218.jarvis.core.stt.StandbyEar.Event.Utterance -> {
+                // Rick's own voice (an answer, or a ▶ sample in Settings) is not a request (D130).
+                if (bridge.speechOutput?.soundingWithin(OWN_VOICE_ECHO_MS) == true) {
+                    refreshStandby()
+                    return
+                }
                 // The recognizer needs the processor now; the microphone opens again right after.
                 stopStandby()
                 // "Only my voice" (D118): another voice is dropped before it is even written out.
@@ -2065,6 +2070,9 @@ class JarvisController(
         const val IDLE_BEFORE_RESEARCH_MS = 3 * 60_000L
         /** Never stuck: the longest Rick may "think" (a slow first model load included) or keep the microphone open. */
         const val STUCK_THINKING_MS = 240_000L
+
+        /** Sound heard this soon after Rick's own voice stopped is taken for its echo (D130). */
+        const val OWN_VOICE_ECHO_MS = 800L
 
         /** [getReady] from typing or the microphone at most this often; the engine skips it anyway when nothing changed. */
         const val READY_AGAIN_MS = 15_000L

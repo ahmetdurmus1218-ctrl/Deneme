@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.lerp
 import io.github.ahmetdurmus1218.jarvis.core.assistant.Emotion
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -108,10 +109,6 @@ object ParticleCloud {
 }
 
 private val WHITE = Color(0xFFF4F6FF)
-private val WARM = Color(0xFFFFC65C)
-private val SAD_BLUE = Color(0xFF4F7DFF)
-private val ANGRY_RED = Color(0xFFFF3B3B)
-private val SURPRISE_VIOLET = Color(0xFFB98CFF)
 private val NIGHT = Color(0xFF101826)
 
 /** One frame of the core into [size]. */
@@ -121,24 +118,21 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
     val tau = 2f * PI.toFloat()
     val c = center + Offset(s.gaze.x * w * 0.03f, s.gaze.y * w * 0.03f)
 
-    // The colour of the moment: the mode's accent, warmed by joy, cooled by sadness, reddened by anger.
-    var tint = s.accent
-    tint = lerp(tint, WARM, max(f.happy * 0.7f, f.joy))
-    tint = lerp(tint, SAD_BLUE, f.sad)
-    tint = lerp(tint, ANGRY_RED, f.angry)
-    tint = lerp(tint, SURPRISE_VIOLET, f.surprised * 0.8f)
-    tint = lerp(tint, NIGHT, 0.6f * s.asleep)
-    val second = lerp(lerp(Color(0xFF4D5BFF), ANGRY_RED, f.angry * 0.5f), NIGHT, 0.6f * s.asleep)
-    val white = lerp(lerp(WHITE, SAD_BLUE, f.sad * 0.35f), NIGHT, 0.55f * s.asleep)
+    // One colour whatever Rick does or feels (the user's wish, D130): only sleep dims it.
+    val tint = lerp(s.accent, NIGHT, 0.6f * s.asleep)
+    val second = lerp(lerp(s.accent, Color.Black, 0.3f), NIGHT, 0.6f * s.asleep)
+    val white = lerp(WHITE, NIGHT, 0.55f * s.asleep)
 
     // Shape of the whole: breathing, laughing bounce, surprise burst, sleepy shrink.
     val breath = sin(s.t * tau / (if (s.asleep > 0.5f) 5.5f else 3.6f))
     val laugh = abs(sin(s.t * tau * 2.2f))
     val burst = f.surprised * (0.18f + 0.06f * sin(s.t * tau * 0.7f))
-    val scale = (1f + 0.025f * breath + 0.09f * s.listen + burst + 0.06f * s.speak * s.voice) * (1f - 0.25f * s.asleep)
+    // Speaking: the whole sphere swells and settles with the syllables (D130), so it is seen talking without subtitles.
+    val scale = (1f + 0.025f * breath + 0.09f * s.listen + burst + 0.1f * s.speak * s.voice) * (1f - 0.25f * s.asleep)
     val r = w * 0.33f * scale
-    val stretchX = 1f + 0.07f * f.joy * laugh + 0.06f * f.sad
-    val stretchY = 1f - 0.09f * f.joy * laugh + 0.02f * f.sad
+    // Always round (D130): no flattening while thinking, no squeezing for a feeling.
+    val stretchX = 1f
+    val stretchY = 1f
     val bounce = -f.joy * laugh * w * 0.03f - f.happy * abs(sin(s.t * tau * 0.9f)) * w * 0.012f + f.sad * w * 0.025f + s.asleep * w * 0.03f
     val center = c + Offset(0f, bounce)
 
@@ -157,8 +151,8 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
     val ct = cos(tilt)
     val st = sin(tilt)
     val n = ParticleCloud.COUNT
-    // A feeling also gathers its colour on the side facing the user, like a heart showing through.
-    val heart = f.strength * (1f - s.asleep)
+    // No colour gathering for a feeling (one colour, D130).
+    val heart = 0f
 
     // Batches: 3 colours x 4 depth bands; the points that leave the sphere (sparks, tears, the ring)
     // in 3 fading steps.
@@ -184,7 +178,6 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
             val nx = px * c2 - pz * s2
             pz = px * s2 + pz * c2
             px = nx
-            py *= 1f - 0.45f * s.think
         }
         // Turn around the vertical axis, then tilt toward the viewer.
         val rx = px * cs - pz * sn
@@ -193,8 +186,10 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
         val rz = py * st + rz0 * ct
         // How far out: ripples with the voice, spikes when angry, a breath of its own for each point.
         var d = 1f + 0.015f * sin(s.t * 2.1f + ph * tau)
-        d += 0.1f * s.listen * s.voice * sin(ry * 9f - s.t * 9f)
-        d += 0.08f * s.speak * s.voice * sin(ry * 7f + rx * 3f - s.t * 11f)
+        // Ripples run around the rim in 8 waves (a multiple of 4), so the outline stays as wide as it is tall (D130).
+        val around = atan2(ry, rx)
+        d += 0.06f * s.listen * s.voice * sin(around * 8f - s.t * 9f)
+        d += 0.06f * s.speak * s.voice * sin(around * 8f + s.t * 11f)
         // Laughing: the shell swells with every "ha".
         d += 0.07f * f.joy * laugh * (0.6f + 0.4f * ph)
         if (f.angry > 0f) {
@@ -202,9 +197,7 @@ fun DrawScope.drawParticleCore(s: ParticleState) {
             d += f.angry * (0.55f * spike + 0.03f * (rnd.nextFloat() - 0.5f))
         }
         val sx = rx * d * stretchX
-        var sy = ry * d * stretchY
-        // Sad: the lower half sags into a drop.
-        if (f.sad > 0f && sy > 0f) sy += f.sad * 0.28f * sy * sy
+        val sy = ry * d * stretchY
         val depth = ((rz + 1f) / 2f).coerceIn(0f, 1f)
         val at = Offset(center.x + sx * r, center.y + sy * r)
 
