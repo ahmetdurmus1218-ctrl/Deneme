@@ -359,7 +359,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] CI yeşil (emülatör dahil), v1.24.5 yayınlandı; MSI açıldı: kurulum klasörü `LocalAppData\Rick`, program `RickVeri` kullanıyor (versionCode 12405).
 
 
-- [ ] **v1.24.7 — PC: kart belleği dolunca beyin susmasın (D132), Rick kapanınca beyin de kapansın (D134)**
+- [x] **v1.24.7 — PC: kart belleği dolunca beyin susmasın (D132), Rick kapanınca beyin de kapansın (D134)**
   - v1.24.6 yayımlanmadı: sürüm derlemesinde `JarvisControllerTest` ara sıra düştü (sohbet notlarında yarış);
     `ChatStore` notları artık atomik güncelleniyor, yarışı yakalayan test eklendi.
   - [x] Neden: `--fit` kartta 1 GB bırakıyor, Qwen4-35B-A3B cevapta ErrorOutOfDeviceMemory; akış hatası yutuluyordu.
@@ -370,4 +370,16 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] D134 (kullanıcı: "Rick'de RAM'i tutma sorunu var, kapanınca bak"): yardımcı programlar Windows iş nesnesine
     (job object, KILL_ON_JOB_CLOSE) bağlı, Rick nasıl kapanırsa kapansın bitiyor; kapatılmış beyin yeni sunucu
     başlatmıyor; açılışta yalnız Rick'in klasörlerinde kalmış yardımcılar kapatılıyor; tek Rick kilidi; testler.
-  - [ ] CI yeşil (`ui` değişti: emülatör dahil), v1.24.7 sürümü.
+  - [x] CI yeşil (emülatör önceki commit'te geçti; son düzeltme yalnız PC), v1.24.7 yayınlandı: imza, sürüm (12407),
+    internet izni yok, kilit dosyası aynı, MSI `LocalAppData\Rick`, JNA ve ChildProcesses içinde.
+
+- [ ] **v1.25.0 — Telefon ↔ PC hotspot / Wi-Fi üzerinden, Kapı aracılığıyla (D135, kullanıcı 2026-12-16)**
+  - Kullanıcı: "bip sesi çok yüksek ve fazla; eşleşiyorlar ama konuşmaları çok zor; bağlantı ekranından çıkınca
+    bağlantı duruyor; hotspot açıp bağlansalar?" PC'de Bluetooth yok. Seçim: hotspot, Kapı üzerinden; bip de
+    kalsın ve geliştirilsin.
+  - [ ] core: `LanWire` (kayıtlar, el sıkışma kanıtı, özel adres kuralı), `LinkEndpoint` geniş (wide) boyutlar.
+  - [ ] ui: `LinkHub` (uygulama boyunca), bağlantı ekranı, sohbetten "PC'ye sor" hotspot ile, bip sesi önce kısık.
+  - [ ] Kapı: yerel ağ bulma/bağlanma (yalnız özel adres, aynı ağ, tek port), ACCESS_LOCAL_NETWORK izni.
+  - [ ] Kale: Kapı üzerinden yerel boru (Unix soket çifti; Kale'de ağ soketi yok, internet izni yok).
+  - [ ] PC: dinleyici (TCP+UDP 47313, yalnız yerel ağ), güvenlik duvarı gelen izin kuralı (UAC).
+  - [ ] Testler, belgeler, CI (emülatör dahil), sürüm.
