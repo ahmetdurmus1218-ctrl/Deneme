@@ -103,6 +103,8 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
         resp.body().use { lines ->
             for (line in lines.iterator()) {
                 if (line == "data: [DONE]") break
+                // A failure after the stream began (e.g. the card ran out of memory) comes as {"error": ...}.
+                sseError(line)?.let { error("llama-server: $it") }
                 parseSseLine(line)?.let { if (it.isNotEmpty()) emit(it) }
             }
         }
@@ -115,6 +117,16 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
+
+        /** The message of an error event (`data: {"error": {...}}`), or null for any other line. */
+        fun sseError(line: String): String? {
+            if (!line.startsWith("data:")) return null
+            val payload = line.removePrefix("data:").trim()
+            if (!payload.startsWith("{")) return null
+            val obj = runCatching { json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return null
+            val err = obj["error"] ?: return null
+            return ((err as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull ?: err.toString()
+        }
 
         /** Answer text in one SSE line, or null. Reasoning ("thinking") text is never returned. */
         fun parseSseLine(line: String): String? {
@@ -160,6 +172,15 @@ class LlamaServerEngine(
     /** The context the running server was started with (smaller after a fallback start). */
     @Volatile private var started: Int? = null
 
+    /**
+     * Video memory llama.cpp's --fit leaves free on the card, in MiB (D132). llama.cpp's own 1,024 was too
+     * little for Qwen4-35B-A3B on the user's 8 GB card: Windows and other programs took the rest and every
+     * answer failed with ErrorOutOfDeviceMemory. After such a failure the server restarts with
+     * [ROOMY_MARGIN_MIB], and that is remembered for this model.
+     */
+    private val marginFile = File(binDir, "kart-payi-" + model.id.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".txt")
+    @Volatile private var marginMiB: Int = runCatching { marginFile.readText().trim().toInt() }.getOrNull() ?: DEFAULT_MARGIN_MIB
+
     override fun contextTokens(): Int = started ?: planned
 
     private fun serverExecutable(): File {
@@ -177,9 +198,11 @@ class LlamaServerEngine(
         // refuses that, the old setting: 16-bit cache, flash attention left to llama.cpp, a smaller window.
         val attempts = listOf(Kv(planned, quantized = true), Kv((planned / 2).coerceAtLeast(FALLBACK_CTX), quantized = false))
         var lastError: Throwable? = null
-        for (kv in attempts) {
+        for ((i, kv) in attempts.withIndex()) {
             val port = ServerSocket(0).use { it.localPort }
-            val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start()
+            // The second try also leaves more room on the card: a start that died may have run out of it.
+            val margin = if (i == 0) marginMiB else maxOf(marginMiB, ROOMY_MARGIN_MIB)
+            val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start()
             process = p
             val c = LlamaServerClient("http://127.0.0.1:$port")
             val ok = runCatching { waitHealthy(p, c) }.onFailure { lastError = it }.isSuccess
@@ -211,14 +234,40 @@ class LlamaServerEngine(
         if (client == null) warmScope.launch { runCatching { ensureStarted() } }
     }
 
-    override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
-        emitAll(ensureStarted().stream(messages, config))
-    }.flowOn(Dispatchers.IO)
+    override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> =
+        withCardRoom { it.stream(messages, config) }
 
     override fun canSee(): Boolean = mmprojPath != null
 
-    override fun streamWithImage(messages: List<ChatMessage>, jpeg: ByteArray, config: GenerationConfig): Flow<String> = flow {
-        emitAll(ensureStarted().streamWithImage(messages, jpeg, config))
+    override fun streamWithImage(messages: List<ChatMessage>, jpeg: ByteArray, config: GenerationConfig): Flow<String> =
+        withCardRoom { it.streamWithImage(messages, jpeg, config) }
+
+    /**
+     * Runs one request; when the card runs out of memory before any text came, restarts the server with
+     * more room left on the card and asks once more (D132). A second failure gets a plain Turkish message.
+     */
+    private fun withCardRoom(request: (LlamaServerClient) -> Flow<String>): Flow<String> = flow {
+        var sent = false
+        try {
+            request(ensureStarted()).collect { sent = true; emit(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (!outOfCardMemory(e)) throw e
+            if (sent || marginMiB >= ROOMY_MARGIN_MIB) throw IllegalStateException(CARD_FULL_MESSAGE, e)
+            lock.withLock {
+                marginMiB = ROOMY_MARGIN_MIB
+                runCatching { marginFile.parentFile?.mkdirs(); marginFile.writeText(ROOMY_MARGIN_MIB.toString()) }
+                close()
+            }
+            try {
+                request(ensureStarted()).collect { emit(it) }
+            } catch (e2: kotlinx.coroutines.CancellationException) {
+                throw e2
+            } catch (e2: Throwable) {
+                if (outOfCardMemory(e2)) throw IllegalStateException(CARD_FULL_MESSAGE, e2) else throw e2
+            }
+        }
     }.flowOn(Dispatchers.IO)
 
     override fun close() {
@@ -240,10 +289,14 @@ class LlamaServerEngine(
          * and answers took tens of seconds. The picture part (mmproj) stays on the CPU: it is used rarely
          * and would take ~0.9 GB of the card from every ordinary answer.
          */
-        fun serverArgs(exe: String, modelPath: String, port: Int, mmprojPath: String?, kv: Kv = Kv(FALLBACK_CTX, quantized = false)): List<String> = listOf(
+        fun serverArgs(
+            exe: String, modelPath: String, port: Int, mmprojPath: String?,
+            kv: Kv = Kv(FALLBACK_CTX, quantized = false), marginMiB: Int = DEFAULT_MARGIN_MIB,
+        ): List<String> = listOf(
             exe, "-m", modelPath,
             "--host", "127.0.0.1", "--port", port.toString(),
             "-c", kv.context.toString(), "--jinja",
+            "--fit-target", marginMiB.toString(),
         ) + (if (kv.quantized) listOf("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0") else emptyList()) +
             (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList())
 
@@ -251,6 +304,21 @@ class LlamaServerEngine(
         data class Kv(val context: Int, val quantized: Boolean)
 
         const val FALLBACK_CTX = 8192
+
+        /** llama.cpp's own --fit-target (b12977: 1,024 MiB per device). */
+        const val DEFAULT_MARGIN_MIB = 1024
+        /** After the card ran out of memory once (D132): Windows, the browser and others keep using it. */
+        const val ROOMY_MARGIN_MIB = 2560
+
+        const val CARD_FULL_MESSAGE = "Ekran kartının belleği yetmedi. Ayarlar → Model'den daha küçük bir beyin seçin " +
+            "ya da açık programları (tarayıcı, oyun) kapatıp tekrar deneyin."
+
+        /** Vulkan / llama.cpp's words for "the card is full" (see the user's llama-server.log, D132). */
+        fun outOfCardMemory(e: Throwable): Boolean {
+            val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+            return listOf("OutOfDeviceMemory", "failed to allocate", "Compute error", "out of memory")
+                .any { text.contains(it, ignoreCase = true) }
+        }
 
         /**
          * KV budget on the PC. Normal: about 0.6 GB beside the model on the 8 GB card (Qwen 3.5 9B: ~36k tokens,

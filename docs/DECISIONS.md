@@ -2707,3 +2707,29 @@ Kullanıcı (v1.24.4'ü kurduktan sonra): "İndirdiğim bütün beyinleri silmi�
   - `DesktopModelStorageTest`: veri klasörü program klasörünün içinde olamaz. Program dosyaları yerinde kalır,
     veriler (yarım indirmeler dahil) taşınır. `build.gradle.kts`'teki kurulum klasörü adı veri klasörünün adı olamaz.
   - Sürüm doğrulamasına eklendi: MSI'nin `Directory` tablosunda `INSTALLDIR` okunur, veri klasörü ondan farklı olmalı.
+
+## D132 — PC: ekran kartı belleği dolunca beyin cevap veremiyordu (v1.24.6)
+
+Kullanıcı (v1.24.5 sonrası): "Konuşamıyor benimle." Ekranda "llama-server kapandı", sonra "Bir sorun oluştu,
+cevabı okuyamadım". Kullanıcının gönderdiği `llama-server.log` (Qwen4-35B-A3B Q2_K_XL + mmproj, 8 GB RX 6600):
+model yüklendi, ama her cevapta `vk::Device::allocateMemory: ErrorOutOfDeviceMemory`, `failed to allocate Vulkan0
+buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
+
+- **Neden.** llama.cpp'nin `--fit` ayarı kartta yalnızca 1.024 MiB boş yer bırakıyor (b12977 varsayılanı,
+  `common/arg.cpp`'den doğrulandı). Windows, tarayıcı ve diğer programlar kartı kullandıkça cevap anında
+  gereken küçük ara bellek de sığmıyor. Rick'in beyin kodu 13 Aralık'tan beri değişmedi. Bu durum D131'deki
+  klasör taşımasından değil; o anda kartı başka programların ne kadar kullandığından kaynaklanıyor.
+- Ayrıca akış ortasındaki hata (`data: {"error": ...}`) eskiden yutuluyordu; cevap boş kalıyor ve "cevabı okuyamadım"
+  çıkıyordu.
+- **Düzeltme.**
+  - `--fit-target` artık açıkça veriliyor.
+  - Kart dolduğunda, henüz yazı gelmediyse llama-server kartta 2.560 MiB boş bırakarak yeniden başlıyor ve soru
+    bir kez daha soruluyor. Bu ayar o model için `bin/kart-payi-<model>.txt` dosyasına yazılıyor; sonraki
+    açılışlar doğrudan geniş payla başlıyor.
+  - İkinci başlatma denemesi de geniş payla yapılıyor.
+  - Yine sığmazsa anlaşılır bir Türkçe mesaj çıkıyor: daha küçük beyin seçin ya da açık programları kapatın.
+  - Akıştaki hata artık yakalanıp gösteriliyor.
+- Bedeli: kartta daha çok boş yer bırakılınca birkaç katman işlemciye geçebilir, cevap biraz yavaşlayabilir.
+  Bu yalnızca bellek bir kez dolduktan sonra ve yalnızca o model için oluyor.
+- Testler: `LlamaServerArgsTest.leavesRoomOnTheCardAndSpotsAFullCard`. Kullanıcının kaydındaki hata metinleriyle
+  hem akış hatası hem HTTP 500 hem iç içe neden denetleniyor.

@@ -241,6 +241,26 @@ class LlamaServerTest {
 }
 
 class LlamaServerArgsTest {
+    /** D132: the user's log: every answer failed with ErrorOutOfDeviceMemory on an 8 GB card. */
+    @Test
+    fun leavesRoomOnTheCardAndSpotsAFullCard() {
+        val args = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null)
+        kotlin.test.assertEquals(LlamaServerEngine.DEFAULT_MARGIN_MIB.toString(), args[args.indexOf("--fit-target") + 1])
+        val roomy = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null, marginMiB = LlamaServerEngine.ROOMY_MARGIN_MIB)
+        kotlin.test.assertEquals("2560", roomy[roomy.indexOf("--fit-target") + 1])
+        kotlin.test.assertTrue(LlamaServerEngine.ROOMY_MARGIN_MIB > LlamaServerEngine.DEFAULT_MARGIN_MIB)
+
+        val streamed = """data: {"error":{"code":500,"message":"decode() failed: vk::Device::allocateMemory: ErrorOutOfDeviceMemory","type":"server_error"}}"""
+        val msg = LlamaServerClient.sseError(streamed)
+        kotlin.test.assertEquals("decode() failed: vk::Device::allocateMemory: ErrorOutOfDeviceMemory", msg)
+        kotlin.test.assertNull(LlamaServerClient.sseError("""data: {"choices":[{"delta":{"content":"Merhaba"}}]}"""))
+        kotlin.test.assertNull(LlamaServerClient.sseError("data: [DONE]"))
+        kotlin.test.assertTrue(LlamaServerEngine.outOfCardMemory(IllegalStateException("llama-server: $msg")))
+        kotlin.test.assertTrue(LlamaServerEngine.outOfCardMemory(IllegalStateException("llama-server HTTP 500: {\"error\":{\"message\":\"Compute error.\"}}")))
+        kotlin.test.assertTrue(LlamaServerEngine.outOfCardMemory(RuntimeException("x", IllegalStateException("failed to allocate Vulkan0 buffer"))))
+        kotlin.test.assertFalse(LlamaServerEngine.outOfCardMemory(IllegalStateException("llama-server HTTP 400: bad request")))
+    }
+
     @Test
     fun letsLlamaCppFitTheCardAndKeepsPicturesOffIt() {
         val args = LlamaServerEngine.serverArgs("llama-server.exe", "m.gguf", 1234, "mmproj.gguf")

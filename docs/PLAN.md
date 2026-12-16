@@ -357,3 +357,9 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Neden bulundu: MSI `%LOCALAPPDATA%\Rick`'e kuruluyor, kaldırırken klasörü tamamen siliyor; veriler de oradaydı.
   - [x] Veriler `%LOCALAPPDATA%\RickVeri`'ye taşındı (eski klasörden ilk açılışta taşıma), testler.
   - [x] CI yeşil (emülatör dahil), v1.24.5 yayınlandı; MSI açıldı: kurulum klasörü `LocalAppData\Rick`, program `RickVeri` kullanıyor (versionCode 12405).
+
+
+- [ ] **v1.24.6 — PC: kart belleği dolunca beyin susmasın (D132, kullanıcının llama-server.log'u)**
+  - [x] Neden: `--fit` kartta 1 GB bırakıyor, Qwen4-35B-A3B cevapta ErrorOutOfDeviceMemory; akış hatası yutuluyordu.
+  - [x] `--fit-target`, dolunca geniş payla (2.560 MiB) yeniden başlatıp bir kez daha sorma, model başına hatırlama, testler.
+  - [ ] CI yeşil (emülatör dahil), v1.24.6 sürümü.
