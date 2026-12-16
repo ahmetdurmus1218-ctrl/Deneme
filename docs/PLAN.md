@@ -362,4 +362,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [ ] **v1.24.6 — PC: kart belleği dolunca beyin susmasın (D132, kullanıcının llama-server.log'u)**
   - [x] Neden: `--fit` kartta 1 GB bırakıyor, Qwen4-35B-A3B cevapta ErrorOutOfDeviceMemory; akış hatası yutuluyordu.
   - [x] `--fit-target`, dolunca geniş payla (2.560 MiB) yeniden başlatıp bir kez daha sorma, model başına hatırlama, testler.
-  - [ ] CI yeşil (emülatör dahil), v1.24.6 sürümü.
+  - [x] Programları kapatma özelliği denendi, kullanıcı istemedi ("yanlış bir şey kapatabilir"); tamamen geri alındı.
+  - Süreç kararı (kullanıcı, 2026-12-16): yalnızca PC'yi ilgilendiren değişikliklerde sürüm emülatör beklenmeden
+    çıkar; derleme, testler ve MSI işi yine yeşil olmalı. Telefonu etkileyen her değişiklikte emülatör beklenir.
+  - [ ] CI yeşil (yalnız PC değişikliği: emülatör beklenmez), v1.24.6 sürümü.
