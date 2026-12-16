@@ -406,6 +406,9 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
     yazı kutusunun altında "Beyin: Otomatik / <ad · ölçülen hız>" ve "Düşünme: Düşük / Orta / Yüksek". Düşük = düşünmesiz,
     en hızlı beyin; Orta = bugünkü gibi, zorda üst beyin; Yüksek = her soruda düşünme + iç meclis + sınırsız, en güçlü
     beyin. Sesli komutlar ve otomatik geçiş seçiciyi günceller. Telefonda hotspot bağlıyken "PC'nin beyni" de listede.
+    Kullanıcı: "beyinler isimleriyle eklenmeli ki görebileyim, kendi zevkime göre değiştirebileyim": her beyin adıyla,
+    ölçülen hızı ve gücüyle; elle seçilen beyin kullanıcı değiştirene kadar kalır (otomatik geçiş araya girmez); kurulu
+    olmayanlar gri "kurulu değil · indir"; seçim kalıcı; sesle de ("Gemma'ya geç", "düşünmeyi yüksek yap").
   - [ ] Her yöntem önce burada küçük beyinle ölçülür; hızlandırmayan eklenmez.
 - [ ] **v1.27.0 — Gece cevap bankası ve tahminci dosyaları**
   - [ ] PC boştayken güçlü beyin ilgi alanlarındaki ve "bilmiyorum" denen sorulara cevap hazırlar (şifreli); gündüz
