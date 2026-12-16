@@ -98,17 +98,22 @@ object ChildProcesses {
     }
 
     fun sweepOrphans(dirs: List<File>, all: () -> Sequence<ProcessHandle> = { ProcessHandle.allProcesses().iterator().asSequence() }): Int {
-        val roots = dirs.mapNotNull { d -> runCatching { d.canonicalPath }.getOrNull() }.map { it.lowercase().trimEnd('\\', '/') + File.separator }
+        // Both spellings of each folder: Windows may report a path in its short 8.3 form (RUNNER~1) or in full.
+        val roots = dirs.flatMap { d -> listOfNotNull(d.absolutePath, runCatching { d.canonicalPath }.getOrNull()) }
+            .map { slashes(it).lowercase().trimEnd('\\') + "\\" }.distinct()
         if (roots.isEmpty()) return 0
         val me = ProcessHandle.current().pid()
         var ended = 0
         for (h in all()) {
             if (h.pid() == me) continue
-            val cmd = h.info().command().orElse(null)?.lowercase() ?: continue
-            if (roots.none { cmd.startsWith(it) || cmd.replace('/', '\\').startsWith(it.replace('/', '\\')) }) continue
+            val raw = h.info().command().orElse(null) ?: continue
+            val forms = listOfNotNull(raw, runCatching { File(raw).canonicalPath }.getOrNull()).map { slashes(it).lowercase() }
+            if (forms.none { cmd -> roots.any { cmd.startsWith(it) } }) continue
             h.descendants().forEach { it.destroyForcibly() }
             if (h.destroyForcibly()) ended++
         }
         return ended
     }
+
+    private fun slashes(path: String) = path.replace('/', '\\')
 }
