@@ -353,7 +353,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Küre hep yuvarlak ve tek renk; büyük kürede yazı yok (uzun işlerin "Çiziyorum…" satırı kalır), konuşurken küre hareket ediyor (D130).
   - [x] CI yeşil (emülatör dahil), v1.24.4 sürümü yayınlandı ve dosyalar doğrulandı (versionCode 12404). Telefonda gerçek ses kullanıcıda denenecek.
 
-- [ ] **v1.24.5 — PC güncellemesi modelleri silmesin (D131, kullanıcının raporu 2026-12-16)**
+- [x] **v1.24.5 — PC güncellemesi modelleri silmesin (D131, kullanıcının raporu 2026-12-16)**
   - [x] Neden bulundu: MSI `%LOCALAPPDATA%\Rick`'e kuruluyor, kaldırırken klasörü tamamen siliyor; veriler de oradaydı.
   - [x] Veriler `%LOCALAPPDATA%\RickVeri`'ye taşındı (eski klasörden ilk açılışta taşıma), testler.
-  - [ ] CI yeşil (emülatör dahil), v1.24.5 sürümü, MSI'nin kurulum klasörü elle doğrulanacak.
+  - [x] CI yeşil (emülatör dahil), v1.24.5 yayınlandı; MSI açıldı: kurulum klasörü `LocalAppData\Rick`, program `RickVeri` kullanıyor (versionCode 12405).
