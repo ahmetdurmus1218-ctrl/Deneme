@@ -402,6 +402,10 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [ ] PC: her beynin sabit talimat kısmının işlenmiş hali diske kaydedilir (llama-server slot save/restore).
   - [ ] Telefon: hotspot bağlıyken her soru PC'ye (PC daha hızlı); bağlantı yoksa kendi beyni.
   - [ ] Düşünmeye üst sınır (--reasoning-budget); "kendini zorla" sınırı kaldırır.
+  - [ ] Seçiciler (kullanıcı: "yapay zekalar gibi altta beyin adları, düşük / orta / yüksek düşünme; varsayılan orta"):
+    yazı kutusunun altında "Beyin: Otomatik / <ad · ölçülen hız>" ve "Düşünme: Düşük / Orta / Yüksek". Düşük = düşünmesiz,
+    en hızlı beyin; Orta = bugünkü gibi, zorda üst beyin; Yüksek = her soruda düşünme + iç meclis + sınırsız, en güçlü
+    beyin. Sesli komutlar ve otomatik geçiş seçiciyi günceller. Telefonda hotspot bağlıyken "PC'nin beyni" de listede.
   - [ ] Her yöntem önce burada küçük beyinle ölçülür; hızlandırmayan eklenmez.
 - [ ] **v1.27.0 — Gece cevap bankası ve tahminci dosyaları**
   - [ ] PC boştayken güçlü beyin ilgi alanlarındaki ve "bilmiyorum" denen sorulara cevap hazırlar (şifreli); gündüz
