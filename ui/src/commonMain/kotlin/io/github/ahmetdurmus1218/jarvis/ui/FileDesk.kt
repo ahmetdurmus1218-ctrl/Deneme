@@ -51,8 +51,30 @@ class FileDesk(
 
     suspend fun run(file: GivenFile, job: Job, progress: (String) -> Unit): Outcome = run(file, job, consent = false, progress)
 
+    /** Keeps coverage local to one operation, including nested translation or dubbing. */
+    private class FileProgress(private val report: (String) -> Unit) : (String) -> Unit {
+        override fun invoke(message: String) = report(message)
+        var coverage: String? = null
+        fun noteCut(samples: Int) {
+            val end = io.github.ahmetdurmus1218.jarvis.core.media.MediaPlan.clock(samples * 1000L / AudioChunks.RATE)
+            coverage = "Kayıt uzun. Yalnızca ilk $end işlendi."
+            report("Yalnızca ilk $end işleniyor…")
+        }
+    }
+
     /** [consent]: the user said the recording's voice is theirs or its owner allowed it (D109). */
     suspend fun run(file: GivenFile, job: Job, consent: Boolean, progress: (String) -> Unit): Outcome {
+        val status = FileProgress(progress)
+        val result = process(file, job, consent, status)
+        val note = status.coverage ?: return result
+        return when (result) {
+            is Outcome.Made -> result.copy(say = "$note ${result.say}", detail = listOfNotNull(note, result.detail).joinToString("\n"))
+            is Outcome.Needs -> result.copy(say = "$note ${result.say}")
+            else -> result
+        }
+    }
+
+    private suspend fun process(file: GivenFile, job: Job, consent: Boolean, progress: FileProgress): Outcome {
         if (job == Job.CloneVoice) return cloneVoice(file, consent, progress)
         if (job == Job.ReadInLearnedVoice) return readInLearnedVoice(file, progress)
         if (job is Job.LipSync) return talkingFace(file, job, consent, progress)
@@ -102,15 +124,19 @@ class FileDesk(
     // ---- Listening ----
 
     /** The file's speech as cues, in [language]; null when nothing was said or no recognizer. */
-    private suspend fun listen(file: GivenFile, language: String, progress: (String) -> Unit): List<Subtitles.Cue>? {
+    private suspend fun listen(file: GivenFile, language: String, progress: FileProgress): List<Subtitles.Cue>? {
         val stt = speechIn?.takeIf { it.canTranscribe(language) } ?: return null
         progress("Dosya okunuyor…")
         val clip = works.read(file, AudioChunks.maxSeconds(phone)) ?: return null
         val audio = clip.audio ?: return null
-        val segments = hear(audio, progress) { stt.transcribe(it, language) }
-        if (language != "tr") stt.releaseExtra()
+        if (clip.audioCut) progress.noteCut(audio.size)
+        val segments = try {
+            hear(audio, progress) { stt.transcribe(it, language) }
+        } finally {
+            if (language != "tr") stt.releaseExtra()
+        }
         if (segments.isEmpty()) return null
-        return Subtitles.cues(segments, clip.durationMs)
+        return Subtitles.cues(segments, if (clip.audioCut) audio.size * 1000L / AudioChunks.RATE else clip.durationMs)
     }
 
     /**
@@ -122,12 +148,13 @@ class FileDesk(
 
     // ---- Noise (D118) ----
 
-    private suspend fun cleanNoise(file: GivenFile, progress: (String) -> Unit): Outcome {
+    private suspend fun cleanNoise(file: GivenFile, progress: FileProgress): Outcome {
         val e = ear
         if (e == null || !e.cleans()) return Outcome.NeedsModel(EAR_MODEL, VoiceEar.GROUP)
         progress("Dosya okunuyor…")
         val clip = works.read(file, AudioChunks.maxSeconds(phone)) ?: return Outcome.Needs("Bu dosyadaki sesi okuyamadım.")
         val audio = clip.audio?.takeIf { it.isNotEmpty() } ?: return Outcome.Needs("Bu dosyada ses yok.")
+        if (clip.audioCut) progress.noteCut(audio.size)
         progress("Gürültü temizleniyor…")
         val clean = e.clean(audio) ?: return Outcome.Needs("Gürültü temizlenemedi.")
         val before = io.github.ahmetdurmus1218.jarvis.core.stt.NoiseCheck.snrDb(audio)
@@ -200,7 +227,7 @@ class FileDesk(
 
     private fun noModel() = "Rick'in beyni (dil modeli) şu an cevap vermedi. Ayarlar → Modeller'de bir beyin kurulu olmalı."
 
-    private suspend fun translate(file: GivenFile, toTurkish: Boolean, progress: (String) -> Unit): Outcome {
+    private suspend fun translate(file: GivenFile, toTurkish: Boolean, progress: FileProgress): Outcome {
         val suffix = if (toTurkish) "tr" else "en"
         return when (file.kind) {
             Kind.SUBTITLE -> {
@@ -229,7 +256,7 @@ class FileDesk(
 
     // ---- Voice ----
 
-    private suspend fun dub(file: GivenFile, toTurkish: Boolean, lips: Boolean, progress: (String) -> Unit): Outcome {
+    private suspend fun dub(file: GivenFile, toTurkish: Boolean, lips: Boolean, progress: FileProgress): Outcome {
         val tts = speechOut ?: return Outcome.Needs("Bu cihazda ses üretecek bir ses yok.")
         if (lips) lipsMissing(file)?.let { return it }
         val cues = listen(file, if (toTurkish) "en" else "tr", progress) ?: return Outcome.Needs(noSpeech(if (toTurkish) "en" else "tr"))
@@ -379,7 +406,7 @@ class FileDesk(
         )
     }
 
-    private suspend fun slides(file: GivenFile, intro: Boolean, progress: (String) -> Unit): Outcome {
+    private suspend fun slides(file: GivenFile, intro: Boolean, progress: FileProgress): Outcome {
         val title = file.name.substringBeforeLast('.').replace('_', ' ').replace('-', ' ').trim().ifEmpty { "Rick" }
         val picture = if (file.kind == Kind.IMAGE) works.bytes(file, 32L shl 20) else null
         val text = when (file.kind) {

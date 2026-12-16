@@ -485,7 +485,12 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.MainScreen -> closeAll()
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Page -> io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.pageScroll?.let { sc ->
-                        scope.launch { sc.animateScrollBy(c.dir * sc.viewportSize * 0.7f) }
+                        val height = when (sc) {
+                            is androidx.compose.foundation.ScrollState -> sc.viewportSize
+                            is androidx.compose.foundation.lazy.LazyListState -> sc.layoutInfo.viewportSize.height
+                            else -> 0
+                        }
+                        scope.launch { sc.animateScrollBy(c.dir * height * 0.7f) }
                     }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Sleep -> scope.launch {
                         kotlinx.coroutines.delay(3_500) // let it finish saying so

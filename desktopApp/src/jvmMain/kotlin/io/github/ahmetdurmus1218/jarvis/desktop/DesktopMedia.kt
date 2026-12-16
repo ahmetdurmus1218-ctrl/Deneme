@@ -96,13 +96,7 @@ class DesktopMedia(
             "-i", file.path, "-vn", "-ac", "1", "-ar", AudioChunks.RATE.toString(), "-t", maxSeconds.toString(), "-f", "f32le", "-y", out.path,
         )
 
-        private fun run(args: List<String>): String {
-            val p = ProcessBuilder(args).redirectErrorStream(true).start()
-            val text = p.inputStream.bufferedReader().readText()
-            if (!p.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) { p.destroyForcibly(); error("ffmpeg timed out") }
-            if (p.exitValue() != 0) error("ffmpeg failed (${p.exitValue()}): ${text.take(300)}")
-            return text
-        }
+        private fun run(args: List<String>): String = runMediaProcess(args, TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
         /** Reads [file] the way the phone does: frames at [MediaPlan.frameTimes], mono 16 kHz sound. */
         fun read(t: Tools, file: File, maxSeconds: Int = AudioChunks.maxSeconds(phone = false)): MediaClip {
@@ -123,9 +117,19 @@ class DesktopMedia(
                 val audio = if (!hasAudio) null else {
                     val out = File(work, "a.f32")
                     run(audioArgs(t, file, maxSeconds, out))
-                    val bytes = out.readBytes()
-                    val fb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-                    FloatArray(fb.remaining()).also { fb.get(it) }.takeIf { it.isNotEmpty() }
+                    // Decode in blocks instead of holding a second, recording-sized byte array.
+                    val samples = FloatArray((out.length() / Float.SIZE_BYTES).toInt())
+                    java.io.DataInputStream(out.inputStream().buffered()).use { input ->
+                        val block = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN)
+                        var at = 0
+                        while (at < samples.size) {
+                            val count = minOf(block.capacity() / Float.SIZE_BYTES, samples.size - at)
+                            input.readFully(block.array(), 0, count * Float.SIZE_BYTES)
+                            block.asFloatBuffer().get(samples, at, count)
+                            at += count
+                        }
+                    }
+                    samples.takeIf { it.isNotEmpty() }
                 }
                 require(frames.isNotEmpty() || audio != null) { "nothing readable in ${file.name}" }
                 val cut = audio != null && duration > maxSeconds * 1000L + 500

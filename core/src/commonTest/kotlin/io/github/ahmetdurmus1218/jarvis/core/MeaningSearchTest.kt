@@ -17,9 +17,13 @@ import kotlin.test.assertTrue
 
 class MeaningSearchTest {
     private class MemStore : TextStore {
+        var writes = 0
         val files = mutableMapOf<String, String>()
         override fun read(name: String) = files[name]
-        override fun write(name: String, text: String) { files[name] = text }
+        override fun write(name: String, text: String) {
+            if (name == DocumentIndex.VECTORS) writes++
+            files[name] = text
+        }
     }
 
     /** A stand-in model: words of one topic share one direction, whatever the words are. */
@@ -41,6 +45,19 @@ class MeaningSearchTest {
             val n = sqrt(v.sumOf { (it * it).toDouble() }).toFloat()
             return FloatArray(v.size) { v[it] / n }
         }
+    }
+
+    @Test
+    fun largeIndexCheckpointsAndResumes() = runTest {
+        val files = MemStore()
+        val index = DocumentIndex(files) { 0L }
+        val doc = index.add("Ev", ("kira ".repeat(90) + "\n\n").repeat(2048))
+        assertEquals(2048, doc.chunks)
+        assertEquals(doc.chunks, index.fillMeaning(TopicEmbedder()))
+        assertTrue(files.writes <= 5)
+        val restored = DocumentIndex(files) { 0L }
+        assertEquals(doc.chunks, restored.meaningCount())
+        assertEquals(0, restored.fillMeaning(TopicEmbedder()))
     }
 
     @AfterTest

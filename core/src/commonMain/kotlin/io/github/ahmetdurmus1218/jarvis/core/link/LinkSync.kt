@@ -20,6 +20,7 @@ class SyncedMemoryStore(
 
     override suspend fun removeMatching(query: String): Int {
         val q = MemoryStore.dedupeKey(query)
+        if (q.isBlank()) return 0
         gone(inner.list().filter { MemoryStore.dedupeKey(it.text).contains(q) })
         return inner.removeMatching(query)
     }

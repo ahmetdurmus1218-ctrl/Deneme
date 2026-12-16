@@ -153,9 +153,9 @@ class AndroidCamera(
      * models or the camera are missing. Frames are analysed and dropped at once.
      */
     fun startBackground(owner: LifecycleOwner, onFrame: (VisionFrame) -> Unit): (() -> Unit)? {
-        if (!trackingReady()) return null
+        val handPath = modelPath(HAND_MODEL) ?: return null
         if (!app.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return null
-        val trackers = Trackers.create(app, modelPath(HAND_MODEL)!!, modelPath(FACE_MODEL)!!) ?: return null
+        val trackers = Trackers.create(app, handPath, null) ?: return null
         val executor = Executors.newSingleThreadExecutor()
         var provider: ProcessCameraProvider? = null
         var analysis: ImageAnalysis? = null
@@ -170,7 +170,7 @@ class AndroidCamera(
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .build()
                 val mirror = selector == CameraSelector.DEFAULT_FRONT_CAMERA
-                a.setAnalyzer(executor) { proxy -> analyze(proxy, mirror, trackers, onFrame) }
+                a.setAnalyzer(executor) { proxy -> analyze(proxy, mirror, trackers, onFrame, background = true) }
                 analysis = a
                 p.bindToLifecycle(owner, selector, a)
             } catch (e: Exception) {
@@ -179,12 +179,12 @@ class AndroidCamera(
         }, ContextCompat.getMainExecutor(app))
         return {
             runCatching { analysis?.let { a -> provider?.unbind(a) } }
+            executor.execute { trackers.close() }
             executor.shutdown()
-            trackers.close()
         }
     }
 
-    private fun analyze(proxy: ImageProxy, front: Boolean, trackers: Trackers?, onFrame: (VisionFrame) -> Unit) {
+    private fun analyze(proxy: ImageProxy, front: Boolean, trackers: Trackers?, onFrame: (VisionFrame) -> Unit, background: Boolean = false) {
         try {
             val raw = proxy.toBitmap()
             // Upright and, for the selfie camera, mirrored like the preview, so overlay and image match.
@@ -193,11 +193,11 @@ class AndroidCamera(
                 if (front) postScale(-1f, 1f)
             }
             val bmp = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
-            lastFrame = bmp
+            if (!background) lastFrame = bmp
             // MediaPipe's video mode needs strictly increasing timestamps.
             val ts = maxOf(SystemClock.uptimeMillis(), lastTs + 1).also { lastTs = it }
             val hands = trackers?.hands(bmp, ts).orEmpty()
-            val faces = trackers?.faces(bmp, ts).orEmpty()
+            val faces = if (background) emptyList() else trackers?.faces(bmp, ts).orEmpty()
             onFrame(VisionFrame(hands, faces, bmp.width, bmp.height))
         } catch (e: Exception) {
             Log.w(TAG, "frame analysis failed", e)
@@ -217,7 +217,7 @@ class AndroidCamera(
     }
 
     /** MediaPipe hand landmarker + face detector in video mode, models loaded from verified files. */
-    internal class Trackers(private val hand: HandLandmarker, private val face: FaceDetector) : AutoCloseable {
+    internal class Trackers(private val hand: HandLandmarker, private val face: FaceDetector?) : AutoCloseable {
         fun hands(bmp: Bitmap, ts: Long): List<Hand> =
             hand.detectForVideo(BitmapImageBuilder(bmp).build(), ts).landmarks().map { lm ->
                 Hand(lm.map { Point(it.x(), it.y(), it.z()) })
@@ -226,7 +226,8 @@ class AndroidCamera(
         fun faces(bmp: Bitmap, ts: Long): List<FaceBox> {
             val w = bmp.width.toFloat()
             val h = bmp.height.toFloat()
-            return face.detectForVideo(BitmapImageBuilder(bmp).build(), ts).detections().map { d ->
+            val detector = face ?: return emptyList()
+            return detector.detectForVideo(BitmapImageBuilder(bmp).build(), ts).detections().map { d ->
                 val b = d.boundingBox()
                 FaceBox(b.left / w, b.top / h, b.right / w, b.bottom / h, d.categories().firstOrNull()?.score() ?: 0f)
             }
@@ -234,14 +235,14 @@ class AndroidCamera(
 
         override fun close() {
             runCatching { hand.close() }
-            runCatching { face.close() }
+            runCatching { face?.close() }
         }
 
         companion object {
             private fun buffer(path: String): ByteBuffer =
                 FileInputStream(path).use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.channel.size()) }
 
-            fun create(context: Context, handPath: String, facePath: String): Trackers? = try {
+            fun create(context: Context, handPath: String, facePath: String?): Trackers? = try {
                 val hand = HandLandmarker.createFromOptions(
                     context,
                     HandLandmarker.HandLandmarkerOptions.builder()
@@ -250,7 +251,7 @@ class AndroidCamera(
                         .setRunningMode(RunningMode.VIDEO)
                         .build(),
                 )
-                val face = FaceDetector.createFromOptions(
+                val face = if (facePath == null) null else FaceDetector.createFromOptions(
                     context,
                     FaceDetector.FaceDetectorOptions.builder()
                         .setBaseOptions(BaseOptions.builder().setModelAssetBuffer(buffer(facePath)).build())

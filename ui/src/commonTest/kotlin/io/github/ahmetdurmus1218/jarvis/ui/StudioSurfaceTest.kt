@@ -62,6 +62,20 @@ class StudioSurfaceTest {
     }
 
     @Test
+    fun reopeningAnEarlierDrawingIsUndoable() = runTest {
+        val m = StudioModel(Studio(model = { null }, clock = { 0L }))
+        m.draw("güneş sistemini çiz")
+        val first = m.scene.value!!
+        m.draw("Mars'ı mavi yap")
+        val second = m.scene.value!!
+        assertTrue(first != second)
+        m.select(first)
+        assertEquals(first, m.scene.value)
+        assertTrue(m.undo())
+        assertEquals(second, m.scene.value)
+    }
+
+    @Test
     fun theStudioKeepsHistoryAndUndo() = runTest {
         val m = StudioModel(Studio(model = { null }, clock = { 0L }))
         m.draw("güneş sistemini çiz")

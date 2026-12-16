@@ -47,6 +47,8 @@ import io.github.ahmetdurmus1218.jarvis.ui.VoiceGender
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun ScreenColumn(title: String?, content: @Composable () -> Unit) {
@@ -186,6 +188,7 @@ fun MemoryScreen(
     var docs by remember { mutableStateOf(documents.list()) }
     var docMsg by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     var facts by remember { mutableStateOf<List<Fact>>(emptyList()) }
     var enabled by remember { mutableStateOf(true) }
     var refresh by remember { mutableStateOf(0) }
@@ -216,7 +219,21 @@ fun MemoryScreen(
                 TextButton(onClick = { scope.launch { memory.remove(f.id); refresh++ } }) { Text("Sil") }
             }
         }
-        if (facts.isNotEmpty()) OutlinedButton(onClick = { scope.launch { memory.clear(); refresh++ } }) { Text("Tümünü sil") }
+        if (facts.isNotEmpty()) {
+            OutlinedButton(onClick = { confirmClear = true }) { Text("Tümünü sil") }
+            if (confirmClear) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text("Hafıza temizlensin mi?") },
+                text = { Text("${facts.size} kayıt kalıcı olarak silinecek. Bu işlem geri alınamaz.") },
+                dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Vazgeç") } },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClear = false
+                        scope.launch { memory.clear(); refresh++ }
+                    }) { Text("Tümünü sil", color = JarvisColors.Red) }
+                },
+            )
+        }
       }
 
       if (section == null || section == MEMORY_LEARNED) {
@@ -234,7 +251,7 @@ fun MemoryScreen(
             scope.launch {
                 importing = true
                 docMsg = when (val r = bridge.pickDocument()) {
-                    is DocumentPick.Picked -> runCatching { documents.add(r.name, r.text) }.fold(
+                    is DocumentPick.Picked -> runCatching { withContext(Dispatchers.Default) { documents.add(r.name, r.text) } }.fold(
                         onSuccess = { "Eklendi: ${it.title} (${it.chunks} parça)" },
                         onFailure = { it.message ?: "Eklenemedi" },
                     )
@@ -256,7 +273,10 @@ fun MemoryScreen(
                     Text(d.title)
                     Text("${d.chunks} parça · ${d.chars} karakter", color = JarvisColors.TextDim, fontSize = 12.sp)
                 }
-                TextButton(onClick = { scope.launch { documents.remove(d.id); docs = documents.list() } }) { Text("Sil") }
+                TextButton(onClick = { scope.launch {
+                    withContext(Dispatchers.Default) { documents.remove(d.id) }
+                    docs = documents.list()
+                } }) { Text("Sil") }
             }
         }
       }

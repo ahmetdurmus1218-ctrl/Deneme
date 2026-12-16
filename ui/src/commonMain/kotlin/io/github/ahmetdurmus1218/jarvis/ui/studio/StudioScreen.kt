@@ -459,28 +459,46 @@ private fun StudioVideo(scene: StudioScene, bridge: PlatformBridge, modifier: Mo
 
 /** A clip from its JPEG frames, in a loop; tap to pause. Also in the chat (D102). */
 @Composable
-internal fun ClipView(scene: StudioScene, decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier) {
-    val frames = remember(scene.frames) { scene.frames.orEmpty().mapNotNull { f -> runCatching { decode64(f) }.getOrNull()?.let { decode(it) } } }
-    var index by remember(scene.frames) { mutableStateOf(0) }
-    var playing by remember(scene.frames) { mutableStateOf(true) }
+internal fun ClipView(
+    scene: StudioScene,
+    decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap?,
+    modifier: Modifier,
+    autoPlay: Boolean = true,
+) {
+    val frames = scene.frames.orEmpty()
+    var index by remember(frames) { mutableStateOf(0) }
+    var playing by remember(frames) { mutableStateOf(autoPlay && frames.size > 1) }
+    var f by remember(frames) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var failed by remember(frames) { mutableStateOf(false) }
     LaunchedEffect(frames, playing) {
         val step = 1000L / scene.fps.coerceIn(1, 60)
-        while (playing && frames.size > 1) {
-            delay(step)
-            index = (index + 1) % frames.size
+        while (frames.isNotEmpty()) {
+            val start = kotlin.time.TimeSource.Monotonic.markNow()
+            val next = if (playing && f != null) (index + 1) % frames.size else index
+            val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { decode(decode64(frames[next])) }.getOrNull()
+            }
+            failed = bitmap == null
+            if (bitmap == null) break
+            f = bitmap
+            index = next
+            if (!playing) break
+            delay((step - start.elapsedNow().inWholeMilliseconds).coerceAtLeast(1))
         }
     }
-    Box(modifier.clickable { playing = !playing }) {
-        val f = frames.getOrNull(index)
-        if (f != null) {
-            androidx.compose.foundation.Image(f, scene.prompt, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+    Box(modifier.clickable(enabled = frames.size > 1) { playing = !playing }) {
+        val current = f
+        if (current != null) {
+            androidx.compose.foundation.Image(current, scene.prompt, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         } else {
-            Text("Bu video bu cihazda açılamadı.", color = JarvisColors.TextDim, modifier = Modifier.align(Alignment.Center))
+            Text(if (failed) "Bu video bu cihazda açılamadı." else "Önizleme hazırlanıyor…", color = JarvisColors.TextDim, modifier = Modifier.align(Alignment.Center))
         }
         Text(
-            (if (playing) "▶ " else "❚❚ ") + "${index + 1}/${frames.size} · ${scene.fps} kare/sn",
-            color = JarvisColors.TextDim, fontSize = 10.sp,
-            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+            (if (playing) "Ⅱ Duraklat  " else "▶ Oynat  ") + "${index + 1}/${frames.size} · ${scene.fps} kare/sn",
+            color = JarvisColors.Text, fontSize = 12.sp,
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                .background(JarvisColors.Surface.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
 }

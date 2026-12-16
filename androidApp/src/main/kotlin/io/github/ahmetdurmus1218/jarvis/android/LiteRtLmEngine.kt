@@ -46,6 +46,7 @@ class LiteRtLmEngine(
     private val maxNumTokens: Int? = null,
     /** Called around every load, so a phone that kills Rick for lack of memory mid-load is remembered. */
     private val loadGuard: LoadGuard = LoadGuard.None,
+    private val previousClose: kotlinx.coroutines.Job? = null,
 ) : LlmEngine, VisionLlm {
     interface LoadGuard {
         fun starting(item: LockedItem)
@@ -109,12 +110,19 @@ class LiteRtLmEngine(
     /** When a question last needed the model (uptime ms); see [releaseIfIdle]. */
     @Volatile private var lastUsed = 0L
 
+    private fun checkSelected() {
+        if (closed) throw kotlinx.coroutines.CancellationException("Model değiştirildi")
+    }
+
     private suspend fun ensureLoaded(): Engine {
+        previousClose?.join()
+        checkSelected()
         lastUsed = android.os.SystemClock.uptimeMillis()
         return loadLocked()
     }
 
     private suspend fun loadLocked(): Engine = lock.withLock {
+        checkSelected()
         engine?.let { return it }
         // Text only, the GPU first (D128): the vision part took several hundred MB on every phone for every chat
         // and a 16 GB phone ran out of memory. It is loaded only when a picture is asked about (see ensureVision).
@@ -122,6 +130,7 @@ class LiteRtLmEngine(
         load(attempts)?.let { return it }
         // A larger window may not fit this phone's memory: the same order again with the model's default window.
         if (maxNumTokens != null) load(attempts, window = null)?.let { return it }
+        checkSelected()
         val error = lastError ?: IllegalStateException("bilinmeyen hata")
         onLoadFailed(item, error)
         throw IllegalStateException("${item.title} yüklenemedi (bellek yetersiz olabilir). Bir sonraki soruda daha küçük model denenecek.", error)
@@ -135,6 +144,7 @@ class LiteRtLmEngine(
     override fun contextTokens(): Int = loadedWindow ?: DEFAULT_WINDOW
 
     private fun load(attempts: List<Pair<Boolean, Backend>>, window: Int? = maxNumTokens, audio: Boolean = false): Engine? {
+        checkSelected()
         loadGuard.starting(item)
         try {
             return loadAny(attempts, window, audio)
@@ -145,6 +155,7 @@ class LiteRtLmEngine(
 
     private fun loadAny(attempts: List<Pair<Boolean, Backend>>, window: Int?, audio: Boolean): Engine? {
         for ((withVision, backend) in attempts) {
+            checkSelected()
             var e: Engine? = null
             try {
                 e = Engine(
@@ -161,10 +172,7 @@ class LiteRtLmEngine(
                 )
                 e.initialize()
                 // Closed (another model was picked) while this one loaded: never keep it, or two models sit in memory (D128).
-                if (closed) {
-                    runCatching { e.close() }
-                    return null
-                }
+                checkSelected()
                 engine = e
                 loadGuard.resident(item, true)
                 loadedWindow = window
@@ -176,6 +184,7 @@ class LiteRtLmEngine(
             } catch (t: Throwable) {
                 // Free whatever a half-initialised engine holds before the next attempt.
                 runCatching { e?.close() }
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 lastError = t
             }
         }
@@ -228,9 +237,13 @@ class LiteRtLmEngine(
         val e = ensureMedia(hear = wav != null)
         if (visionLoaded != true) error("Bu model bu telefonda görüntüyle çalışamadı")
         conversationLock.withLock {
+            checkSelected()
             closeLive()
             val system = messages.firstOrNull { it.role == Role.SYSTEM }?.content
-            val question = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
+            val prompt = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
+            val question = if (wav != null && !audioLoaded) {
+                io.github.ahmetdurmus1218.jarvis.core.media.MediaPrompt.withoutDirectAudio(prompt)
+            } else prompt
             val conversation = e.createConversation(
                 ConversationConfig(
                     systemInstruction = system?.let { Contents.of(it) },
@@ -285,6 +298,7 @@ class LiteRtLmEngine(
         // The sampler is fixed when a conversation is made: a different temperature needs another one.
         val key = (turn.system ?: "") + "\u0000" + config.temperature
         conversationLock.withLock {
+            checkSelected()
             inUse.incrementAndGet()
             var finished = false
             try {
@@ -367,6 +381,7 @@ class LiteRtLmEngine(
         if (visionLoaded != true) error("Bu model bu telefonda görüntüyle çalışamadı")
         // One conversation at a time: the kept chat conversation is closed and stays closed until this ends.
         conversationLock.withLock {
+            checkSelected()
             closeLive()
             val system = messages.firstOrNull { it.role == Role.SYSTEM }?.content
             val question = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
@@ -418,12 +433,20 @@ class LiteRtLmEngine(
     /** Set once this engine is replaced; a load still running then frees what it made. */
     @Volatile private var closed = false
 
-    fun close() {
+    fun close(): kotlinx.coroutines.Job {
         closed = true
-        closeLive()
-        runCatching { engine?.close() }
-        if (engine != null) loadGuard.resident(item, false)
-        engine = null
+        // Never block the UI, close an in-flight conversation or load two models at once.
+        return warmScope.launch {
+            previousClose?.join()
+            lock.withLock {
+                conversationLock.withLock {
+                    closeLive()
+                    runCatching { engine?.close() }
+                    if (engine != null) loadGuard.resident(item, false)
+                    engine = null
+                }
+            }
+        }
     }
 
     companion object {
@@ -505,7 +528,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
 
     /** Whether Android's own record says Rick's last end was for lack of memory, after [since] (ms). */
     private fun killedForMemorySince(since: Long): Boolean = runCatching {
-        val am = context.getSystemService(ActivityManager::class.java)
+        val am = context.getSystemService(ActivityManager::class.java) ?: return false
         val last = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return false
         last.timestamp >= since && (last.reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY ||
             (last.reason == android.app.ApplicationExitInfo.REASON_SIGNALED && last.description.orEmpty().contains("oom", ignoreCase = true)))
@@ -577,14 +600,18 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val big = choice.size > ramGb * GIB * SPEED_UP_MAX_SHARE
         val window = LiteRtLmEngine.windowFor(ramGb, wideContext && !big)
         if (cached?.item?.id != choice.id || cachedWindow != window) {
-            cached?.close()
+            val previousClose = cached?.close()
             cachedWindow = window
-            cached = LiteRtLmEngine(context, choice, storage.pathOf(choice), onLoadFailed = { item, _ ->
+            lateinit var selected: LiteRtLmEngine
+            selected = LiteRtLmEngine(context, choice, storage.pathOf(choice), onLoadFailed = { item, _ ->
                 synchronized(this) {
-                    failed += item.id
-                    cached = null
+                    if (cached === selected) {
+                        failed += item.id
+                        cached = null
+                    }
                 }
-            }, maxNumTokens = window, loadGuard = guard)
+            }, maxNumTokens = window, loadGuard = guard, previousClose = previousClose)
+            cached = selected
         }
         return cached
     }

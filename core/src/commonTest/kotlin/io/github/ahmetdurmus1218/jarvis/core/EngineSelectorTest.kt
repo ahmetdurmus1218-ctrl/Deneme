@@ -29,6 +29,15 @@ class EngineSelectorTest {
     }
 
     @Test
+    fun repeatedDeltasAreNotMistakenForAccumulatedText() {
+        val stream = DeltaTracker()
+        assertEquals("abc", stream.next("abc"))
+        assertEquals("", stream.next(""))
+        assertEquals("abc", stream.next("abc"))
+        repeat(2000) { assertEquals("abcabc", stream.next("abcabc")) }
+    }
+
+    @Test
     fun deltaTrackerHandlesBothStreamingStyles() {
         val acc = DeltaTracker()
         assertEquals(listOf("Mer", "haba", " efendim"), listOf("Mer", "Merhaba", "Merhaba efendim").map(acc::next))

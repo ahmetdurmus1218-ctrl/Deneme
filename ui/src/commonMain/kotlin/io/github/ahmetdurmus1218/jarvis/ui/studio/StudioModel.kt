@@ -103,6 +103,15 @@ class StudioModel(
         }
     }
 
+    /** Reopen a saved drawing without discarding the current canvas. */
+    fun select(scene: StudioScene) {
+        if (_scene.value == scene || busy.value) return
+        past.addLast(_scene.value)
+        if (past.size > UNDO) past.removeFirst()
+        _scene.value = scene
+        saveScene()
+    }
+
     fun canUndo(): Boolean = past.isNotEmpty()
 
     fun undo(): Boolean {

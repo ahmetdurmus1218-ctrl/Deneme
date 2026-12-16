@@ -19,6 +19,22 @@ class DesktopMediaWorksTest {
     private val fake = File("ffmpeg.exe")
 
     @Test
+    fun timeoutAppliesEvenWhenTheOutputPipeStaysOpen() {
+        val java = File(System.getProperty("java.home"), "bin/java").path
+        val dir = Files.createTempDirectory("rick-timeout").toFile()
+        try {
+            val source = File(dir, "Stall.java")
+            source.writeText("class Stall { public static void main(String[] a) throws Exception { Thread.sleep(15000); } }")
+            val failure = kotlin.test.assertFailsWith<IllegalStateException> {
+                runMediaProcess(listOf(java, source.path), 500, TimeUnit.MILLISECONDS)
+            }
+            assertEquals("ffmpeg timed out", failure.message)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun everyCommandStaysOnLocalFiles() {
         val src = File("in.mp4"); val out = File("out.mp3")
         val all = listOf(

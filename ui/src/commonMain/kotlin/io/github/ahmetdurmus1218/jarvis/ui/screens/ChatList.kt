@@ -14,10 +14,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +52,8 @@ import io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry
 import io.github.ahmetdurmus1218.jarvis.core.chat.Chats
 import io.github.ahmetdurmus1218.jarvis.core.time.NowProvider
 import io.github.ahmetdurmus1218.jarvis.ui.JarvisController
+import io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon
+import io.github.ahmetdurmus1218.jarvis.ui.components.RickIconView
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 
 /** Where the menu's rows are, for the guide's "Yerini göster". */
@@ -72,8 +79,20 @@ fun ChatListPanel(
     val entries by controller.chatList.collectAsState()
     val current by controller.chatId.collectAsState()
     var query by remember { mutableStateOf("") }
-    // A search reads the chats themselves; done once per query, not on every frame.
-    val shown = remember(query, entries) { if (query.isBlank()) entries else controller.searchChats(query) }
+    var results by remember(query, entries) { mutableStateOf<List<ChatEntry>?>(null) }
+    var searchError by remember(query, entries) { mutableStateOf(false) }
+    LaunchedEffect(query, entries) {
+        if (query.isBlank()) return@LaunchedEffect
+        delay(220)
+        try {
+            results = withContext(Dispatchers.Default) { controller.searchChats(query) { ensureActive() } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            searchError = true
+        }
+    }
+    val shown = if (query.isBlank()) entries else results.orEmpty()
     var menuFor by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
     var askDeleteAll by remember { mutableStateOf(false) }
@@ -83,40 +102,52 @@ fun ChatListPanel(
             letterSpacing = 3.sp, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
         )
         io.github.ahmetdurmus1218.jarvis.ui.components.OfflinePill(Modifier.padding(start = 6.dp, bottom = 12.dp))
-        MenuRow("＋", "Yeni sohbet", lit = false, bold = true, onClick = onNewChat)
-        MenuRow("🎨", "Stüdyo", lit = open == MenuSpot.STUDIO, modifier = Modifier.onGloballyPositioned { onSpot(MenuSpot.STUDIO, it.boundsInRoot()) }, onClick = onStudio)
+        MenuRow(RickIcon.CHAT, "Yeni sohbet", lit = false, bold = true, onClick = onNewChat)
+        MenuRow(RickIcon.CUBE, "Stüdyo", lit = open == MenuSpot.STUDIO, modifier = Modifier.onGloballyPositioned { onSpot(MenuSpot.STUDIO, it.boundsInRoot()) }, onClick = onStudio)
         Spacer(Modifier.height(8.dp))
         // The search box.
-        Box(
-            Modifier.fillMaxWidth().background(JarvisColors.SurfaceHigh, RoundedCornerShape(12.dp))
-                .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+        Row(
+            Modifier.fillMaxWidth().background(JarvisColors.SurfaceHigh, RoundedCornerShape(14.dp))
+                .border(1.dp, if (query.isBlank()) JarvisColors.GlassBorder else JarvisColors.Cyan, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (query.isEmpty()) Text("🔍 Sohbetlerde ara", color = JarvisColors.TextDim, fontSize = 13.sp)
-            BasicTextField(
-                query, { query = it }, singleLine = true,
-                textStyle = TextStyle(color = JarvisColors.Text, fontSize = 13.sp),
-                cursorBrush = SolidColor(JarvisColors.Cyan),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Sohbetlerde ara" },
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            if (!controller.keepsChats || !controller.settings.state.value.saveChats) {
-                Text("Sohbetler kaydedilmiyor (Ayarlar → Gizlilik).", color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
-            } else if (shown.isEmpty()) {
-                Text(
-                    if (query.isBlank()) "Henüz kayıtlı sohbet yok. Konuştuklarınız burada sohbet sohbet durur." else "Bulunamadı.",
-                    color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp),
+            Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                if (query.isEmpty()) Text("🔍 Sohbetlerde ara", color = JarvisColors.TextDim, fontSize = 13.sp)
+                BasicTextField(
+                    query, { query = it }, singleLine = true,
+                    textStyle = TextStyle(color = JarvisColors.Text, fontSize = 13.sp),
+                    cursorBrush = SolidColor(JarvisColors.Cyan),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Sohbetlerde ara" },
                 )
             }
-            val now = NowProvider.System.now()
-            val dayStart = now.epochMillis - ((now.hour * 60L + now.minute) * 60_000L)
-            var lastGroup: String? = null
-            shown.forEach { e ->
-                val g = Chats.group(e.updated, now.epochMillis, dayStart)
-                if (g != lastGroup) {
+            if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Temizle", fontSize = 12.sp) }
+        }
+        Spacer(Modifier.height(6.dp))
+        val now = NowProvider.System.now()
+        val dayStart = now.epochMillis - ((now.hour * 60L + now.minute) * 60_000L)
+        val groups = shown.map { Chats.group(it.updated, now.epochMillis, dayStart) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            item {
+                if (!controller.keepsChats || !controller.settings.state.value.saveChats) {
+                    Text("Sohbetler kaydedilmiyor (Ayarlar → Gizlilik).", color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                } else if (searchError) {
+                    Text("Arama tamamlanamadı. Tekrar deneyin.", color = JarvisColors.Amber)
+                } else if (query.isNotBlank() && results == null) {
+                    Text("Sohbetler aranıyor…", color = JarvisColors.TextDim, modifier = Modifier.padding(8.dp))
+                } else if (shown.isEmpty()) {
+                    Text(
+                        if (query.isBlank()) "Henüz kayıtlı sohbet yok. Konuştuklarınız burada sohbet sohbet durur." else "Bulunamadı.",
+                        color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp),
+                    )
+                } else if (query.isNotBlank()) {
+                    Text("${shown.size} sohbet bulundu", color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                }
+            }
+            itemsIndexed(shown, key = { _, e -> e.id }) { i, e ->
+                val g = groups[i]
+                if (g != groups.getOrNull(i - 1)) {
                     Text(g, color = JarvisColors.TextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp))
-                    lastGroup = g
                 }
                 ChatRow(
                     e, selected = e.id == current && open == null,
@@ -129,7 +160,7 @@ fun ChatListPanel(
                     onDelete = { controller.deleteChat(e.id); menuFor = null },
                 )
             }
-            if (entries.isNotEmpty() && query.isBlank()) {
+            if (entries.isNotEmpty() && query.isBlank()) item {
                 Spacer(Modifier.height(10.dp))
                 if (askDeleteAll) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,19 +173,20 @@ fun ChatListPanel(
                 }
             }
         }
-        MenuRow("⚙", "Ayarlar", lit = open == MenuSpot.SETTINGS, modifier = Modifier.onGloballyPositioned { onSpot(MenuSpot.SETTINGS, it.boundsInRoot()) }, onClick = onSettings)
+        MenuRow(RickIcon.GEAR, "Ayarlar", lit = open == MenuSpot.SETTINGS, modifier = Modifier.onGloballyPositioned { onSpot(MenuSpot.SETTINGS, it.boundsInRoot()) }, onClick = onSettings)
     }
 }
 
 @Composable
-private fun MenuRow(icon: String, label: String, lit: Boolean, bold: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun MenuRow(icon: RickIcon, label: String, lit: Boolean, bold: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(if (lit) JarvisColors.Cyan.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(icon, fontSize = 15.sp, modifier = Modifier.width(26.dp))
+        RickIconView(icon, if (bold || lit) JarvisColors.CyanBright else JarvisColors.TextDim, size = 18.dp)
+        Spacer(Modifier.width(10.dp))
         Text(label, color = JarvisColors.Text, fontSize = 14.sp, fontWeight = if (bold || lit) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
@@ -174,7 +206,7 @@ private fun ChatRow(
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                .background(if (selected) JarvisColors.SurfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (selected) JarvisColors.Cyan.copy(alpha = 0.13f) else androidx.compose.ui.graphics.Color.Transparent)
                 .clickable(onClick = onOpen).padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

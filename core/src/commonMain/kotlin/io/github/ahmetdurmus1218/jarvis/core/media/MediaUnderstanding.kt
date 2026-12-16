@@ -227,6 +227,14 @@ object AudioChunks {
 
 /** What the model is told about the clip, around the user's question. */
 object MediaPrompt {
+    private const val DIRECT_AUDIO = "Sesin en dolu 30 saniyesini de doğrudan dinliyorsun (müzik, gülme, ortam sesleri)."
+
+    /** Audio can fail to load after the prompt was prepared. Keep the transcript and question. */
+    fun withoutDirectAudio(prompt: String): String = prompt.replaceFirst(
+        "\n$DIRECT_AUDIO\n",
+        "\nSes doğrudan dinlenemedi. Yalnızca varsa konuşma dökümüne dayan.\n",
+    )
+
     /** The transcript part is cut to this many characters (head and tail kept). */
     const val MAX_TRANSCRIPT = 12_000
 
@@ -247,7 +255,7 @@ object MediaPrompt {
             )
             appendLine("Karelerin arasında olanları göremezsin; hareketi karelerin sırasından çıkar ve emin değilsen söyle.")
         }
-        if (heardDirectly) appendLine("Sesin en dolu 30 saniyesini de doğrudan dinliyorsun (müzik, gülme, ortam sesleri).")
+        if (heardDirectly) appendLine(DIRECT_AUDIO)
         when {
             clip.audio == null -> appendLine("Dosyada ses yok.")
             !transcribed -> appendLine("Konuşma dökümü çıkarılamadı (ses tanıma modeli kurulu değil).")

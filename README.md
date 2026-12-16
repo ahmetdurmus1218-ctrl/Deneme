@@ -8,7 +8,7 @@ anahtarı ya da reklam yoktur.
 > indirdiğiniz modeller, hafıza ve ayarlar yerinde kalır; bilgisayarda `%LOCALAPPDATA%\Jarvis` klasörü
 > ilk açılışta kendiliğinden `%LOCALAPPDATA%\Rick` olur. "Hey Jarvis" demeye devam ederseniz de anlar.
 
-> **Durum:** v1.5.0. Bütün aşamalar tamam: gerçek yapay zekâ (telefonda Gemma 4, PC'de Qwen 3.5 9B), Rick'in kendi
+> **v1.24.1 tabanlı geliştirme sürümü.** Yerel dil modelleri (telefonda Gemma 4, PC'de Qwen 3.5 9B), Rick'in kendi
 > ses tanıması (Whisper) ve kendi Türkçe sesi (Piper), internetsiz Wikipedia ve belgeleriniz, şifreli hafıza, kamera
 > ile el kontrolü (tam ekran; izin verdiğiniz YouTube, Spotify, tarayıcı gibi uygulamalarda arka planda da — banka,
 > mesajlaşma ve ödeme uygulamalarında asla), 5 farklı canlı simge görünümü, ev simülasyonu, kitaplık, alkışla
@@ -126,6 +126,10 @@ Gidiyorum şarkısını çal", "Google'da kedi bakımı ara". Arama o uygulamaya
 internete çıkan o uygulamadır, Rick değil, ve Ağ sekmesine yazılır. "İnternette Çanakkale Savaşı ara" ya da bir
 sorudan sonra "online ol, bak" derseniz Rick parmak izi/PIN ile onay isteyip Wikipedia'da kendisi bakar (bunun
 için `rick-kapi.apk` kurulu olmalı; yoksa Rick bunu söyler ve tarayıcıda açmayı teklif eder).
+
+**Uzun ses ve video kayıtları** için konuşmayı metne çevirme, altyazı, dublaj ve gürültü temizleme
+işlemleri telefonda ilk 10 dakikayı, bilgisayarda ilk 30 dakikayı kullanır. Sesin yalnızca bir kısmı
+işlendiğinde Rick sonuçta bunu belirtir. Tamamını işlemek için kaydı daha kısa parçalara ayırabilirsiniz.
 
 **Sesinizi öğrenme (izninizle):** bir ses kaydı (en az 4 saniye konuşma; en iyisi 10 saniye, sessiz bir odada) ekleyip
 "bu sesi klonla" ya da "sesimi öğren" deyin. Rick önce **"Bu ses sizin mi, ya da sahibinin izni var mı?"** diye sorar;

@@ -51,6 +51,7 @@ class InMemoryMemoryStore(private val clock: () -> Long = { 0L }) : MemoryStore 
 
     override suspend fun removeMatching(query: String): Int {
         val q = MemoryStore.dedupeKey(query)
+        if (q.isBlank()) return 0
         val before = facts.size
         facts.removeAll { MemoryStore.dedupeKey(it.text).contains(q) }
         return before - facts.size
@@ -97,6 +98,7 @@ class PersistentMemoryStore(
 
     override suspend fun removeMatching(query: String): Int = lock.withLock {
         val q = MemoryStore.dedupeKey(query)
+        if (q.isBlank()) return@withLock 0
         val before = state.facts.size
         state = state.copy(facts = state.facts.filterNot { MemoryStore.dedupeKey(it.text).contains(q) })
         save()

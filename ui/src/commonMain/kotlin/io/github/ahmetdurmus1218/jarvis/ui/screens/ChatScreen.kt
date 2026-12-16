@@ -80,10 +80,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.draw.clip
-import kotlinx.coroutines.flow.first
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInParent
+import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.ahmetdurmus1218.jarvis.ui.components.RickIcon
@@ -250,6 +249,7 @@ fun ChatScreen(
                         onGuide = controller::guide,
                         decode = controller::bitmap,
                         onOpenDrawing = controller::openDrawing,
+                        onSuggestion = { input = it },
                     )
                 } else {
                     Stage(
@@ -383,6 +383,7 @@ private fun InputBar(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .background(JarvisColors.Surface, RoundedCornerShape(30.dp))
+            .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(30.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         // Buttons need about 300 dp of text-sized room; the text box at least 160 dp more.
@@ -396,6 +397,8 @@ private fun InputBar(
                 modifier = m.onFocusChanged { if (it.isFocused) onFocus() }.semantics { contentDescription = MESSAGE_BOX },
                 placeholder = { Text("${AssistantName.SHORT}'e yazın…", color = JarvisColors.TextDim, maxLines = 1) },
                 singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (input.isNotBlank()) onSend() }),
                 shape = RoundedCornerShape(22.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = accent.copy(alpha = 0.7f),
@@ -865,70 +868,51 @@ private fun Conversation(
     onOffer: (Long, Boolean) -> Unit,
     onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
     decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
-    onOpenDrawing: () -> Unit = {},
+    onOpenDrawing: (StudioScene?) -> Unit = {},
+    onSuggestion: (String) -> Unit,
 ) {
-    val scroll = rememberScrollState()
+    val scroll = rememberLazyListState()
     // The watcher lives as long as the screen; it always calls the newest callbacks.
     val pullNow by androidx.compose.runtime.rememberUpdatedState(onPull)
     val releaseNow by androidx.compose.runtime.rememberUpdatedState(onRelease)
     PageScrollOf(scroll)
     val last = turns.lastOrNull()
-    // Where the newest exchange starts in the list (D102).
-    var latestTop by remember { mutableStateOf<Int?>(null) }
-    var opened by remember { mutableStateOf(false) }
-    LaunchedEffect(turns.size, last?.scenes?.size, last?.done) {
-        // The list just came up over a finished answer (pulled down, "Ayrıntılar aşağıda", a picture ready):
-        // its beginning is shown, the chart or the picture first, not the last lines of the details.
-        if (!opened) {
-            opened = true
-            if (last?.done == true) {
-                val top = kotlinx.coroutines.withTimeoutOrNull(1_000) {
-                    androidx.compose.runtime.snapshotFlow { latestTop }.first { it != null }
-                }
-                if (top != null) {
-                    scroll.scrollTo(top)
-                    return@LaunchedEffect
-                }
-            }
-        }
-        // Follow the newest answer while it grows; then the scroll is the user's.
-        kotlinx.coroutines.withTimeoutOrNull(1_500) {
-            androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.animateScrollTo(it) }
-        }
+    // Anchor at the newest exchange without composing older cards and videos.
+    LaunchedEffect(last?.id) {
+        if (last != null) scroll.scrollToItem(turns.lastIndex)
     }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                state = scroll,
+                modifier = Modifier.widthIn(max = 788.dp).fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                Column(
-                    Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    if (turns.isEmpty()) {
-                        Text(
-                            "Size nasıl yardımcı olabilirim?",
-                            color = JarvisColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Light,
-                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
-                        )
-                    }
-                    turns.forEach { turn ->
-                        key(turn.id) {
-                            val latestOne = turn === last
-                            Box(if (latestOne) Modifier.onGloballyPositioned { latestTop = it.positionInParent().y.toInt() } else Modifier) {
-                                TurnView(
-                                    turn,
-                                    latest = latestOne,
-                                    onFeedback = onFeedback,
-                                    onOffer = onOffer,
-                                    onGuide = onGuide,
-                                    decode = decode,
-                                    onOpenDrawing = onOpenDrawing,
-                                )
+                if (turns.isEmpty()) item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Size nasıl yardımcı olabilirim?", color = JarvisColors.Text,
+                            fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        Text("Bir örnek seçip düzenleyebilirsiniz.", color = JarvisColors.TextDim, fontSize = 13.sp)
+                        listOf("Bugün hangi gün?", "5 kilometre kaç mil?", "Güneş sistemini çiz").forEach { suggestion ->
+                            Row(
+                                Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .background(JarvisColors.Surface).clickable { onSuggestion(suggestion) }
+                                    .padding(horizontal = 18.dp, vertical = 15.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(suggestion, Modifier.weight(1f), color = JarvisColors.Text, fontSize = 15.sp)
+                                RickIconView(RickIcon.PEN, JarvisColors.CyanBright, size = 18.dp)
                             }
                         }
                     }
+                }
+                items(turns, key = { it.id }) { turn ->
+                    TurnView(turn, turn === last, onFeedback, onOffer, onGuide, decode, onOpenDrawing)
                 }
             }
         }
@@ -1042,7 +1026,7 @@ private fun TurnView(
     onOffer: (Long, Boolean) -> Unit,
     onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
     decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
-    onOpenDrawing: () -> Unit = {},
+    onOpenDrawing: (StudioScene?) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1061,8 +1045,8 @@ private fun TurnView(
         if (!turn.done && turn.scenes.isEmpty()) {
             Text(turn.working ?: if (turn.tools.isEmpty()) "…" else "Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 13.sp)
         }
-        turn.drawing?.let { DrawingView(it, decode, onOpenDrawing) }
-        if (turn.inStudio && turn.done) OutlinedButton(onClick = onOpenDrawing) { Text("🎨 Stüdyo'da aç") }
+        turn.drawing?.let { drawing -> DrawingView(drawing, decode) { onOpenDrawing(drawing) } }
+        if (turn.inStudio && turn.done && turn.drawing == null) OutlinedButton(onClick = { onOpenDrawing(null) }) { Text("🎨 Stüdyo'da aç") }
         turn.scenes.forEachIndexed { i, scene -> key(turn.id, i) { if (latest) Appear { SceneCard(scene) } else SceneCard(scene) } }
         turn.detay?.takeIf { it.isNotBlank() && turn.done }?.let {
             Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp)
@@ -1096,7 +1080,7 @@ private fun DrawingView(
             .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(16.dp))
             .semantics { contentDescription = if (video) "Yapılan video" else "Çizilen resim" }
         if (video) {
-            io.github.ahmetdurmus1218.jarvis.ui.studio.ClipView(scene, decode, box.height(320.dp))
+            io.github.ahmetdurmus1218.jarvis.ui.studio.ClipView(scene, decode, box.height(320.dp), autoPlay = false)
         } else {
             val picture = remember(scene.image) { scene.image?.let { runCatching { kotlin.io.encoding.Base64.decode(it) }.getOrNull() }?.let(decode) }
             if (picture != null) {

@@ -50,22 +50,22 @@ interface VisionLlm {
  * the answer is never mistaken for a resend.
  */
 class DeltaTracker {
-    private val sb = StringBuilder()
-    private var chunks = 0
-    private var accumulated = false
+    private var previous: String? = null
+    private var decided = false
+    private var incremental = false
 
     fun next(chunk: String): String {
-        if (chunk.isEmpty()) return ""
-        chunks++
-        val soFar = sb.toString()
-        if (chunks == 2) accumulated = chunk.length > soFar.length && chunk.startsWith(soFar)
-        val delta = if (accumulated && chunk.startsWith(soFar)) chunk.substring(soFar.length) else chunk
-        if (accumulated) {
-            sb.setLength(0)
-            sb.append(chunk)
-        } else {
-            sb.append(delta)
+        if (chunk.isEmpty() || incremental) return chunk
+        val prefix = previous
+        if (prefix == null) {
+            previous = chunk
+            return chunk
         }
-        return delta
+        if (!decided) {
+            decided = true
+            incremental = chunk.length <= prefix.length || !chunk.startsWith(prefix)
+        }
+        previous = if (incremental) null else chunk
+        return if (!incremental && chunk.startsWith(prefix)) chunk.substring(prefix.length) else chunk
     }
 }

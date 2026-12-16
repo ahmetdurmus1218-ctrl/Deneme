@@ -1,6 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.ui
 
 import io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent
+import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -224,16 +225,36 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
         writeMemos(emptyMap())
     }
 
+    // Only normalized text stays in RAM. Never retain decoded images or write a plaintext index.
+    private class SearchCache(val texts: Map<String, String> = emptyMap())
+    private val searchCache = MutableStateFlow(SearchCache())
+
     /** Chats whose title or words match [query], newest first. */
-    fun search(query: String): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> {
-        if (query.isBlank()) return _entries.value
-        return _entries.value.filter { e ->
-            io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(e.title).contains(io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(query).trim()) ||
-                load(e.id)?.let { io.github.ahmetdurmus1218.jarvis.core.chat.Chats.matches(it, query) } == true
+    fun search(query: String, checkActive: () -> Unit = {}): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> {
+        val q = Turkish.normalize(query)
+        if (q.isBlank()) return _entries.value
+        val cache = searchCache.value
+        val next = mutableMapOf<String, String>()
+        var room = 4_000_000
+        val matches = _entries.value.filter { e ->
+            checkActive()
+            val titleMatch = Turkish.normalize(e.title).contains(q)
+            val text = cache.texts[e.id] ?: if (titleMatch) null else load(e.id)?.turns?.joinToString("\n") {
+                Turkish.normalize(it.user) + "\n" + Turkish.normalize(it.said)
+            }
+            if (text != null && text.length <= room) {
+                next[e.id] = text
+                room -= text.length
+            }
+            titleMatch || text?.contains(q) == true
         }
+        // A save or deletion during the search invalidates the entire snapshot.
+        searchCache.compareAndSet(cache, SearchCache(next))
+        return matches
     }
 
     private fun writeIndex(list: List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry>) {
+        searchCache.value = SearchCache()
         _entries.value = list
         files.write(INDEX, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry.serializer()), list))
     }

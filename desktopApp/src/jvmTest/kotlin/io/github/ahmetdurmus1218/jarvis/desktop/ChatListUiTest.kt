@@ -127,7 +127,7 @@ class ChatListUiTest {
 
         // Search reads the chats themselves, not only their titles.
         rule.onNode(hasSetTextAction() and hasContentDescription("Sohbetlerde ara")).performTextInput("carpi 9")
-        rule.waitUntil(5_000) { !rule.has("Saat kaç ve çizim") }
+        rule.waitUntil(5_000) { rule.has("1 sohbet bulundu") && !rule.has("Saat kaç ve çizim") }
         assertTrue(rule.has("12 çarpı 7 sonucunu", substring = true))
         shot("60e-telefon-sohbet-arama")
 

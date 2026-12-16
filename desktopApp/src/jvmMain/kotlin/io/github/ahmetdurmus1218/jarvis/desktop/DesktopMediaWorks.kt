@@ -80,10 +80,8 @@ object DesktopMediaWorks {
 
     /** Which streams [file] has: (video, audio). */
     fun streams(ffprobe: File, file: File): Pair<Boolean, Boolean> {
-        val p = ProcessBuilder(ffprobe.path, "-v", "error", "-protocol_whitelist", "file", "-show_entries", "stream=codec_type", "-of", "csv=p=0", file.path)
-            .redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().readText()
-        p.waitFor(2, TimeUnit.MINUTES)
+        val args = listOf(ffprobe.path, "-v", "error", "-protocol_whitelist", "file", "-show_entries", "stream=codec_type", "-of", "csv=p=0", file.path)
+        val text = runMediaProcess(args, 2, TimeUnit.MINUTES)
         val kinds = text.lines().map { it.trim() }
         return ("video" in kinds) to ("audio" in kinds)
     }
@@ -118,15 +116,19 @@ object DesktopMediaWorks {
         val tries = if ("libopenh264" in args) h264.map { enc -> args.map { if (it == "libopenh264") enc else it } } else listOf(args)
         var last: Throwable? = null
         for (a in tries) {
-            try { exec(a); return } catch (e: Throwable) { last = e }
+            try {
+                exec(a)
+                return
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            }
         }
         throw last!!
     }
 
     private fun exec(args: List<String>) {
-        val p = ProcessBuilder(args).redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().readText()
-        if (!p.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) { p.destroyForcibly(); error("ffmpeg timed out") }
-        if (p.exitValue() != 0) error("ffmpeg failed (${p.exitValue()}): ${text.takeLast(400)}")
+        runMediaProcess(args, TIMEOUT_MINUTES, TimeUnit.MINUTES)
     }
 }

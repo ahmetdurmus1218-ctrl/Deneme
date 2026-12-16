@@ -123,7 +123,7 @@ class HafizaSilTool(private val store: MemoryStore) : Tool {
     override val trust = Trust.COMPUTED
     override suspend fun run(input: JsonObject): ToolOutput {
         val q = input.str("bilgi")?.trim().orEmpty()
-        val removed = if (q.isEmpty()) 0 else store.removeMatching(q)
+        val removed = if (MemoryStore.dedupeKey(q).isBlank()) 0 else store.removeMatching(q)
         return ToolOutput(buildJsonObject { put("silinen", removed) }.toString())
     }
 }

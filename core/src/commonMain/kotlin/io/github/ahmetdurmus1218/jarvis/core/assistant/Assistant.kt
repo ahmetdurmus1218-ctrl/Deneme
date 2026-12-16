@@ -589,11 +589,15 @@ class Assistant(
         val vision = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.vision
             ?: (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm)?.takeIf { it.canSee() }
         val real = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.current ?: engine
-        val messages = listOf(ChatMessage(Role.SYSTEM, SystemPrompt.media(now.now())), ChatMessage(Role.USER, prompt))
+        val audio = wav?.takeIf { vision?.canHear() == true }
+        val question = if (wav != null && audio == null) {
+            io.github.ahmetdurmus1218.jarvis.core.media.MediaPrompt.withoutDirectAudio(prompt)
+        } else prompt
+        val messages = listOf(ChatMessage(Role.SYSTEM, SystemPrompt.media(now.now())), ChatMessage(Role.USER, question))
         val config = GenerationConfig(maxTokens = 900)
         when {
-            vision != null && (sheet != null || (wav != null && vision.canHear())) ->
-                emitScenes(vision.streamWithMedia(messages, sheet, wav?.takeIf { vision.canHear() }, config))
+            vision != null && (sheet != null || audio != null) ->
+                emitScenes(vision.streamWithMedia(messages, sheet, audio, config))
             sheet == null && real.id != "mock" -> emitScenes(engine.stream(messages, config))
             else -> emit(finish(listOf(Sahne(NO_VISION_TEXT, Gorsel(GorselTip.BASLIK, baslik = "Görme kurulu değil"))), null, emptyList(), emptyList(), false, ""))
         }

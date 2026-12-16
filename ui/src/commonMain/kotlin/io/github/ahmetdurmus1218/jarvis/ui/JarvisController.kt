@@ -243,8 +243,9 @@ class JarvisController(
     }
 
     /** The drawing in the chat opened in the Studio, to change it or to save it. */
-    fun openDrawing() {
+    fun openDrawing(scene: io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene? = null) {
         noteActivity()
+        if (scene != null) studio?.select(scene)
         _guideNav.tryEmit(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D))
     }
 
@@ -965,7 +966,7 @@ class JarvisController(
     }
 
     /** Chats whose title or words match [query]. */
-    fun searchChats(query: String): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> = chats?.search(query).orEmpty()
+    fun searchChats(query: String, checkActive: () -> Unit = {}): List<io.github.ahmetdurmus1218.jarvis.core.chat.ChatEntry> = chats?.search(query, checkActive).orEmpty()
 
     /**
      * "Ekrana bak, buna ne yazayım?" (D115): a picture of the screen (on the phone after Android's per-use

@@ -112,7 +112,7 @@ object JarvisUi {
     var backHandler: (() -> Boolean)? = null
 
     /** The scrollable page on screen now, so a hand swipe can turn it (set by the screens themselves). */
-    var pageScroll: androidx.compose.foundation.ScrollState? = null
+    var pageScroll: androidx.compose.foundation.gestures.ScrollableState? = null
 
     /** Rick as a living face instead of the HUD core (Settings → Görünüm). */
     var face by mutableStateOf(true)

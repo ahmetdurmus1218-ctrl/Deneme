@@ -99,6 +99,23 @@ class DesktopFileDeskTest {
     private fun streams(f: File) = probe(f, "-show_entries", "stream=codec_type", "-of", "csv=p=0").lines().map { it.trim() }.filter { it.isNotEmpty() }
 
     @Test
+    fun partialAudioIsMarkedInBothTheAnswerAndTheFileCard(): Unit = runBlocking {
+        val media = DesktopMedia(NoStorage, File(dir, "bin"), ModelRegistry.bundled)
+        val works = object : FileWorks by DesktopFileWorks(media, { null }, { out }) {
+            override fun can(job: Job) = true
+            override suspend fun read(file: GivenFile, maxSeconds: Int) =
+                io.github.ahmetdurmus1218.jarvis.core.media.MediaClip(
+                    file.name, 1_200_000, emptyList(), FloatArray(48_000) { 0.2f }, audioCut = true,
+                )
+        }
+        val file = GivenFile("long.wav", "audio/wav", "test")
+        val result = FileDesk(works, Ears(), Voice(), brain, phone = true).run(file, Job.Subtitles) {}
+        val made = assertIs<FileDesk.Outcome.Made>(result)
+        assertTrue("Yalnızca ilk" in made.say)
+        assertTrue("Yalnızca ilk" in made.detail.orEmpty())
+    }
+
+    @Test
     fun everyJobMakesItsFile(): Unit = runBlocking {
         assumeTrue(ff.canExecute())
         DesktopMediaWorks.h264 = listOf(System.getenv("JARVIS_H264") ?: "libx264")

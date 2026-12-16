@@ -42,7 +42,7 @@ data class DocHit(val doc: DocInfo, val chunk: DocChunk, val score: Double)
 
 /** Meaning vectors of the pieces (D124), by "docId:ordinal", and the model that made them. */
 @Serializable
-private data class VectorState(val model: String = "", val vectors: Map<String, String> = emptyMap())
+private data class VectorState(val model: String = "", val vectors: MutableMap<String, String> = mutableMapOf())
 
 /**
  * The user's own documents (PDF/TXT/MD): split into ~700-character pieces and searched with BM25.
@@ -55,7 +55,7 @@ private data class VectorState(val model: String = "", val vectors: Map<String, 
  */
 class DocumentIndex(private val store: TextStore, private val clock: () -> Long) {
     private val lock = Mutex()
-    private var state: DocState = load()
+    @kotlin.concurrent.Volatile private var state: DocState = load()
     private var index: InvertedIndex = InvertedIndex(state.chunks)
     private var vectors: VectorState = loadVectors()
     private val decoded = HashMap<String, FloatArray>()
@@ -106,7 +106,7 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         save()
         val prefix = "$id:"
         if (vectors.vectors.keys.any { it.startsWith(prefix) }) {
-            vectors = vectors.copy(vectors = vectors.vectors.filterKeys { !it.startsWith(prefix) })
+            vectors.vectors.keys.removeAll { it.startsWith(prefix) }
             decoded.keys.removeAll { it.startsWith(prefix) }
             saveVectors()
         }
@@ -117,7 +117,7 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         val embedder = TextEmbedder.installed
         val model = embedder?.model
         // The question's meaning, outside the lock (a few tens of milliseconds); only when vectors of this model exist.
-        val asked = if (embedder != null && model != null && vectors.model == model && vectors.vectors.isNotEmpty() && query.isNotBlank()) {
+        val asked = if (embedder != null && model != null && query.isNotBlank() && lock.withLock { vectors.model == model && vectors.vectors.isNotEmpty() }) {
             withContext(Dispatchers.Default) { embedder.embed(TextEmbedder.queryPrompt(query), query = true) }
         } else {
             null
@@ -165,40 +165,64 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
     suspend fun fillMeaning(embedder: TextEmbedder? = TextEmbedder.installed): Int {
         val e = embedder ?: return 0
         val model = e.model ?: return 0
-        val failed = HashSet<String>()
         var made = 0
         var unsaved = 0
+        var snapshot: DocState? = null
+        var titles = emptyMap<Long, String>()
+        var cursor = 0
+        val failed = HashSet<String>()
+        val target = lock.withLock {
+            if (vectors.model != model) {
+                vectors = VectorState(model)
+                decoded.clear()
+                saveVectors()
+            }
+            vectors
+        }
         while (true) {
             val batch = lock.withLock {
-                if (vectors.model != model) {
-                    vectors = VectorState(model)
-                    decoded.clear()
-                    saveVectors()
+                if (vectors !== target) return made
+                // Only additions and deletions replace the immutable document snapshot.
+                if (state !== snapshot) {
+                    snapshot = state
+                    cursor = 0
+                    titles = state.docs.associate { it.id to it.title }
                 }
-                val titles = state.docs.associate { it.id to it.title }
-                state.chunks.asSequence().map { key(it) to it }
-                    .filter { (k, _) -> k !in vectors.vectors && k !in failed }
-                    .take(BATCH).map { (k, c) -> Triple(k, titles[c.docId], c.text) }.toList()
+                buildList {
+                    while (size < BATCH && cursor < state.chunks.size) {
+                        val c = state.chunks[cursor++]
+                        val k = key(c)
+                        if (k !in target.vectors && k !in failed) add(c)
+                    }
+                }
             }
             if (batch.isEmpty()) break
-            val out = batch.map { (k, title, text) ->
-                k to e.embed(TextEmbedder.documentPrompt(title, text), query = false)?.let(MeaningVectors::shorten)
+            val out = batch.map { c ->
+                val text = TextEmbedder.documentPrompt(titles[c.docId], c.text)
+                c to e.embed(text, query = false)?.let(MeaningVectors::shorten)?.let(MeaningVectors::encode)
             }
             lock.withLock {
-                if (vectors.model != model) return made
-                val live = state.chunks.mapTo(HashSet()) { key(it) }
-                val add = HashMap<String, String>()
-                for ((k, v) in out) {
-                    if (v == null) failed += k else if (k in live) { add[k] = MeaningVectors.encode(v); decoded.remove(k) }
+                if (vectors !== target) return made
+                val live = if (state === snapshot) null else state.docs.mapTo(HashSet()) { it.id }
+                for ((c, value) in out) {
+                    val k = key(c)
+                    if (value == null) failed += k
+                    else if ((live == null || c.docId in live) && k !in target.vectors) {
+                        target.vectors[k] = value
+                        made++
+                        unsaved++
+                    }
                 }
-                vectors = vectors.copy(vectors = vectors.vectors + add)
-                made += add.size
-                unsaved += add.size
-                if (unsaved >= SAVE_EVERY) { saveVectors(); unsaved = 0 }
+                // Keep the existing encrypted JSON format. Double the checkpoint interval
+                // as the index grows instead of rewriting the whole file every 256 pieces.
+                if (unsaved >= maxOf(SAVE_EVERY, target.vectors.size - unsaved)) {
+                    saveVectors()
+                    unsaved = 0
+                }
             }
-            if (out.all { it.second == null }) break   // the model is not working: stop, try again on a later search
+            if (out.all { it.second == null }) break
         }
-        if (unsaved > 0) lock.withLock { saveVectors() }
+        if (unsaved > 0) lock.withLock { if (vectors === target) saveVectors() }
         return made
     }
 

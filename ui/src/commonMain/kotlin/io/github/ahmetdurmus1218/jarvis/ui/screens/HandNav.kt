@@ -2,7 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.ui.screens
 
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +54,7 @@ const val HAND_HELP = "✋ savur ↑↓←→: sayfa / şarkı\n🤏 dokundur: t
 
 /** Registers [scroll] as the page a hand swipe turns, while this screen is shown. */
 @Composable
-fun PageScrollOf(scroll: ScrollState) {
+fun PageScrollOf(scroll: ScrollableState) {
     DisposableEffect(scroll) {
         JarvisUi.pageScroll = scroll
         onDispose { if (JarvisUi.pageScroll === scroll) JarvisUi.pageScroll = null }
