@@ -69,7 +69,7 @@ class KiwixServe(
         // One log per book: every installed book runs its own kiwix-serve.
         val log = File(binDir, "kiwix-serve-${zimName(zim)}.log")
         val p = ProcessBuilder(exe.absolutePath, "--address=127.0.0.1", "--port=$port", zim)
-            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start()
+            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
         process = p
         val u = "http://127.0.0.1:$port"
         val deadline = System.currentTimeMillis() + 30_000

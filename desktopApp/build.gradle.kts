@@ -89,6 +89,7 @@ kotlin {
             implementation(sherpaJar("sherpa-onnx-native-lib-win-x64-$sherpaVersion.jar"))
             implementation(libs.pdfbox.desktop)
             implementation(libs.commons.compress)
+            implementation(libs.jna)
             implementation(libs.webview)
             // The Studio's picture model (D69) and voice cloning (D109).
             implementation(libs.onnxruntime.jvm)

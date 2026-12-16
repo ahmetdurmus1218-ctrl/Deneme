@@ -2708,7 +2708,7 @@ Kullanıcı (v1.24.4'ü kurduktan sonra): "İndirdiğim bütün beyinleri silmi�
     veriler (yarım indirmeler dahil) taşınır. `build.gradle.kts`'teki kurulum klasörü adı veri klasörünün adı olamaz.
   - Sürüm doğrulamasına eklendi: MSI'nin `Directory` tablosunda `INSTALLDIR` okunur, veri klasörü ondan farklı olmalı.
 
-## D132 — PC: ekran kartı belleği dolunca beyin cevap veremiyordu (v1.24.6)
+## D132 — PC: ekran kartı belleği dolunca beyin cevap veremiyordu (v1.24.7; v1.24.6 yayımlanmadı)
 
 Kullanıcı (v1.24.5 sonrası): "Konuşamıyor benimle." Ekranda "llama-server kapandı", sonra "Bir sorun oluştu,
 cevabı okuyamadım". Kullanıcının gönderdiği `llama-server.log` (Qwen4-35B-A3B Q2_K_XL + mmproj, 8 GB RX 6600):
@@ -2733,3 +2733,38 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   Bu yalnızca bellek bir kez dolduktan sonra ve yalnızca o model için oluyor.
 - Testler: `LlamaServerArgsTest.leavesRoomOnTheCardAndSpotsAFullCard`. Kullanıcının kaydındaki hata metinleriyle
   hem akış hatası hem HTTP 500 hem iç içe neden denetleniyor.
+
+## D134 — PC: Rick kapanınca beyin ve diğer yardımcı programlar da kapansın (v1.24.7)
+
+- Sorun (kullanıcı, 2026-12-16): "Rick'de RAM'i tutma sorunu var, kapanınca." Görev Yöneticisi'nde bellek %98,
+  iki llama-server kopyası birikmişti. Bu, D132'deki "kart belleği doldu" hatasını da büyük ölçüde açıklıyor:
+  ikinci kopya kartın ve RAM'in bir kısmını tutuyordu.
+- Nedenler:
+  1. Yardımcılar yalnızca JVM kapanış kancasıyla kapanıyordu. Rick çöktüğünde ya da Görev Yöneticisi'nden
+     kapatıldığında (TerminateProcess) kanca çalışmaz, llama-server açık kalır.
+  2. `LlamaServerEngine.close()` sonrası, hâlâ süren bir istek ya da ısınma (`warmUp`) eski motorda yeni bir
+     sunucu başlatabiliyordu (beyin değiştirilince `DesktopLlm.pick` eskiyi kapatıp yenisini kurar).
+  3. İki Rick aynı anda açılabiliyordu: iki beyin.
+  4. Eski sürümler sunucuyu `%LOCALAPPDATA%\Rick\bin`'den çalıştırıyordu (D131 öncesi); onlardan kalanları kimse
+     kapatmıyordu.
+- Çözüm:
+  - `proc/ChildProcesses.adopt`: her yardımcı (llama-server, kiwix-serve, sd-cli, ace-step, ffmpeg, dudak
+    senkronu) Windows iş nesnesine (job object, `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) konur. Rick'in süreci nasıl
+    biterse bitsin Windows iş nesnesinin tutamağını kapatır ve içindekileri öldürür. JNA 5.19.1 (Maven Central)
+    ile beş kernel32 çağrısı; jna-platform'un Kernel32'sinde iş nesnesi fonksiyonları yok. Windows dışında ya da
+    başarısızlıkta hiçbir şey yapmaz, kapanış kancası yine çalışır.
+  - `LlamaServerEngine.closed`: kapatılan motor bir daha sunucu başlatmaz; yüklenirken kapatılırsa yüklenen sunucu
+    hemen kapatılır. D132'nin yeniden başlatması `stopServer()` kullanır (kalıcı kapatma değil).
+  - Tek Rick: `RickVeri/rick.kilit` üzerinde dosya kilidi; ikinci Rick "Rick zaten açık" deyip çıkar.
+  - Açılış temizliği (`sweepOrphans`): yalnız komut yolu Rick'in yardımcı klasörlerinde (`RickVeri\bin`,
+    eski `Rick\bin`, `Jarvis\bin`, `acestep`) olan süreçler kapatılır. Kilit sayesinde bunlar başka bir Rick'in
+    değil, kesin artık. Kullanıcının diğer programlarına dokunulmaz (kullanıcı program kapatmayı açıkça
+    istemedi, D133 geri alındı).
+- Telefon: beyin (LiteRT-LM) uygulamanın kendi sürecinde çalışır; uygulama kapanınca Android belleği geri alır.
+  Ayrı süreç yok, bu sorun telefonda yok.
+- Ek: v1.24.6 sürüm derlemesi `JarvisControllerTest.anEarlierChatIsRememberedWhenTheUserPointsBack`'te düştü.
+  `ChatStore` sohbet notları haritası oku-değiştir-yaz ile güncelleniyordu; silme ile eşzamanlı kayıt silineni
+  geri yazabiliyordu. Artık `MutableStateFlow.update` (karşılaştır-ve-değiştir). Test:
+  `ChatSearchTest.aDeletedChatStaysDeletedWhileAnotherIsSaved`.
+- Testler: `ChildProcessesTest` (yalnız Rick klasörleri, benzer isimli klasör değil, kendisi değil; ikinci Rick
+  açılmaz), `LlamaServerTest.aReplacedBrainNeverStartsAnotherServer`.

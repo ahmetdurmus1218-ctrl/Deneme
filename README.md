@@ -339,6 +339,9 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   konuşunca yanmamalı. Gerekirse eşiği değiştirin.
 - **Bilgisayarda indirme "UAC onayı verilmedi" diyor:** Güvenlik duvarı açıkken her indirme için Windows'un
   yönetici onayına **Evet** demeniz gerekir.
+- **Bilgisayarda bellek dolu kalıyor / "Rick zaten açık" diyor:** Rick kapanınca beyin programı da kapanır (Rick
+  çökse ya da Görev Yöneticisi'nden kapatılsa bile). Eski bir sürümden arkada kalan beyin programını Rick bir sonraki
+  açılışta kendisi kapatır. "Rick zaten açık" diyorsa Rick görev çubuğunda ya da saatin yanındaki simgelerde açıktır.
 - **"Kapı yüklü değil":** `rick-kapi.apk`'yı kurun ya da bölüm 4'teki yolu kullanın.
 - **Kapı kurulu ama "Kapı servisine bağlanılamadı":** İki APK'nın aynı sürümden olduğundan emin olun. Biri
   test anahtarıyla, diğeri kendi anahtarınızla imzalıysa birlikte çalışmazlar — ikisini de silip aynı sürümün
@@ -450,6 +453,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Appropedia (ZIM) | Kiwix / appropedia.org | CC BY-SA 4.0 |
 | Vikikitap Türkçe (ZIM) | Kiwix / Wikibooks | CC BY-SA 4.0 |
 | llama.cpp `llama-server` | `ggml-org/llama.cpp` | MIT |
+| JNA (Windows iş nesnesi, D134) | `java-native-access/jna` | Apache 2.0 (LGPL 2.1 ile çift lisans) |
 | kiwix-tools | Kiwix | GPL-3.0 |
 | FFmpeg 9.1 (yalnızca PC; video ve ses dosyalarını okur) | `BtbN/FFmpeg-Builds` (aylık kalıcı derleme, LGPL sürümü) | LGPL-2.1 |
 | Pyodide 314.0.8 (Atölye'de Python; uygulamanın içinde gelir) | `pyodide/pyodide` GitHub Releases, SHA-256 kilitli | MPL-2.0 (CPython: PSF lisansı) |

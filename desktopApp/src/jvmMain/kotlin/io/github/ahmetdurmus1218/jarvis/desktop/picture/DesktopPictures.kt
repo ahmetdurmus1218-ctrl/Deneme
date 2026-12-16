@@ -157,7 +157,7 @@ object SdCli {
         val pattern = File(work, "f_%03d.png").absolutePath
         val log = File(binDir, "sd-video.log")
         val p = ProcessBuilder(videoArgs(exe.absolutePath, j, prompt.absolutePath, negative.absolutePath, pattern))
-            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start()
+            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
         watch.begin(p, log, null)
         try {
             if (!p.waitFor(VIDEO_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
@@ -261,7 +261,7 @@ object SdCli {
         val log = File(binDir, "sd-cli.log")
         // D82: a first look at every step (the latents through a fixed colour projection: nearly free).
         val p = ProcessBuilder(command(exe.absolutePath, prompt, out) + previewArgs(preview))
-            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start()
+            .directory(exe.parentFile).redirectErrorStream(true).redirectOutput(log).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
         watch.begin(p, log, preview)
         try {
             if (!p.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {

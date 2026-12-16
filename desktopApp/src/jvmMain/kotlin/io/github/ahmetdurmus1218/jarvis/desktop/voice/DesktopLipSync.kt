@@ -128,7 +128,7 @@ class DesktopLipSync(private val modelDir: File, private val log: (String) -> Un
     /** Runs a decoder giving raw frames on its output; [use] reads them. */
     private fun decode(ffmpeg: File, src: File, w: Int, h: Int, use: (InputStream) -> Unit) {
         val err = File.createTempFile("rick-dec", ".log")
-        val p = ProcessBuilder(decodeArgs(ffmpeg, src, w, h)).redirectError(err).start()
+        val p = ProcessBuilder(decodeArgs(ffmpeg, src, w, h)).redirectError(err).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
         try {
             p.inputStream.buffered(1 shl 20).use(use)
             if (!p.waitFor(10, TimeUnit.MINUTES)) error("ffmpeg timed out")
@@ -142,7 +142,7 @@ class DesktopLipSync(private val modelDir: File, private val log: (String) -> Un
     /** Runs an encoder fed raw frames; [use] gets the function that writes one frame. */
     private fun encode(ffmpeg: File, encoder: String, w: Int, h: Int, out: File, use: ((ByteArray) -> Unit) -> Unit) {
         val log = File.createTempFile("rick-enc", ".log")
-        val p = ProcessBuilder(encodeArgs(ffmpeg, encoder, w, h, out)).redirectOutput(log).redirectError(log).start()
+        val p = ProcessBuilder(encodeArgs(ffmpeg, encoder, w, h, out)).redirectOutput(log).redirectError(log).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
         try {
             try {
                 p.outputStream.buffered(1 shl 20).use { stdin -> use { stdin.write(it) } }
@@ -198,7 +198,7 @@ class DesktopLipSync(private val modelDir: File, private val log: (String) -> Un
             val p = ProcessBuilder(
                 ffprobe.path, "-v", "error", "-protocol_whitelist", "file", "-select_streams", "v:0",
                 "-show_entries", "stream=width,height:stream_side_data=rotation:stream_tags=rotate:format=duration", "-of", "default=nw=1", file.path,
-            ).redirectErrorStream(true).start()
+            ).redirectErrorStream(true).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
             val text = p.inputStream.bufferedReader().readText()
             p.waitFor(2, TimeUnit.MINUTES)
             fun value(key: String) = text.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("$key=") }?.substringAfter('=')

@@ -22,6 +22,25 @@ import java.util.Date
 import java.util.Locale
 
 fun main() {
+    // D134: one Rick at a time, then end the helpers (brain, Wikipedia, picture, music) an earlier Rick left
+    // running; the user found two llama-server copies holding the memory.
+    if (!io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses.holdSingleInstance(dataDir())) {
+        runCatching {
+            javax.swing.JOptionPane.showMessageDialog(
+                null, "Rick zaten açık. Görev çubuğundan ya da saatin yanındaki Rick simgesinden açabilirsiniz.",
+                "Rick", javax.swing.JOptionPane.INFORMATION_MESSAGE,
+            )
+        }
+        return
+    }
+    runCatching {
+        val dirs = io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses.helperDirs(
+            dataDir(), System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File),
+            io.github.ahmetdurmus1218.jarvis.desktop.music.DesktopMusic.engineDir(),
+        )
+        val ended = io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses.sweepOrphans(dirs)
+        if (ended > 0) System.err.println("Rick: $ended leftover helper program(s) ended")
+    }
     // ONNX Runtime's own onnxruntime.dll (1.32) is loaded before sherpa-onnx loads its older copy (1.28.2):
     // Windows then binds ONNX Runtime's Java bridge to the right one, and the newer one also serves sherpa (D109).
     runCatching { ai.onnxruntime.OrtEnvironment.getEnvironment() }.onFailure { System.err.println("ONNX Runtime: ${it.message}") }

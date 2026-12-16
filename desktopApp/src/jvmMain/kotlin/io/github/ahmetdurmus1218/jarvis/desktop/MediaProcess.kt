@@ -6,7 +6,7 @@ import kotlin.concurrent.thread
 
 /** Drain output concurrently so a hung encoder cannot prevent the timeout from firing. */
 internal fun runMediaProcess(args: List<String>, timeout: Long, unit: TimeUnit): String {
-    val process = ProcessBuilder(args).redirectErrorStream(true).start()
+    val process = ProcessBuilder(args).redirectErrorStream(true).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
     try {
         val output = FutureTask {
             process.inputStream.bufferedReader().use { reader ->

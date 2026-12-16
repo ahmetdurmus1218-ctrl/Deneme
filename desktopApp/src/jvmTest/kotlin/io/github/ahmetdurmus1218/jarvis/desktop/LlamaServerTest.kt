@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -211,6 +212,32 @@ class LlamaServerTest {
         assertEquals("llm-gemma4-e4b-gguf", (llm.pick(registry, "llm-gemma4-e4b-gguf") as LlamaServerEngine).model.id, "Settings choice wins")
         installed -= "llm-gemma4-e4b-gguf"
         assertNotNull(llm.pick(registry, "llm-gemma4-e4b-gguf"), "a deleted choice falls back to what is installed")
+        llm.close()
+    }
+
+    @Test
+    fun aReplacedBrainNeverStartsAnotherServer() {
+        val registry = ModelRegistry(
+            ModelLock(
+                schemaVersion = 1,
+                items = listOf(
+                    item(DesktopLlm.PREFERRED, "llm", "llm-desktop-qwen", "qwen.gguf"),
+                    item("llm-gemma4-e4b-gguf", "llm", "llm-desktop-gemma", "gemma.gguf"),
+                    item("bin-llama-server-vulkan", "binary", "bin-llama", "llama.zip"),
+                ),
+            ),
+        )
+        val bin = Files.createTempDirectory("bin").toFile()
+        val llm = DesktopLlm(FakeStorage(mutableSetOf("bin-llama-server-vulkan", DesktopLlm.PREFERRED, "llm-gemma4-e4b-gguf")), bin)
+        val old = llm.pick(registry, null) as LlamaServerEngine
+        assertNotSame(old, llm.pick(registry, "llm-gemma4-e4b-gguf"))
+        // A late question or warm-up on the old brain must not start a second llama-server (D134).
+        old.warmUp()
+        val e = assertFailsWith<IllegalStateException> {
+            kotlinx.coroutines.runBlocking { old.stream(listOf(ChatMessage(Role.USER, "merhaba")), GenerationConfig()).collect {} }
+        }
+        assertEquals(LlamaServerEngine.ENGINE_CLOSED, e.message)
+        assertTrue(bin.walkTopDown().none { it.name.startsWith("llama-server") }, "nothing was unpacked or started")
         llm.close()
     }
 

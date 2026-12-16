@@ -24,6 +24,8 @@ pdfbox-android = "2.0.27.0"
 pdfbox = "3.0.8"
 # Maven Central, checked 2026-11-03: reads the Piper voice archive (.tar.bz2) on the device
 commons-compress = "1.28.0"
+# PC (D134): Windows job object, so Rick's helper programs end with Rick even after a crash. Maven Central.
+jna = "5.19.1"
 # Pure-Java LAME port (LGPL-2.1+): MP3 on the phone without native code (D100). Last release, verified on Maven Central.
 jump3r = "1.0.5"
 # Maven Central, checked 2026-12-08 (MIT): the Studio's Three.js page on the PC (WebView2 on Windows)
@@ -81,6 +83,7 @@ kiwix-libkiwix = { module = "org.kiwix:libkiwix", version.ref = "libkiwix" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox-android" }
 pdfbox-desktop = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jump3r = { module = "de.sciss:jump3r", version.ref = "jump3r" }
 webview = { module = "ca.weblite:webview", version.ref = "webview" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }

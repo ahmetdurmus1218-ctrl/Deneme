@@ -162,6 +162,12 @@ class LlamaServerEngine(
     @Volatile private var process: Process? = null
     @Volatile private var client: LlamaServerClient? = null
 
+    /**
+     * Set for good by [close] (the brain was changed or Rick quits). A request or warm-up still running on
+     * this old engine must not start a second llama-server beside the new one (D134: the user found two).
+     */
+    @Volatile private var closed = false
+
     init {
         Runtime.getRuntime().addShutdownHook(Thread { close() })
     }
@@ -191,6 +197,7 @@ class LlamaServerEngine(
     }
 
     private suspend fun ensureStarted(): LlamaServerClient = lock.withLock {
+        check(!closed) { ENGINE_CLOSED }
         val running = process
         client?.let { if (running != null && running.isAlive) return it }
         val exe = serverExecutable()
@@ -199,13 +206,21 @@ class LlamaServerEngine(
         val attempts = listOf(Kv(planned, quantized = true), Kv((planned / 2).coerceAtLeast(FALLBACK_CTX), quantized = false))
         var lastError: Throwable? = null
         for ((i, kv) in attempts.withIndex()) {
+            check(!closed) { ENGINE_CLOSED }
             val port = ServerSocket(0).use { it.localPort }
             // The second try also leaves more room on the card: a start that died may have run out of it.
             val margin = if (i == 0) marginMiB else maxOf(marginMiB, ROOMY_MARGIN_MIB)
-            val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start()
+            val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
             process = p
             val c = LlamaServerClient("http://127.0.0.1:$port")
             val ok = runCatching { waitHealthy(p, c) }.onFailure { lastError = it }.isSuccess
+            if (closed) {
+                // Closed while it was loading: this server belongs to nobody, so it goes now.
+                p.descendants().forEach { it.destroy() }
+                p.destroy()
+                process = null
+                error(ENGINE_CLOSED)
+            }
             if (ok) {
                 started = kv.context
                 client = c
@@ -231,7 +246,7 @@ class LlamaServerEngine(
 
     /** Starts llama-server when the app opens, so the first question does not wait for the model to load. */
     override fun warmUp() {
-        if (client == null) warmScope.launch { runCatching { ensureStarted() } }
+        if (client == null && !closed) warmScope.launch { runCatching { ensureStarted() } }
     }
 
     override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> =
@@ -258,7 +273,7 @@ class LlamaServerEngine(
             lock.withLock {
                 marginMiB = ROOMY_MARGIN_MIB
                 runCatching { marginFile.parentFile?.mkdirs(); marginFile.writeText(ROOMY_MARGIN_MIB.toString()) }
-                close()
+                stopServer()
             }
             try {
                 request(ensureStarted()).collect { emit(it) }
@@ -270,7 +285,14 @@ class LlamaServerEngine(
         }
     }.flowOn(Dispatchers.IO)
 
+    /** For good: this engine starts no server any more (see [closed]). */
     override fun close() {
+        closed = true
+        stopServer()
+    }
+
+    /** Stops the running server; a later request starts it again (unless [close]d). */
+    private fun stopServer() {
         process?.let { p ->
             p.descendants().forEach { it.destroy() }
             p.destroy()
@@ -304,6 +326,8 @@ class LlamaServerEngine(
         data class Kv(val context: Int, val quantized: Boolean)
 
         const val FALLBACK_CTX = 8192
+
+        const val ENGINE_CLOSED = "Beyin değiştirildi ya da Rick kapanıyor; bu eski beyin yeniden başlatılmaz."
 
         /** llama.cpp's own --fit-target (b12977: 1,024 MiB per device). */
         const val DEFAULT_MARGIN_MIB = 1024

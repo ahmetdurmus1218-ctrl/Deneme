@@ -82,7 +82,7 @@ class DesktopMusic(
             .redirectErrorStream(true)
             .redirectOutput(logFile)
             .redirectInput(ProcessBuilder.Redirect.from(nullFile()))
-            .start()
+            .start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
         try {
             val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(STEP_MINUTES)
             while (!p.waitFor(300, TimeUnit.MILLISECONDS)) {

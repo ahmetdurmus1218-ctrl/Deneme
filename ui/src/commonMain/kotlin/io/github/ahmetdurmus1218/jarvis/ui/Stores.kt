@@ -5,6 +5,7 @@ import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -168,8 +169,12 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
 
     // ---- Notes of each chat, for remembering it from another one (D116) ----
 
-    @kotlin.concurrent.Volatile
-    private var memoCache: Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>? = null
+    /**
+     * Changed only with compare-and-set ([MutableStateFlow.update]): a chat saved in the background and a chat
+     * deleted at the same moment must not undo each other (a deleted chat came back in a release build's test).
+     */
+    private val memoState = MutableStateFlow<Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>?>(null)
+    private val memoCache get() = memoState.value
 
     /**
      * The notes of every saved chat. Built once from the chats when the notes file is missing (the first run
@@ -192,14 +197,14 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
             _entries.value.mapNotNull { e -> load(e.id)?.let(io.github.ahmetdurmus1218.jarvis.core.chat.PastChats::memo) }.associateBy { it.id }
                 .also(::writeMemos)
         }
-        memoCache = map
-        return map
+        return if (memoState.compareAndSet(null, map)) map else memoState.value ?: map
     }
 
     private fun updateMemos(f: (Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>) -> Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>) {
-        val next = f(memoMap())
-        memoCache = next
-        writeMemos(next)
+        memoMap()
+        memoState.update { current -> f(current ?: emptyMap()) }
+        // The newest notes, whichever change finished last.
+        memoState.value?.let(::writeMemos)
     }
 
     private fun writeMemos(map: Map<String, io.github.ahmetdurmus1218.jarvis.core.chat.ChatMemo>) {
@@ -221,7 +226,7 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
     fun deleteAll() {
         _entries.value.forEach { files.write(file(it.id), "") }
         writeIndex(emptyList())
-        memoCache = emptyMap()
+        memoState.value = emptyMap()
         writeMemos(emptyMap())
     }
 

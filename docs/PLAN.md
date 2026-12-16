@@ -359,10 +359,15 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] CI yeşil (emülatör dahil), v1.24.5 yayınlandı; MSI açıldı: kurulum klasörü `LocalAppData\Rick`, program `RickVeri` kullanıyor (versionCode 12405).
 
 
-- [ ] **v1.24.6 — PC: kart belleği dolunca beyin susmasın (D132, kullanıcının llama-server.log'u)**
+- [ ] **v1.24.7 — PC: kart belleği dolunca beyin susmasın (D132), Rick kapanınca beyin de kapansın (D134)**
+  - v1.24.6 yayımlanmadı: sürüm derlemesinde `JarvisControllerTest` ara sıra düştü (sohbet notlarında yarış);
+    `ChatStore` notları artık atomik güncelleniyor, yarışı yakalayan test eklendi.
   - [x] Neden: `--fit` kartta 1 GB bırakıyor, Qwen4-35B-A3B cevapta ErrorOutOfDeviceMemory; akış hatası yutuluyordu.
   - [x] `--fit-target`, dolunca geniş payla (2.560 MiB) yeniden başlatıp bir kez daha sorma, model başına hatırlama, testler.
   - [x] Programları kapatma özelliği denendi, kullanıcı istemedi ("yanlış bir şey kapatabilir"); tamamen geri alındı.
   - Süreç kararı (kullanıcı, 2026-12-16): yalnızca PC'yi ilgilendiren değişikliklerde sürüm emülatör beklenmeden
     çıkar; derleme, testler ve MSI işi yine yeşil olmalı. Telefonu etkileyen her değişiklikte emülatör beklenir.
-  - [ ] CI yeşil (yalnız PC değişikliği: emülatör beklenmez), v1.24.6 sürümü.
+  - [x] D134 (kullanıcı: "Rick'de RAM'i tutma sorunu var, kapanınca bak"): yardımcı programlar Windows iş nesnesine
+    (job object, KILL_ON_JOB_CLOSE) bağlı, Rick nasıl kapanırsa kapansın bitiyor; kapatılmış beyin yeni sunucu
+    başlatmıyor; açılışta yalnız Rick'in klasörlerinde kalmış yardımcılar kapatılıyor; tek Rick kilidi; testler.
+  - [ ] CI yeşil (`ui` değişti: emülatör dahil), v1.24.7 sürümü.
