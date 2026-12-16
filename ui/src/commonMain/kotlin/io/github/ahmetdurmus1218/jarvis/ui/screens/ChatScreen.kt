@@ -80,6 +80,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene
@@ -151,6 +152,7 @@ fun ChatScreen(
 ) {
     val turns by controller.turns.collectAsState()
     val mode by controller.mode.collectAsState()
+    val preparing by controller.preparing.collectAsState()
     val level by controller.level.collectAsState()
     val subtitle by controller.subtitle.collectAsState()
     val partial by controller.partialTranscript.collectAsState()
@@ -176,6 +178,7 @@ fun ChatScreen(
             onMenu = onMenu.takeUnless { io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar.current },
             onMenuBounds = onMenuBounds,
             mode = mode,
+            preparing = preparing,
             compact = compact,
             onView = if (turns.isEmpty() && !compact) null else ({ controller.setCoreBig(compact) }),
             // Continuous listening has its own on/off button, always in sight (null: no microphone here).
@@ -334,7 +337,7 @@ fun ChatScreen(
         }
         InputBar(
             input = input,
-            onInput = { input = it },
+            onInput = { if (input.isEmpty() && it.isNotEmpty()) controller.getReady(); input = it },
             accent = accent,
             mode = mode,
             level = level,
@@ -518,6 +521,7 @@ private fun StatusBar(
     onMenu: (() -> Unit)?,
     onMenuBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     mode: CoreMode,
+    preparing: String?,
     compact: Boolean,
     onView: (() -> Unit)?,
     handsFree: Boolean?,
@@ -546,7 +550,7 @@ private fun StatusBar(
                     when (mode) {
                         CoreMode.IDLE -> "Hazır · internetsiz"
                         CoreMode.LISTENING -> "Dinliyorum"
-                        CoreMode.THINKING -> "Düşünüyorum"
+                        CoreMode.THINKING -> preparing ?: "Düşünüyorum"
                         CoreMode.SPEAKING -> "Konuşuyor"
                     },
                     color = JarvisColors.TextDim, fontSize = 13.sp, maxLines = 1,
@@ -878,8 +882,25 @@ private fun Conversation(
     PageScrollOf(scroll)
     val last = turns.lastOrNull()
     // Anchor at the newest exchange without composing older cards and videos.
-    LaunchedEffect(last?.id) {
-        if (last != null) scroll.scrollToItem(turns.lastIndex)
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(last?.id, last?.scenes?.size, last?.done, last?.offer, last?.error, last?.drawing, last?.made?.size) {
+        if (last == null) return@LaunchedEffect
+        // The list just came up over a finished answer: its beginning is shown (D102), not the last lines of the details.
+        if (!opened) {
+            opened = true
+            if (last.done) {
+                scroll.scrollToItem(turns.lastIndex)
+                return@LaunchedEffect
+            }
+        }
+        // Follow the newest answer while it grows, so Rick's words never stay below the screen (v1.24.2 stopped at
+        // its first line); then the scroll is the user's again.
+        scroll.scrollToItem(turns.lastIndex)
+        kotlinx.coroutines.withTimeoutOrNull(1_500) {
+            androidx.compose.runtime.snapshotFlow { scroll.canScrollForward }.collect { more ->
+                if (more) scroll.animateScrollBy(FOLLOW_STEP)
+            }
+        }
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.TopCenter) {
@@ -1195,3 +1216,6 @@ private fun FileRow(turn: io.github.ahmetdurmus1218.jarvis.ui.Turn, active: Bool
         }
     }
 }
+
+/** How far one follow step scrolls; the list stops at its end by itself. */
+private const val FOLLOW_STEP = 4_000f

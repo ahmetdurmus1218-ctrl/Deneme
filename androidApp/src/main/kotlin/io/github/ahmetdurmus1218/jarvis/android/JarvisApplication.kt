@@ -16,7 +16,9 @@ class JarvisApplication : Application() {
             BubbleService.appInFront.collectLatest { front ->
                 if (front) {
                     hiddenSince = 0L
-                    if (graphLazy.isInitialized()) kotlin.concurrent.thread(name = "rick-warm") { runCatching { graph.engine.warmUp() } }
+                    if (graphLazy.isInitialized()) kotlin.concurrent.thread(name = "rick-warm") {
+                        runCatching { graph.sharedController?.getReady(force = true) ?: graph.engine.warmUp() }
+                    }
                 } else {
                     hiddenSince = android.os.SystemClock.uptimeMillis()
                     kotlinx.coroutines.delay(BACKGROUND_RELEASE_MS)

@@ -59,11 +59,15 @@ class ConversationTracker(private val limit: () -> Int = { MAX_CHARS }) {
     private var chars = 0
     private var live = false
 
-    /** True when the live conversation was started with [system] and already holds every non-model message of [history]. */
+    /**
+     * True when the live conversation was started with [system] and already holds every non-model message of
+     * [history] (for an empty [history]: it holds nothing at all, i.e. it was only primed).
+     */
     fun canContinue(system: String?, history: List<ChatMessage>): Boolean {
         if (!live || system != this.system || chars > limit()) return false
         val asked = history.filter { it.role != Role.ASSISTANT }.map { it.content }
-        if (asked.isEmpty()) return false // a fresh chat: start clean
+        // A fresh chat goes on only in a conversation that holds nothing yet: one prepared by prime() for it.
+        if (asked.isEmpty()) return history.isEmpty() && sent.isEmpty()
         return asked.size <= sent.size && sent.takeLast(asked.size) == asked
     }
 

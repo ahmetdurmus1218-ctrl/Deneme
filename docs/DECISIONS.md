@@ -2622,3 +2622,35 @@ uzun süre duruyor." Ayarlar → Rick hakkında ekranı: aynı gün dört kez "b
   geçişler artık `safeRadialGradient` ile en az yarım piksel yarıçap alır.
 - Testler: `PromptLayoutTest.notesFromEarlierChatsTravelWithTheQuestionSoTheKeptConversationGoesOn`,
   `MemorySafetyTest` (yarıçap, iç meclis varsayılanı).
+
+## D129 — İlk cevap beklemesin, ekran takılmasın; ChatGPT'nin v1.24.2 değişikliklerinin incelemesi (v1.24.3)
+
+Kullanıcı: "ilk başta merhaba nasılsın dediğimde bile çok geç cevap veriyor. Ama sonra düzeliyor gibi … kasma var
+biraz." Ayrıca kullanıcı ChatGPT'ye bir dal hazırlatmış (`rick/kararlilik-arayuz`, v1.24.2) ve kontrol edilmesini
+istedi.
+
+- **ChatGPT'nin dalı.** Dal birleştirildi (fast-forward). İyi bulunanlar korundu: model değişirken eski motorun
+  kapanmasını bekleme, yalnız noktalama içeren "sil" isteğinin bütün hafızayı silmesinin engellenmesi, belge
+  dizininde toplu yazma, masaüstünde takılan ffmpeg işlemlerine zaman aşımı, sohbet aramasının arka plana alınması,
+  yeni sohbet örnekleri. Bir hata bulundu: sohbet listesi `LazyColumn`'a geçerken yalnız **yeni bir tur
+  eklendiğinde** aşağı kaydırıyordu. Akan cevap büyüdükçe ekranın altında kalıyordu; CI'daki emülatör testi bu
+  yüzden kırmızıydı ("web offer" metni ekranda görünmedi) ama v1.24.2 yine de yayınlanmıştı. Liste artık son turun
+  sahneleri, teklifi, hatası ve çizimi değiştikçe sonuna kadar izler.
+- **İlk cevap.** Telefon sohbeti açık tutup yalnız yeni mesajı okuyordu (PromptLayout), ama ilk soru Rick'in
+  ~1.500 tokenlik talimatlarını da okumak zorundaydı; 12B modelde bu, "merhaba"dan önce uzun bir "düşünme"
+  demekti. Sonraki sorular hızlıydı, kullanıcının gördüğü tam buydu. Artık:
+  - LiteRT-LM'nin `prefillPrefaceOnInit` seçeneğiyle model yüklenir yüklenmez talimatlar ve o sohbetin geçmişi
+    **önceden** okunur (`LlmEngine.prime`, `Assistant.prime`). İlk soru yalnız kendi birkaç kelimesini okur.
+    `Assistant.prime`, `ask`'ın göndereceği sabit kısmın aynısını üretir (test: `FirstAnswerTest`).
+  - `ConversationTracker`: hiçbir şey gönderilmemiş (yalnız hazırlanmış) bir sohbet, boş geçmişli ilk soruyu alır.
+  - Hazırlık şu anlarda yapılır: uygulama açılınca ve öne gelince, yeni sohbet ya da eski sohbet açılınca, kullanıcı
+    yazmaya ya da konuşmaya başlayınca (en çok 15 sn'de bir), arka plandaki hafıza/özet işleri modeli kullandıktan
+    sonra. Bir soru modeli kullanıyorsa hazırlık hiç beklemez, atlanır.
+  - Model hâlâ yükleniyorsa üst satırda "Düşünüyorum" yerine "Beyin belleğe yükleniyor…" ya da "Talimatlarımı
+    okuyorum…" yazar; küre sebepsiz dönüyor gibi görünmez.
+- **Takılma.** Telefonda dil modeli ve 2.200 noktalı küre aynı GPU'yu paylaşıyor; küre ekranın hızında (120 Hz)
+  çiziliyordu. Model düşünürken ve konuşurken küre saniyede 30, diğer zamanlar 60 kare çizilir. Zemberek sözlüğü
+  (on MB'larca nesne) açılıştan 25 sn sonra yüklenir; dil modeliyle aynı anda yüklenince çöp toplayıcı ekranı
+  takıltıyordu.
+- PC'de llama-server zaten istem önbelleğini kullanıyor; `prime` orada yalnız sunucuyu başlatır (eski `warmUp`).
+- Fiziksel telefonda (vivo X300) buradan deneme yapılamıyor; doğrulama birim testleri ve CI emülatörüyle yapıldı.

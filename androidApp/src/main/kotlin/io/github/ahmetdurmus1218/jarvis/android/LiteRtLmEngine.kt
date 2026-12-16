@@ -127,9 +127,14 @@ class LiteRtLmEngine(
         // Text only, the GPU first (D128): the vision part took several hundred MB on every phone for every chat
         // and a 16 GB phone ran out of memory. It is loaded only when a picture is asked about (see ensureVision).
         val attempts = listOf(false to Backend.GPU(), false to Backend.CPU())
-        load(attempts)?.let { return it }
-        // A larger window may not fit this phone's memory: the same order again with the model's default window.
-        if (maxNumTokens != null) load(attempts, window = null)?.let { return it }
+        loading = true
+        try {
+            load(attempts)?.let { return it }
+            // A larger window may not fit this phone's memory: the same order again with the model's default window.
+            if (maxNumTokens != null) load(attempts, window = null)?.let { return it }
+        } finally {
+            loading = false
+        }
         checkSelected()
         val error = lastError ?: IllegalStateException("bilinmeyen hata")
         onLoadFailed(item, error)
@@ -292,6 +297,65 @@ class LiteRtLmEngine(
         tracker.reset()
     }
 
+    /** Starts the kept conversation with [system] and [history]; [prefill]: read them now (prime) rather than with the first message. */
+    private fun openLive(e: Engine, key: String, system: String?, history: List<ChatMessage>, config: GenerationConfig, prefill: Boolean): Conversation {
+        closeLive()
+        val mtp = mtpWanted()
+        return e.createConversation(
+            ConversationConfig(
+                systemInstruction = system?.let { Contents.of(it) },
+                initialMessages = history.map { m -> if (m.role == Role.ASSISTANT) Message.model(m.content) else Message.user(m.content) },
+                samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = config.temperature.toDouble()),
+                prefillPrefaceOnInit = prefill,
+                maxOutputToken = MAX_OUTPUT,
+                speculativeDecodingConfig = if (mtp) SpeculativeDecodingConfig(SpeculativeDecodingMode.ON) else null,
+            ),
+        ).also {
+            live = it
+            liveMtp = mtp
+            tracker.started(key, history)
+        }
+    }
+
+    @Volatile private var loading = false
+    @Volatile private var priming = false
+
+    override fun preparing(): String? = when {
+        loading -> "Beyin belleğe yükleniyor…"
+        priming -> "Talimatlarımı okuyorum…"
+        else -> null
+    }
+
+    /**
+     * Loads the model and reads Rick's fixed instructions and the chat so far right away (D129), so the first
+     * question ("merhaba") reads only its own few words. Before, the 12B model read ~1,500 tokens of
+     * instructions after the first question, which on a phone is many seconds of "thinking".
+     */
+    override fun prime(system: String, history: List<ChatMessage>, config: GenerationConfig) {
+        warmScope.launch {
+            runCatching {
+                val e = ensureLoaded()
+                val key = system + "\u0000" + config.temperature
+                // A question already holds the conversation (or is waiting for it): it reads what it needs itself.
+                if (inUse.get() > 0 || !conversationLock.tryLock()) return@runCatching
+                try {
+                    checkSelected()
+                    if (live?.isAlive == true && tracker.canContinue(key, history)) return@runCatching
+                    priming = true
+                    try {
+                        openLive(e, key, system, history, config, prefill = true)
+                    } catch (t: Throwable) {
+                        closeLive()
+                        throw t
+                    }
+                } finally {
+                    priming = false
+                    conversationLock.unlock()
+                }
+            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) android.util.Log.w("RickLlm", "prime failed: ${it.message}") }
+        }
+    }
+
     override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
         val e = ensureLoaded()
         val turn = PromptLayout.split(messages)
@@ -302,23 +366,7 @@ class LiteRtLmEngine(
             inUse.incrementAndGet()
             var finished = false
             try {
-                fun open(): Conversation {
-                    closeLive()
-                    val mtp = mtpWanted()
-                    return e.createConversation(
-                        ConversationConfig(
-                            systemInstruction = turn.system?.let { Contents.of(it) },
-                            initialMessages = turn.history.map { m -> if (m.role == Role.ASSISTANT) Message.model(m.content) else Message.user(m.content) },
-                            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = config.temperature.toDouble()),
-                            maxOutputToken = MAX_OUTPUT,
-                            speculativeDecodingConfig = if (mtp) SpeculativeDecodingConfig(SpeculativeDecodingMode.ON) else null,
-                        ),
-                    ).also {
-                        live = it
-                        liveMtp = mtp
-                        tracker.started(key, turn.history)
-                    }
-                }
+                fun open(): Conversation = openLive(e, key, turn.system, turn.history, config, prefill = false)
                 val reply = StringBuilder()
                 suspend fun send(conversation: Conversation, thinking: ThinkingConfig?) {
                     val deltas = DeltaTracker()

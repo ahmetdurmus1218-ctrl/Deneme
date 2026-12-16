@@ -547,7 +547,8 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         LaunchedEffect(wizard) {
             if (wizard) return@LaunchedEffect
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { graph.engine.warmUp() }
+                // Loaded and Rick's instructions already read (D129): the first "merhaba" reads only its own words.
+                runCatching { controller.getReady(force = true) }
                 runCatching { graph.bridge.speechInput?.warmUp() }
             }
             graph.bridge.modelNotice()?.let { controller.showNotice(it) }

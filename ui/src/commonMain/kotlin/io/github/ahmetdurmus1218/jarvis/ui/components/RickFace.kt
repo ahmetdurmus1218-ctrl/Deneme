@@ -1,12 +1,8 @@
 package io.github.ahmetdurmus1218.jarvis.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -91,9 +87,10 @@ fun RickFace(
         }
     }
     val mood = faceMood(mode, sleeping)
-    val transition = rememberInfiniteTransition()
-    // Seconds, wrapping every 10 minutes; all continuous motion is derived from it.
-    val clock by transition.animateFloat(0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing)))
+    // Seconds, wrapping every 10 minutes; all continuous motion is derived from it. Fewer frames while the model
+    // works (D129): on a phone the language model and the 2,200-point core share the GPU, and drawing the core
+    // at 120 frames a second slowed the answer and made the screen stutter.
+    val clock = rememberFaceClock(if (mood == FaceMood.THINKING || mood == FaceMood.SPEAKING) BUSY_FPS else IDLE_FPS)
     val accent by animateColorAsState(if (sleeping) JarvisColors.CyanDim else mode.accent(), tween(600))
 
     var gazeTarget by remember { mutableStateOf(Offset.Zero) }
@@ -669,4 +666,32 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCore3d(s: LookS
             drawCircle(accent.copy(alpha = s.listen * (1f - ripple) * (0.25f + 0.45f * s.mic)), r * (1.3f + 0.5f * ripple), c, style = Stroke(w * 0.006f))
         }
     }
+}
+
+/** Frames a second for the face while the model is working, and otherwise. */
+private const val BUSY_FPS = 30
+private const val IDLE_FPS = 60
+
+/**
+ * Seconds since the face appeared (wrapping every 10 minutes), updated at most [fps] times a second; the
+ * screen's own rate (up to 120 Hz) would redraw the face far more often than the eye needs.
+ */
+@Composable
+private fun rememberFaceClock(fps: Int): Float {
+    var clock by remember { mutableStateOf(0f) }
+    val step = 1_000L / fps
+    LaunchedEffect(step) {
+        var start = -1L
+        var last = Long.MIN_VALUE / 2
+        while (true) {
+            androidx.compose.animation.core.withInfiniteAnimationFrameMillis { ms ->
+                if (start < 0) start = ms - (clock * 1_000f).toLong()
+                if (ms - last >= step) {
+                    last = ms
+                    clock = ((ms - start) % 600_000L) / 1_000f
+                }
+            }
+        }
+    }
+    return clock
 }

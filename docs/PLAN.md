@@ -342,3 +342,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Sorular arası bekleme: eski sohbet notu soruyla gider, arka plan model işleri 2 dakika sessizlikten sonra, iç meclis telefonda kapalı (D128).
   - [x] "ending radius must be > 0" çökmesi düzeltildi (D128).
   - [x] CI yeşil (emülatör dahil), v1.24.1 sürümü çıktı.
+- [ ] **v1.24.3 — ilk cevap hızı ve akıcılık (kullanıcının raporu, 2026-12-16)**
+  - [x] ChatGPT'nin v1.24.2 dalı incelendi ve birleştirildi; akan cevabı izlemeyen sohbet kaydırması düzeltildi (D129).
+  - [x] Model açılışta talimatları ve sohbeti önceden okur; ilk "merhaba" yalnız kendi kelimelerini okur (D129).
+  - [x] "Beyin belleğe yükleniyor…" durumu, model çalışırken küre 30 kare/sn, Zemberek açılıştan 25 sn sonra (D129).
+  - [ ] CI yeşil (emülatör dahil), v1.24.3 sürümü.

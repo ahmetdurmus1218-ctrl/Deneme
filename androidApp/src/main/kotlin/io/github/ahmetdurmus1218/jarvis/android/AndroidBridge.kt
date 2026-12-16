@@ -55,7 +55,9 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     @Volatile var activity: MainActivity? = null
 
     // Turkish word roots for document search (D122), loaded on a background thread.
-    init { io.github.ahmetdurmus1218.jarvis.core.text.ZemberekWords.installInBackground() }
+    // Zemberek's dictionary (tens of MB of objects) after the language model is in memory (D129): both at once made
+    // the first answer wait and the screen stutter while the garbage collector ran.
+    init { io.github.ahmetdurmus1218.jarvis.core.text.ZemberekWords.installInBackground(afterMs = ZEMBEREK_AFTER_MS) }
 
     override val platform = Platform.ANDROID
 
@@ -625,3 +627,6 @@ class PendingResult<T> {
         deferred = null
     }
 }
+
+/** Zemberek is loaded this long after start (D129). */
+private const val ZEMBEREK_AFTER_MS = 25_000L

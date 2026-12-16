@@ -127,6 +127,20 @@ class Assistant(
      * [recall]: notes from earlier chats this question points back to (D116). It goes into the changing part
      * of the prompt, after the conversation, so the phone's kept conversation stays valid (D128).
      */
+    /**
+     * Gets the model ready for the next question of a chat with [history] (D129): loaded, and Rick's fixed
+     * instructions plus [history] already read, exactly as [ask] will send them, so "merhaba" is answered at once.
+     */
+    fun prime(history: List<ChatMessage> = emptyList()) {
+        val fixed = io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.split(
+            listOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), emptyList(), io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(""))))
+        ).system ?: return
+        engine.prime(fixed, history.filter { it.role != Role.SYSTEM }, GenerationConfig())
+    }
+
+    /** What the model does before it can answer ("Beyin belleğe yükleniyor…"); null when it is ready. */
+    fun preparing(): String? = engine.preparing()
+
     fun ask(userText: String, history: List<ChatMessage> = emptyList(), recall: String? = null): Flow<AssistantEvent> = flow {
         askedAt = kotlin.time.TimeSource.Monotonic.markNow()
         // "Günün haberleri", "gündemde ne var": the headlines, after the approval.

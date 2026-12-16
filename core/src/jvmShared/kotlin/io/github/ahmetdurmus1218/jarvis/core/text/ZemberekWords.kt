@@ -81,12 +81,14 @@ class ZemberekWords private constructor(private val morphology: TurkishMorpholog
         private var started = false
 
         /** Loads Zemberek once on a background thread and installs it for search; failures leave the old rule. */
-        fun installInBackground() {
+        /** [afterMs]: wait this long first (the phone loads its language model at start, D129). */
+        fun installInBackground(afterMs: Long = 0) {
             synchronized(this) {
                 if (started) return
                 started = true
             }
             Thread({
+                if (afterMs > 0) runCatching { Thread.sleep(afterMs) }
                 runCatching { load() }
                     .onSuccess { TurkishWords.install(it) }
                     .onFailure { System.err.println("Zemberek not loaded: ${it.message}") }

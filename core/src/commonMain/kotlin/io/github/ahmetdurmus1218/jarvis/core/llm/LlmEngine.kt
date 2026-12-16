@@ -24,6 +24,16 @@ interface LlmEngine {
     fun warmUp() {}
 
     /**
+     * Loads the model and lets it read Rick's fixed instructions ([system]) and the chat so far ([history]) in
+     * the background, so the next question only reads the new message (on a phone the first answer otherwise
+     * waited for both). [config] is what the next question will use; engines without a kept conversation ignore it.
+     */
+    fun prime(system: String, history: List<ChatMessage>, config: GenerationConfig = GenerationConfig()) = warmUp()
+
+    /** What the engine does before it can answer, in the user's words ("Beyin belleğe yükleniyor…"); null: ready. */
+    fun preparing(): String? = null
+
+    /**
      * How many tokens the engine holds at once (prompt plus answer). Long documents are read in windows
      * of this size by [io.github.ahmetdurmus1218.jarvis.core.knowledge.LongReader]; the safe default is small.
      */

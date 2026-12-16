@@ -816,6 +816,26 @@ class JarvisController(
         _turns.value = _turns.value.map { if (it.id == id) f(it) else it }
     }
 
+    private val _preparing = MutableStateFlow<String?>(null)
+    /** What the model does before it can answer the question on screen ("Beyin belleğe yükleniyor…"); null: nothing. */
+    val preparing: StateFlow<String?> = _preparing.asStateFlow()
+
+    /** When [getReady] last ran (uptime-free counter in ms from the platform clock); see [READY_AGAIN_MS]. */
+    private var readyAt = 0L
+
+    /**
+     * Gets the model ready for this chat's next question (D129): loaded, and Rick's instructions plus the chat so
+     * far already read. Called when Rick opens or comes back, when a chat is opened or started, when the user
+     * starts typing or speaking, and after background model work used the model.
+     */
+    fun getReady(force: Boolean = false) {
+        val now = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().epochMillis
+        if (!force && now - readyAt < READY_AGAIN_MS) return
+        readyAt = now
+        val history = history()
+        scope.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { assistant.prime(history) } }
+    }
+
     /**
      * Last turns as chat history. Assistant turns are given back in the JSON format the model must
      * produce, but only what was said (no cards, details or sources): every token here is read again
@@ -901,6 +921,8 @@ class JarvisController(
                     store.save(chat!!)
                 }
             }
+            // The summary used the model: the chat is read again now, not when the next question comes.
+            if (_mode.value == CoreMode.IDLE) getReady(force = true)
         }
     }
 
@@ -923,6 +945,7 @@ class JarvisController(
         _turns.value = emptyList()
         _reveal.value = false
         noteActivity()
+        getReady(force = true)
     }
 
     /** A saved chat back on screen, every exchange as it was; Rick goes on from its summary and last turns. */
@@ -948,6 +971,7 @@ class JarvisController(
         // A chat is read: the message list.
         _typing.value = true
         noteActivity()
+        getReady(force = true)
     }
 
     fun deleteChat(id: String) {
@@ -1524,13 +1548,22 @@ class JarvisController(
         _turns.value = _turns.value + Turn(id, clean)
         _mode.value = CoreMode.THINKING
         askJob = scope.launch {
+            // "Beyin belleğe yükleniyor…" instead of a silent spinning core while the model is not ready yet (D129).
+            val watch = launch {
+                while (true) {
+                    _preparing.value = assistant.preparing()
+                    delay(PREPARING_POLL_MS)
+                }
+            }
             try {
-                assistant.ask(clean, history, recall).collect { ev -> handle(id, ev) }
+                assistant.ask(clean, history, recall).collect { ev -> watch.cancel(); _preparing.value = null; handle(id, ev) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 updateTurn(id) { it.copy(done = true, error = e.message ?: "Beklenmeyen hata") }
             } finally {
+                watch.cancel()
+                _preparing.value = null
                 // A cancelled older question must not reset the state of the newer one.
                 if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
             }
@@ -1820,6 +1853,8 @@ class JarvisController(
     /** @param quiet opened by Rick itself (a follow-up): when nothing is said it simply closes again. */
     fun startListening(quiet: Boolean = false) {
         noteActivity()
+        // The model gets ready while the user speaks (D129).
+        getReady()
         // The standby microphone must be closed before the recognizer opens its own.
         stopStandby()
         listenAfterSpeech = false
@@ -1920,6 +1955,8 @@ class JarvisController(
             addFacts(extractor.byModel(model, text))
             factWaiting.remove(text)
         }
+        // Reading for facts used the model: the chat is read again now, not when the next question comes.
+        if (_mode.value == CoreMode.IDLE) getReady(force = true)
     }
 
     /** Questions asked so far; see [waitUntilQuiet]. */
@@ -2028,6 +2065,12 @@ class JarvisController(
         const val IDLE_BEFORE_RESEARCH_MS = 3 * 60_000L
         /** Never stuck: the longest Rick may "think" (a slow first model load included) or keep the microphone open. */
         const val STUCK_THINKING_MS = 240_000L
+
+        /** [getReady] from typing or the microphone at most this often; the engine skips it anyway when nothing changed. */
+        const val READY_AGAIN_MS = 15_000L
+
+        /** How often the "Beyin belleğe yükleniyor…" line is refreshed while a question waits for the model. */
+        const val PREPARING_POLL_MS = 400L
         const val STUCK_LISTENING_MS = 60_000L
 
         /** Pause between Rick finishing and listening again, so its own voice is not recorded. */

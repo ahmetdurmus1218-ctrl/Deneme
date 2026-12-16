@@ -19,6 +19,10 @@ class EngineSelector(
 
     override fun warmUp() = current.warmUp()
 
+    override fun prime(system: String, history: List<ChatMessage>, config: GenerationConfig) = current.prime(system, history, config)
+
+    override fun preparing(): String? = current.preparing()
+
     override fun contextTokens(): Int = current.contextTokens()
 
     /** The current model if it can see images right now (vision part installed and loaded). */
