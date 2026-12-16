@@ -62,6 +62,9 @@ class LinkEndpoint(
 
     val peerName: String get() = state.state.peerName
 
+    /** The pairing key (null: not paired); the local-network pipe proves it holds the same one (D135). */
+    fun key(): ByteArray? = state.key()
+
     /** The 4-digit code of the current key (the same on both screens). */
     val checkCode: String? get() = state.key()?.let(LinkPairing::checkCode)
 
@@ -91,7 +94,11 @@ class LinkEndpoint(
         return LinkFrames.split(state.takeMsgId(), LinkPairing.offer(keys.second, myName()), LinkFrames.SOUND_DATA)
     }
 
-    suspend fun onFrame(frame: ByteArray): Reply {
+    /**
+     * [wide]: the frame came over the local-network pipe (D135), so what is sent back may be long (no beeps
+     * to sit through) and goes in bigger frames.
+     */
+    suspend fun onFrame(frame: ByteArray, wide: Boolean = false): Reply {
         if (frame.size < LinkFrames.HEADER) return Reply()
         val id = LinkFrames.msgId(frame)
         val whole = assembler.feed(frame)
@@ -121,12 +128,12 @@ class LinkEndpoint(
             is LinkMessage.Hello -> if (role == LinkRole.PC) {
                 state.update { it.copy(confirmed = true, peerName = m.name.ifBlank { it.peerName }) }
                 pairKeys = null
-                Reply(Event.Paired, receipt(id))
+                Reply(Event.Paired, receipt(id, wide = wide))
             } else Reply()
             is LinkMessage.Got -> onGot(m)
             is LinkMessage.Ask -> if (role == LinkRole.PC) {
                 confirm()
-                Reply(Event.Ask(m.id, m.question), receipt(id, busy = true))
+                Reply(Event.Ask(m.id, m.question), receipt(id, busy = true, wide = wide))
             } else Reply()
             is LinkMessage.Answer -> if (role == LinkRole.PHONE) Reply(Event.Answer(m.id, m.text, m.detail)) else Reply()
             is LinkMessage.Sync -> {
@@ -134,8 +141,8 @@ class LinkEndpoint(
                 val result = sync.apply(m)
                 if (role == LinkRole.PC) {
                     // The PC answers a sync with its own changes.
-                    val back = sync.outgoing(MAX_SYNC_CHARS).copy(mood = myMood())
-                    Reply(Event.Synced(result, m.more || back.more), send(back)?.frames.orEmpty())
+                    val back = sync.outgoing(if (wide) MAX_SYNC_CHARS_WIDE else MAX_SYNC_CHARS).copy(mood = myMood())
+                    Reply(Event.Synced(result, m.more || back.more), send(back, wide = wide)?.frames.orEmpty())
                 } else {
                     Reply(Event.Synced(result, m.more || syncMore))
                 }
@@ -166,10 +173,10 @@ class LinkEndpoint(
     /** True when part of a message is still missing (the screen calls [onSilence] once it is quiet). */
     val waitingForRest: Boolean get() = partial != null
 
-    fun send(m: LinkMessage, remember: Boolean = true): Outgoing? {
+    fun send(m: LinkMessage, remember: Boolean = true, wide: Boolean = false): Outgoing? {
         val key = state.key() ?: return null
         val id = state.takeMsgId()
-        val out = Outgoing(id, LinkFrames.split(id, LinkCodec(key, role).encode(m), LinkFrames.SOUND_DATA))
+        val out = Outgoing(id, LinkFrames.split(id, LinkCodec(key, role).encode(m), if (wide) LinkFrames.WIDE_DATA else LinkFrames.SOUND_DATA))
         if (remember) {
             lastSent = out
             replays = 0
@@ -178,22 +185,30 @@ class LinkEndpoint(
     }
 
     /** (phone) This side's changes since the PC last confirmed, kept short. */
-    suspend fun syncMessage(): Outgoing? {
+    suspend fun syncMessage(wide: Boolean = false): Outgoing? {
         if (state.key() == null) return null
-        val m = sync.outgoing(MAX_SYNC_CHARS).copy(mood = myMood())
+        val m = sync.outgoing(if (wide) MAX_SYNC_CHARS_WIDE else MAX_SYNC_CHARS).copy(mood = myMood())
         syncMore = m.more
-        return send(m)
+        return send(m, wide = wide)
     }
 
     /** (phone) Asks the PC's model; returns the question's id and the frames to play. */
-    fun ask(question: String): Pair<Int, Outgoing>? {
+    fun ask(question: String, wide: Boolean = false): Pair<Int, Outgoing>? {
         val id = (state.state.nextMsg * 7 + question.length) and 0x7fff
-        return send(LinkMessage.Ask(id, question.take(MAX_QUESTION), myMood()))?.let { id to it }
+        return send(LinkMessage.Ask(id, question.take(if (wide) MAX_QUESTION_WIDE else MAX_QUESTION), myMood()), wide = wide)?.let { id to it }
     }
 
-    /** (PC) The answer to the phone's question [id], short enough to play in a few seconds. */
-    fun answer(id: Int, text: String, detail: String?): Outgoing? =
-        send(LinkMessage.Answer(id, text.take(MAX_ANSWER), detail?.takeIf { it.isNotBlank() }?.take(MAX_DETAIL), myMood()))
+    /**
+     * (PC) The answer to the phone's question [id]: short enough to play in a few seconds over sound, whole
+     * (up to [MAX_ANSWER_WIDE]) over the local-network pipe ([wide]).
+     */
+    fun answer(id: Int, text: String, detail: String?, wide: Boolean = false): Outgoing? = send(
+        LinkMessage.Answer(
+            id, text.take(if (wide) MAX_ANSWER_WIDE else MAX_ANSWER),
+            detail?.takeIf { it.isNotBlank() }?.take(if (wide) MAX_ANSWER_WIDE else MAX_DETAIL), myMood(),
+        ),
+        wide = wide,
+    )
 
     /** Cuts the link here; play the returned bye first so the other side forgets the key too. */
     fun forget(): Outgoing? {
@@ -252,8 +267,8 @@ class LinkEndpoint(
         if (!state.state.confirmed) state.update { it.copy(confirmed = true) }
     }
 
-    private fun receipt(id: Int, busy: Boolean = false): List<ByteArray> =
-        send(LinkMessage.Got(id, busy = busy), remember = false)?.frames.orEmpty()
+    private fun receipt(id: Int, busy: Boolean = false, wide: Boolean = false): List<ByteArray> =
+        send(LinkMessage.Got(id, busy = busy), remember = false, wide = wide)?.frames.orEmpty()
 
     companion object {
         const val MAX_QUESTION = 600
@@ -262,5 +277,9 @@ class LinkEndpoint(
         const val MAX_DETAIL = 600
         const val MAX_SYNC_CHARS = 800
         const val MAX_REPLAYS = 3
+        /** Over the local-network pipe (D135) nothing has to be played, so answers and syncs go whole. */
+        const val MAX_QUESTION_WIDE = 4_000
+        const val MAX_ANSWER_WIDE = 12_000
+        const val MAX_SYNC_CHARS_WIDE = 40_000
     }
 }

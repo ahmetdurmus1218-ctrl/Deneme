@@ -23,6 +23,18 @@ object GateProtocol {
      * keeps it next to the partial file and hands it back (KEY_PIECES in MSG_DOWNLOAD) next time.
      */
     const val MSG_PIECES = 10
+    /**
+     * Since 1.25 (D135): the phone ↔ PC link over a hotspot or Wi-Fi. MSG_LAN_FIND → MSG_LAN_FOUND with
+     * KEY_HOSTS (PCs that answered on this phone's local networks); MSG_LAN_OPEN with KEY_HOST →
+     * MSG_LAN_OPENED with KEY_FD: one end of a local socket pair the gate pumps to and from the PC. Only
+     * private addresses on the phone's own networks, only the link's port. Without the local network
+     * permission: MSG_ERROR with KEY_CODE = CODE_LAN_PERMISSION. MSG_PONG carries KEY_LAN (gate can) and
+     * KEY_LAN_PERMITTED.
+     */
+    const val MSG_LAN_FIND = 11
+    const val MSG_LAN_FOUND = 12
+    const val MSG_LAN_OPEN = 13
+    const val MSG_LAN_OPENED = 14
 
     const val KEY_ITEM_ID = "itemId"
     const val KEY_URL = "url"
@@ -39,4 +51,11 @@ object GateProtocol {
     const val KEY_VERSION = "version"
     const val KEY_TEXT = "text"
     const val KEY_PIECES = "pieces"
+    const val KEY_HOSTS = "hosts"
+    const val KEY_CODE = "code"
+    const val KEY_LAN = "lan"
+    const val KEY_LAN_PERMITTED = "lanPermitted"
+    const val CODE_LAN_PERMISSION = "lan-permission"
+    /** StatusActivity extra: ask Android for the local network permission right away. */
+    const val EXTRA_ASK_LAN = "askLan"
 }

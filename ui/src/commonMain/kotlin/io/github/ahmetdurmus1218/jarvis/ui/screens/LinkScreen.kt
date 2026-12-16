@@ -84,12 +84,18 @@ fun LinkPanel(graph: AppGraph, controller: JarvisController, request: LinkComman
             LinkBody(graph, controller, request)
             val settings by graph.settings.state.collectAsState()
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("📶 Hotspot / Wi-Fi ile bağlan", color = JarvisColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Switch(settings.linkLan, { on -> graph.settings.update { it.copy(linkLan = on) }; graph.linkHub.retry() })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("🔊 Konuşmaları sesli söyle", color = JarvisColors.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Switch(settings.linkVoice, { on -> graph.settings.update { it.copy(linkVoice = on) } })
             }
             Text(
-                "İnternet, Wi-Fi ya da kablo yok: bilgiyi kısa bip sesleri taşır (hoparlör → mikrofon); ne konuştuklarını Rick sesli de söyler. Her mesaj eşleşmede " +
-                    "iki cihazın birlikte hesapladığı anahtarla şifrelenir; anahtar hiç çalınmaz, başka bir cihaz okuyamaz. " +
+                "Eşleşme bir kez kısa bip sesleriyle olur. Sonra iki cihaz aynı hotspot ya da Wi-Fi'deyse mesajlar oradan gider: bip yok, hızlı, " +
+                    "bu ekran kapalıyken de çalışır. Bulamazsa bip sesleri taşır. " +
+                    (if (phone) "Telefonda yerel ağa yalnız Rick Kapı çıkar, o da yalnız eşleştiğiniz PC'ye; Rick'in kendisinin internet izni yok. " else "") +
+                    "Her mesaj eşleşmede iki cihazın birlikte hesapladığı anahtarla şifrelenir; anahtar hiç gönderilmez, başka bir cihaz okuyamaz. " +
                     "\"Bağlantıyı kes\" anahtarı siler.",
                 color = JarvisColors.TextDim, fontSize = 11.sp,
             )
@@ -112,7 +118,11 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     val clock = remember { TimeSource.Monotonic.markNow() }
     val mute = remember { Mute() }
     val speakerLock = remember { Mutex() }
-    val handling = remember { Mutex() }
+    // Sound and hotspot frames go into the same endpoint one at a time (D135).
+    val hub = graph.linkHub
+    val handling = hub.lock
+    val lan by hub.state.collectAsState()
+    val hubQa by hub.lastQa.collectAsState()
 
     var paired by remember { mutableStateOf(link.paired) }
     var code by remember { mutableStateOf(if (link.paired) link.checkCode else null) }
@@ -140,13 +150,17 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     fun now() = clock.elapsedNow().inWholeMilliseconds
     fun seconds(frames: List<ByteArray>) = (frames.sumOf { SoundModem.durationMs(it.size) + 120 } + 999) / 1000
 
-    suspend fun play(frames: List<ByteArray>) {
+    /**
+     * Plays [frames] as beeps. Quiet first ([gain] below 1: the PC's loudspeakers are loud in a room); a part
+     * asked for again, or a call that got no answer, is played louder (D135).
+     */
+    suspend fun play(frames: List<ByteArray>, gain: Float = if (phone) PHONE_GAIN else PC_GAIN) {
         val sp = speaker ?: return
         if (frames.isEmpty()) return
         speakerLock.withLock {
             mute.on = true
             try {
-                for (f in frames) sp.play(SoundModem.encodePcm16(f, sp.rate))
+                for (f in frames) sp.play(SoundModem.encodePcm16(f, sp.rate, gain))
             } finally {
                 delay(150)
                 mute.on = false
@@ -233,6 +247,8 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                 pairingNow = false
                 code = link.checkCode
                 status = "✓ Bağlandı: ${link.peerName.ifBlank { if (phone) "PC" else "telefon" }}."
+                // Paired just now: look for the other one on the hotspot / Wi-Fi at once (D135).
+                hub.retry()
             }
             LinkEndpoint.Event.Unpaired -> {
                 paired = false
@@ -256,6 +272,14 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                     }
                     val reply = text.ifBlank { "Bunu cevaplayamadım." }
                     lastQa = ev.question to reply
+                    if (hub.up) {
+                        // The phone asked with beeps but the hotspot is up now: the whole answer goes there.
+                        val wide = handling.withLock { link.answer(ev.id, reply, detail, wide = true) } ?: return@launch
+                        if (hub.send(wide.frames)) {
+                            status = "✓ Cevap telefona gönderildi (hotspot)."
+                            return@launch
+                        }
+                    }
                     val out = handling.withLock { link.answer(ev.id, reply, detail) } ?: return@launch
                     speak(talk.answerReady(me()))
                     status = "Cevap telefona çalınıyor (≈ ${seconds(out.frames)} sn)…"
@@ -312,7 +336,8 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                     // One at a time, like a conversation: the words first, then the tones that answer.
                     // The other side is quiet meanwhile (it waits for those tones).
                     voice(r.event)
-                    play(r.play)
+                    // Parts the other side missed go again, louder.
+                    play(r.play, if (r.event is LinkEndpoint.Event.Progress) 1f else if (phone) PHONE_GAIN else PC_GAIN)
                 }
             }
         }
@@ -325,8 +350,36 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                 val again = handling.withLock { link.onSilence() }
                 if (again.isNotEmpty()) {
                     status = "Birkaç parçayı duyamadım; tekrarını istiyorum."
-                    play(again)
+                    play(again, 1f)
                 }
+            }
+        }
+    }
+
+    // What comes over the hotspot (D135): the hub already did the work (the PC's answer, the chat); here only
+    // the screen follows, and a few words are said.
+    LaunchedEffect(Unit) {
+        hub.events.collect { ev ->
+            when (ev) {
+                is LinkEndpoint.Event.Answer -> if (busy) {
+                    // Asked with beeps, answered over the hotspot: the hub did not add this one to the chat.
+                    if (ev.id == askedId) controller.addLinkAnswer(asked, ev.text, ev.detail, link.peerName.ifBlank { "PC" }, speak = true)
+                    finishWaiting("✓ PC cevapladı (hotspot; sohbete de eklendi).")
+                }
+                is LinkEndpoint.Event.Ask -> {
+                    status = "Telefon sordu (hotspot): \"${ev.question.take(80)}\" · düşünüyorum…"
+                    val hard = ComplexityScorer.budget(ev.question).complexity == Complexity.HARD
+                    speak(talk.heardQuestion(me(), ev.question, hard))
+                }
+                is LinkEndpoint.Event.Synced -> {
+                    val more = if (ev.more) " Daha var: bir kez daha \"Eşitle\"ye basın." else ""
+                    val line = "✓ Eşitlendi (hotspot): ${ev.result.facts} bilgi, ${ev.result.todos} yapılacak, ${ev.result.lessons} ders geldi.$more"
+                    if (phone) finishWaiting(line) else status = line
+                    if (ev.result.facts + ev.result.todos + ev.result.lessons > 0) voice(ev)
+                }
+                is LinkEndpoint.Event.Received -> if (phone && busy && ev.busy) status = "PC soruyu aldı, düşünüyor…"
+                LinkEndpoint.Event.Paired, LinkEndpoint.Event.Unpaired -> { react(ev); voice(ev) }
+                else -> {}
             }
         }
     }
@@ -349,6 +402,17 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     }
 
     fun askPc(q: String) {
+        if (hub.up) {
+            busy = true
+            waitJob?.cancel()
+            waitJob = scope.launch {
+                if (!hub.ask(q)) { busy = false; return@launch }
+                status = "Soru PC'ye gitti (hotspot). Cevap gelince sohbete de eklenir."
+                delay(ANSWER_TIMEOUT_MS)
+                if (busy) finishWaiting("PC cevap vermedi. PC'de Rick açık mı? Tekrar deneyin.")
+            }
+            return
+        }
         val (id, out) = link.ask(q) ?: return
         asked = q
         askedId = id
@@ -357,6 +421,16 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
 
     fun syncPc() {
         scope.launch {
+            if (hub.up) {
+                busy = true
+                status = "Eşitleniyor (hotspot)…"
+                if (hub.sync()) {
+                    waitJob?.cancel()
+                    waitJob = scope.launch { delay(60_000); if (busy) finishWaiting("PC eşitlemeye cevap vermedi. Tekrar deneyin.") }
+                    return@launch
+                }
+                busy = false
+            }
             val out = handling.withLock { link.syncMessage() } ?: return@launch
             waitForReply(talk.syncStart(me()), "Değişiklikler PC'ye çalınıyor", out.frames, "Gitti; PC'nin değişikliklerini dinliyorum…")
         }
@@ -373,14 +447,30 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
     }
 
     // ---- what is shown ----
+    // Without a speaker or microphone the beeps cannot work, but an already paired link still runs over the
+    // hotspot (D135): its state stays visible.
+    val lanOnly: @Composable () -> Unit = {
+        if (paired) {
+            Text("✓ Bağlı: ${link.peerName.ifBlank { if (phone) "PC" else "telefon" }}.", color = JarvisColors.Green, fontSize = 13.sp)
+            LanStatus(lan, phone, onRetry = { hub.retry() }, onPermission = { hub.askPermission() }, onFirewall = { scope.launch { hub.openFirewall() } })
+        }
+    }
     if (speaker == null) {
-        Text("Bu cihazda hoparlör yok; bağlantı kurulamaz.", color = JarvisColors.Amber, fontSize = 13.sp)
+        Text(
+            if (paired) "Bu cihazda hoparlör yok; bip sesi çalınamaz. Hotspot / Wi-Fi ile bağlantı yine çalışır."
+            else "Bu cihazda hoparlör yok; eşleşme bip sesiyle yapıldığı için bağlantı kurulamaz.",
+            color = JarvisColors.Amber, fontSize = 13.sp,
+        )
+        lanOnly()
         return
     }
     if (micOk == false) {
+        lanOnly()
         Text(
-            if (phone) "Mikrofon izni gerekli: PC cevabını sesle verir. Telefon Ayarları → Uygulamalar → Rick → İzinler → Mikrofon."
-            else "PC'nin mikrofonu açılamadı. Telefon PC'ye sesle konuşur; bir mikrofon gerekli (Windows Ayarlar → Gizlilik → Mikrofon).",
+            (if (paired) "Bip sesleri için " else "") + (
+                if (phone) "Mikrofon izni gerekli: PC cevabını sesle verir. Telefon Ayarları → Uygulamalar → Rick → İzinler → Mikrofon."
+                else "PC'nin mikrofonu açılamadı. Telefon PC'ye sesle konuşur; bir mikrofon gerekli (Windows Ayarlar → Gizlilik → Mikrofon)."
+                ).let { if (paired) it.replaceFirstChar { c -> c.lowercaseChar() } + " Hotspot / Wi-Fi ile bağlantı yine çalışır." else it },
             color = JarvisColors.Amber, fontSize = 13.sp,
         )
         return
@@ -389,7 +479,13 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         Text("Eşleşme kodu: $it", color = JarvisColors.Cyan, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         if (!paired || pairingNow) Text("Diğer ekranda da aynı kod görünmeli. Farklıysa \"Bağlantıyı kes\"e basın.", color = JarvisColors.TextDim, fontSize = 12.sp)
     }
-    if (paired) Text("✓ Bağlı: ${link.peerName.ifBlank { if (phone) "PC" else "telefon" }}. Bu ekran açıkken dinliyorum.", color = JarvisColors.Green, fontSize = 13.sp)
+    if (paired) {
+        Text(
+            "✓ Bağlı: ${link.peerName.ifBlank { if (phone) "PC" else "telefon" }}." + if (lan.up) "" else " Bu ekran açıkken bip seslerini de dinliyorum.",
+            color = JarvisColors.Green, fontSize = 13.sp,
+        )
+        LanStatus(lan, phone, onRetry = { hub.retry() }, onPermission = { hub.askPermission() }, onFirewall = { scope.launch { hub.openFirewall() } })
+    }
     // How each feels (Kompişko's DUYGU): Rick's own mood and the one the other sent with its last message.
     androidx.compose.runtime.key(moodTick) {
         val mine = me()
@@ -431,7 +527,8 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                 while (link.pairing && tries < PAIR_TRIES) {
                     // Never over the phone: wait while it is answering.
                     if (now() - lastHeard > 12_000) {
-                        play(link.pairingOffer())
+                        // Quiet at first; louder when the phone did not answer (D135).
+                        play(link.pairingOffer(), when { tries < 3 -> PC_GAIN; tries < 6 -> 0.75f; else -> 1f })
                         tries++
                     }
                     delay(PAIR_PAUSE_MS)
@@ -443,7 +540,7 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
                 }
             }
         }) { Text(if (paired) "Başka telefon bağla" else "Telefonu bağla") }
-        lastQa?.let { (q, a) ->
+        (lastQa ?: hubQa)?.let { (q, a) ->
             Text("Telefon sordu: $q", color = JarvisColors.TextDim, fontSize = 12.sp)
             Text(a, color = JarvisColors.Text, fontSize = 13.sp)
         }
@@ -471,6 +568,31 @@ private fun LinkBody(graph: AppGraph, controller: JarvisController, request: Lin
         }) { Text("Bağlantıyı kes") }
     }
 }
+
+/** The hotspot / Wi-Fi side of the link (D135): where it stands and the one thing to press when it is stuck. */
+@Composable
+private fun LanStatus(lan: io.github.ahmetdurmus1218.jarvis.ui.LanState, phone: Boolean, onRetry: () -> Unit, onPermission: () -> Unit, onFirewall: () -> Unit) {
+    if (lan.note.isNotBlank()) Text("📶 ${lan.note}", color = if (lan.up) JarvisColors.Green else JarvisColors.TextDim, fontSize = 12.sp)
+    lan.problem?.let { Text("📶 ${it.text}", color = JarvisColors.Amber, fontSize = 12.sp) }
+    if (phone && lan.problem == io.github.ahmetdurmus1218.jarvis.ui.LanProblem.NEEDS_PERMISSION) {
+        OutlinedButton(onClick = onPermission) { Text("Kapı'ya yerel ağ izni ver") }
+    }
+    if (phone && !lan.up && lan.problem == null) {
+        OutlinedButton(onClick = onRetry) { Text("PC'yi şimdi ara") }
+    }
+    if (!phone && lan.needsFirewall && !lan.up) {
+        Text(
+            "📶 Windows güvenlik duvarı telefonun bu PC'ye bağlanmasına henüz izin vermiyor. İzin yalnız aynı yerel ağdan (hotspot / ev Wi-Fi'si) " +
+                "ve yalnız Rick'e gelen bağlantılar için; Rick'in internete çıkış engeli aynen kalır.",
+            color = JarvisColors.Amber, fontSize = 12.sp,
+        )
+        OutlinedButton(onClick = onFirewall) { Text("Hotspot için izin ver (bir kez yönetici onayı)") }
+    }
+}
+
+/** Beep loudness at first (D135); a missed part or an unanswered call is played at full loudness. */
+private const val PC_GAIN = 0.45f
+private const val PHONE_GAIN = 0.8f
 
 private const val ANSWER_TIMEOUT_MS = 180_000L
 private const val QUIET_MS = 1_800L

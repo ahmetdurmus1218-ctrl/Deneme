@@ -65,6 +65,38 @@ class WindowsFirewall(
         r.exit == 0 && isInstalled(rules)
     }
 
+    /**
+     * The phone ↔ PC link over a hotspot / Wi-Fi (D135): two INBOUND allow rules for Rick.exe, only from
+     * the local subnet and only on the link's port. Rick's outbound block stays as it is: Windows lets the
+     * answers of a connection the phone opened through (the firewall follows connections), so Rick still
+     * cannot open a connection to anywhere itself.
+     */
+    fun linkRuleNames(): List<String> = listOf("$prefix - telefon baglantisi TCP", "$prefix - telefon baglantisi UDP")
+
+    fun linkScript(program: File, port: Int): String = buildString {
+        appendLine("\$ErrorActionPreference = 'Stop'")
+        for ((name, proto) in linkRuleNames().zip(listOf("TCP", "UDP"))) {
+            val n = dq(name)
+            appendLine("netsh advfirewall firewall delete rule \"name=$n\" | Out-Null")
+            appendLine(
+                "netsh advfirewall firewall add rule \"name=$n\" dir=in action=allow \"program=${dq(path(program))}\" " +
+                    "protocol=$proto localport=$port remoteip=localsubnet enable=yes profile=any edge=no | Out-Null",
+            )
+            appendLine("if (\$LASTEXITCODE -ne 0) { throw \"netsh add rule failed for $n\" }")
+        }
+    }
+
+    fun linkAllowed(): Boolean {
+        val s = state()
+        return linkRuleNames().all { s[it] == true }
+    }
+
+    /** One UAC prompt; true when both link rules are in place afterwards. */
+    suspend fun allowLink(program: File, port: Int): Boolean = withContext(Dispatchers.IO) {
+        val r = elevated(linkScript(program, port), wait = true)
+        r.exit == 0 && linkAllowed()
+    }
+
     suspend fun uninstall(): Boolean = withContext(Dispatchers.IO) {
         elevated("Get-NetFirewallRule -DisplayName ${q("$prefix - *")} -ErrorAction SilentlyContinue | Remove-NetFirewallRule", wait = true)
         state().isEmpty()

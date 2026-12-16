@@ -2768,3 +2768,50 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   `ChatSearchTest.aDeletedChatStaysDeletedWhileAnotherIsSaved`.
 - Testler: `ChildProcessesTest` (yalnız Rick klasörleri, benzer isimli klasör değil, kendisi değil; ikinci Rick
   açılmaz), `LlamaServerTest.aReplacedBrainNeverStartsAnotherServer`.
+
+## D135 — Telefon ↔ PC: hotspot / Wi-Fi üzerinden, Kapı aracılığıyla; bip yedek ve kısık (v1.25.0)
+- Kullanıcı (2026-12-16): "eşleşiyorlar ama konuşmaları çok zor, bip çok yüksek ve fazla, telefon yavaş,
+  bağlantı ekranından çıkınca bağlantı duruyor; hotspot açıp bağlansalar?" PC'de Bluetooth yok.
+  Seçim: "Hotspot, Kapı üzerinden"; "Bip de dursun geliştirilsin".
+- Neden Kapı: Android'de yerel ağ ile interneti ayıran bir izin yok; soket açmak için INTERNET izni gerekir.
+  Kale'nin INTERNET izni olmaması temel kural (§3.1). Ağa çıkabilen tek parça Kapı, yine o kalır.
+- Tasarım:
+  - Eşleştirme yine bip sesiyle (ECDH, D58); anahtar hiçbir zaman ağdan gitmez. Hotspot yalnız
+    eşleşmiş cihazlar arasında, mevcut AES-GCM bağlantı çerçevelerini taşır.
+  - Bulma: Kapı yerel yayına "RICK-LAN-PROBE-1" gönderir (sır içermez); PC yalnız eşleşmişken
+    "RICK-LAN-HERE-1" ile cevap verir. Yayın ulaşmazsa telefonun /24 ağında 47313'e kısa TCP denemesi.
+  - Kapı TCP bağlantısını kurar ve Kale'ye `ParcelFileDescriptor.createSocketPair()`'in bir ucunu verir.
+    Kale yalnız telefon içi bir boru görür; ağ soketi, INTERNET ya da ACCESS_LOCAL_NETWORK izni yok
+    (`check-no-internet.sh` ikisini de Kale'de yasaklar).
+  - Kapı kuralları: yalnız özel IPv4 (10/8, 172.16/12, 192.168/16), yalnız telefonun kendi ağı içinde
+    (en geniş /16), telefonun kendisi değil, yalnız port 47313, aynı anda en fazla 2 boru, boru başına 256 MB.
+    Kapı içeriği okuyamaz (şifreli), her bağlantıyı ağ günlüğüne yazar.
+  - Kayıt biçimi `tür(1)·uzunluk(2)·veri`, en fazla 4096 bayt. El sıkışma: telefon 16 baytlık rastgele sayı
+    gönderir, PC onu ortak anahtarla mühürler (aad "RICK-LAN-1"); anahtarı bilmeyen bağlanamaz. 10 sn'de bir
+    ping, 35 sn ses yoksa bağlantı kapanır ve yeniden aranır (10 sn → 60 sn arayla).
+  - Yerel ağda sınırlar geniş: cevap 12.000, soru 4.000, eşitleme 40.000 karakter, çerçeve 2000 bayt.
+  - `LinkHub` uygulama boyunca yaşar: bağlantı ekranı kapalıyken de bağlı kalır; telefonda sohbetten
+    "PC'ye sor" ve "eşitle" hotspot ile gider, cevap sohbete eklenir ve okunur. Gönderilemezse bip yoluna düşer.
+- Android 17 (API 37): targetSdk 37 uygulamalar yerel ağ için çalışma zamanı `ACCESS_LOCAL_NETWORK`
+  (Yakındaki cihazlar grubu) ister. Kapı bunu bildirir ve durum ekranından ister; bağlantı ekranında
+  "Kapı'ya yerel ağ izni ver" düğmesi Kapı'yı bu istekle açar.
+- PC: `DesktopLan` dinleyicisi (TCP+UDP 47313), yerel olmayan adresleri reddeder, en fazla 4 bağlantı.
+  Windows güvenlik duvarında Rick.exe için iki **gelen** izin kuralı ("Rick - telefon baglantisi TCP/UDP",
+  `remoteip=localsubnet`, yalnız 47313), tek UAC onayıyla. Dinleyici ancak kural varken başlar, böylece
+  Windows'un "erişime izin verilsin mi" penceresi çıkmaz. Dışarı çıkış engeli kuralı değişmez.
+  - Varsayım (gerçek PC'de doğrulanmadı): Windows Filtreleme Platformu durumlu çalışır; gelen kuralla kabul
+    edilen bağlantının cevap paketleri dışarı engeli kuralına takılmaz. UDP cevabı için de aynı. Takılırsa
+    bip yolu çalışmaya devam eder; bir sonraki sürümde düzeltilir.
+- Bip: PC tekliflerini 0,45 sesle çalar, 3 denemeden sonra 0,75, 6'dan sonra tam ses; telefon 0,8. Kaçan
+  parça tekrarları ve sessizlik sonrası tekrar tam sesle. `SoundModem.encodePcm16(gain)`.
+- Riskler: telefon hotspot'unda yayın paketleri bazı cihazlarda iletilmez (TCP taraması yedeği bunun için);
+  Android arka planda uygulamayı dondurabilir (bağlantı kopar, uygulama öne gelince yeniden kurulur);
+  gerçek telefon ve PC ile denenmedi, yalnız yerel döngü (loopback) testleri ve emülatör.
+- Testler: `LanWireTest` (kayıtlar bölünse de tam gelir, kanıt yalnız aynı anahtarla, özel adres kuralları,
+  yoklama sır taşımaz, geniş cevap tam gelir), `LanLinkTest` (gerçek soket üzerinden soru → uzun cevap,
+  farklı anahtar bağlanamaz, yoklama yalnız eşleşmişken cevaplanır), `GateLanTest` (Kapı adres kuralı),
+  `FirewallTest.thePhoneMayComeInOnlyFromTheLocalNetwork`.
+  `LinkUiTest.aPairedPcAsksOnceForTheHotspotFirewallRuleThenListens` (PC ekranı: güvenlik duvarı düğmesi,
+  onaydan sonra dinleme; ekran görüntüleri 34-35). Bu test bir eksik buldu: hoparlörü ya da mikrofonu
+  olmayan cihazda bağlantı ekranı erkenden çıkıyor, eşleşmiş hotspot bağlantısının durumunu göstermiyordu;
+  artık gösteriyor ve "hotspot ile yine çalışır" diyor.

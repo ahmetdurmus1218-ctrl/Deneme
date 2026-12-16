@@ -89,8 +89,11 @@ object SoundModem {
     }
 
     /** As 16-bit PCM for a speaker. */
-    fun encodePcm16(data: ByteArray, rate: Int): ShortArray =
-        encode(data, rate).let { f -> ShortArray(f.size) { (f[it] * 32000f).roundToInt().coerceIn(-32767, 32767).toShort() } }
+    /** [gain] 0..1: how loud (1 = full); quieter beeps are tried first (D135). */
+    fun encodePcm16(data: ByteArray, rate: Int, gain: Float = 1f): ShortArray {
+        val g = 32000f * gain.coerceIn(0.05f, 1f)
+        return encode(data, rate).let { f -> ShortArray(f.size) { (f[it] * g).roundToInt().coerceIn(-32767, 32767).toShort() } }
+    }
 }
 
 /** CRC-16/CCITT-FALSE. */

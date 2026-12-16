@@ -105,4 +105,51 @@ class LinkUiTest {
         }
         shot("33-baglanti-bip-cozulemiyor")
     }
+
+    /**
+     * D135: once paired, the PC explains the firewall step and asks for it with one button; after the
+     * approval it starts listening for the phone on the hotspot.
+     */
+    @Test
+    fun aPairedPcAsksOnceForTheHotspotFirewallRuleThenListens() {
+        var allowed = false
+        var started = 0
+        val bridge = AppUiTest.UiTestBridge().apply {
+            speaker = object : io.github.ahmetdurmus1218.jarvis.ui.LinkSpeaker {
+                override val rate = 48_000
+                override suspend fun play(pcm: ShortArray) {}
+            }
+            mic2 = object : io.github.ahmetdurmus1218.jarvis.ui.MicStream {
+                override suspend fun start(onSamples: (FloatArray, Int) -> Unit) = true
+                override fun stop() {}
+            }
+            lan = object : io.github.ahmetdurmus1218.jarvis.ui.LanListener {
+                override fun start(answerProbes: () -> Boolean, accept: (io.github.ahmetdurmus1218.jarvis.ui.LanPipe) -> Unit): Boolean { started++; return true }
+                override fun stop() {}
+                override fun needsFirewall() = !allowed
+                override suspend fun openFirewall(): Boolean { allowed = true; return true }
+            }
+        }
+        val graph = AppGraph(bridge, MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false) }
+        graph.linkState.setKey(ByteArray(32) { 7 }, "Telefon", confirmed = true)
+        rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Hazır · internetsiz").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Araçlar").performClick()
+        rule.onNodeWithText("Bağlantı").performScrollTo().performClick()
+        val button = "Hotspot için izin ver (bir kez yönetici onayı)"
+        try {
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(button).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            shot("fail-34")
+            throw e
+        }
+        rule.onNodeWithText(button).performScrollTo()
+        shot("34-baglanti-hotspot-izni")
+        rule.onNodeWithText(button).performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Telefonu bekliyorum", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("35-baglanti-hotspot-bekliyor")
+        kotlin.test.assertEquals(1, started)
+        kotlin.test.assertTrue(rule.onAllNodesWithText(button).fetchSemanticsNodes().isEmpty())
+    }
 }

@@ -25,6 +25,7 @@ FORBIDDEN=(
   android.permission.CHANGE_NETWORK_STATE
   android.permission.CHANGE_WIFI_STATE
   android.permission.NEARBY_WIFI_DEVICES
+  android.permission.ACCESS_LOCAL_NETWORK
   android.permission.BLUETOOTH_CONNECT
   android.permission.QUERY_ALL_PACKAGES
 )
@@ -54,9 +55,10 @@ if [[ -n "$GATE_APK" ]]; then
   grep -qx android.permission.INTERNET <<<"$GATE_PERMS" || { echo "::error::Gate APK must request INTERNET"; fail=1; }
   # The gate must not ask for anything beyond what downloading needs (WAKE_LOCK: a multi-GB download
   # keeps the CPU and Wi-Fi awake with the screen off, only while a transfer runs).
+  # ACCESS_LOCAL_NETWORK (D135): the phone ↔ PC link over a hotspot / Wi-Fi goes through the gate, never Kale.
   while read -r p; do
     case "$p" in
-      android.permission.INTERNET|android.permission.FOREGROUND_SERVICE|android.permission.FOREGROUND_SERVICE_DATA_SYNC|android.permission.POST_NOTIFICATIONS|android.permission.WAKE_LOCK|io.github.ahmetdurmus1218.jarvis.permission.GATE|io.github.ahmetdurmus1218.jarvis.gate.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION) ;;
+      android.permission.INTERNET|android.permission.FOREGROUND_SERVICE|android.permission.FOREGROUND_SERVICE_DATA_SYNC|android.permission.POST_NOTIFICATIONS|android.permission.WAKE_LOCK|android.permission.ACCESS_LOCAL_NETWORK|io.github.ahmetdurmus1218.jarvis.permission.GATE|io.github.ahmetdurmus1218.jarvis.gate.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION) ;;
       "") ;;
       *) echo "::error::Gate APK requests unexpected permission $p"; fail=1 ;;
     esac

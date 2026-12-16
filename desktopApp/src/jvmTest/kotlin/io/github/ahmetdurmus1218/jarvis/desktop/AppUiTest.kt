@@ -89,6 +89,9 @@ class AppUiTest {
         /** The link's speaker in a test (null: none). */
         var speaker: io.github.ahmetdurmus1218.jarvis.ui.LinkSpeaker? = null
         override val linkSpeaker get() = speaker
+        /** The PC's hotspot listener in a test (null: none). */
+        var lan: io.github.ahmetdurmus1218.jarvis.ui.LanListener? = null
+        override val lanListener get() = lan
         override fun bundledImage(path: String) = testImage(path)
         override fun bundledText(path: String) = testText(path)
         override fun decodeImage(bytes: ByteArray, maxSide: Int) = DesktopStudioSurface.decode(bytes, maxSide)

@@ -136,6 +136,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
     // Phone ↔ PC link (D58): tones out of the loudspeaker, the PC's tones in through the microphone.
     override val linkSpeaker = AndroidLinkSpeaker()
+    // Phone ↔ PC over a hotspot / Wi-Fi (D135): only through Kapı; Rick itself stays without network access.
+    override val lanDialer = AndroidLanDialer(app)
     override val deviceName: String get() = deviceLabel(app)
     /** The offline library: the Turkish Wikipedia and every other installed book (health, repair, disaster). */
     override val zim = AndroidZim.library(models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled)

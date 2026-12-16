@@ -180,6 +180,21 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         if (io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.isWindows && kapiExe != null) io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall() else null
     private val kapiRule get() = io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("rick-kapi.exe", kapiExe!!)
 
+    /**
+     * The phone ↔ PC link over a hotspot / Wi-Fi (D135): Rick listens for the paired phone on the local
+     * network. In the installed app it starts only once Windows' inbound rule is in place (one UAC
+     * approval from the link screen), so Windows never pops up its own "allow access?" question.
+     */
+    override val lanListener: io.github.ahmetdurmus1218.jarvis.ui.LanListener = io.github.ahmetdurmus1218.jarvis.desktop.link.DesktopLan(
+        firewall = windowsFirewall?.let { fw ->
+            val exe = appExe ?: return@let null
+            object : io.github.ahmetdurmus1218.jarvis.desktop.link.DesktopLan.Firewall {
+                override fun allowed(): Boolean = fw.linkAllowed()
+                override suspend fun allow(): Boolean = fw.allowLink(exe, io.github.ahmetdurmus1218.jarvis.core.link.LanWire.PORT)
+            }
+        },
+    )
+
     /** Every program Rick runs: the app itself, the download launcher and the unpacked servers. */
     fun firewallRules(): List<io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule> {
         val app = appExe ?: return emptyList()

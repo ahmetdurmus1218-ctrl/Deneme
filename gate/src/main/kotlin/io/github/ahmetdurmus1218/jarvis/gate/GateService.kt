@@ -33,6 +33,9 @@ class GateService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     /** Web searches are short and must not wait behind a multi-gigabyte download. */
     private val queryExecutor = Executors.newSingleThreadExecutor()
+    /** The phone ↔ PC link over the local network (D135): finding and opening, never behind a download. */
+    private val lanExecutor = Executors.newSingleThreadExecutor()
+    private val lan by lazy { GateLan(this) { GateLog(this).add(it) } }
     private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val pieces by lazy { PrefsProgressStore(this) }
     private val downloader by lazy { GateDownloader(progressStore = pieces) }
@@ -106,6 +109,7 @@ class GateService : Service() {
         cancelFlags.values.forEach { it.set(true) }
         executor.shutdownNow()
         queryExecutor.shutdownNow()
+        lanExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -125,7 +129,13 @@ class GateService : Service() {
             }
             val data = Bundle(msg.data).apply { classLoader = ParcelFileDescriptor::class.java.classLoader }
             when (msg.what) {
-                GateProtocol.MSG_PING -> reply(replyTo, GateProtocol.MSG_PONG) { putString(GateProtocol.KEY_VERSION, BuildInfo.version(this@GateService)) }
+                GateProtocol.MSG_PING -> reply(replyTo, GateProtocol.MSG_PONG) {
+                    putString(GateProtocol.KEY_VERSION, BuildInfo.version(this@GateService))
+                    putBoolean(GateProtocol.KEY_LAN, true)
+                    putBoolean(GateProtocol.KEY_LAN_PERMITTED, lan.permitted())
+                }
+                GateProtocol.MSG_LAN_FIND -> lanExecutor.execute { lanFind(replyTo) }
+                GateProtocol.MSG_LAN_OPEN -> data.getString(GateProtocol.KEY_HOST).orEmpty().let { h -> lanExecutor.execute { lanOpen(h, replyTo) } }
                 GateProtocol.MSG_CANCEL -> data.getString(GateProtocol.KEY_ITEM_ID)?.let { cancelFlags[it]?.set(true) }
                 GateProtocol.MSG_DOWNLOAD -> startDownload(data, replyTo)
                 GateProtocol.MSG_QUERY -> startQuery(data.getString(GateProtocol.KEY_URL).orEmpty(), replyTo)
@@ -208,6 +218,32 @@ class GateService : Service() {
                 log.add("web araması · hata: ${e.message}")
                 reply(replyTo, GateProtocol.MSG_ERROR) { putString(GateProtocol.KEY_MESSAGE, e.message ?: e.javaClass.simpleName) }
             }
+        }
+    }
+
+    private fun lanRefused(replyTo: Messenger?) = reply(replyTo, GateProtocol.MSG_ERROR) {
+        putString(GateProtocol.KEY_CODE, GateProtocol.CODE_LAN_PERMISSION)
+        putString(GateProtocol.KEY_MESSAGE, "Kapı'nın yerel ağ izni yok")
+    }
+
+    private fun lanFind(replyTo: Messenger?) {
+        if (!lan.permitted()) return lanRefused(replyTo)
+        val hosts = runCatching { lan.find() }.getOrDefault(emptyList())
+        reply(replyTo, GateProtocol.MSG_LAN_FOUND) { putStringArrayList(GateProtocol.KEY_HOSTS, ArrayList(hosts)) }
+    }
+
+    private fun lanOpen(host: String, replyTo: Messenger?) {
+        if (!lan.permitted()) return lanRefused(replyTo)
+        try {
+            val pfd = lan.open(host)
+            reply(replyTo, GateProtocol.MSG_LAN_OPENED) {
+                putString(GateProtocol.KEY_HOST, host)
+                putParcelable(GateProtocol.KEY_FD, pfd)
+            }
+            // Rick has its own copy of the descriptor now (it went through the binder).
+            runCatching { pfd.close() }
+        } catch (e: Exception) {
+            reply(replyTo, GateProtocol.MSG_ERROR) { putString(GateProtocol.KEY_MESSAGE, e.message ?: e.javaClass.simpleName) }
         }
     }
 

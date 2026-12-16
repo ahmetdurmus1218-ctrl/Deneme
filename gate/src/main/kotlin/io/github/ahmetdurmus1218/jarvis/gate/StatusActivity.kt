@@ -34,6 +34,15 @@ class StatusActivity : Activity() {
         )
         root.addView(text("İzinli alan adları", 17f))
         root.addView(text(DownloadPolicy.ALLOWED_HOSTS.joinToString("\n"), 13f))
+        root.addView(text("Telefon ↔ PC bağlantısı", 17f))
+        root.addView(
+            text(
+                "Rick isterse Kapı, eşleştiğiniz PC'yi aynı hotspot ya da Wi-Fi'de bulur ve aradaki şifreli mesajları taşır. " +
+                    "Yalnız yerel ağdaki adreslere (192.168…, 10…, 172.16–31…), yalnız Rick'in bağlantı noktasına; internete değil. " +
+                    "Yerel ağ izni: ${if (GateLan(this) {}.permitted()) "var" else "yok"}.",
+                13f,
+            ),
+        )
         root.addView(text("İzinli dosya türleri", 17f))
         root.addView(text(DownloadPolicy.ALLOWED_EXTENSIONS.joinToString("  "), 13f))
         root.addView(text("Kilitli dosya sayısı: ${ModelRegistry.bundled.lock.items.size}", 13f))
@@ -42,6 +51,13 @@ class StatusActivity : Activity() {
         root.addView(text(if (log.isEmpty()) "Henüz işlem yok." else log.asReversed().joinToString("\n"), 13f))
         root.addView(text("Kapı'yı kaldırırsanız Rick tamamen çevrimdışı çalışmaya devam eder.", 13f, Color.rgb(138, 160, 180)))
         setContentView(ScrollView(this).apply { addView(root) })
+        // Rick asked for the local network (D135): Android 17 shows its own question for it.
+        if (intent?.getBooleanExtra(GateProtocol.EXTRA_ASK_LAN, false) == true &&
+            android.os.Build.VERSION.SDK_INT >= GateLan.LOCAL_NETWORK_SDK && !GateLan(this) {}.permitted()
+        ) {
+            requestPermissions(arrayOf(GateLan.LOCAL_NETWORK), 2)
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {

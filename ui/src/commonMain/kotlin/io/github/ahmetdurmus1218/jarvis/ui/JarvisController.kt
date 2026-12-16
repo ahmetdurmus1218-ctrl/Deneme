@@ -279,6 +279,9 @@ class JarvisController(
     val linkRequests: kotlinx.coroutines.flow.SharedFlow<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand> = _linkRequests
 
     /** The PC's answer to a question the phone asked over the link, shown and spoken like Rick's own. */
+    /** The hotspot / Wi-Fi link (D135): "PC'ye sor" goes over it without the link screen when it is up. */
+    var lanLink: (() -> LinkHub)? = null
+
     fun addLinkAnswer(question: String, text: String, detail: String?, from: String, speak: Boolean = true) {
         val id = nextId++
         val scene = io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(
@@ -1501,6 +1504,27 @@ class JarvisController(
         // Phone ↔ PC link commands open the link panel; the question goes over it (D58).
         io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.parse(clean)?.let { cmd ->
             val phone = bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID
+            // Over the hotspot / Wi-Fi (D135): no screen, no beeps; the answer comes into this chat.
+            val hub = lanLink?.invoke()?.takeIf { phone && it.up }
+            if (hub != null && cmd !is io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Open &&
+                (cmd as? io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Ask)?.question?.isBlank() != true
+            ) {
+                val said = when (cmd) {
+                    is io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Ask -> "PC'ye soruyorum (hotspot üzerinden). Cevap gelince buraya yazıp okuyacağım."
+                    else -> "PC ile eşitliyorum (hotspot üzerinden)."
+                }
+                val id = nextId++
+                _turns.value = _turns.value + Turn(id, clean, scenes = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(said))), done = true)
+                scope.launch {
+                    val sent = when (cmd) {
+                        is io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Ask -> hub.ask(cmd.question)
+                        else -> hub.sync()
+                    }
+                    // The pipe broke just now: the link screen sends it with beeps instead.
+                    if (!sent) _linkRequests.tryEmit(cmd)
+                }
+                return
+            }
             val said = when (cmd) {
                 is io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.Ask ->
                     if (phone) "PC'ye soruyorum: telefon soruyu bip sesleriyle söyleyecek, PC de cevabı sesle verecek. Telefonu PC'nin yanında tutun." else "Bu komut telefondan verilir: telefondaki Rick sorar, ben cevaplarım."

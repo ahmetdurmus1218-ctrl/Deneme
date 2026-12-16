@@ -4,10 +4,14 @@
   It has no UI besides a status screen and never starts a request on its own: it only serves
   download requests from Jarvis (same signing key, signature-level permission), for files that
   are listed in its built-in models.lock.json, over HTTPS with certificate pinning.
+  Since 1.25 (D135) it also carries the phone ↔ PC link over a hotspot or Wi-Fi: only to private
+  addresses on the phone's own local networks, only on the link's port, bytes Rick already sealed.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17: the phone ↔ PC link over the local network (D135); asked from the status screen. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Keeps long downloads alive (screen off, app in background) with a visible notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

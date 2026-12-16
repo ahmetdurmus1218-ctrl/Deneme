@@ -35,6 +35,8 @@ data class Settings(
     val council: Boolean? = null,
     /** The phone–PC link says aloud what the two are telling each other, besides the tones (D58). */
     val linkVoice: Boolean = true,
+    /** Phone ↔ PC over a hotspot or Wi-Fi (D135, through Kapı on the phone); beeps when off or not found. */
+    val linkLan: Boolean = true,
     /**
      * A larger conversation window for long documents (PC: up to 128k tokens, ~64k Turkish words; phone:
      * 16k when the phone has the memory). Ordinary answers get somewhat slower. Longer texts are read in

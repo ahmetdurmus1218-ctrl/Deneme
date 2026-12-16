@@ -226,35 +226,55 @@ Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin
 
 ## 4b-3. 📱 ↔ 💻 Telefonu bilgisayara bağlamak (internetsiz)
 
-Telefon ile PC birbirine **internet, Wi-Fi, kablo ya da karekod olmadan** bağlanır: ikisi de hoparlörden kısa bip
-sesleri çalar, öbürü mikrofonla dinler.
+Telefon ile PC **internet olmadan** konuşur. İki yol var; Rick hangisi varsa onu kullanır:
 
-**Bir kez eşleştirin**
+- **Hotspot / Wi-Fi (hızlı, sessiz — 1.25'ten itibaren):** İki cihaz aynı hotspot'a ya da aynı ev Wi-Fi'sine bağlıysa
+  mesajlar oradan gider. Bip yok; cevap birkaç saniyede gelir, kesilmez, bağlantı ekranı kapalıyken de çalışır.
+  Telefonda bunun için **Rick Kapı** (`rick-kapi.apk`) kurulu olmalı: telefondaki Rick'in kendisinin internet ya da
+  ağ izni yoktur, yerel ağa yalnız Kapı çıkar, o da **yalnız eşleştiğiniz PC'ye**.
+- **Bip sesleri (yedek):** Hotspot yoksa iki cihaz hoparlörden kısa bip sesleri çalar, öbürü mikrofonla dinler.
+  Bipler önce kısık çalınır; karşı taraf duymazsa yükselir.
+
+**Bir kez eşleştirin** (bu adım her zaman bip sesiyle olur; anahtar hiç gönderilmez)
 1. Telefonda Rick → **＋** → **Bağlantı** satırına dokunun.
 2. PC'de Rick → **＋** → **Bağlantı** → **Telefonu bağla**.
 3. Telefonu PC'nin yanına koyun (bir karış), iki cihazın da sesi açık olsun. Birkaç saniye bip sesi duyulur.
    Ardından iki ekranda da **aynı 4 haneli kod** ve "Bağlandı" çıkar. Kodlar farklıysa "Bağlantıyı kes"e basıp
    tekrar deneyin.
 
-**Kullanmak** (iki tarafta da bağlantı ekranı açık olmalı)
-- **PC'ye sor:** Telefondaki bağlantı ekranında soruyu yazıp "PC'ye sor"a basın ya da sohbette "PC'ye sor: …" deyin.
-  Telefon soruyu bip sesleriyle söyler, PC cevabı yine sesle verir. Cevap telefonun sohbetine eklenir.
-- **Eşitle:** Hafıza ve yapılacaklar iki cihazda aynı olur. Sildikleriniz geri gelmez. "Daha var" yazarsa bir kez
-  daha basın.
+**Hotspot'u açmak** (bir kez)
+1. Telefonda hotspot'u açın ve PC'yi ona bağlayın (ya da iki cihazı aynı ev Wi-Fi'sine bağlayın).
+2. **PC'de** bağlantı ekranında **"Hotspot için izin ver (bir kez yönetici onayı)"** düğmesine basın ve Windows'un
+   sorusuna **Evet** deyin. Bu, Windows güvenlik duvarında yalnız **aynı yerel ağdan** ve yalnız **Rick'e gelen**
+   bağlantılara izin verir; Rick'in internete çıkış engeli aynen kalır.
+3. **Telefonda** Android 17 ve sonrasında bağlantı ekranı "Kapı'ya yerel ağ izni ver" derse düğmeye basıp izin
+   verin. (Kapı eski sürümse onu da bu sürümle güncelleyin.)
+4. İki ekranda da **"📶 Hotspot / Wi-Fi ile bağlı"** yazar. Artık bağlantı ekranını kapatabilirsiniz.
+
+**Kullanmak**
+- **PC'ye sor:** Sohbette "PC'ye sor: …" deyin ya da bağlantı ekranında soruyu yazıp "PC'ye sor"a basın. Hotspot
+  bağlıysa ekran açılmaz; cevap telefonun sohbetine eklenir ve okunur. Hotspot yoksa bağlantı ekranı açılır ve
+  bip kullanılır (iki tarafta da bağlantı ekranı açık olmalı).
+- **Eşitle:** Hafıza ve yapılacaklar iki cihazda aynı olur. Sildikleriniz geri gelmez. Hotspot bağlanınca telefon
+  bir kez kendiliğinden eşitler.
 - **Duygular:** İki Rick kendi ruh hâlleriyle konuşur, birbirlerinin moralini fark eder, uzun aradan sonra
   birbirini özler. Bağlantı ekranında ikisinin de yüzü ve ruh hâli görünür.
-- **Sesli konuşma:** İki cihaz bip seslerinin yanında ne konuştuklarını Rick'in sesiyle de söyler. İstemezseniz
-  bağlantı ekranındaki "🔊 Konuşmaları sesli söyle" anahtarını kapatın. Soruyu telefona sesle de sorabilirsiniz:
-  "Rick, PC'ye sor: kara delikler nasıl oluşur".
+- **Sesli konuşma:** Bağlantı ekranı açıkken iki cihaz ne konuştuklarını Rick'in sesiyle de söyler. İstemezseniz
+  "🔊 Konuşmaları sesli söyle" anahtarını kapatın.
+- **Hotspot'u kapatmak:** bağlantı ekranındaki "📶 Hotspot / Wi-Fi ile bağlan" anahtarı. Kapalıyken yalnız bip kullanılır.
 - **Bağlantıyı kes:** İki tarafta da aynı adlı düğme. Karşı tarafa da haber verilir; duymadıysa orada da basın.
 
-PC'nin hoparlörü ve mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon → masaüstü uygulamalarına
-izin). Gürültülü odada bir parça duyulmazsa cihaz onu kendiliğinden tekrar ister. Ses yavaştır: bir cevap 20–40
-saniye sürebilir.
+**Bip için:** PC'nin hoparlörü ve mikrofonu olmalı (Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon → masaüstü
+uygulamalarına izin). Gürültülü odada bir parça duyulmazsa cihaz onu kendiliğinden, daha yüksek sesle tekrar ister.
+Ses yavaştır: bir cevap 20–40 saniye sürebilir. Ekranda "Bip sesini duyuyorum ama çözemiyorum" yazarsa cihazları
+yaklaştırın, karşı tarafın sesini açın (çok yüksek değil), cihazları kumaş ya da yastık üstüne koymayın.
 
-**İki cihazda da aynı sürüm olmalı** (1.21.0'dan itibaren bip sesleri değişti). Ekranda "Bip sesini duyuyorum ama
-çözemiyorum" yazarsa cihazları yaklaştırın, karşı tarafın sesini açın (çok yüksek değil), cihazları kumaş ya da
-yastık üstüne koymayın. Telefon daha önce eşleşmişse sorun değil: PC'de "Telefonu bağla"ya basınca yeniden eşleşir.
+**İki cihazda da aynı sürüm olmalı.** Telefon daha önce eşleşmişse sorun değil: PC'de "Telefonu bağla"ya basınca
+yeniden eşleşir.
+
+**Hotspot bağlanmıyorsa:** iki cihaz gerçekten aynı ağda mı (PC telefonun hotspot'una bağlı mı)? PC'de Rick açık mı
+ve "Hotspot için izin ver" yapıldı mı? Telefonda Kapı kurulu ve güncel mi? Bağlantı ekranındaki "PC'yi şimdi ara"
+düğmesiyle tekrar deneyin. Bu arada her şey bip sesiyle çalışmaya devam eder.
 
 ## 4b-4. 🛠 Atölye: Rick'e program yazdırmak (internetsiz)
 
@@ -367,6 +387,9 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   indirir; ayrıca sizin onayladığınız tek tek Wikipedia aramalarını (`tr.wikipedia.org`) yapar.
   `.apk .exe .so .jar` gibi çalıştırılabilir dosyaları asla indirmez. Bağlantılar sertifika
   sabitlemeli HTTPS'tir. Kapı'yı kaldırırsanız Rick tamamen çevrimdışı çalışmaya devam eder.
+  Bir işi daha vardır (1.25): telefon ↔ PC bağlantısında, aynı hotspot ya da Wi-Fi'deki **eşleştiğiniz PC'ye**
+  Rick'in şifrelediği mesajları taşır. Yalnız yerel ağ adreslerine (192.168…, 10…, 172.16–31…), yalnız Rick'in
+  bağlantı noktasına (47313); internete değil. Rick'in kendisine yalnız telefon içi bir boru verir, ağ soketi değil.
 - **Her indirilen dosya doğrulanır:** SHA-256 özeti, uygulamanın içine gömülü `models.lock.json` ile karşılaştırılır
   (Kapı bir kez, Rick bir kez daha). Uyuşmazsa dosya **kullanılmaz** ve kırmızı uyarı gösterilir. Rick dosyayı
   kendiliğinden silmez (büyük dosyaları tekrar indirmek zor): **Ayarlar → Modeller → Hatalı dosyalar** altında
@@ -377,6 +400,8 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   üretilir ve dışarı çıkamaz; bilgisayarda anahtar Windows hesabınıza bağlı (DPAPI). Kamera görüntüleri hiçbir yere
   kaydedilmez; yüz kilidi tanıma değil yalnızca yüz algılamadır.
 - **Bilgisayarda güvenlik duvarı:** Rick.exe, llama-server, kiwix-serve ve diğer programlar için dışarı çıkış engeli.
+  Hotspot bağlantısını açarsanız (bölüm 4b-3) iki **gelen** kural daha eklenir ("Rick - telefon baglantisi TCP/UDP"):
+  yalnız yerel ağdan, yalnız 47313 numaralı bağlantı noktasına, yalnız Rick.exe'ye. Dışarı çıkış engeli değişmez.
   Kontrol: Başlat → "Windows Defender Güvenlik Duvarı ve Gelişmiş Güvenlik" → Giden Kurallar → "Rick - …" kuralları.
 - **İnternette arama yalnızca izninizle:** Bir bilgi kütüphanede yoksa Rick "internette, Wikipedia'da bakayım mı?"
   diye sorar. "Evet" derseniz önce dışarı gidecek tek metni (yalnızca arama kelimeleri, ör. "Atatürk") gösterir,

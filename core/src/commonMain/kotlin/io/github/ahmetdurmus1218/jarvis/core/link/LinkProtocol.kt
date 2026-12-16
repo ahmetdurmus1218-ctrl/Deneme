@@ -102,6 +102,8 @@ class LinkCodec(private val key: ByteArray, private val me: LinkRole) {
 object LinkFrames {
     const val HEADER = 4
     const val SOUND_DATA = SoundModem.MAX_FRAME - HEADER
+    /** Frame data over the local-network pipe (D135): up to 255 frames of this, well under [LanWire.MAX_PAYLOAD]. */
+    const val WIDE_DATA = 2000
 
     fun split(msgId: Int, bytes: ByteArray, maxData: Int): List<ByteArray> {
         val count = maxOf(1, (bytes.size + maxData - 1) / maxData)

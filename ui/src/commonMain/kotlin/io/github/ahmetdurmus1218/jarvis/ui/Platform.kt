@@ -97,6 +97,12 @@ interface PlatformBridge {
     /** Plays the phone–PC link's tones (D58); null where there is no loudspeaker. */
     val linkSpeaker: LinkSpeaker? get() = null
 
+    /** (phone) The local network through Kapı for the link (D135); null where there is none. */
+    val lanDialer: LanDialer? get() = null
+
+    /** (PC) Listens for the paired phone on the local network (D135); null where there is none. */
+    val lanListener: LanListener? get() = null
+
     /** This device's name as the other side shows it ("Pixel 8", "MASAUSTU-PC"). */
     val deviceName: String get() = if (platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) "Telefon" else "PC"
 

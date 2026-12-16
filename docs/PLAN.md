@@ -377,9 +377,9 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - Kullanıcı: "bip sesi çok yüksek ve fazla; eşleşiyorlar ama konuşmaları çok zor; bağlantı ekranından çıkınca
     bağlantı duruyor; hotspot açıp bağlansalar?" PC'de Bluetooth yok. Seçim: hotspot, Kapı üzerinden; bip de
     kalsın ve geliştirilsin.
-  - [ ] core: `LanWire` (kayıtlar, el sıkışma kanıtı, özel adres kuralı), `LinkEndpoint` geniş (wide) boyutlar.
-  - [ ] ui: `LinkHub` (uygulama boyunca), bağlantı ekranı, sohbetten "PC'ye sor" hotspot ile, bip sesi önce kısık.
-  - [ ] Kapı: yerel ağ bulma/bağlanma (yalnız özel adres, aynı ağ, tek port), ACCESS_LOCAL_NETWORK izni.
-  - [ ] Kale: Kapı üzerinden yerel boru (Unix soket çifti; Kale'de ağ soketi yok, internet izni yok).
-  - [ ] PC: dinleyici (TCP+UDP 47313, yalnız yerel ağ), güvenlik duvarı gelen izin kuralı (UAC).
-  - [ ] Testler, belgeler, CI (emülatör dahil), sürüm.
+  - [x] core: `LanWire` (kayıtlar, el sıkışma kanıtı, özel adres kuralı), `LinkEndpoint` geniş (wide) boyutlar.
+  - [x] ui: `LinkHub` (uygulama boyunca), bağlantı ekranı, sohbetten "PC'ye sor" hotspot ile, bip sesi önce kısık.
+  - [x] Kapı: yerel ağ bulma/bağlanma (yalnız özel adres, aynı ağ, tek port), ACCESS_LOCAL_NETWORK izni.
+  - [x] Kale: Kapı üzerinden yerel boru (Unix soket çifti; Kale'de ağ soketi yok, internet izni yok).
+  - [x] PC: dinleyici (TCP+UDP 47313, yalnız yerel ağ), güvenlik duvarı gelen izin kuralı (UAC).
+  - [x] Testler, belgeler. CI (emülatör dahil) ve sürüm: bkz. üst satır.

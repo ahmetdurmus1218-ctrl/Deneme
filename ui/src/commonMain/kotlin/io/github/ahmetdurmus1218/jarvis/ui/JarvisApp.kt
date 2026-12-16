@@ -119,7 +119,10 @@ class AppGraph(
         chats = chats,
         ownerVoices = ownerVoices,
         nightStudy = if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) ({ nightStudyOnce() }) else null,
-    )
+    ).also { it.lanLink = { linkHub } }
+
+    /** Starts the hotspot / Wi-Fi link (D135) for the app's life (once). */
+    fun startLinkHub(fallback: kotlinx.coroutines.CoroutineScope) = linkHub.start(appScope ?: fallback)
 
     /**
      * One night study (D112): an exam on the user's corrections with the real model, and the saved chats'
@@ -224,6 +227,22 @@ class AppGraph(
         /** Exploring general knowledge on its own: at most one article this often (the user's own topics come first). */
         const val EXPLORE_EVERY_MS = 10 * 60_000L
     }
+    /**
+     * The link over a hotspot or Wi-Fi (D135): runs for the app's whole life (started by [JarvisApp]), so
+     * "PC'ye sor" works without the link screen and the PC answers while it is closed.
+     */
+    val linkHub: LinkHub by lazy {
+        LinkHub(
+            link,
+            enabled = { settings.state.value.linkLan },
+            dialer = bridge.lanDialer,
+            listener = bridge.lanListener,
+            answerer = { q -> LinkHub.assistantAnswer(this, q) },
+            onAnswer = { q, text, detail, from -> (sharedController ?: shownController)?.addLinkAnswer(q, text, detail, from, speak = true) },
+            log = { netLog.record(it) },
+        )
+    }
+
     /** What the two say aloud to each other, in their moods (D58). */
     val linkTalk = io.github.ahmetdurmus1218.jarvis.core.link.LinkTalk()
     /** Self-improvement: lessons from corrections / likes and the idle research notebook (sealed). */
@@ -476,6 +495,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
         LaunchedEffect(controller) {
             controller.linkRequests.collect { r -> linkRequest = r; linkOpen = true }
         }
+        LaunchedEffect(Unit) { graph.startLinkHub(scope) }
         LaunchedEffect(controller) {
             controller.appCommands.collect { c ->
                 when (c) {

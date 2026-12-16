@@ -33,6 +33,22 @@ class FirewallTest {
         assertTrue("dir=out action=block" in s && "\"name=Rick - x\"" in s, s)
     }
 
+    /** D135: the phone may come in from the local network on the link's port only; Rick's outbound block stays. */
+    @Test
+    fun thePhoneMayComeInOnlyFromTheLocalNetwork() {
+        val fw = WindowsFirewall("Rick") { WindowsFirewall.ShellResult(0, "") }
+        val s = fw.linkScript(File("C:\\Users\\Ayşe\\AppData\\Local\\Rick\\Rick.exe"), 47313)
+        val adds = s.lines().filter { it.startsWith("netsh advfirewall firewall add rule") }
+        assertEquals(2, adds.size, s)
+        for (line in adds) {
+            assertTrue("dir=in action=allow" in line && "localport=47313" in line && "remoteip=localsubnet" in line && "edge=no" in line, line)
+            assertTrue("Rick.exe\"" in line, line)
+            assertFalse("dir=out" in line, "never an outbound allow: $line")
+        }
+        assertTrue(adds.any { "protocol=TCP" in it } && adds.any { "protocol=UDP" in it })
+        assertEquals(listOf("Rick - telefon baglantisi TCP", "Rick - telefon baglantisi UDP"), fw.linkRuleNames())
+    }
+
     /**
      * The real thing on a Windows runner (JARVIS_FIREWALL_TEST=1): a copy of curl is blocked by a rule
      * made exactly as Rick makes them, the kapi gate lets it out, closing the gate blocks it again
