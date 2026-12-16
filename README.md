@@ -5,8 +5,8 @@ bir yapay zekâ asistanıdır. Konuşmalarınız, hafızası ve belgeleriniz cih
 anahtarı ya da reklam yoktur.
 
 > **Yeni adı Rick.** v0.5.0'a kadar adı "Jarvis"ti. Güncellemeyi eskisini kaldırmadan, üstüne kurun: telefonda
-> indirdiğiniz modeller, hafıza ve ayarlar yerinde kalır; bilgisayarda `%LOCALAPPDATA%\Jarvis` klasörü
-> ilk açılışta kendiliğinden `%LOCALAPPDATA%\Rick` olur. "Hey Jarvis" demeye devam ederseniz de anlar.
+> indirdiğiniz modeller, hafıza ve ayarlar yerinde kalır; bilgisayarda `%LOCALAPPDATA%\Jarvis` klasöründekiler
+> ilk açılışta kendiliğinden `%LOCALAPPDATA%\RickVeri` klasörüne taşınır. "Hey Jarvis" demeye devam ederseniz de anlar.
 
 > **v1.24.2.** Yerel dil modelleri (telefonda Gemma 4, PC'de Qwen 3.5 9B), Rick'in kendi
 > ses tanıması (Whisper) ve kendi Türkçe sesi (Piper), internetsiz Wikipedia ve belgeleriniz, şifreli hafıza, kamera
@@ -76,7 +76,7 @@ Arama ve mesajda Rick yalnızca ekranı hazırlar; aramayı ya da göndermeyi si
 **Sohbet modu:** Üstteki "SOHBET MODU" düğmesine basarsanız Rick cevabını bitirince sizi yeniden dinler;
 eller serbest konuşabilirsiniz. Susarsanız ya da "sus" derseniz durur.
 
-Rick'in dosyaları: `%LOCALAPPDATA%\Rick` (Gezgin'in adres çubuğuna yazıp Enter'a basarak açabilirsiniz).
+Rick'in dosyaları (modeller, hafıza, ayarlar): `%LOCALAPPDATA%\RickVeri` (Gezgin'in adres çubuğuna yazıp Enter'a basarak açabilirsiniz). Programın kendisi `%LOCALAPPDATA%\Rick` klasöründedir; güncelleme ve kaldırma yalnızca o klasörü siler, `RickVeri` klasörüne dokunmaz. 1.24.4 ve öncesinde veriler program klasöründeydi ve her güncelleme onları siliyordu (D131).
 
 ## 3b. Rick kendini nasıl geliştirir?
 

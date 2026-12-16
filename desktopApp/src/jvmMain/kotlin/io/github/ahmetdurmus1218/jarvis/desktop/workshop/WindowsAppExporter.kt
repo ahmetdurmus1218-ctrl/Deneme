@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A finished workshop program as a Windows app of its own (v1.23), made offline: its files go to
- * %LOCALAPPDATA%\Rick\Programlar\<name>, and a shortcut on the desktop and in the Start menu
+ * %LOCALAPPDATA%\RickVeri\Programlar\<name>, and a shortcut on the desktop and in the Start menu
  * (Rick Programları) opens it in its own window (Edge's app window, which every Windows 10/11 has).
  * Not an MSI: building one needs the WiX toolset, which a user's PC does not have; the shortcut gives
  * the same thing (an icon that opens the program) without installing anything. The page keeps the

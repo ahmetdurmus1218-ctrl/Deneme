@@ -99,12 +99,48 @@ class DesktopModelStorageTest {
         val legacy = File(base, "Jarvis/models").apply { mkdirs() }
         File(legacy, "m.gguf").writeText("x")
         val dir = dataDirIn(base)
-        assertEquals("Rick", dir.name)
+        assertEquals(DATA_FOLDER, dir.name)
         assertTrue(File(dir, "models/m.gguf").isFile)
-        assertFalse(File(base, "Jarvis").exists())
-        // Later starts leave an existing Rick folder alone.
-        File(base, "Jarvis").mkdirs()
+        assertFalse(File(base, "Jarvis/models").exists())
+        // Later starts leave an existing data folder alone.
+        File(base, "Jarvis/models").mkdirs()
         assertEquals(dir, dataDirIn(base))
-        assertTrue(File(base, "Jarvis").exists())
+        assertTrue(File(base, "Jarvis/models").exists())
+    }
+
+    /** D131: the MSI's uninstall (every update) removes its install folder; data must live elsewhere. */
+    @Test
+    fun dataLeavesTheProgramFolderAndTheProgramStays() {
+        val base = File(tmp, "LocalAppData2")
+        val program = File(base, "Rick")
+        File(program, "app").mkdirs(); File(program, "runtime").mkdirs()
+        File(program, "Rick.exe").writeText("exe"); File(program, "rick-kapi.exe").writeText("exe")
+        File(program, "models/.partial").mkdirs()
+        File(program, "models/brain.gguf").writeText("model")
+        File(program, "models/.partial/abc.part").writeText("half")
+        File(program, "bin").mkdirs(); File(program, "bin/llama-server.exe").writeText("server")
+        File(program, "settings.json").writeText("{}")
+        val dir = dataDirIn(base)
+        assertFalse(dir.canonicalPath.startsWith(program.canonicalPath + File.separator))
+        assertTrue(File(dir, "models/brain.gguf").isFile)
+        assertTrue(File(dir, "models/.partial/abc.part").isFile)
+        assertTrue(File(dir, "bin/llama-server.exe").isFile)
+        assertTrue(File(dir, "settings.json").isFile)
+        // The program's own files stay where the installer put them.
+        assertTrue(File(program, "Rick.exe").isFile && File(program, "app").isDirectory && File(program, "runtime").isDirectory)
+        assertFalse(File(dir, "Rick.exe").exists()); assertFalse(File(dir, "app").exists())
+    }
+
+    /** The install folder name in build.gradle.kts and the data folder must never be the same. */
+    @Test
+    fun theInstallFolderIsNotTheDataFolder() {
+        val gradle = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "desktopApp/build.gradle.kts") }.firstOrNull { it.isFile }
+            ?: File("build.gradle.kts").takeIf { it.isFile }
+        val text = gradle!!.readText()
+        val pkg = Regex("packageName\\s*=\\s*\"([^\"]+)\"").find(text)!!.groupValues[1]
+        val installDir = Regex("installationPath\\s*=\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1) ?: pkg
+        assertTrue(installDir.lowercase() != DATA_FOLDER.lowercase(), "MSI install folder $installDir is the data folder")
+        assertFalse(DATA_FOLDER.lowercase().startsWith(installDir.lowercase() + "\\"))
     }
 }

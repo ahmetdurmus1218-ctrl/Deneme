@@ -1782,7 +1782,8 @@ Kullanıcı isteği (2026-12-14): kurulumda, güncellemede, indirme yarıda kald
 - Android: `android:hasFragileUserData="true"` — uygulama kaldırılırken Android "Uygulama verileri
   saklansın mı?" diye sorar; güncelleme zaten verilere dokunmaz.
 - PC: MSI yalnızca Program Files altına kurar; modeller `%LOCALAPPDATA%\Rick` içinde, güncelleme ve
-  kaldırma onlara dokunmaz.
+  kaldırma onlara dokunmaz. **YANLIŞTI, bkz. D131:** MSI kullanıcı başına `%LOCALAPPDATA%\Rick` içine
+  kuruluyordu ve güncellemede o klasörün tamamını siliyordu.
 
 ## D92 — Resim çizimi ekran kapanınca sürer, bitmiş resim kaybolmaz (v1.21.0)
 
@@ -2683,3 +2684,26 @@ değişmesin." Kullanıcı hız konusundaki önerileri (D129 sonrası) şimdilik
 - Testler: `ParticleCoreUiTest` artık her durumda tek renk (renkli noktaların %95'i kırmızı temanın ±25° tonunda) ve yuvarlaklık denetliyor (genişlik/yükseklik 0,9–1,1).
   Masaüstü arayüz testleri büyük kürede soru yazısının **görünmediğini** denetliyor.
 - Telefonda gerçek ses çıkışı buradan denenemiyor (emülatörün sesi kapalı); kullanıcının telefonunda doğrulanmalı.
+
+## D131 — PC güncellemesi bütün modelleri siliyordu; veriler program klasöründen ayrıldı (v1.24.5)
+
+Kullanıcı (v1.24.4'ü kurduktan sonra): "İndirdiğim bütün beyinleri silmiş, hani daha yapmayacaktı."
+
+- **Neden.** `perUserInstall = true` (2026-11-14'ten beri) MSI'yi `%LOCALAPPDATA%\Rick` içine kurar. jpackage'ın
+  WiX şablonu kaldırmada `WixRemoveFolderEx` ile kurulum klasörünün **tamamını** siler (MSI'de doğrulandı:
+  `WixRemoveFolderEx` satırı, özelliği `HKCU\Software\Rick\Rick\<sürüm>` kaydındaki `[INSTALLDIR]`'den okur,
+  `INSTALLDIR = LocalAppDataFolder\Rick`). Her güncelleme eski sürümü kaldırır. Rick'in verileri (modeller,
+  yarım indirmeler, hafıza, sohbetler, ayarlar, llama-server) de `dataDir() = %LOCALAPPDATA%\Rick` idi: yani
+  her güncelleme her şeyi siliyordu. D91'deki "MSI Program Files'a kurar" cümlesi denetlenmeden yazılmıştı.
+- **Düzeltme.** Veriler artık `%LOCALAPPDATA%\RickVeri`. İlk açılışta eski `Rick` (ve `Jarvis`) klasöründe
+  programın kendi dosyaları (`app`, `runtime`, `acestep`, `*.exe/.dll/.ico`) dışında ne varsa yeniden
+  adlandırılarak (aynı disk, anında) taşınır; hiçbir şey silinmez. Model arama kökleri eski `Rick` klasörünü de tarar.
+- **Geçiş uyarısı.** v1.24.4'ten v1.24.5'e geçerken v1.24.4'ün kaldırılması `%LOCALAPPDATA%\Rick`'i yine
+  temizler (eski sürümün kuralı, yeni MSI bunu değiştiremez). Kullanıcıya v1.24.5 kurulana kadar PC'de model
+  indirmemesi söylendi. v1.24.5'ten sonra güncelleme ve kaldırma yalnızca program klasörünü siler.
+- **Silinenler.** Windows Installer dosyaları Geri Dönüşüm Kutusu'na değil doğrudan siler. SSD'de geri getirme
+  şansı düşük. Telefondaki ses modelleri ve Wikipedia ZIM PC'dekilerle aynı dosyalar; USB ile geri kopyalanabilir.
+- **Bir daha olmasın diye.**
+  - `DesktopModelStorageTest`: veri klasörü program klasörünün içinde olamaz. Program dosyaları yerinde kalır,
+    veriler (yarım indirmeler dahil) taşınır. `build.gradle.kts`'teki kurulum klasörü adı veri klasörünün adı olamaz.
+  - Sürüm doğrulamasına eklendi: MSI'nin `Directory` tablosunda `INSTALLDIR` okunur, veri klasörü ondan farklı olmalı.

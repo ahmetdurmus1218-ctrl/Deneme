@@ -24,7 +24,7 @@ fun defaultModelSearchRoots(): List<File> {
     val home = File(System.getProperty("user.home"))
     val local = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)
     return listOfNotNull(
-        local?.let { File(it, "Jarvis") },
+        local?.let { File(it, "Jarvis") }, local?.let { File(it, "Rick") },
         File(home, "Downloads"), File(home, "İndirilenler"), File(home, "Desktop"), File(home, "Masaüstü"),
         File(home, "Documents"), File(home, "Belgeler"),
         File(home, ".cache/huggingface/hub"), File(home, ".lmstudio/models"), File(home, ".cache/lm-studio/models"),
@@ -33,22 +33,47 @@ fun defaultModelSearchRoots(): List<File> {
 }
 
 /**
- * %LOCALAPPDATA%\Rick on Windows, ~/.local/share/Rick elsewhere. Versions before the rename kept
- * everything (models, memory, settings) in "...\Jarvis": that folder is moved over once, so an
- * update never asks for the models again.
+ * Rick's own data (models, memory, chats, settings): %LOCALAPPDATA%\RickVeri on Windows,
+ * ~/.local/share/RickVeri elsewhere.
+ *
+ * Never the program's folder (D131). The MSI installs per user into %LOCALAPPDATA%\Rick, and jpackage's
+ * installer removes that whole folder when the program is uninstalled, which every update does to the
+ * old version. Up to v1.24.4 the data lived there too, so each update deleted every model.
  */
-fun dataDir(): File {
+fun dataDir(): File = sharedDataDir
+
+private val sharedDataDir: File by lazy {
     val local = System.getenv("LOCALAPPDATA")
     val base = if (!local.isNullOrBlank()) File(local) else File(System.getProperty("user.home"), ".local/share")
-    return dataDirIn(base)
+    dataDirIn(base)
+}
+
+/** The data folder's name; must differ from the MSI's install folder ("Rick", see build.gradle.kts). */
+internal const val DATA_FOLDER = "RickVeri"
+
+/** What the MSI itself puts in %LOCALAPPDATA%\Rick: left there when the data moves out. */
+private val PROGRAM_ENTRIES = setOf("app", "runtime", "acestep", "rick.exe", "rick-kapi.exe")
+
+private fun isProgramEntry(f: File): Boolean {
+    val n = f.name.lowercase()
+    return n in PROGRAM_ENTRIES || (f.isFile && (n.endsWith(".exe") || n.endsWith(".dll") || n.endsWith(".ico")))
 }
 
 internal fun dataDirIn(base: File): File {
-    val dir = File(base, "Rick")
-    val legacy = File(base, "Jarvis")
-    if (!dir.exists() && legacy.isDirectory) {
-        // Same volume: a rename, instant even for gigabytes of models.
-        if (!legacy.renameTo(dir)) runCatching { legacy.copyRecursively(dir, overwrite = false) }
+    val dir = File(base, DATA_FOLDER)
+    if (!dir.exists()) {
+        // v1.24.4 and before: data beside the program in "Rick"; before the rename, in "Jarvis".
+        for (old in listOf(File(base, "Rick"), File(base, "Jarvis"))) {
+            val entries = old.listFiles()?.filterNot(::isProgramEntry).orEmpty()
+            if (entries.isEmpty()) continue
+            dir.mkdirs()
+            for (e in entries) {
+                val to = File(dir, e.name)
+                if (to.exists()) continue
+                // Same volume: a rename, instant even for gigabytes of models. Nothing is deleted.
+                if (!e.renameTo(to)) runCatching { e.copyRecursively(to, overwrite = false) }
+            }
+        }
     }
     return dir.apply { mkdirs() }
 }
