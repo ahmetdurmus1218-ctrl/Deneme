@@ -1,0 +1,199 @@
+package io.github.ahmetdurmus1218.jarvis.ui
+
+import io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder
+import io.github.ahmetdurmus1218.jarvis.core.llm.BrainSpeeds
+import io.github.ahmetdurmus1218.jarvis.core.llm.SpeedSample
+import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel
+import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
+import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
+import io.github.ahmetdurmus1218.jarvis.core.models.Platform
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.Json
+
+/**
+ * Which brain answers (D136). The user picks one by name under the message box (it stays until they change it),
+ * or leaves it on "Otomatik": then Rick uses the "normal" brain it measured on this device, steps up a rung for a
+ * hard question and comes back down after [RAISED_IDLE_MS] without questions. On the phone "PC'nin beyni" sends
+ * the questions to the PC while the hotspot link is up. Only one brain is ever loaded: the platform closes the
+ * old one before the new one loads.
+ */
+class BrainChoice(
+    private val registry: ModelRegistry,
+    val platform: Platform,
+    private val installed: (LockedItem) -> Boolean,
+    private val ramGb: () -> Double,
+    private val settings: SettingsStore,
+    private val files: AppFiles,
+    private val clock: () -> Long,
+) {
+    private val _speeds = MutableStateFlow(loadSpeeds())
+    /** The measured speeds of every brain on this device (kept between starts; speeds only, nothing personal). */
+    val speeds: StateFlow<BrainSpeeds> = _speeds.asStateFlow()
+
+    private data class Raised(val id: String, val lastUse: Long)
+    @Volatile private var raised: Raised? = null
+
+    private val _raisedId = MutableStateFlow<String?>(null)
+    /** The brain Rick stepped up to by itself (Otomatik, a hard question); null: the normal one. */
+    val raisedId: StateFlow<String?> = _raisedId.asStateFlow()
+
+    private var cachedRungs: List<LockedItem> = emptyList()
+    private var rungsAt: Long? = null
+
+    /** The installed brains that fit this device, weakest first (checked again every few seconds). */
+    fun rungs(): List<LockedItem> {
+        val now = clock()
+        rungsAt?.let { at -> if (now >= at && now - at < RUNGS_FRESH_MS) return cachedRungs }
+        val items = registry.forPlatform(platform)
+        val brains = items.filter { m ->
+            m.kind == "llm" && (platform != Platform.DESKTOP || m.fileName.endsWith(".gguf")) &&
+                // A brain split into files (Qwen4, D72) counts only with every part.
+                items.filter { it.kind == PART_KIND && it.group == m.group }.all(installed)
+        }
+        cachedRungs = BrainLadder.rungs(brains, installed, ramGb())
+        rungsAt = now
+        return cachedRungs
+    }
+
+    /** Every brain this device could run, installed or not (the picker shows the others grey). */
+    fun allBrains(): List<LockedItem> = registry.forPlatform(platform)
+        .filter { it.kind == "llm" && (platform != Platform.DESKTOP || it.fileName.endsWith(".gguf")) }
+        .sortedBy(BrainLadder::rank)
+
+    /** The platform's usual brain when nothing is measured yet: what Rick always used before (D136). */
+    fun usual(rungs: List<LockedItem> = rungs()): LockedItem? = when (platform) {
+        Platform.DESKTOP -> rungs.firstOrNull { it.id == PC_PREFERRED }
+        Platform.ANDROID -> rungs.firstOrNull { it.group == "llm-android-e4b" && ramGb() >= 11.5 } ?: rungs.firstOrNull { it.group == "llm-android-e2b" }
+    } ?: rungs.lastOrNull { BrainLadder.rank(it) <= NORMAL_RANK_LIMIT } ?: rungs.firstOrNull()
+
+    val level: ThinkLevel get() = ThinkLevel.of(settings.state.value.thinkLevel)
+
+    /** The brain the user picked by name; null on "Otomatik" (and on "PC'nin beyni", for the phone's own work). */
+    fun userChoice(): String? = settings.state.value.llmId?.takeIf { it != PC_BRAIN }
+
+    /** True when Rick chooses the brain itself ("Otomatik", or "PC'nin beyni" for what the phone does alone). */
+    val auto: Boolean get() = userChoice() == null
+
+    /** Rick's own choice in "Otomatik": a raised brain still in use, else the brain for the thinking level. */
+    fun autoId(now: Long = clock()): String? {
+        val rungs = rungs()
+        raised?.let { r ->
+            if (now - r.lastUse <= RAISED_IDLE_MS && rungs.any { it.id == r.id }) return r.id
+            drop()
+        }
+        return BrainLadder.forLevel(level, rungs, _speeds.value.forLadder, usual(rungs))?.id
+    }
+
+    /** The brain answering now (the night's strongest, the picked one, else Rick's choice). */
+    fun activeId(): String? = forced ?: userChoice()?.takeIf { id -> rungs().any { it.id == id } } ?: autoId()
+
+    /**
+     * Set while the PC prepares answers at night (D136): the strongest brain then works whatever is picked, and the
+     * picked one comes back afterwards. Null otherwise.
+     */
+    @Volatile var forced: String? = null
+
+    /** What the platform's brain picker gets as the user's choice (the night's strongest comes first). */
+    fun engineChoice(): String? = forced ?: userChoice()
+
+    /**
+     * A hard question in "Otomatik" (D136): one rung above the brain in use, if there is one that is not measured
+     * as too slow to talk with. Returns the brain stepped up to, or null.
+     */
+    fun raiseForHardQuestion(): LockedItem? {
+        if (!auto || level == ThinkLevel.LOW) return null
+        val rungs = rungs()
+        // One rung above the normal brain, not above a brain already stepped up to.
+        val normal = BrainLadder.forLevel(level, rungs, _speeds.value.forLadder, usual(rungs)) ?: return null
+        val up = BrainLadder.up(rungs, normal) ?: return null
+        if (raised?.id == up.id) { touch(); return up }
+        val s = _speeds.value[up.id]
+        if (s != null && s.measured && s.tokensPerSec < BrainLadder.SPEECH_TPS) return null
+        raiseTo(up)
+        return up
+    }
+
+    /** "kendini zorla" in "Otomatik": one rung up from the brain in use; null when it is already the top one. */
+    fun raiseOneRung(): LockedItem? {
+        if (!auto) return null
+        val rungs = rungs()
+        val from = rungs.firstOrNull { it.id == autoId() }
+        val up = BrainLadder.up(rungs, from) ?: return null
+        raiseTo(up)
+        return up
+    }
+
+    /** Rick's own step up (Otomatik): kept while questions come, dropped after [RAISED_IDLE_MS] without any. */
+    fun raiseTo(item: LockedItem) {
+        raised = Raised(item.id, clock())
+        _raisedId.value = item.id
+    }
+
+    /** A question was answered with the raised brain: it stays a while longer. */
+    fun touch() {
+        raised = raised?.copy(lastUse = clock())
+    }
+
+    /** Back to the normal brain (D136: after 3 minutes without questions the strong brain is let go). */
+    fun drop() {
+        raised = null
+        _raisedId.value = null
+    }
+
+    /** True when the raised brain was not used for [RAISED_IDLE_MS]: the caller lets it go. */
+    fun raisedExpired(now: Long = clock()): Boolean = raised?.let { now - it.lastUse > RAISED_IDLE_MS } ?: false
+
+    // ---- what the user picks ----
+
+    /** Picks a brain by name (null: "Otomatik"); stays until the user changes it. */
+    fun pick(id: String?) {
+        drop()
+        settings.update { it.copy(llmId = id) }
+    }
+
+    fun setLevel(level: ThinkLevel) = settings.update { it.copy(thinkLevel = level.name) }
+
+    /** True when the phone's questions go to the PC's brain (D136): only while the hotspot link is up. */
+    fun usesPcBrain(linkUp: Boolean): Boolean {
+        if (platform != Platform.ANDROID || !linkUp) return false
+        val s = settings.state.value
+        return s.llmId == PC_BRAIN || (s.llmId == null && s.usePcBrain)
+    }
+
+    // ---- measured speeds ----
+
+    fun record(sample: SpeedSample) {
+        val next = _speeds.value.with(sample, clock())
+        _speeds.value = next
+        runCatching { files.write(SPEEDS_FILE, json.encodeToString(BrainSpeeds.serializer(), next)) }
+    }
+
+    private fun loadSpeeds(): BrainSpeeds =
+        files.read(SPEEDS_FILE)?.let { runCatching { json.decodeFromString(BrainSpeeds.serializer(), it) }.getOrNull() } ?: BrainSpeeds()
+
+    /** "hızlı · en güçlü" for the picker; "ölçülmedi" until the brain answered once. */
+    fun describe(item: LockedItem): String {
+        val rungs = rungs()
+        if (rungs.none { it.id == item.id }) {
+            return if (installed(item)) "bu cihaza büyük" else "kurulu değil · indir"
+        }
+        val s = _speeds.value[item.id]
+        val speed = if (s != null && s.measured) BrainLadder.speedWord(s.tokensPerSec) else "hızı ölçülmedi"
+        return "$speed · ${BrainLadder.strengthWord(item, rungs)}"
+    }
+
+    companion object {
+        const val PC_BRAIN = "pc"
+        const val PC_PREFERRED = "llm-qwen35-9b-q4km"
+        const val PART_KIND = "llm-part"
+        /** The strong brain is let go 3 minutes after the last question (the user's wish, D136). */
+        const val RAISED_IDLE_MS = 3 * 60_000L
+        const val RUNGS_FRESH_MS = 5_000L
+        /** Without a known usual brain, the strongest up to this rank is the normal one (Qwen 3.5 9B's). */
+        const val NORMAL_RANK_LIMIT = 31
+        const val SPEEDS_FILE = "brain-speeds.json"
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    }
+}

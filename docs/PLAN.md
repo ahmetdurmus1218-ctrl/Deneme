@@ -384,34 +384,22 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] PC: dinleyici (TCP+UDP 47313, yalnız yerel ağ), güvenlik duvarı gelen izin kuralı (UAC).
   - [x] Testler, belgeler. CI (emülatör dahil) ve sürüm: bkz. üst satır.
 
-- [ ] **v1.26.0 — Beyin merdiveni ve hız (D136, kullanıcı 2026-12-16)**
-  - Kullanıcı: "üst ve alt beyinlere geçiş sağlansın, ama bir sürü var, nasıl seçilecek bilmiyorum; bellek dolu kalmasın,
-    boşalabilsin"; "en iyi beyni en hızlı çalıştırmak için iyice düşün, çözüm üret, sadece öğretilene bağlı kalma".
-  - [ ] Merdiven (core): kurulu ve belleğe sığan beyinler güç sırasıyla (PC: Qwen 4B → Gemma E4B → Qwen 9B → Gemma 12B →
-    Gemma 26B → Qwen4 35B; telefon: E2B → E4B → 12B). Komutlar: "üst beyne geç", "en güçlü beyne geç", "alt beyne geç",
-    "normal beyne dön", "kendini zorla / daha iyi cevap ver / bu yeterli değil" (son soru bir üst beyinle, düşünerek).
-  - [ ] Zor soruda kendiliğinden üst beyin (Ayarlar'dan kapatılır). Tek beyin yüklü; geçişte eskisi bellekten çıkar,
-    PC'de eski llama-server kapanması beklenir. Güçlü beyin 3 dk kullanılmazsa normal beyne dönülür.
-  - [ ] PC: 10 dk boşta beyin bellekten çıkar (llama-server --sleep-idle-seconds, b12977'de var).
-  - [ ] Kendini ölçen merdiven (Claude'un yöntemi): her beyin bu cihazda bir kez ölçülür (yükleme süresi, ilk kelime,
-    saniyede kelime). "Normal beyin" = ilk kelimesi 1,5 sn'de gelen ve konuşma hızından hızlı yazan en güçlü beyin.
-  - [ ] Bayrak cevabı (Claude'un yöntemi): ilk cümleyi hızlı beyin hemen söyler; güçlü beyin o cümleden devam eder,
-    ilk cümle okunurken onun bekleme süresi saklanır. Telefonda: telefon ilk cümle, PC devamı (hotspot).
-  - [ ] PC: konuşurken / yazarken ön okuma (talimat + geçmiş + yazılan kadarı önceden işlenir).
-  - [ ] Soru zor görünmeye başlayınca güçlü beyin arkada yüklenmeye başlar.
-  - [ ] PC: her beynin sabit talimat kısmının işlenmiş hali diske kaydedilir (llama-server slot save/restore).
-  - [ ] Telefon: hotspot bağlıyken her soru PC'ye (PC daha hızlı); bağlantı yoksa kendi beyni.
-  - [ ] Düşünmeye üst sınır (--reasoning-budget); "kendini zorla" sınırı kaldırır.
-  - [ ] Seçiciler (kullanıcı: "yapay zekalar gibi altta beyin adları, düşük / orta / yüksek düşünme; varsayılan orta"):
-    yazı kutusunun altında "Beyin: Otomatik / <ad · ölçülen hız>" ve "Düşünme: Düşük / Orta / Yüksek". Düşük = düşünmesiz,
-    en hızlı beyin; Orta = bugünkü gibi, zorda üst beyin; Yüksek = her soruda düşünme + iç meclis + sınırsız, en güçlü
-    beyin. Sesli komutlar ve otomatik geçiş seçiciyi günceller. Telefonda hotspot bağlıyken "PC'nin beyni" de listede.
-    Kullanıcı: "beyinler isimleriyle eklenmeli ki görebileyim, kendi zevkime göre değiştirebileyim": her beyin adıyla,
-    ölçülen hızı ve gücüyle; elle seçilen beyin kullanıcı değiştirene kadar kalır (otomatik geçiş araya girmez); kurulu
-    olmayanlar gri "kurulu değil · indir"; seçim kalıcı; sesle de ("Gemma'ya geç", "düşünmeyi yüksek yap").
-  - [ ] Her yöntem önce burada küçük beyinle ölçülür; hızlandırmayan eklenmez.
-- [ ] **v1.27.0 — Gece cevap bankası ve tahminci dosyaları**
-  - [ ] PC boştayken güçlü beyin ilgi alanlarındaki ve "bilmiyorum" denen sorulara cevap hazırlar (şifreli); gündüz
-    hızlı beyin benzer soruda bunu kullanır; eşitleme ile telefona gider.
-  - [ ] Gemma 12B / 26B için küçük tahminci (~250 MB, isteğe bağlı), Qwen 9B için MTP'li sürüm (isteğe bağlı, eski dosya
-    silinmez); tahminci cevabı değiştiremez, yalnız hızı etkiler.
+- [ ] **v1.26.0 — Beyin merdiveni, seçiciler, hız yöntemleri, gece cevap bankası (D136, kullanıcı 2026-12-16)**
+  - Kullanıcı: "üst ve alt beyinlere geçiş sağlansın, nasıl seçilecek bilmiyorum; bellek boşalabilsin"; "en iyi beyni en
+    hızlı çalıştır, çözüm üret"; "altta beyin adları, düşük / orta / yüksek düşünme, varsayılan orta; isimleriyle görüp
+    değiştirebileyim"; "hepsini tek sürümde ver, beyinleri tekrar indirmek gerekmesin". 1.25.0 atlanıp 1.26.0'a geçildi.
+  - [x] Merdiven (core `BrainLadder`): kurulu ve sığan beyinler güç sırasıyla; aynı beynin MTP'li hali aynı basamak.
+  - [x] Seçiciler (`BrainBar`): Otomatik + beyinler adıyla, hız ve güçle; kurulu olmayanlar gri; elle seçim kalıcı;
+    Düşünme Düşük / Orta / Yüksek (her beyinde, 12B dahil). Telefonda "PC'nin beyni".
+  - [x] Sesli komutlar seçicileri değiştirir; "kendini zorla" son soruyu Yüksek düşünmeyle (Otomatik'te bir üst beyinle).
+  - [x] Kendini ölçen merdiven (ilk kelime, parça/sn, yükleme süresi; `brain-speeds.json`).
+  - [x] Zor soruda üst beyin (yalnız Otomatik); yazarken / konuşurken erken yükleme; 3 dk boşta normal beyne dönüş.
+  - [x] Tek beyin yüklü (PC: eski llama-server çıkana kadar beklenir); PC beyni 10 dk boşta bellekten çıkar.
+  - [x] PC: ön okuma (1,09 → 0,23 sn), saklı kopya (7,0 → 0,08 sn), düşünme sınırı (Orta 1024).
+  - [x] PC: n-gram / MTP / yardımcı tahminci — burada 0,6–1,2 kat ölçüldü; kullanıcının PC'sinde kendini ölçer, hızlı yol kalır.
+  - [x] Kilit dosyasına yalnız eklendi: MTP'li Qwen 9B, Gemma 12B / 26B yardımcıları (isteğe bağlı; eski öğeler aynı).
+  - [x] Telefon evde PC'nin beyni (isteğe bağlı, varsayılan açık); bayrak cevabı (telefon ilk cümle, PC devam).
+    PC içinde iki beyinle bayrak yapılmadı (tek beyin kuralı ve işlemci yükü; D136).
+  - [x] Gece cevap bankası ("Gece kendini sına" açıkken; şifreli, telefona eşitlenir, kaynak sayılmaz).
+  - [x] Testler (core, ui, desktop), D136, sürüm notu.
+  - [ ] CI (emülatör dahil), sürüm ve doğrulama, ekran görüntüleri kullanıcıya.

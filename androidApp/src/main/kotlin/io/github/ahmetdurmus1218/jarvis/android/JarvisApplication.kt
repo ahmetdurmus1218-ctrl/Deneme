@@ -75,7 +75,7 @@ class JarvisApplication : Application() {
     private val llmLazy = lazy { AndroidLlm(this, bridge.models) }
     private val llm: AndroidLlm by llmLazy
     private val graphLazy = lazy {
-        AppGraph(bridge, realEngine = { g -> llm.pick(g.registry, g.settings.state.value.llmId, g.settings.state.value.wideContext) }, appScope = kotlinx.coroutines.MainScope()).also { g ->
+        AppGraph(bridge, realEngine = { g -> llm.pick(g.registry, g.brains.engineChoice(), g.settings.state.value.wideContext, g.brains.autoId()) }, appScope = kotlinx.coroutines.MainScope()).also { g ->
             // While a download runs, a picture is drawn (D92) or the workshop writes a program (D90), a
             // foreground notification (and, for drawing and programs, a CPU wake lock) keeps Rick from
             // being killed or frozen when the screen goes off. Creating the workshop also resumes jobs

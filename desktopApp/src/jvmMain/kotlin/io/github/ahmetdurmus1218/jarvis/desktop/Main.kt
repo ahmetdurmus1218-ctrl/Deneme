@@ -49,7 +49,9 @@ fun main() {
     val llm = DesktopLlm(bridge.models, File(dataDir(), "bin"))
     // One conversation shared by the main window and the floating Rick.
     val graph = AppGraph(
-        bridge, realEngine = { g -> llm.pick(g.registry, g.settings.state.value.llmId, g.settings.state.value.wideContext) },
+        bridge, realEngine = { g ->
+            llm.pick(g.registry, g.brains.engineChoice(), g.settings.state.value.wideContext, { g.brains.speeds.value }, g.brains.autoId())
+        },
         appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main),
     )
     // The window is always "on screen" on a PC: hands-free standby may run whenever Rick is idle.

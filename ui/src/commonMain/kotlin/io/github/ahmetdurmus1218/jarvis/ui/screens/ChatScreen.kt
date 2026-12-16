@@ -338,7 +338,7 @@ fun ChatScreen(
         }
         InputBar(
             input = input,
-            onInput = { if (input.isEmpty() && it.isNotEmpty()) controller.getReady(); input = it },
+            onInput = { if (input.isEmpty() && it.isNotEmpty()) controller.getReady(); controller.typing(it); input = it },
             accent = accent,
             mode = mode,
             level = level,
@@ -355,6 +355,8 @@ fun ChatScreen(
                 focus.clearFocus() // closes the phone keyboard so the answer is visible
             },
         )
+        // Which brain answers and how much it thinks (D136).
+        BrainBar(controller, accent)
     }
     }
 }

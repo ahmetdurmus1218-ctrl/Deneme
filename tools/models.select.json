@@ -71,6 +71,25 @@
       "about": "Önerilen beyin. Alibaba'nın Qwen 3.5 9B modeli, 4 bit. 8 GB ekran kartına tamamen sığar: hızlı ve dengeli. Görme eklentisiyle resim de görür."
     },
     {
+      "id": "llm-qwen35-9b-mtp",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen 3.5 9B MTP Q4_K_M (GGUF, deneme: hızlı yazma)",
+      "group": "llm-desktop-qwen-mtp",
+      "minVramGb": 8,
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "unsloth/Qwen3.5-9B-MTP-GGUF",
+        "file": "Qwen3.5-9B-Q4_K_M.gguf",
+        "saveAs": "Qwen3.5-9B-MTP-Q4_K_M.gguf"
+      },
+      "about": "Önerilen Qwen 3.5 9B beyninin aynısı, içine 'birkaç kelimeyi birden tahmin eden' ek parçayla (MTP). Cevaplar aynıdır; bazı ekran kartlarında daha hızlı yazar. Rick bunu sizin bilgisayarınızda ölçer: hızlandırmazsa ek parçayı kullanmaz. Eski Qwen 9B dosyanız silinmez; Qwen 9B'nin görme eklentisi bununla da çalışır."
+    },
+    {
       "id": "llm-qwen35-4b-q4km",
       "kind": "llm",
       "platforms": [
@@ -121,6 +140,23 @@
       "about": "Google'ın Gemma 4 12B modeli; Google'ın kendi 4 bit sürümü (QAT). Qwen 3.5 9B'den daha bilgili, ama 8 GB karta tam sığmaz; bir kısmı işlemcide çalıştığı için daha yavaş."
     },
     {
+      "id": "draft-gemma4-12b-assistant",
+      "kind": "llm-draft",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 12B yardımcısı (hızlandırıcı, 254 MB)",
+      "group": "draft-desktop-gemma12",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "xbill9/gemma-4-12B-it-qat-assistant-q4_0-exact-gguf",
+        "file": "gemma-4-12B-it-qat-assistant-q4_0-exact.gguf"
+      },
+      "about": "Google'ın Gemma 4 12B için yaptığı küçük yardımcı beyin (topluluk dönüşümü, GGUF). Sonraki kelimeleri önceden tahmin eder; 12B beyin her tahmini kendisi kontrol ettiği için cevaplar değişmez. Yapımcısı 2 kat hız ölçmüş; Rick sizin kartınızda ölçer, hızlandırmazsa kullanmaz. Yalnızca Gemma 4 12B ile çalışır."
+    },
+    {
       "id": "llm-gemma4-26b-a4b-qat",
       "kind": "llm",
       "platforms": [
@@ -137,6 +173,23 @@
         "file": "gemma-4-26B_q4_0-it.gguf"
       },
       "about": "Google'ın Gemma 4 26B-A4B modeli; Google'ın kendi 4 bit sürümü. Uzman karışımı (MoE): 26 milyar parametrenin her kelimede yalnız 4 milyarı çalışır, bu yüzden boyuna göre hızlı. 12B'den daha bilgili. Ekran kartıyla RAM'i paylaşır; 16 GB RAM ister."
+    },
+    {
+      "id": "draft-gemma4-26b-assistant",
+      "kind": "llm-draft",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 26B yardımcısı (hızlandırıcı, 252 MB)",
+      "group": "draft-desktop-gemma26",
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "xbill9/gemma-4-26B-A4B-it-qat-assistant-q4_0-exact-gguf",
+        "file": "gemma-4-26B-A4B-it-qat-assistant-q4_0-exact.gguf"
+      },
+      "about": "Google'ın Gemma 4 26B için yaptığı küçük yardımcı beyin (topluluk dönüşümü, GGUF). Sonraki kelimeleri önceden tahmin eder; 26B beyin her tahmini kendisi kontrol ettiği için cevaplar değişmez. Yapımcısı 1,2 kat hız ölçmüş; Rick sizin kartınızda ölçer, hızlandırmazsa kullanmaz. Yalnızca Gemma 4 26B ile çalışır."
     },
     {
       "id": "llm-qwen4-35b-a3b",

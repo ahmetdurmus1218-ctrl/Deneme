@@ -30,8 +30,15 @@ data class Lesson(
     val examPassed: Boolean? = null,
     /** Failed the exam even with the correction given: answered from the user's own words, not the model. */
     val pinned: Boolean = false,
+    /**
+     * A prepared answer (D136, "gece cevap bankası"): the PC's strongest brain wrote it while idle, for a question the
+     * user asked or a gap; null for the user's own corrections and likes. Used like a liked answer: as an example for
+     * the fast brain, never as evidence for numbers or quotes.
+     */
+    val by: String? = null,
 ) {
     val liked: Boolean get() = correction == null
+    val prepared: Boolean get() = by != null
 }
 
 /** A passage Rick read by itself while idle: verbatim from the offline Wikipedia, with its source. */
@@ -121,6 +128,26 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
         state = state.copy(nextId = state.nextId + 1, lessons = keepLessons(kept + lesson))
         save()
         return lesson
+    }
+
+    /**
+     * A prepared answer (D136): [by] (the strongest brain's name) wrote [answer] for [question] while the PC was idle.
+     * It never replaces the user's own correction or liked answer for the same question.
+     */
+    fun prepare(question: String, answer: String, by: String): Lesson? {
+        val k = key(question)
+        if (state.lessons.any { key(it.question) == k && !it.prepared }) return null
+        val lesson = Lesson(state.nextId, question.trim(), answer.trim().take(MAX_ANSWER), null, clock(), by = by)
+        state = state.copy(nextId = state.nextId + 1, lessons = keepLessons(state.lessons.filterNot { key(it.question) == k } + lesson))
+        save()
+        return lesson
+    }
+
+    /** Questions that still wait for a prepared answer (D136): the gaps and the user's recent questions, newest first. */
+    fun toPrepare(recent: List<String>, limit: Int): List<String> {
+        val have = state.lessons.map { key(it.question) }.toSet()
+        return (state.gaps.reversed() + recent).map { it.trim() }.filter { it.length >= 8 }
+            .distinctBy(::key).filter { key(it) !in have }.take(limit)
     }
 
     /** The night exam's verdict on a correction (D112): a failed one is pinned, a passed one unpinned. */
@@ -252,10 +279,12 @@ class Learning(private val store: TextStore, private val clock: () -> Long = { 0
     fun lessonsSince(since: Long): List<Lesson> = state.lessons.filter { it.at > since }
 
     /** A lesson the other device was taught; kept as if taught here (a newer one for the same question wins). */
-    fun mergeLesson(question: String, answer: String, correction: String?, at: Long): Boolean {
+    fun mergeLesson(question: String, answer: String, correction: String?, at: Long, by: String? = null): Boolean {
         val old = state.lessons.firstOrNull { key(it.question) == key(question) }
         if (old != null && old.at >= at) return false
-        val lesson = Lesson(state.nextId, question.trim(), answer.trim().take(MAX_ANSWER), correction?.take(MAX_ANSWER), at)
+        // The user's own correction is never replaced by a prepared answer.
+        if (old != null && by != null && !old.prepared) return false
+        val lesson = Lesson(state.nextId, question.trim(), answer.trim().take(MAX_ANSWER), correction?.take(MAX_ANSWER), at, by = by)
         state = state.copy(nextId = state.nextId + 1, lessons = keepLessons(state.lessons.filterNot { key(it.question) == key(question) } + lesson))
         save()
         return true

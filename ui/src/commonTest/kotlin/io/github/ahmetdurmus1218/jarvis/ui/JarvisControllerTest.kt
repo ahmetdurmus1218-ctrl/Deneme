@@ -1278,4 +1278,52 @@ class JarvisControllerTest {
         assertFalse(asked().any { "15.000 TL" in it.content && it.role == Role.USER && "notlar" in it.content })
         scope.cancel()
     }
+
+    /** D136: the brain and thinking level change by voice, like the pickers under the message box. */
+    @Test
+    fun brainsAndThinkingChangeByVoice() = runTest {
+        val scope = controllerScope()
+        val tts = Tts()
+        val bridge = Bridge(tts)
+        val memory = InMemoryMemoryStore()
+        val settings = SettingsStore(bridge.files).also { st -> st.update { it.copy(listenOnOpen = false) } }
+        val installed = setOf("llm-gemma4-e2b-litertlm", "llm-gemma4-e4b-litertlm", "llm-gemma4-12b-litertlm")
+        val brains = BrainChoice(
+            io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled, Platform.ANDROID, { it.id in installed }, { 15.6 }, settings, bridge.files,
+        ) { testScheduler.currentTime }
+        val assistant = Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, now), memory, now, thinkLevel = { brains.level })
+        val c = JarvisController(scope, bridge, assistant, memory, settings, brains = brains)
+        c.send("üst beyne geç")
+        advanceUntilIdle()
+        assertEquals("llm-gemma4-12b-litertlm", settings.state.value.llmId)
+        assertTrue(c.turns.value.last().scenes.single().sahne.ses.contains("beynine geçtim"))
+        c.send("düşünmeyi yüksek yap")
+        advanceUntilIdle()
+        assertEquals("HIGH", settings.state.value.thinkLevel)
+        assertEquals("llm-gemma4-12b-litertlm", settings.state.value.llmId, "the level never changes a picked brain")
+        c.send("alt beyne geç")
+        advanceUntilIdle()
+        assertEquals("llm-gemma4-e4b-litertlm", settings.state.value.llmId)
+        c.send("normal beyne dön")
+        advanceUntilIdle()
+        assertEquals(null, settings.state.value.llmId)
+        c.send("PC'nin beynini kullan")
+        advanceUntilIdle()
+        assertEquals(BrainChoice.PC_BRAIN, settings.state.value.llmId)
+        // "kendini zorla" with nothing asked yet asks what to think about.
+        c.send("kendini zorla")
+        advanceUntilIdle()
+        assertTrue(c.turns.value.last().scenes.single().sahne.ses.contains("Önce bir soru"))
+        // A brain that is not installed is not picked; Rick says where to get it.
+        c.send("Qwen 9B'ye geç")
+        advanceUntilIdle()
+        assertEquals(BrainChoice.PC_BRAIN, settings.state.value.llmId)
+        // An ordinary question is still answered.
+        c.send("Güneş neden doğudan doğar? Ayrıntılı açıkla ve karşılaştır.")
+        advanceUntilIdle()
+        assertTrue(c.turns.value.last().done)
+        // A brain stepped up to by Rick goes back after 3 quiet minutes (the clock here is the test's own).
+        assertEquals(null, brains.raisedId.value)
+        scope.cancel()
+    }
 }

@@ -35,6 +35,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -93,6 +94,8 @@ class Assistant(
     private val kompi: io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi? = null,
     /** True when hard questions are first talked over by the inner council (proposer, sceptic) (D57). */
     private val council: () -> Boolean = { false },
+    /** "Düşünme" under the message box (D136): how much the brain thinks; the brain itself is chosen elsewhere. */
+    private val thinkLevel: () -> io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel = { io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.MEDIUM },
 ) {
     companion object {
         const val MAX_TOOL_ROUNDS = 5
@@ -112,6 +115,18 @@ class Assistant(
         const val COUNCIL_DOUBT =
             "(İÇ MECLİS — Şüpheci: Yukarıdaki öneride hata, eksik ya da risk var mı? En çok 3 kısa maddeyle yaz. Sorun yoksa yalnızca \"Sorun yok\" yaz. JSON yazma, araç çağırma.)"
         const val COUNCIL_MAX_TOKENS = 220
+        const val RELAY_SYSTEM = "Sen Rick'sin. Kullanıcının sorusuna verilecek Türkçe cevabın yalnızca İLK cümlesini yaz: kısa, " +
+            "doğru, genel bir giriş cümlesi. Sayı, tarih, isim ya da emin olmadığın bir bilgi yazma. Başka hiçbir şey yazma."
+        const val RELAY_TOKENS = 48
+        private val RELAY_END = Regex("[.!?…](\\s|$)")
+
+        /** The relay's opening as said, or null when it is unusable (empty, too long, a number, JSON). */
+        fun relayOpening(raw: String): String? {
+            val m = RELAY_END.find(raw) ?: return null
+            val s = raw.substring(0, m.range.first + 1).trim().trim('"', '\'', '*')
+            if (s.length < 8 || s.length > 160 || s.any { it.isDigit() } || '{' in s || '[' in s) return null
+            return s
+        }
         const val NO_VISION_TEXT = "Görmek için gerçek bir model gerekiyor. Telefonda Gemma 4'ü, bilgisayarda modelin görme eklentisini Modeller ekranından indirin."
         private const val REPAIR_PROMPT =
             "Önceki cevabın geçerli JSON değildi. Aynı cevabı yalnızca belirtilen JSON biçiminde, başka hiçbir metin olmadan yeniden yaz."
@@ -141,7 +156,12 @@ class Assistant(
     /** What the model does before it can answer ("Beyin belleğe yükleniyor…"); null when it is ready. */
     fun preparing(): String? = engine.preparing()
 
-    fun ask(userText: String, history: List<ChatMessage> = emptyList(), recall: String? = null): Flow<AssistantEvent> = flow {
+    /** [boost]: "kendini zorla" (D136): the question again, thinking as on "Yüksek" and with the inner council. */
+    fun ask(
+        userText: String, history: List<ChatMessage> = emptyList(), recall: String? = null, boost: Boolean = false,
+        /** The asking device's level (the phone's, for a question the PC answers, D136); null: this device's own. */
+        level: io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel? = null,
+    ): Flow<AssistantEvent> = flow {
         askedAt = kotlin.time.TimeSource.Monotonic.markNow()
         // "Günün haberleri", "gündemde ne var": the headlines, after the approval.
         if (OnlineNews.matches(userText)) {
@@ -258,13 +278,15 @@ class Assistant(
             return@flow
         }
         val moodLine = heard?.let { io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi.moodLine(it.mood) }
-        val budget: Budget
+        val routed: Budget
         val knowledge: Boolean
         when (route) {
-            is Route.Knowledge -> { budget = route.budget; knowledge = true }
-            is Route.Chat -> { budget = route.budget; knowledge = false }
+            is Route.Knowledge -> { routed = route.budget; knowledge = true }
+            is Route.Chat -> { routed = route.budget; knowledge = false }
             is Route.Quick -> error("unreachable")
         }
+        val thinkAt = level ?: thinkLevel()
+        val budget = io.github.ahmetdurmus1218.jarvis.core.llm.ThinkPlan.budget(routed, thinkAt, boost)
         val facts = if (memoryOn) {
             io.github.ahmetdurmus1218.jarvis.core.memory.MemoryPick.select(memory.list(), userText, SystemPrompt.MEMORY_IN_PROMPT)
         } else {
@@ -289,7 +311,9 @@ class Assistant(
         // The user's own corrections and the verbatim research notes may be quoted (section 5.4).
         val evidence = (lessons.mapNotNull { it.correction } + notes.map { "${it.title} ${it.text}" }).toMutableList()
         val turn = TurnState(messages, evidence)
-        val config = GenerationConfig(maxTokens = budget.maxTokens, thinking = budget.thinking)
+        val config = io.github.ahmetdurmus1218.jarvis.core.llm.ThinkPlan.config(routed, thinkAt, boost)
+        // A prepared answer from the night (D136) helped: the answer says which brain prepared it.
+        val preparedBy = lessons.firstOrNull { it.prepared }?.by?.let { listOf(Kaynak("Önceden hazırladı: $it", "arac", "gece cevap bankası")) }.orEmpty()
 
         // Knowledge questions: search local sources first (section 5.1.3).
         if (knowledge) {
@@ -304,7 +328,7 @@ class Assistant(
             if (nothing && engine.id != "mock" && generalKnowledge()) {
                 val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
                 messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall))
-                generate(turn, config, knowledge)
+                generate(turn, config, knowledge, preparedBy)
                 return@flow
             }
             // Nothing in the offline library: rather than only saying so, offer to look it up online.
@@ -323,8 +347,8 @@ class Assistant(
             }
         }
         // A hard question: the inner council talks it over first, and the answer weighs both.
-        if (budget.selfCheck && engine.id != "mock" && council()) deliberate(turn, userText)
-        generate(turn, config, knowledge)
+        if (budget.selfCheck && engine.id != "mock" && (council() || boost)) deliberate(turn, userText)
+        generate(turn, config, knowledge, preparedBy)
     }
 
     /**
@@ -427,7 +451,7 @@ class Assistant(
         messages += ChatMessage(Role.TOOL, InjectionScanner.wrap("web_wikipedia", body, untrusted = true), toolName = "web_wikipedia")
         turn.evidence += pages.map { "${it.title} ${it.text}" }
         emit(AssistantEvent.ToolCall("web_wikipedia", pages.first().title, body, true))
-        generate(turn, GenerationConfig(maxTokens = budget.maxTokens, thinking = budget.thinking), knowledge = true, extraSources = kaynaklar)
+        generate(turn, io.github.ahmetdurmus1218.jarvis.core.llm.ThinkPlan.config(budget, thinkLevel()), knowledge = true, extraSources = kaynaklar)
     }
 
     /** The model's answer for [turn]: tool rounds, streaming scenes, one JSON repair (section 5.3). */
@@ -530,6 +554,22 @@ class Assistant(
     }
 
     /** Plain text from the local model (book notebook); null when only the mock is installed. */
+    /**
+     * The relay's first sentence (D136, "bayrak cevabı"): the phone's own loaded brain opens the answer at once while
+     * the PC's stronger brain writes the rest. A general opening only: one with a number is not used, since nothing
+     * could check it.
+     */
+    suspend fun firstSentence(question: String): String? {
+        val real = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.current ?: engine
+        if (real.id == "mock") return null
+        val sb = StringBuilder()
+        val stripper = ThinkStripper()
+        real.stream(listOf(ChatMessage(Role.SYSTEM, RELAY_SYSTEM), ChatMessage(Role.USER, question)), GenerationConfig(maxTokens = RELAY_TOKENS, temperature = 0.3f))
+            .takeWhile { piece -> sb.append(stripper.feed(piece)); !RELAY_END.containsMatchIn(sb) }
+            .collect {}
+        return relayOpening(sb.toString())
+    }
+
     suspend fun plainText(system: String, user: String, maxTokens: Int = 700): String? {
         val real = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.current ?: engine
         if (real.id == "mock") return null

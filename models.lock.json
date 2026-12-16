@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T16:05:40Z",
+  "generatedAt": "2026-12-16T22:23:10Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -80,6 +80,25 @@
       "about": "Önerilen beyin. Alibaba'nın Qwen 3.5 9B modeli, 4 bit. 8 GB ekran kartına tamamen sığar: hızlı ve dengeli. Görme eklentisiyle resim de görür."
     },
     {
+      "id": "llm-qwen35-9b-mtp",
+      "kind": "llm",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Qwen 3.5 9B MTP Q4_K_M (GGUF, deneme: hızlı yazma)",
+      "group": "llm-desktop-qwen-mtp",
+      "minVramGb": 8,
+      "license": "apache-2.0",
+      "about": "Önerilen Qwen 3.5 9B beyninin aynısı, içine 'birkaç kelimeyi birden tahmin eden' ek parçayla (MTP). Cevaplar aynıdır; bazı ekran kartlarında daha hızlı yazar. Rick bunu sizin bilgisayarınızda ölçer: hızlandırmazsa ek parçayı kullanmaz. Eski Qwen 9B dosyanız silinmez; Qwen 9B'nin görme eklentisi bununla da çalışır.",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/resolve/9716a636ee4bddc3fed678220b7a33dd2a4160ae/Qwen3.5-9B-Q4_K_M.gguf",
+      "fileName": "Qwen3.5-9B-MTP-Q4_K_M.gguf",
+      "size": 5868826976,
+      "sha256": "e8dd94817e95d6c0939102049d068418269978377b13616c4726235e232841fe",
+      "revision": "9716a636ee4bddc3fed678220b7a33dd2a4160ae",
+      "origin": "hf:unsloth/Qwen3.5-9B-MTP-GGUF@9716a636ee4bddc3fed678220b7a33dd2a4160ae/Qwen3.5-9B-Q4_K_M.gguf",
+      "host": "huggingface.co"
+    },
+    {
       "id": "llm-qwen35-4b-q4km",
       "kind": "llm",
       "platforms": [
@@ -134,6 +153,24 @@
       "about": "Google'ın Gemma 4 12B modeli; Google'ın kendi 4 bit sürümü (QAT). Qwen 3.5 9B'den daha bilgili, ama 8 GB karta tam sığmaz; bir kısmı işlemcide çalıştığı için daha yavaş."
     },
     {
+      "id": "draft-gemma4-12b-assistant",
+      "kind": "llm-draft",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 12B yardımcısı (hızlandırıcı, 254 MB)",
+      "group": "draft-desktop-gemma12",
+      "license": "apache-2.0",
+      "about": "Google'ın Gemma 4 12B için yaptığı küçük yardımcı beyin (topluluk dönüşümü, GGUF). Sonraki kelimeleri önceden tahmin eder; 12B beyin her tahmini kendisi kontrol ettiği için cevaplar değişmez. Yapımcısı 2 kat hız ölçmüş; Rick sizin kartınızda ölçer, hızlandırmazsa kullanmaz. Yalnızca Gemma 4 12B ile çalışır.",
+      "url": "https://huggingface.co/xbill9/gemma-4-12B-it-qat-assistant-q4_0-exact-gguf/resolve/bce75e187abec1f750ffdecb31e96cddf7533005/gemma-4-12B-it-qat-assistant-q4_0-exact.gguf",
+      "fileName": "gemma-4-12B-it-qat-assistant-q4_0-exact.gguf",
+      "size": 253708960,
+      "sha256": "f22f6366ca76102ac1d365a7ee331e80d4b1e986ddd7f0149c6d3ca5c7a87985",
+      "revision": "bce75e187abec1f750ffdecb31e96cddf7533005",
+      "origin": "hf:xbill9/gemma-4-12B-it-qat-assistant-q4_0-exact-gguf@bce75e187abec1f750ffdecb31e96cddf7533005/gemma-4-12B-it-qat-assistant-q4_0-exact.gguf",
+      "host": "huggingface.co"
+    },
+    {
       "id": "llm-gemma4-26b-a4b-qat",
       "kind": "llm",
       "platforms": [
@@ -151,6 +188,24 @@
       "origin": "hf:google/gemma-4-26B-A4B-it-qat-q4_0-gguf@d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf",
       "host": "huggingface.co",
       "about": "Google'ın Gemma 4 26B-A4B modeli; Google'ın kendi 4 bit sürümü. Uzman karışımı (MoE): 26 milyar parametrenin her kelimede yalnız 4 milyarı çalışır, bu yüzden boyuna göre hızlı. 12B'den daha bilgili. Ekran kartıyla RAM'i paylaşır; 16 GB RAM ister."
+    },
+    {
+      "id": "draft-gemma4-26b-assistant",
+      "kind": "llm-draft",
+      "platforms": [
+        "desktop"
+      ],
+      "title": "Gemma 4 26B yardımcısı (hızlandırıcı, 252 MB)",
+      "group": "draft-desktop-gemma26",
+      "license": "apache-2.0",
+      "about": "Google'ın Gemma 4 26B için yaptığı küçük yardımcı beyin (topluluk dönüşümü, GGUF). Sonraki kelimeleri önceden tahmin eder; 26B beyin her tahmini kendisi kontrol ettiği için cevaplar değişmez. Yapımcısı 1,2 kat hız ölçmüş; Rick sizin kartınızda ölçer, hızlandırmazsa kullanmaz. Yalnızca Gemma 4 26B ile çalışır.",
+      "url": "https://huggingface.co/xbill9/gemma-4-26B-A4B-it-qat-assistant-q4_0-exact-gguf/resolve/b3116a27ecf042bb35ab7fc4d7f1a370a5b4397e/gemma-4-26B-A4B-it-qat-assistant-q4_0-exact.gguf",
+      "fileName": "gemma-4-26B-A4B-it-qat-assistant-q4_0-exact.gguf",
+      "size": 251939648,
+      "sha256": "6cee35a091e6b7572be5b972fc994cde0c95dfa392466bdac0c184fe9060090b",
+      "revision": "b3116a27ecf042bb35ab7fc4d7f1a370a5b4397e",
+      "origin": "hf:xbill9/gemma-4-26B-A4B-it-qat-assistant-q4_0-exact-gguf@b3116a27ecf042bb35ab7fc4d7f1a370a5b4397e/gemma-4-26B-A4B-it-qat-assistant-q4_0-exact.gguf",
+      "host": "huggingface.co"
     },
     {
       "id": "llm-qwen4-35b-a3b",

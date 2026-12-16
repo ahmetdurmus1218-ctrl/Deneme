@@ -58,7 +58,47 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
         })
         // Qwen 3.5 / Gemma 4 chat templates read this switch (llama-server runs with --jinja).
         put("chat_template_kwargs", buildJsonObject { put("enable_thinking", config.thinking) })
+        // "Orta" thinks at most this much, then answers (D136); "Yüksek" sends nothing (no limit).
+        if (config.thinking && config.thinkBudget >= 0) put("reasoning_budget_tokens", config.thinkBudget)
     }.toString()
+
+    /**
+     * Has the server read [messages] now (D136, "ön okuma"), so the next question with the same start only reads
+     * what is new: measured on the pinned build, the first word came after 0.23 s instead of 1.09 s. One token
+     * is written and thrown away. [slot]: the slot to read into (for [slot] save), else the server's choice.
+     */
+    fun prime(messages: List<ChatMessage>, slot: Int? = null) {
+        val body = buildJsonObject {
+            put("stream", false)
+            put("cache_prompt", true)
+            put("max_tokens", 1)
+            put("temperature", 0.0)
+            slot?.let { put("id_slot", it) }
+            put("messages", buildJsonArray {
+                for (m in messages) add(buildJsonObject {
+                    put("role", when (m.role) { Role.SYSTEM -> "system"; Role.ASSISTANT -> "assistant"; Role.USER, Role.TOOL -> "user" })
+                    put("content", m.content)
+                })
+            })
+            put("chat_template_kwargs", buildJsonObject { put("enable_thinking", false) })
+        }.toString()
+        post("/v1/chat/completions", body, Duration.ofMinutes(5))
+    }
+
+    /** Saves or restores what slot [slot] has read ([action]: "save" / "restore") as [file] in the server's slot folder. */
+    fun slot(slot: Int, action: String, file: String) {
+        post("/slots/$slot?action=$action", buildJsonObject { put("filename", file) }.toString(), Duration.ofMinutes(2))
+    }
+
+    private fun post(path: String, body: String, timeout: Duration) {
+        val req = HttpRequest.newBuilder(URI.create("$baseUrl$path"))
+            .header("Content-Type", "application/json")
+            .timeout(timeout)
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        val resp = http.send(req, HttpResponse.BodyHandlers.ofString())
+        if (resp.statusCode() != 200) error("llama-server HTTP ${resp.statusCode()}: ${resp.body().take(200)}")
+    }
 
     /** Like [requestBody], with [jpeg] attached to the last user message (OpenAI image_url, base64 data URL). */
     fun requestBodyWithImage(messages: List<ChatMessage>, jpeg: ByteArray, config: GenerationConfig): String {
@@ -155,8 +195,17 @@ class LlamaServerEngine(
     val mmprojPath: String? = null,
     /** Settings → "Uzun belgeler için geniş bağlam": a larger KV budget, at some speed on an 8 GB card. */
     val wideContext: Boolean = false,
+    /** The brain's drafter file (Gemma 4 "assistant", D136), when installed: drafts words the brain only checks. */
+    val drafterPath: String? = null,
+    /** The brain file carries its own multi-token prediction heads (Qwen 3.5 9B MTP, D136). */
+    val mtp: Boolean = false,
+    /** The measured speeds, to drop the drafter where this card is not faster with it ([DraftChoice]). */
+    private val speeds: () -> io.github.ahmetdurmus1218.jarvis.core.llm.BrainSpeeds? = { null },
+    /** Unused this long, the brain leaves the card and memory (D136); the next question loads it again. */
+    private val idleMs: Long = IDLE_MS,
 ) : LlmEngine, VisionLlm, AutoCloseable {
     override val id: String = model.title.substringBefore(" (") + " · llama.cpp"
+    override val brainId: String get() = model.id
     val serverZipName: String get() = serverZip.name
     private val lock = Mutex()
     @Volatile private var process: Process? = null
@@ -189,6 +238,47 @@ class LlamaServerEngine(
 
     override fun contextTokens(): Int = started ?: planned
 
+    private val safeId = model.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    /**
+     * Set when this brain did not start with a speed-up (D136): it then starts without one from now on. The
+     * speed-ups change no answer (the brain checks every drafted word), so leaving them out is always safe.
+     */
+    private val plainFile = File(binDir, "hizlandirma-yok-$safeId.txt")
+
+    /** The speed-up the running server was started with. */
+    @Volatile private var runningSpeedup: Speedup = Speedup.None
+
+    override val speedVariant: String? get() = if (runningSpeedup != Speedup.None) io.github.ahmetdurmus1218.jarvis.core.llm.DraftChoice.VARIANT else null
+
+    /**
+     * The speed-up to start with (D136): the brain's own MTP heads, else its drafter file, else n-gram reuse; but
+     * only while it is not measured slower than running without it on this computer ([DraftChoice]).
+     */
+    internal fun speedup(): Speedup {
+        if (plainFile.exists()) return Speedup.None
+        val s = speeds()
+        if (!io.github.ahmetdurmus1218.jarvis.core.llm.DraftChoice.use(s?.plain(model.id), s?.drafted(model.id))) return Speedup.None
+        return when {
+            mtp -> Speedup.Mtp
+            drafterPath != null -> Speedup.Drafter(drafterPath)
+            else -> Speedup.Ngram
+        }
+    }
+
+    /** Where llama-server keeps the "already read" copy of Rick's instructions (D136); only those, no chat. */
+    private val slotDir = File(binDir, "on-okuma")
+
+    /** Requests running now; an idle brain is let go only when this is 0. */
+    private val busy = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var lastUse = System.currentTimeMillis()
+
+    /** True once this server run has restored the saved copy (or tried to). */
+    @Volatile private var restored = false
+
+    /** How the running server was started (window and cache type), for the saved copy's name. */
+    @Volatile private var startedKv: Kv? = null
+
     private fun serverExecutable(): File {
         val target = unpackOnce(serverZip, binDir)
         return target.walkTopDown().firstOrNull { it.isFile && (it.name == "llama-server.exe" || it.name == "llama-server") }
@@ -201,16 +291,27 @@ class LlamaServerEngine(
         val running = process
         client?.let { if (running != null && running.isAlive) return it }
         val exe = serverExecutable()
+        // One brain at a time (D136): the brain put aside must be fully gone from the card before this one loads.
+        awaitOldServers()
+        slotDir.mkdirs()
         // First the planned context with an 8-bit KV cache (needs flash attention); if this build or card
         // refuses that, the old setting: 16-bit cache, flash attention left to llama.cpp, a smaller window.
-        val attempts = listOf(Kv(planned, quantized = true), Kv((planned / 2).coerceAtLeast(FALLBACK_CTX), quantized = false))
+        // A speed-up that keeps the server from starting is left out on the next try, and from then on.
+        val wanted = speedup()
+        val attempts = listOf(
+            Kv(planned, quantized = true) to wanted,
+            Kv(planned, quantized = true) to Speedup.None,
+            Kv((planned / 2).coerceAtLeast(FALLBACK_CTX), quantized = false) to Speedup.None,
+        ).distinct()
         var lastError: Throwable? = null
-        for ((i, kv) in attempts.withIndex()) {
+        for ((i, attempt) in attempts.withIndex()) {
+            val (kv, speed) = attempt
             check(!closed) { ENGINE_CLOSED }
             val port = ServerSocket(0).use { it.localPort }
-            // The second try also leaves more room on the card: a start that died may have run out of it.
-            val margin = if (i == 0) marginMiB else maxOf(marginMiB, ROOMY_MARGIN_MIB)
-            val p = ProcessBuilder(serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin)).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
+            // The last try also leaves more room on the card: a start that died may have run out of it.
+            val margin = if (i < attempts.lastIndex || attempts.size == 1) marginMiB else maxOf(marginMiB, ROOMY_MARGIN_MIB)
+            val args = serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin, speed, slotDir.absolutePath)
+            val p = ProcessBuilder(args).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
             process = p
             val c = LlamaServerClient("http://127.0.0.1:$port")
             val ok = runCatching { waitHealthy(p, c) }.onFailure { lastError = it }.isSuccess
@@ -223,12 +324,20 @@ class LlamaServerEngine(
             }
             if (ok) {
                 started = kv.context
+                startedKv = kv
+                runningSpeedup = speed
+                if (wanted != Speedup.None && speed == Speedup.None) runCatching { plainFile.writeText("${wanted::class.simpleName}\n") }
                 client = c
+                restored = false
+                lastUse = System.currentTimeMillis()
+                restoreSaved(c, kv)
                 return@withLock c
             }
+            leaving += p
             p.descendants().forEach { it.destroy() }
             p.destroy()
             process = null
+            awaitOldServers()
         }
         throw lastError ?: IllegalStateException("llama-server başlamadı")
     }
@@ -249,6 +358,62 @@ class LlamaServerEngine(
         if (client == null && !closed) warmScope.launch { runCatching { ensureStarted() } }
     }
 
+    override fun preparing(): String? =
+        if (!closed && (client == null || process?.isAlive != true)) "Beyin belleğe yükleniyor…" else null
+
+    /** The saved copy's name: this brain, this window and cache type, these instructions. */
+    private fun slotFile(kv: Kv, system: String): String =
+        "$safeId-${kv.context}-${if (kv.quantized) "q8" else "f16"}-${sha(system).take(16)}.bin"
+
+    /** The newest saved copy for this brain and window, read into slot 0 so Rick's instructions are not read again. */
+    private fun restoreSaved(c: LlamaServerClient, kv: Kv) {
+        val prefix = "$safeId-${kv.context}-${if (kv.quantized) "q8" else "f16"}-"
+        val newest = slotDir.listFiles { f -> f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".bin") }?.maxByOrNull { it.lastModified() } ?: return
+        restored = runCatching { c.slot(0, "restore", newest.name) }.isSuccess
+    }
+
+    /**
+     * Reads Rick's instructions and the chat so far now (D136), while the user is still typing or speaking. The
+     * first time for these instructions, slot 0 reads them alone and keeps a copy on disk, so even after the brain
+     * was let go or Rick restarted, the instructions are not read again (measured: first word 7 s → 0.08 s).
+     */
+    override fun prime(system: String, history: List<ChatMessage>, config: GenerationConfig) {
+        if (closed) return
+        warmScope.launch {
+            runCatching {
+                val c = ensureStarted()
+                if (busy.get() > 0) return@runCatching
+                val kv = startedKv ?: return@runCatching
+                val file = File(slotDir, slotFile(kv, system))
+                if (!file.isFile) {
+                    c.prime(listOf(ChatMessage(Role.SYSTEM, system), ChatMessage(Role.USER, ".")), slot = 0)
+                    c.slot(0, "save", file.name)
+                    // Older copies of this brain and window (other instructions) are not needed any more.
+                    slotDir.listFiles { f -> f.isFile && f != file && f.name.startsWith(file.name.substringBeforeLast('-') + "-") && f.name.endsWith(".bin") }
+                        ?.forEach { it.delete() }
+                }
+                if (busy.get() > 0) return@runCatching
+                c.prime(listOf(ChatMessage(Role.SYSTEM, system)) + history + ChatMessage(Role.USER, "."))
+                lastUse = System.currentTimeMillis()
+            }
+        }
+    }
+
+    /** Lets the brain go now (D136: another brain was chosen, or it was not used for a while). */
+    override fun release() {
+        warmScope.launch { lock.withLock { if (busy.get() == 0) stopServer() } }
+    }
+
+    /** Unused for [idleMs], the brain leaves the card and the memory (D136); the next question loads it again. */
+    private val idleWatch = warmScope.launch {
+        while (!closed) {
+            kotlinx.coroutines.delay(IDLE_CHECK_MS)
+            if (process != null && busy.get() == 0 && System.currentTimeMillis() - lastUse > idleMs) {
+                lock.withLock { if (busy.get() == 0 && System.currentTimeMillis() - lastUse > idleMs) stopServer() }
+            }
+        }
+    }
+
     override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> =
         withCardRoom { it.stream(messages, config) }
 
@@ -262,6 +427,16 @@ class LlamaServerEngine(
      * more room left on the card and asks once more (D132). A second failure gets a plain Turkish message.
      */
     private fun withCardRoom(request: (LlamaServerClient) -> Flow<String>): Flow<String> = flow {
+        busy.incrementAndGet()
+        try {
+            withCardRoomOnce(request)
+        } finally {
+            busy.decrementAndGet()
+            lastUse = System.currentTimeMillis()
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.withCardRoomOnce(request: (LlamaServerClient) -> Flow<String>) {
         var sent = false
         try {
             request(ensureStarted()).collect { sent = true; emit(it) }
@@ -283,17 +458,22 @@ class LlamaServerEngine(
                 if (outOfCardMemory(e2)) throw IllegalStateException(CARD_FULL_MESSAGE, e2) else throw e2
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     /** For good: this engine starts no server any more (see [closed]). */
     override fun close() {
         closed = true
         stopServer()
+        idleWatch.cancel()
     }
 
-    /** Stops the running server; a later request starts it again (unless [close]d). */
+    /**
+     * Stops the running server; a later request starts it again (unless [close]d). The next server of any brain
+     * waits until this one has really exited ([awaitOldServers]), so two brains never share the card (D136).
+     */
     private fun stopServer() {
         process?.let { p ->
+            leaving += p
             p.descendants().forEach { it.destroy() }
             p.destroy()
         }
@@ -303,7 +483,49 @@ class LlamaServerEngine(
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.emitAll(f: Flow<String>) = f.collect { emit(it) }
 
+    /** How the server speeds up writing (D136). None of them changes an answer: the brain checks every drafted word. */
+    sealed interface Speedup {
+        data object None : Speedup
+        /** Words already used are offered again (measured on a processor with small brains: 0.9x–1.2x). */
+        data object Ngram : Speedup
+        /** The brain's own multi-token heads, in the same file. */
+        data object Mtp : Speedup
+        /** A small drafter file made for this brain (Gemma 4 "assistant"). */
+        data class Drafter(val path: String) : Speedup
+    }
+
     companion object {
+        /** Servers stopped but maybe not gone yet; the next start waits for them. */
+        private val leaving: MutableSet<Process> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        /** Waits until every stopped llama-server has exited (forcing it after [timeoutMs]), so its memory is free. */
+        fun awaitOldServers(timeoutMs: Long = 20_000) {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            for (p in leaving.toList()) {
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0 || !p.waitFor(left, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    p.descendants().forEach { it.destroyForcibly() }
+                    p.destroyForcibly()
+                    p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                leaving.remove(p)
+            }
+        }
+
+        /** A PC brain unused for 10 minutes leaves the memory (the user's wish, D136). */
+        const val IDLE_MS = 10 * 60_000L
+        private const val IDLE_CHECK_MS = 30_000L
+
+        fun speedupArgs(s: Speedup): List<String> = when (s) {
+            Speedup.None -> emptyList()
+            Speedup.Ngram -> listOf("--spec-type", "ngram-mod")
+            Speedup.Mtp -> listOf("--spec-type", "draft-mtp", "--spec-draft-n-max", "2")
+            is Speedup.Drafter -> listOf("-md", s.path, "--spec-type", "draft-mtp", "--spec-draft-n-max", "2")
+        }
+
+        private fun sha(text: String): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
         /**
          * llama-server's command line. No "-ngl": the pinned build (b12977, also b12063 before it) fits the layers into the free
          * video memory itself (--fit is on by default), while "-ngl 99" forced every layer onto an 8 GB card
@@ -314,13 +536,16 @@ class LlamaServerEngine(
         fun serverArgs(
             exe: String, modelPath: String, port: Int, mmprojPath: String?,
             kv: Kv = Kv(FALLBACK_CTX, quantized = false), marginMiB: Int = DEFAULT_MARGIN_MIB,
+            speedup: Speedup = Speedup.None, slotDir: String? = null,
         ): List<String> = listOf(
             exe, "-m", modelPath,
             "--host", "127.0.0.1", "--port", port.toString(),
             "-c", kv.context.toString(), "--jinja",
             "--fit-target", marginMiB.toString(),
         ) + (if (kv.quantized) listOf("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0") else emptyList()) +
-            (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList())
+            (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList()) +
+            speedupArgs(speedup) +
+            (slotDir?.let { listOf("--slot-save-path", it) } ?: emptyList())
 
         /** One way to start the server: the context in tokens and whether the KV cache is 8-bit. */
         data class Kv(val context: Int, val quantized: Boolean)

@@ -84,7 +84,7 @@ class LinkSync(
         learning()?.let { l ->
             l.lessonsSince(since).filter { "lesson:" + l.syncKey(it.question) !in echo }.forEach {
                 val answer = if (it.liked) it.answer.take(LIKED_ANSWER) else ""
-                changes += Change(it.at, it.question.length + answer.length + (it.correction?.length ?: 0), lesson = SyncLesson(it.question, answer, it.correction, it.at))
+                changes += Change(it.at, it.question.length + answer.length + (it.correction?.length ?: 0), lesson = SyncLesson(it.question, answer, it.correction, it.at, it.by))
             }
             l.notesSince(since + 1).filter { "read:" + l.syncKey(it.title) !in echo }
                 .forEach { changes += Change(it.at, it.title.length, read = it.title) }
@@ -154,7 +154,7 @@ class LinkSync(
         learning()?.let { l ->
             for (x in m.lessons) {
                 echo += "lesson:" + l.syncKey(x.question)
-                if (l.mergeLesson(x.question, x.answer, x.correction, x.at)) lessons++
+                if (l.mergeLesson(x.question, x.answer, x.correction, x.at, x.by)) lessons++
             }
             m.read.forEach { echo += "read:" + l.syncKey(it) }
             val before = l.wanted().size

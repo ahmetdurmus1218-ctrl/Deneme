@@ -10,6 +10,11 @@ data class GenerationConfig(
     val maxTokens: Int = 512,
     val thinking: Boolean = false,
     val temperature: Float = 0.6f,
+    /**
+     * At most this many thinking tokens before the answer starts (D136); -1: no limit. Measured on the pinned
+     * llama.cpp: unlimited thinking on a small sum used 1,500 tokens and gave no answer, 64 gave the right one.
+     */
+    val thinkBudget: Int = -1,
 )
 
 /** A local LLM backend (LiteRT-LM on Android, llama-server on Windows, or the mock). */
@@ -38,6 +43,15 @@ interface LlmEngine {
      * of this size by [io.github.ahmetdurmus1218.jarvis.core.knowledge.LongReader]; the safe default is small.
      */
     fun contextTokens(): Int = 4096
+
+    /** The locked brain this engine runs (its models.lock.json id), for the measured speeds (D136); null: none. */
+    val brainId: String? get() = null
+
+    /** A way of running the same brain that may change its speed ("yardimci": with its drafter file); null: plain. */
+    val speedVariant: String? get() = null
+
+    /** Lets go of the model's memory now (the brain was put aside, D136); the next question loads it again. */
+    fun release() {}
 }
 
 /** Removes a leading <think>…</think> block from a token stream (models that inline reasoning). */

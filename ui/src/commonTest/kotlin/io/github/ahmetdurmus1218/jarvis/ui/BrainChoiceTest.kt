@@ -1,0 +1,125 @@
+package io.github.ahmetdurmus1218.jarvis.ui
+
+import io.github.ahmetdurmus1218.jarvis.core.llm.SpeedSample
+import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel
+import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
+import io.github.ahmetdurmus1218.jarvis.core.models.Platform
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** D136: the brain picker, "Otomatik", the step up for hard questions and the way back down. */
+class BrainChoiceTest {
+    private class Files : AppFiles {
+        val m = mutableMapOf<String, String>()
+        override fun read(name: String) = m[name]
+        override fun write(name: String, text: String) { m[name] = text }
+        override fun append(name: String, line: String) { m[name] = m[name].orEmpty() + line + "\n" }
+    }
+
+    private var now = 1_000_000L
+
+    private fun choice(platform: Platform, installed: Set<String>, ram: Double, files: Files = Files()): Pair<BrainChoice, SettingsStore> {
+        val settings = SettingsStore(files)
+        return BrainChoice(ModelRegistry.bundled, platform, { it.id in installed }, { ram }, settings, files) { now } to settings
+    }
+
+    private val pcBrains = setOf("llm-qwen35-4b-q4km", "llm-qwen35-9b-q4km", "llm-gemma4-12b-qat")
+    private val phoneBrains = setOf("llm-gemma4-e2b-litertlm", "llm-gemma4-e4b-litertlm", "llm-gemma4-12b-litertlm")
+
+    @Test
+    fun automaticUsesTheUsualBrainAndTheLevelMovesIt() {
+        val (b, _) = choice(Platform.DESKTOP, pcBrains, 15.9)
+        assertTrue(b.auto)
+        assertEquals("llm-qwen35-9b-q4km", b.activeId(), "nothing measured: the brain Rick always used")
+        b.setLevel(ThinkLevel.HIGH)
+        assertEquals("llm-gemma4-12b-qat", b.activeId(), "Yüksek on Otomatik: the strongest")
+        b.setLevel(ThinkLevel.LOW)
+        assertEquals("llm-qwen35-4b-q4km", b.activeId(), "Düşük on Otomatik: the fastest")
+    }
+
+    @Test
+    fun aPickedBrainStaysWhateverTheLevel() {
+        val (b, settings) = choice(Platform.DESKTOP, pcBrains, 15.9)
+        b.pick("llm-gemma4-12b-qat")
+        assertFalse(b.auto)
+        for (l in ThinkLevel.entries) {
+            b.setLevel(l)
+            assertEquals("llm-gemma4-12b-qat", b.activeId(), "the 12B thinks at every level: $l")
+        }
+        assertNull(b.raiseForHardQuestion(), "no stepping up over the user's own pick")
+        b.pick(null)
+        assertNull(settings.state.value.llmId)
+    }
+
+    @Test
+    fun aHardQuestionStepsUpAndThreeQuietMinutesStepDown() {
+        val (b, _) = choice(Platform.DESKTOP, pcBrains, 15.9)
+        assertEquals("llm-gemma4-12b-qat", b.raiseForHardQuestion()?.id)
+        assertEquals("llm-gemma4-12b-qat", b.activeId())
+        now += BrainChoice.RAISED_IDLE_MS - 1_000
+        b.touch()
+        now += BrainChoice.RAISED_IDLE_MS - 1_000
+        assertFalse(b.raisedExpired(), "each question keeps it a while longer")
+        assertEquals("llm-gemma4-12b-qat", b.activeId())
+        now += 2_000
+        assertTrue(b.raisedExpired())
+        assertEquals("llm-qwen35-9b-q4km", b.activeId(), "back to the normal brain")
+        assertNull(b.raisedId.value)
+    }
+
+    @Test
+    fun aBrainMeasuredTooSlowToTalkIsNotSteppedUpTo() {
+        val (b, _) = choice(Platform.DESKTOP, pcBrains, 15.9)
+        repeat(3) { b.record(SpeedSample("llm-gemma4-12b-qat", null, 4000, 2.5, null)) }
+        assertNull(b.raiseForHardQuestion())
+        assertEquals("llm-qwen35-9b-q4km", b.activeId())
+    }
+
+    @Test
+    fun measuredSpeedsAreKeptAndShownInWords() {
+        val files = Files()
+        val (b, _) = choice(Platform.DESKTOP, pcBrains, 15.9, files)
+        val nine = b.allBrains().first { it.id == "llm-qwen35-9b-q4km" }
+        assertTrue(b.describe(nine).startsWith("hızı ölçülmedi"))
+        b.record(SpeedSample("llm-qwen35-9b-q4km", null, 600, 25.0, null))
+        assertFalse(b.describe(nine).startsWith("hızı ölçülmedi"))
+        val (again, _) = choice(Platform.DESKTOP, pcBrains, 15.9, files)
+        assertEquals(1, again.speeds.value["llm-qwen35-9b-q4km"]?.samples, "kept between starts")
+        val big = b.allBrains().first { it.id !in pcBrains }
+        assertEquals("kurulu değil · indir", b.describe(big))
+    }
+
+    @Test
+    fun thePhoneLadderAndThePcBrainAtHome() {
+        val (small, _) = choice(Platform.ANDROID, phoneBrains, 11.7)
+        assertEquals(listOf("llm-gemma4-e2b-litertlm", "llm-gemma4-e4b-litertlm"), small.rungs().map { it.id }, "12B needs 16 GB")
+        assertEquals("llm-gemma4-e4b-litertlm", small.activeId())
+        val (b, settings) = choice(Platform.ANDROID, phoneBrains, 15.6)
+        assertEquals(3, b.rungs().size)
+        assertEquals("llm-gemma4-12b-litertlm", b.raiseForHardQuestion()?.id)
+        // "Evde PC'nin beynini kullan" is on by default, and only counts while the link is up.
+        assertTrue(b.usesPcBrain(linkUp = true))
+        assertFalse(b.usesPcBrain(linkUp = false))
+        settings.update { it.copy(usePcBrain = false) }
+        assertFalse(b.usesPcBrain(linkUp = true))
+        b.pick(BrainChoice.PC_BRAIN)
+        assertTrue(b.usesPcBrain(linkUp = true))
+        assertTrue(b.auto, "the phone's own brain is still Rick's choice when the PC is away")
+        // The PC never sends its questions anywhere.
+        val (pc, _) = choice(Platform.DESKTOP, pcBrains, 15.9)
+        assertFalse(pc.usesPcBrain(linkUp = true))
+    }
+
+    @Test
+    fun theNightsStrongestBrainComesFirstThenThePickedOneReturns() {
+        val (b, _) = choice(Platform.DESKTOP, pcBrains, 15.9)
+        b.pick("llm-qwen35-4b-q4km")
+        b.forced = "llm-gemma4-12b-qat"
+        assertEquals("llm-gemma4-12b-qat", b.engineChoice())
+        b.forced = null
+        assertEquals("llm-qwen35-4b-q4km", b.engineChoice())
+    }
+}

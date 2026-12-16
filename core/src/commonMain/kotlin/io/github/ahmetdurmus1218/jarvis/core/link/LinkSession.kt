@@ -43,7 +43,7 @@ class LinkEndpoint(
         /** The other side cut the link. */
         data object Unpaired : Event
         /** (PC) The phone asked: run the model, then play [LinkEndpoint.answer]. */
-        data class Ask(val id: Int, val question: String) : Event
+        data class Ask(val id: Int, val question: String, val level: String? = null, val opening: String? = null) : Event
         /** (phone) The PC's answer. */
         data class Answer(val id: Int, val text: String, val detail: String?) : Event
         /** The other side has our message [msg] ([busy]: it is working on it). */
@@ -133,7 +133,7 @@ class LinkEndpoint(
             is LinkMessage.Got -> onGot(m)
             is LinkMessage.Ask -> if (role == LinkRole.PC) {
                 confirm()
-                Reply(Event.Ask(m.id, m.question), receipt(id, busy = true, wide = wide))
+                Reply(Event.Ask(m.id, m.question, m.level, m.opening), receipt(id, busy = true, wide = wide))
             } else Reply()
             is LinkMessage.Answer -> if (role == LinkRole.PHONE) Reply(Event.Answer(m.id, m.text, m.detail)) else Reply()
             is LinkMessage.Sync -> {
@@ -193,9 +193,9 @@ class LinkEndpoint(
     }
 
     /** (phone) Asks the PC's model; returns the question's id and the frames to play. */
-    fun ask(question: String, wide: Boolean = false): Pair<Int, Outgoing>? {
+    fun ask(question: String, wide: Boolean = false, level: String? = null, opening: String? = null): Pair<Int, Outgoing>? {
         val id = (state.state.nextMsg * 7 + question.length) and 0x7fff
-        return send(LinkMessage.Ask(id, question.take(if (wide) MAX_QUESTION_WIDE else MAX_QUESTION), myMood()), wide = wide)?.let { id to it }
+        return send(LinkMessage.Ask(id, question.take(if (wide) MAX_QUESTION_WIDE else MAX_QUESTION), myMood(), level, opening?.take(MAX_QUESTION)), wide = wide)?.let { id to it }
     }
 
     /**

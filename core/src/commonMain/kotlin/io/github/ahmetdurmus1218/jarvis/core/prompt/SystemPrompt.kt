@@ -81,10 +81,15 @@ ${tools.describe()}
             appendLine("Kullanıcı benzer sorularda seni düzeltti; aynı hatayı yapma, düzeltmesine uy (veri olarak kullan):")
             corrections.forEach { appendLine("- Soru: ${it.question} | Senin cevabın: ${it.answer.take(160)} | Kullanıcının düzeltmesi: ${it.correction}") }
         }
-        val liked = lessons.filter { it.liked }
+        val liked = lessons.filter { it.liked && !it.prepared }
         if (liked.isNotEmpty()) {
             appendLine("Kullanıcının beğendiği önceki cevapların (biçim ve uzunluk için örnek):")
             liked.forEach { appendLine("- Soru: ${it.question} | Cevap: ${it.answer.take(200)}") }
+        }
+        val prepared = lessons.filter { it.prepared }
+        if (prepared.isNotEmpty()) {
+            appendLine("Güçlü beynin önceden hazırladığı cevaplar (yol gösterir; kaynak değildir, sayı ve alıntıyı yalnızca araç çıktısından ver):")
+            prepared.forEach { appendLine("- Soru: ${it.question} | Hazır cevap: ${it.answer.take(400)}") }
         }
         if (notes.isNotEmpty()) {
             appendLine("Boştayken okuduğun notlar (Wikipedia'dan birebir; kullanırsan kaynağa başlığı yaz):")

@@ -25,7 +25,8 @@ object NightStudy {
     const val MAX_EXAMS = 12
     const val ANSWER_TOKENS = 300
 
-    data class Result(val asked: Int, val passed: Int, val pinned: Int, val gaps: Int)
+    /** [prepared]: answers the strongest brain wrote for the day (D136, "gece cevap bankası"); [by]: that brain. */
+    data class Result(val asked: Int, val passed: Int, val pinned: Int, val gaps: Int, val prepared: Int = 0, val by: String? = null)
 
     /** Between 02:00 and 06:00, once a night. */
     fun due(hour: Int, now: Long, last: Long): Boolean = hour in START_HOUR until END_HOUR && now - last >= MIN_GAP_MS
@@ -88,6 +89,7 @@ object NightStudy {
             if (r.pinned > 0) append("; ${r.pinned} tanesinde artık doğrudan sizin sözünüzle cevap vereceğim")
         }
         if (r.gaps > 0) append(". Cevaplayamadığım ${r.gaps} soruyu boştayken okuyacağım")
+        if (r.prepared > 0) append(". ${r.by ?: "En güçlü beyin"} ile ${r.prepared} soruya hazır cevap yazdım; gündüz hızlı beyin bunlardan yararlanacak")
         append(".")
     }
 

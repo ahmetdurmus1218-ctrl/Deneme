@@ -265,6 +265,50 @@ class LlamaServerTest {
         assertEquals(listOf("bin-llama"), registry.withRuntime(registry.group("llm-desktop-qwen4"), io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP).map { it.group }.filter { it == "bin-llama" })
         llm.close()
     }
+    @Test
+    fun drafterAndMtpBrainsAreFoundAndMeasured() {
+        val registry = ModelRegistry(
+            ModelLock(
+                schemaVersion = 1,
+                items = listOf(
+                    item("llm-gemma4-12b-qat", "llm", "llm-desktop-gemma12", "g12.gguf"),
+                    item("draft-gemma4-12b-assistant", "llm-draft", "llm-draft-12", "d12.gguf"),
+                    item("llm-qwen35-9b-mtp", "llm", "llm-desktop-qwen-mtp", "Qwen3.5-9B-MTP-Q4_K_M.gguf"),
+                    item(DesktopLlm.PREFERRED, "llm", "llm-desktop-qwen", "qwen.gguf"),
+                    item("bin-llama-server-vulkan", "binary", "bin-llama", "llama.zip"),
+                ),
+            ),
+        )
+        val installed = mutableSetOf("bin-llama-server-vulkan", "llm-gemma4-12b-qat", "llm-qwen35-9b-mtp", DesktopLlm.PREFERRED)
+        val bin = Files.createTempDirectory("bin").toFile()
+        var speeds = io.github.ahmetdurmus1218.jarvis.core.llm.BrainSpeeds()
+        val llm = DesktopLlm(FakeStorage(installed), bin)
+        // A drafter is a helper file, never a brain of its own.
+        assertTrue(llm.installedBrains(registry).none { it.kind == "llm-draft" })
+        // "Otomatik" picks what Rick chose; a user's pick still wins.
+        assertEquals("llm-gemma4-12b-qat", (llm.pick(registry, null, autoId = "llm-gemma4-12b-qat") as LlamaServerEngine).model.id)
+        assertEquals(DesktopLlm.PREFERRED, (llm.pick(registry, DesktopLlm.PREFERRED, autoId = "llm-gemma4-12b-qat") as LlamaServerEngine).model.id)
+        // Without its drafter file the 12B tries n-gram reuse; with it, the drafter.
+        val g = llm.pick(registry, null, speeds = { speeds }, autoId = "llm-gemma4-12b-qat") as LlamaServerEngine
+        assertEquals(LlamaServerEngine.Speedup.Ngram, g.speedup())
+        installed += "draft-gemma4-12b-assistant"
+        val gd = llm.pick(registry, null, speeds = { speeds }, autoId = "llm-gemma4-12b-qat") as LlamaServerEngine
+        assertNotSame(g, gd, "a new drafter file restarts the brain")
+        assertEquals(LlamaServerEngine.Speedup.Drafter("/models/d12.gguf"), gd.speedup())
+        // Measured slower with the drafter than without: it runs without.
+        repeat(5) {
+            speeds = speeds.with(io.github.ahmetdurmus1218.jarvis.core.llm.SpeedSample("llm-gemma4-12b-qat", "yardimci", 300, 8.0, null), 1)
+            speeds = speeds.with(io.github.ahmetdurmus1218.jarvis.core.llm.SpeedSample("llm-gemma4-12b-qat", null, 300, 12.0, null), 1)
+        }
+        assertEquals(LlamaServerEngine.Speedup.None, gd.speedup())
+        val q = llm.pick(registry, "llm-qwen35-9b-mtp", speeds = { speeds }) as LlamaServerEngine
+        assertEquals(LlamaServerEngine.Speedup.Mtp, q.speedup())
+        // A speed-up that once failed to start is not tried again on this PC.
+        File(bin, "hizlandirma-yok-llm-qwen35-9b-mtp.txt").writeText("Mtp")
+        assertEquals(LlamaServerEngine.Speedup.None, q.speedup())
+        llm.close()
+        bin.deleteRecursively()
+    }
 }
 
 class LlamaServerArgsTest {
@@ -353,4 +397,60 @@ class DesktopModelPairsTest {
         kotlin.test.assertTrue(Regex("""^llama-b\d+-bin-win-vulkan-x64\.zip$""").matches(server.fileName), server.fileName)
         assertEquals(server.revision, server.fileName.removePrefix("llama-").substringBefore("-bin"))
     }
+
+    @Test
+    fun speedUpsAndTheSavedCopyGoOnTheCommandLine() {
+        val plain = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null)
+        assertFalse("--spec-type" in plain)
+        assertFalse("--slot-save-path" in plain)
+        val ngram = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null, speedup = LlamaServerEngine.Speedup.Ngram, slotDir = "/s")
+        assertEquals("ngram-mod", ngram[ngram.indexOf("--spec-type") + 1])
+        assertEquals("/s", ngram[ngram.indexOf("--slot-save-path") + 1])
+        val mtp = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null, speedup = LlamaServerEngine.Speedup.Mtp)
+        assertEquals("draft-mtp", mtp[mtp.indexOf("--spec-type") + 1])
+        assertFalse("-md" in mtp)
+        val drafter = LlamaServerEngine.serverArgs("x", "m.gguf", 1, "p.gguf", speedup = LlamaServerEngine.Speedup.Drafter("d.gguf"))
+        assertEquals("d.gguf", drafter[drafter.indexOf("-md") + 1])
+        assertEquals("p.gguf", drafter[drafter.indexOf("--mmproj") + 1], "pictures still work with a drafter")
+    }
+
+    @Test
+    fun thinkingIsCappedOnMediumAndFreeOnHigh() {
+        val c = LlamaServerClient("http://127.0.0.1:1")
+        val msgs = listOf(ChatMessage(Role.USER, "neden"))
+        val mid = Json.parseToJsonElement(c.requestBody(msgs, GenerationConfig(thinking = true, thinkBudget = 1024))).jsonObject
+        assertEquals("1024", mid["reasoning_budget_tokens"]?.jsonPrimitive?.content)
+        val high = Json.parseToJsonElement(c.requestBody(msgs, GenerationConfig(thinking = true, thinkBudget = -1))).jsonObject
+        assertNull(high["reasoning_budget_tokens"])
+        val off = Json.parseToJsonElement(c.requestBody(msgs, GenerationConfig(thinking = false, thinkBudget = 1024))).jsonObject
+        assertNull(off["reasoning_budget_tokens"])
+    }
+
+    @Test
+    fun preReadingAndTheSavedCopyTalkToTheServer() {
+        val seen = mutableListOf<Pair<String, String>>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            seen += (ex.requestURI.toString() to ex.requestBody.readBytes().decodeToString())
+            val ok = "{}".toByteArray()
+            ex.sendResponseHeaders(200, ok.size.toLong())
+            ex.responseBody.use { it.write(ok) }
+        }
+        server.start()
+        try {
+            val c = LlamaServerClient("http://127.0.0.1:${server.address.port}")
+            c.prime(listOf(ChatMessage(Role.SYSTEM, "talimat")), slot = 0)
+            c.slot(0, "save", "a.bin")
+            val prime = Json.parseToJsonElement(seen[0].second).jsonObject
+            assertEquals("/v1/chat/completions", seen[0].first)
+            assertEquals("1", prime["max_tokens"]?.jsonPrimitive?.content)
+            assertEquals("0", prime["id_slot"]?.jsonPrimitive?.content)
+            assertFalse(prime["chat_template_kwargs"]!!.jsonObject["enable_thinking"]!!.jsonPrimitive.boolean)
+            assertEquals("/slots/0?action=save", seen[1].first)
+            assertTrue("a.bin" in seen[1].second)
+        } finally {
+            server.stop(0)
+        }
+    }
+
 }

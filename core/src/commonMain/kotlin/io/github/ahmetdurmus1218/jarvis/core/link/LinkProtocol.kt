@@ -13,7 +13,14 @@ data class SyncTodo(val text: String, val done: Boolean, val changedAt: Long)
 
 /** A lesson the user taught one device ("hayır, doğrusu …" or 👍), for the other (D59). */
 @Serializable
-data class SyncLesson(val question: String, val answer: String, val correction: String? = null, val at: Long)
+data class SyncLesson(
+    val question: String,
+    val answer: String,
+    val correction: String? = null,
+    val at: Long,
+    /** A prepared answer (D136): which brain wrote it at night; null for the user's own corrections and likes. */
+    val by: String? = null,
+)
 
 /** What the phone and the PC say to each other (D58). Always sealed with the pair's key. */
 @Serializable
@@ -28,7 +35,15 @@ sealed class LinkMessage {
 
     /** The phone asks the PC's model. */
     @Serializable @SerialName("ask")
-    data class Ask(val id: Int, val question: String, val mood: String? = null) : LinkMessage()
+    data class Ask(
+        val id: Int,
+        val question: String,
+        val mood: String? = null,
+        /** The phone's thinking level (D136: "Düşük" / "Orta" / "Yüksek"), so the PC thinks as much; null: the PC's own. */
+        val level: String? = null,
+        /** The first sentence the phone already said (D136, relay): the PC goes on from it. */
+        val opening: String? = null,
+    ) : LinkMessage()
 
     /** The PC's answer to [Ask] [id]. */
     @Serializable @SerialName("answer")

@@ -181,6 +181,20 @@ Hepsi sıkıştırılmış (4 bit ya da 2 bit) dosyalardır; boyutlar diskte kap
 
 Resim gören PC modellerinin küçük bir "görme eklentisi" (0,2–1,2 GB) vardır; resim sormayacaksanız indirmeniz gerekmez.
 
+İsteğe bağlı hızlandırıcılar (1.26): Qwen 3.5 9B'nin **MTP'li** sürümü (5,9 GB, ayrı dosya; eski Qwen 9B silinmez) ve
+Gemma 4 12B / 26B için küçük **yardımcı dosyalar** (~250 MB). Cevabı değiştirmezler; Rick sizin PC'nizde hızlandırıp
+hızlandırmadıklarını kendisi ölçer, yavaşlatıyorsa kullanmaz.
+
+**Beyin ve düşünme seçici (1.26):** Sohbette mesaj kutusunun altında iki düğme var:
+- **🧠 Otomatik ▾** — kurulu beyinleriniz adıyla, hızıyla ve gücüyle listelenir. Birini seçerseniz siz değiştirene
+  kadar o cevaplar. "Otomatik"te Rick bu cihazda ölçtüğü normal beyni kullanır, zor soruda bir üstüne geçer ve
+  3 dakika soru gelmezse geri döner. Kurulu olmayanlar gri görünür. Telefonda "PC'nin beyni" de vardır.
+- **Düşünme: Orta ▾** — Düşük (düşünmeden, hızlı), Orta (önerilen), Yüksek (her soruda uzun düşünür, daha yavaş).
+  Her beyin üç seviyede de çalışır.
+- Sesle de olur: "üst beyne geç", "alt beyne geç", "Gemma 12B'ye geç", "normal beyne dön", "düşünmeyi yüksek yap",
+  "kendini zorla" (son soruyu daha çok düşünerek yeniden cevaplar).
+- Aynı anda tek beyin bellekte durur. PC'de beyin 10 dakika kullanılmazsa bellekten çıkar.
+
 ## 4a. Modelleri bilgisayardan telefona taşımak (Kapı kurmadan)
 
 1. Bilgisayarda Rick'i kurun ve Modeller ekranından telefon için olan dosyaları indirin

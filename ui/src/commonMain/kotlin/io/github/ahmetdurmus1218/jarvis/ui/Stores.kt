@@ -11,8 +11,15 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class Settings(
-    /** Locked LLM item id chosen by the user; null = recommended. */
+    /**
+     * The brain picked by name (under the message box or in Settings, D136); null = "Otomatik" (Rick chooses);
+     * "pc" = "PC'nin beyni" (phone: the questions go to the PC while the hotspot link is up).
+     */
     val llmId: String? = null,
+    /** "Düşünme" under the message box (D136): LOW / MEDIUM / HIGH. */
+    val thinkLevel: String = "MEDIUM",
+    /** Phone, "Otomatik": at home, with the hotspot link up, the PC's brain answers (D136). */
+    val usePcBrain: Boolean = true,
     val voiceEnabled: Boolean = true,
     /** Hands-free: after answering a spoken question, Rick listens again by itself. */
     val conversationMode: Boolean = false,

@@ -2815,3 +2815,68 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   onaydan sonra dinleme; ekran görüntüleri 34-35). Bu test bir eksik buldu: hoparlörü ya da mikrofonu
   olmayan cihazda bağlantı ekranı erkenden çıkıyor, eşleşmiş hotspot bağlantısının durumunu göstermiyordu;
   artık gösteriyor ve "hotspot ile yine çalışır" diyor.
+
+## D136 — Beyin merdiveni, seçiciler, düşünme seviyesi ve hız yöntemleri (v1.26.0)
+- Kullanıcı (2026-12-16): "üst ve alt beyinlere geçiş sağlansın ama bir sürü var, nasıl seçilecek bilmiyorum; bellek
+  dolu kalmasın, boşalabilsin"; "en iyi beyni en hızlı çalıştırmak için iyice düşün, çözüm üret"; "yapay zekalar gibi
+  altta beyin adları, düşük / orta / yüksek düşünme, varsayılan orta"; "beyinler isimleriyle eklenmeli ki görebileyim,
+  kendi zevkime göre değiştirebileyim"; "12B'nin de düşük orta yüksek ayarı var mı"; "hepsini tek sürümde ver,
+  hiçbir şeyi bozmadan; beyinleri tekrar indirmek gerekmesin". 1.25.0 doğrulanmadan 1.26.0'a geçildi (kullanıcı isteği).
+- Merdiven (`BrainLadder`): kurulu ve belleğe sığan beyinler güç sırasıyla. PC: Qwen 3.5 4B → Gemma 4 E4B → Qwen 3.5 9B
+  (→ MTP'li Qwen 3.5 9B) → Gemma 4 12B → Gemma 4 26B → Qwen4 35B. Telefon: E2B → E4B → 12B (12B 16 GB RAM ister).
+- Seçiciler (mesaj kutusunun altında, `BrainBar`): "🧠 Otomatik · <beyin>" ve "Düşünme: Düşük / Orta / Yüksek".
+  - Beyin listesinde kurulu beyinler adıyla, ölçülen hızı ve gücüyle; kurulu olmayanlar gri ("kurulu değil · indir");
+    telefonda "PC'nin beyni". Elle seçilen beyin kullanıcı değiştirene kadar kalır; otomatik geçiş araya girmez.
+  - Düşünme seviyesi beyinden bağımsızdır: her beyin (12B dahil) üç seviyede de çalışır (`ThinkPlan`).
+    Düşük = düşünmeden, en fazla 1024 kelime parçası, iç meclis yok. Orta = bugünkü plan, düşünme en fazla 1024 parça
+    (sonra cevap vermek zorunda). Yüksek = her soruda düşünür, sınırsız, en az 3072 parça, kendini kontrol eder.
+  - "Otomatik"te seviye beyni de seçer: Düşük → ölçülen en hızlı beyin, Orta → "normal" beyin, Yüksek → en güçlü.
+  - Sesli komutlar seçicileri değiştirir: "üst beyne geç", "en güçlü beyne geç", "alt beyne geç", "normal beyne dön",
+    "Gemma 12B'ye geç", "PC'nin beynini kullan", "düşünmeyi yüksek yap", "kendini zorla" (son soru yeniden, Yüksek
+    düşünmeyle; Otomatik'te bir üst beyinle). Kurulu olmayan beyin seçilmez, nereden indirileceği söylenir.
+- Kendini ölçen merdiven: her cevapta ilk kelime süresi ve saniyedeki parça sayısı ölçülür (düşünme kapalıyken,
+  en az 8 parça; ilk yüklemede yükleme süresi), `brain-speeds.json`'da yalnız hızlar tutulur (kişisel bilgi yok).
+  "Normal beyin" = ilk kelimesi 1,5 sn içinde gelen ve konuşma hızından (6 parça/sn) hızlı yazan en güçlü beyin;
+  hiç ölçülmemişse bugüne kadar kullanılan beyin (PC: Qwen 3.5 9B; telefon: 12 GB+ RAM'de E4B, yoksa E2B).
+- Zor soruda bir üst beyin (yalnız Otomatik'te, Düşük'te değil): konuşma hızından yavaş ölçülen beyne çıkılmaz. Soru
+  yazılırken ya da söylenirken zor görünmeye başlayınca (16+ harf) üst beyin arkada yüklenmeye başlar. Güçlü beyin
+  3 dakika soru gelmezse bırakılır, normal beyne dönülür (20 sn'de bir bakılır, Rick meşgulken değil).
+- Tek beyin yüklü: PC'de yeni llama-server, eskisi tamamen çıkana kadar bekler (20 sn, sonra zorla kapatılır);
+  telefonda LiteRT-LM eskisini kapatır. PC'de beyin 10 dakika boşta kalınca llama-server kapanır (bellek boşalır),
+  sonraki soruda yeniden açılır. b12977'de `--sleep-idle-seconds` yerine kendi saatimiz: hem kapanma hem saklı kopya
+  aynı yerde yönetiliyor.
+- Hız yöntemleri — önce burada ölçüldü (llama.cpp b12977, işlemci, Qwen 3.5 0.8B ve Gemma 4 E2B; farklı sorular, her
+  biri bir kez; aynı soruyu tekrar sormak n-gram havuzunu doldurup yanıltıcı "2,5 kat" verdi, o sonuç atıldı):
+  - Ön okuma (yazmaya / konuşmaya başlayınca talimat + geçmiş önceden okunur): ilk kelime 1,09 sn → 0,23 sn. Eklendi.
+    Yazılan metnin kendisi önceden okunamaz: saat ve hafıza kullanıcı mesajından önce gelir (PromptLayout).
+  - Saklı kopya (`--slot-save-path`, talimatların okunmuş hali diskte; yalnız sabit talimatlar, sohbet yok):
+    yeniden açılışta 7,0 sn → 0,08 sn (2.804 parça için 135 MB). Eklendi. Talimat değişince eski kopya silinir.
+  - Düşünme sınırı (`reasoning_budget_tokens`): sınırsız düşünme 50 sn sürüp boş cevap verdi, 64 sınırla doğru cevap
+    3,6 sn. Orta'da 1024 sınır eklendi.
+  - n-gram tahmini (`--spec-type ngram-mod`): 0,9–1,2 kat. MTP (Qwen 0.8B MTP): 0,6–1,1 kat. Gemma E2B yardımcı
+    tahminci: 0,8–1,2 kat. Sonuç makineye ve beyne göre değişiyor; bu yüzden **kullanıcının PC'sinde kendisi ölçülür**
+    (`DraftChoice`): bir beyin önce 5 cevap hızlandırmayla, sonraki yüklemede 5 cevap hızlandırmasız ölçülür, hızlı
+    olan kalır. Hızlandırmayla başlatma başarısız olursa `hizlandirma-yok-<id>.txt` yazılır ve bir daha denenmez.
+    Hızlandırma cevabı değiştirmez (aynı beyin doğrular), yalnız hızı etkiler. Görme eklentisi ile birlikte çalışır.
+  - Bayrak cevabı: telefon PC'nin beynini kullanırken, telefonun beyni zaten yüklüyse ilk cümleyi hemen söyler
+    (4 sn içinde, sayı ve JSON içermeyen tek cümle), PC o cümleden devam eder. **PC'nin kendi içinde** iki beyinle bayrak
+    yapılmadı: "tek beyin yüklü" kuralıyla çelişiyor ve işlemcide ikinci beynin okuması asıl beyni yavaşlatıyor.
+- Yeni isteğe bağlı dosyalar (kilit dosyasına yalnız **eklendi**; mevcut öğelerin kimliği, dosya adı ve özeti değişmedi,
+  indirilmiş beyinler yeniden indirilmez): `llm-qwen35-9b-mtp` (unsloth, MTP'li Qwen 3.5 9B, ayrı dosya adı
+  `Qwen3.5-9B-MTP-Q4_K_M.gguf` — ilk denemede adı mevcut Qwen 9B dosyasıyla çakışıyordu, şema kontrolü yakaladı,
+  düzeltildi), `draft-gemma4-12b-assistant` ve `draft-gemma4-26b-assistant` (~250 MB, yeni tür `llm-draft`; beyin
+  listesinde görünmez, yalnız ilgili beyni hızlandırır). Hepsi GGUF (veri biçimi), revizyon ve SHA-256 sabit.
+- Telefon evde: "Evde PC'nin beynini kullan" (varsayılan açık, Otomatik'te geçerli) ya da listeden "PC'nin beyni":
+  hotspot bağlantısı varken sorular PC'ye gider, düşünme seviyesi de gider; 2 dk cevap gelmezse telefonun kendi beyni
+  cevaplar. Bağlantı yokken her zaman telefonun beyni. Eski sürümler yeni alanları yok sayar (uyumlu).
+- Gece cevap bankası: "Gece kendini sına" açıksa (PC, 02–06, varsayılan kapalı) sınavdan sonra en güçlü kurulu beyin,
+  Yüksek düşünmeyle, cevaplayamadığı ve son sorulan sorulara en fazla 8 cevap hazırlar. Defterde "önceden hazırladı:
+  <beyin>" diye saklanır (şifreli), eşitleme ile telefona gider. Bunlar **kaynak sayılmaz** (§5.4 sayı/alıntı doğrulaması
+  bozulmasın): talimatta yalnız yol gösterici olarak, ayrı bölümde durur; kullanıcının kendi düzeltmesinin yerine asla
+  geçmez. "Bu bilgi kütüphanemde yok" cevapları saklanmaz.
+- Riskler: hiçbiri gerçek telefon ya da PC'de denenmedi; ölçümler bu ortamda küçük beyinlerle. Yardımcı tahminci
+  dosyalarının (xbill9) gerçek kartta hızlandırıp hızlandırmadığı bilinmiyor — bu yüzden kendini ölçme var.
+- Testler: `BrainsTest`, `BrainSpeedTest` (düşünme seviyeleri, ölçerek seçim, hız kayıtları, bayrak cümlesi, hazır
+  cevapların kullanıcı düzeltmesini ezmemesi, bağlantı alanları), `BrainChoiceTest`, `JarvisControllerTest.
+  brainsAndThinkingChangeByVoice`, `LlamaServerTest` (komut satırı, düşünme sınırı, ön okuma ve saklı kopya
+  istekleri, yardımcı/MTP seçimi ve ölçümle bırakılması).

@@ -75,7 +75,9 @@ fun LearningSection(learning: Learning, settings: SettingsStore, study: (suspend
         Text(
             "Açıksa ${AssistantName.SHORT} gece 02:00–06:00 arasında, bilgisayar açık ve boştayken, düzelttiğiniz soruları kendine yeniden " +
                 "sorar. Hâlâ yanlış bilirse o soruyu bundan sonra doğrudan sizin sözünüzle cevaplar. Kayıtlı sohbetlerde " +
-                "cevaplayamadığı soruları da boştayken okumak için sıraya koyar. Modelin kendisi eğitilmez (bu bilgisayarda " +
+                "cevaplayamadığı soruları da boştayken okumak için sıraya koyar. Ayrıca en güçlü kurulu beyinle son sorularınıza en fazla 8 cevabı " +
+                "önceden hazırlar (\"gece cevap bankası\"); bunlar şifreli saklanır, telefonla da paylaşılır, kaynak sayılmaz ve " +
+                "kullanıldığında \"Önceden hazırladı\" diye etiketlenir. Modelin kendisi eğitilmez (bu bilgisayarda " +
                 "güvenilir ve mümkün değil); hepsi cihazda kalır. Varsayılan kapalı.",
             color = JarvisColors.TextDim, fontSize = 12.sp,
         )

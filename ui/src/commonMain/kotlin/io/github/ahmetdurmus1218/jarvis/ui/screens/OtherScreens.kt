@@ -325,7 +325,7 @@ fun SettingsScreen(
         if (page.shows(SettingsPage.BRAIN)) {
             Text("Model", fontWeight = FontWeight.SemiBold)
             val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" }
-            Text("Kurulu modellerden biri seçilmezse cihaza uygun olan kendiliğinden kullanılır. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)
+            Text("Hiçbiri seçilmezse \"Otomatik\": ${io.github.ahmetdurmus1218.jarvis.core.AssistantName.SHORT} bu cihazda ölçtüğü normal beyni kullanır, zor soruda bir üst beyne geçer ve 3 dakika boşta kalınca geri iner. Aynı seçim sohbetteki mesaj kutusunun altındaki 🧠 düğmesindedir. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)
             llms.forEach { m ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -338,6 +338,9 @@ fun SettingsScreen(
                     }
                     Switch(checked = s.llmId == m.id, onCheckedChange = { on -> settings.update { it.copy(llmId = if (on) m.id else null) } })
                 }
+            }
+            if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) {
+                Toggle("Evde PC'nin beynini kullan (telefon PC'ye bağlıyken soruları PC cevaplar; bağlı değilken telefonun beyni)", s.usePcBrain) { v -> settings.update { it.copy(usePcBrain = v) } }
             }
             Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap; telefonda çok daha uzun sürer)", io.github.ahmetdurmus1218.jarvis.ui.councilDefault(s.council, bridge.platform)) { v -> settings.update { it.copy(council = v) } }
             Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }

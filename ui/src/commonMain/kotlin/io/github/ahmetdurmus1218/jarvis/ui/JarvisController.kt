@@ -94,6 +94,10 @@ class JarvisController(
     private val nightStudy: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.Result?)? = null,
     /** The owner's learned voice (D118). */
     val ownerVoices: OwnerVoiceStore = OwnerVoiceStore(bridge.files),
+    /** Which brain answers (D136); null: the platform's own choice only (tests). */
+    val brains: BrainChoice? = null,
+    /** The app's engine, to let a put-aside brain go (D136). */
+    private val engine: io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector? = null,
 ) {
     private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
     /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
@@ -283,6 +287,24 @@ class JarvisController(
     var lanLink: (() -> LinkHub)? = null
 
     fun addLinkAnswer(question: String, text: String, detail: String?, from: String, speak: Boolean = true) {
+        // The PC's brain answering a question of this chat (D136): the answer goes into that question's turn,
+        // after the phone's own first sentence (relay).
+        pcWaiting.remove(question)?.let { waiting ->
+            if (_turns.value.none { it.id == waiting }) return@let
+            val scene = io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(text))
+            updateTurn(waiting) {
+                it.copy(
+                    scenes = it.scenes + scene, detay = detail, done = true, learnable = false,
+                    kaynaklar = listOf(io.github.ahmetdurmus1218.jarvis.core.scene.Kaynak("$from'nin beyni", "arac", "hotspot")),
+                )
+            }
+            if (currentTurnId == waiting) {
+                askJob?.cancel()
+                if (_mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+                if (speak) say(text)
+            }
+            return
+        }
         val id = nextId++
         val scene = io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(
             io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(text, io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel(io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip.BASLIK, baslik = "$from cevapladı")),
@@ -397,6 +419,24 @@ class JarvisController(
         if (chats != null) scope.launch { _turns.collect { keep(it) } }
         // Notes of the saved chats (D116), read off the main thread so the first question does not wait.
         if (chats != null) scope.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { chats.memos() } }
+        // The strong brain Rick stepped up to goes after 3 minutes without questions (D136): back to the normal one,
+        // and the strong one leaves the memory.
+        // A stepped-up brain (D136) is let go after 3 minutes without questions; nothing runs while none is raised.
+        brains?.let { b ->
+            scope.launch {
+                b.raisedId.collectLatest { id ->
+                    if (id == null) return@collectLatest
+                    while (true) {
+                        delay(RAISED_CHECK_MS)
+                        if (b.raisedExpired() && _mode.value == CoreMode.IDLE) {
+                            b.drop()
+                            switchBrainNow()
+                            break
+                        }
+                    }
+                }
+            }
+        }
         // Never stuck: an answer that takes far too long, or a microphone left open, is ended by itself.
         scope.launch {
             _mode.collectLatest { m ->
@@ -1563,6 +1603,22 @@ class JarvisController(
             )
             return
         }
+        // "üst beyne geç", "düşünmeyi yüksek yap", "kendini zorla" (D136): the pickers change, nothing is asked.
+        if (brainCommand(clean)) return
+        startAsk(clean, clean)
+    }
+
+    /** The last question a brain answered, for "kendini zorla" (D136). */
+    private var lastAsked: String? = null
+
+    /**
+     * Asks a brain: [shown] is what the chat shows the user said, [question] what the brain is asked. [boost]:
+     * "kendini zorla" (thinking as on "Yüksek"). In "Otomatik" a hard question steps one rung up first (D136); on the
+     * phone at home with the hotspot link up, the PC's brain answers (D136).
+     */
+    private fun startAsk(shown: String, question: String, boost: Boolean = false, viaPc: Boolean = true) {
+        val clean = question
+        lastAsked = question
         stopSpeaking()
         askJob?.cancel()
         factJob?.cancel()
@@ -1574,8 +1630,10 @@ class JarvisController(
         asks++
         val recall = pastChats(clean)
         val history = history()
-        _turns.value = _turns.value + Turn(id, clean)
+        _turns.value = _turns.value + Turn(id, shown)
         _mode.value = CoreMode.THINKING
+        if (viaPc && askPc(id, clean, boost)) return
+        if (!boost) raiseIfHard(id, clean)
         askJob = scope.launch {
             // "Beyin belleğe yükleniyor…" instead of a silent spinning core while the model is not ready yet (D129).
             val watch = launch {
@@ -1585,7 +1643,8 @@ class JarvisController(
                 }
             }
             try {
-                assistant.ask(clean, history, recall).collect { ev -> watch.cancel(); _preparing.value = null; handle(id, ev) }
+                assistant.ask(clean, history, recall, boost).collect { ev -> watch.cancel(); _preparing.value = null; handle(id, ev) }
+                brains?.touch()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1597,6 +1656,142 @@ class JarvisController(
                 if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
             }
         }
+    }
+
+
+    /**
+     * "üst beyne geç", "Gemma'ya geç", "düşünmeyi yüksek yap", "normal beyne dön", "kendini zorla" (D136). The pickers
+     * under the message box change with them; a picked brain stays until the user changes it. True when handled.
+     */
+    private fun brainCommand(text: String): Boolean {
+        val b = brains ?: return false
+        val cmd = io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.parse(text) ?: return false
+        val ladder = io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder
+        val rungs = b.rungs()
+        val current = rungs.firstOrNull { it.id == b.activeId() }
+        fun name(i: io.github.ahmetdurmus1218.jarvis.core.models.LockedItem) = ladder.shortName(i)
+        val reply: String = when (cmd) {
+            io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Retry -> { retry(text); return true }
+            io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Up -> ladder.up(rungs, current)?.let {
+                b.pick(it.id); "${name(it)} beynine geçtim. Siz değiştirene kadar bu beyin cevaplar."
+            } ?: "Bundan daha güçlü kurulu bir beyin yok. Modeller ekranından indirebilirsiniz."
+            io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Top -> ladder.top(rungs)?.let {
+                b.pick(it.id); "En güçlü beyne, ${name(it)} beynine geçtim."
+            } ?: "Kurulu bir beyin yok. Modeller ekranından indirebilirsiniz."
+            io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Down -> ladder.down(rungs, current)?.let {
+                b.pick(it.id); "${name(it)} beynine geçtim; daha hızlı cevaplar."
+            } ?: "Bundan daha hafif kurulu bir beyin yok."
+            io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Auto -> {
+                b.pick(null)
+                "Beyni yeniden ben seçiyorum (Otomatik): bu cihazda ölçtüğüm normal beyin cevaplar, zor sorularda bir üstü."
+            }
+            is io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Think -> {
+                b.setLevel(cmd.level)
+                "Düşünme: ${cmd.level.label}." + when (cmd.level) {
+                    io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.HIGH -> " Daha uzun düşünüp daha dikkatli cevaplayacağım."
+                    io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.LOW -> " Kısa ve hızlı cevaplayacağım."
+                    else -> ""
+                }
+            }
+            is io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Pick -> when {
+                cmd.pc && cmd.words.isEmpty() && phone -> {
+                    b.pick(BrainChoice.PC_BRAIN)
+                    "Bundan sonra evdeyken soruları PC'nin beyni cevaplar; hotspot bağlantısı yokken telefonun kendi beyni."
+                }
+                cmd.pc && cmd.words.isEmpty() -> "Ben zaten bilgisayardaki Rick'im."
+                else -> io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.find(cmd.words, rungs)?.let {
+                    b.pick(it.id); "${name(it)} beynine geçtim. Siz değiştirene kadar bu beyin cevaplar."
+                } ?: io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.find(cmd.words, b.allBrains())?.let {
+                    "${name(it)} bu cihazda kurulu değil. Modeller ekranından indirebilirsiniz."
+                } ?: return false
+            }
+        }
+        val id = nextId++
+        _turns.value = _turns.value + Turn(id, text, scenes = listOf(VerifiedScene(Sahne(reply))), done = true, learnable = false)
+        say(reply)
+        // One brain at a time: the one put aside leaves the memory now, the new one loads with the next question.
+        if (cmd !is io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommand.Think) switchBrainNow()
+        return true
+    }
+
+    /** Makes the platform pick again now, so a brain put aside is closed at once (D136). */
+    fun switchBrainNow() {
+        val e = engine ?: return
+        scope.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { e.current } }
+    }
+
+    /** "kendini zorla" (D136): the last question again, thinking hard; in "Otomatik" also one rung up. */
+    private fun retry(said: String) {
+        val q = lastAsked
+        if (q == null) {
+            val id = nextId++
+            val reply = "Neyi daha iyi düşüneyim? Önce bir soru sorun."
+            _turns.value = _turns.value + Turn(id, said, scenes = listOf(VerifiedScene(Sahne(reply))), done = true, learnable = false)
+            say(reply)
+            return
+        }
+        val up = brains?.raiseOneRung()
+        startAsk(said, q, boost = true)
+        val note = up?.let { "🧠 ${io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(it)} ile, uzun düşünerek" } ?: "🧠 Uzun düşünerek"
+        currentTurnId?.let { id -> updateTurn(id) { it.copy(tools = it.tools + note) } }
+    }
+
+    /** "Otomatik" and a hard question (D136): one rung up for it; the chat says which brain took over. */
+    private fun raiseIfHard(id: Long, text: String) {
+        val b = brains ?: return
+        if (!b.auto) return
+        if (io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity != io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD) return
+        val up = b.raiseForHardQuestion() ?: return
+        updateTurn(id) { it.copy(tools = it.tools + "🧠 Zor soru: ${io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(up)}") }
+    }
+
+    /**
+     * What is being typed or heard so far (D136): a hard question in "Otomatik" starts loading the stronger brain
+     * before the user has finished, so its loading time is hidden.
+     */
+    fun typing(text: String) {
+        val b = brains ?: return
+        if (!b.auto || text.length < EARLY_LOAD_CHARS || b.raisedId.value != null) return
+        if (b.usesPcBrain(lanLink?.invoke()?.up == true)) return
+        if (io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity != io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD) return
+        b.raiseForHardQuestion() ?: return
+        getReady(force = true)
+    }
+
+    /** Questions sent to the PC's brain (D136) → the turn waiting for the answer. */
+    private val pcWaiting = mutableMapOf<String, Long>()
+
+    /**
+     * The phone at home (D136): with the hotspot link up and the PC's brain in use, the question goes to the PC. The
+     * phone's own brain, when it is already loaded, says the first sentence at once (relay); the PC goes on from it.
+     * False when the question stays on the phone.
+     */
+    private fun askPc(id: Long, question: String, boost: Boolean): Boolean {
+        val b = brains ?: return false
+        val hub = lanLink?.invoke() ?: return false
+        if (!phone || !b.usesPcBrain(hub.up)) return false
+        val level = if (boost) io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.HIGH else b.level
+        updateTurn(id) { it.copy(tools = it.tools + "💻 PC'nin beyni") }
+        askJob = scope.launch {
+            val opening = if (engine?.preparing() == null) {
+                runCatching { kotlinx.coroutines.withTimeoutOrNull(RELAY_MS) { assistant.firstSentence(question) } }.getOrNull()
+            } else null
+            if (opening != null) {
+                updateTurn(id) { it.copy(scenes = listOf(VerifiedScene(Sahne(opening)))) }
+                say(opening)
+            }
+            pcWaiting[question] = id
+            val sent = runCatching { hub.ask(question, level.name, opening) }.getOrDefault(false)
+            if (sent) {
+                delay(PC_ANSWER_MS)
+                if (pcWaiting[question] != id) return@launch
+            }
+            // The PC did not take it or did not answer: the phone's own brain answers.
+            pcWaiting.remove(question)
+            _turns.value = _turns.value.filterNot { it.id == id }
+            startAsk(question, question, boost, viaPc = false)
+        }
+        return true
     }
 
     private suspend fun handle(id: Long, ev: AssistantEvent) {
@@ -1902,7 +2097,7 @@ class JarvisController(
         _reveal.value = false
         _mode.value = CoreMode.LISTENING
         stt.start(object : SpeechInput.Listener {
-            override fun onPartial(text: String) { _partial.value = text }
+            override fun onPartial(text: String) { _partial.value = text; typing(text) }
             override fun onFinal(text: String) {
                 _partial.value = ""
                 _level.value = 0f
@@ -2103,6 +2298,14 @@ class JarvisController(
 
         /** How often the "Beyin belleğe yükleniyor…" line is refreshed while a question waits for the model. */
         const val PREPARING_POLL_MS = 400L
+        /** The relay's first sentence must come this fast, or the PC's answer is not held up for it (D136). */
+        const val RELAY_MS = 4_000L
+        /** Without the PC's answer this long, the phone's own brain answers (D136). */
+        const val PC_ANSWER_MS = 120_000L
+        /** Text this long can show a hard question (early load, D136). */
+        const val EARLY_LOAD_CHARS = 16
+        /** How often a stepped-up brain is checked for 3 minutes without questions (D136). */
+        const val RAISED_CHECK_MS = 20_000L
         const val STUCK_LISTENING_MS = 60_000L
 
         /** Pause between Rick finishing and listening again, so its own voice is not recorded. */

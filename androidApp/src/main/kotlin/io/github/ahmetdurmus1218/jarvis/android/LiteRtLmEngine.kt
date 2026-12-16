@@ -91,6 +91,11 @@ class LiteRtLmEngine(
     override val id: String
         get() = item.title.substringBefore(" (") + if (backendName.isNotEmpty()) " · $backendName" else ""
 
+    override val brainId: String get() = item.id
+
+    /** Put aside (D136): the memory is freed at once if no answer is being made. */
+    override fun release() { releaseIfIdle(0) }
+
     /** Whether the loaded engine has Gemma's vision part (null until the first load). */
     @Volatile private var visionLoaded: Boolean? = null
 
@@ -626,7 +631,11 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     }
 
     @Synchronized
-    fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false): LlmEngine? {
+    /**
+     * [chosenId]: the brain the user picked (null: "Otomatik"); a new pick forgets which brains were too big.
+     * [autoId]: Rick's own choice in "Otomatik" (D136), used only among the brains that are not marked too big.
+     */
+    fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false, autoId: String? = null): LlmEngine? {
         noteChoice(chosenId)
         val usable = registry.forPlatform(Platform.ANDROID)
             .filter { it.kind == "llm" && it.id !in failed && storage.isInstalled(it) }
@@ -641,6 +650,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
             }
         }
         val choice = installed.firstOrNull { it.id == chosenId }
+            ?: installed.firstOrNull { it.id == autoId }
             ?: installed.firstOrNull { it.group == "llm-android-e4b" && ramGb >= 11.5 }
             ?: installed.firstOrNull { it.group == "llm-android-e2b" }
             ?: installed.first()

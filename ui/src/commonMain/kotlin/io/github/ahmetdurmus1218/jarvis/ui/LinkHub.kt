@@ -93,6 +93,8 @@ class LinkHub(
     private val onAnswer: (question: String, text: String, detail: String?, from: String) -> Unit,
     private val log: (NetworkEvent) -> Unit,
     private val now: () -> Long = { NowProvider.System.now().epochMillis },
+    /** (PC) Like [answerer], with the phone's thinking level and the relay's first sentence (D136). */
+    private val answererAsk: (suspend (LinkEndpoint.Event.Ask) -> Pair<String, String?>)? = null,
 ) {
     val phone: Boolean get() = link.role == LinkRole.PHONE
 
@@ -222,9 +224,9 @@ class LinkHub(
     }
 
     /** (phone) Sends the question over the pipe; false when there is no pipe (use beeps). */
-    suspend fun ask(question: String): Boolean {
+    suspend fun ask(question: String, level: String? = null, opening: String? = null): Boolean {
         if (pipe == null) return false
-        val out = lock.withLock { link.ask(question, wide = true)?.also { asked[it.first] = question } } ?: return false
+        val out = lock.withLock { link.ask(question, wide = true, level = level, opening = opening)?.also { asked[it.first] = question } } ?: return false
         return send(out.second.frames)
     }
 
@@ -341,7 +343,7 @@ class LinkHub(
 
     /** (PC) Runs the model for the phone's question and sends the answer back over the pipe. */
     private suspend fun answer(ev: LinkEndpoint.Event.Ask) {
-        val (text, detail) = runCatching { answerer(ev.question) }.getOrDefault("Bunu cevaplayamadım." to null)
+        val (text, detail) = runCatching { answererAsk?.invoke(ev) ?: answerer(ev.question) }.getOrDefault("Bunu cevaplayamadım." to null)
         _lastQa.value = ev.question to text
         val out = lock.withLock { link.answer(ev.id, text, detail, wide = true) } ?: return
         if (!send(out.frames)) pending = out.frames
@@ -375,10 +377,16 @@ class LinkHub(
         const val RETRY_MAX_MS = 60_000L
 
         /** (PC) The spoken text and detail of the assistant's answer to [question]. */
-        suspend fun assistantAnswer(graph: AppGraph, question: String): Pair<String, String?> {
+        suspend fun assistantAnswer(graph: AppGraph, question: String, level: String? = null, opening: String? = null): Pair<String, String?> {
             var text = ""
             var detail: String? = null
-            graph.assistant.ask(question).collect { a ->
+            // The phone already said [opening] (D136, relay): the answer goes on from it instead of starting again.
+            val said = opening?.let {
+                "Telefondaki hızlı beyin bu soruya şu cümleyle başladı ve kullanıcıya söyledi: \"$it\". Bu cümleyi tekrarlama; " +
+                    "doğruysa oradan devam et, yanlışsa kısaca düzelt."
+            }
+            val think = level?.let { io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.of(it) }
+            graph.assistant.ask(question, recall = said, level = think).collect { a ->
                 if (a is AssistantEvent.Completed) {
                     text = a.reply.scenes.joinToString(" ") { it.sahne.ses }
                     detail = a.reply.detay

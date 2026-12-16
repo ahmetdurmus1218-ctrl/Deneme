@@ -9,13 +9,38 @@ import kotlinx.coroutines.flow.Flow
  */
 class EngineSelector(
     private val fallback: LlmEngine,
+    /** Measured speeds of the real brains (D136): only answers without thinking, at least [MIN_CHUNKS] pieces. */
+    private val onSpeed: ((SpeedSample) -> Unit)? = null,
     private val pick: () -> LlmEngine?,
 ) : LlmEngine {
     val current: LlmEngine get() = pick() ?: fallback
 
     override val id: String get() = current.id
 
-    override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = current.stream(messages, config)
+    override val brainId: String? get() = current.brainId
+
+    override val speedVariant: String? get() = current.speedVariant
+
+    override fun release() = current.release()
+
+    override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> {
+        val e = current
+        val brain = e.brainId
+        if (onSpeed == null || brain == null || config.thinking) return e.stream(messages, config)
+        val cold = e.preparing() != null
+        val variant = e.speedVariant
+        return kotlinx.coroutines.flow.flow {
+            val start = kotlin.time.TimeSource.Monotonic.markNow()
+            var first: kotlin.time.Duration? = null
+            var pieces = 0
+            e.stream(messages, config).collect {
+                if (first == null) first = start.elapsedNow()
+                pieces++
+                emit(it)
+            }
+            SpeedSample.of(brain, variant, first, start.elapsedNow(), pieces, cold)?.let { onSpeed.invoke(it) }
+        }
+    }
 
     override fun warmUp() = current.warmUp()
 
@@ -27,6 +52,22 @@ class EngineSelector(
 
     /** The current model if it can see images right now (vision part installed and loaded). */
     val vision: VisionLlm? get() = (current as? VisionLlm)?.takeIf { it.canSee() }
+}
+
+/** One answer's timing (D136). [coldMs]: the brain had to be loaded first, so the wait was the load. */
+data class SpeedSample(val brainId: String, val variant: String?, val firstMs: Long, val tokensPerSec: Double, val coldMs: Long?) {
+    companion object {
+        const val MIN_CHUNKS = 8
+
+        fun of(brain: String, variant: String?, first: kotlin.time.Duration?, total: kotlin.time.Duration, pieces: Int, cold: Boolean): SpeedSample? {
+            val f = first ?: return null
+            if (pieces < MIN_CHUNKS) return null
+            val writing = (total - f).inWholeMilliseconds
+            if (writing < 50) return null
+            val tps = (pieces - 1) * 1000.0 / writing
+            return SpeedSample(brain, variant, if (cold) 0 else f.inWholeMilliseconds, tps, if (cold) f.inWholeMilliseconds else null)
+        }
+    }
 }
 
 /**

@@ -113,7 +113,8 @@ class StudioGuideUiTest {
         waitForText("Aç ve başlat")
         shot("23-rehber-karti")
 
-        rule.onNodeWithText("Yerini göster").performClick()
+        // The picker row under the message box (D136) leaves less room: the card's buttons may need a scroll.
+        rule.onNodeWithText("Yerini göster").performScrollTo().performClick()
         waitForText("Oraya git")
         waitForText("☰ menüsünü açın", substring = true)
         shot("24-rehber-yerini-goster")

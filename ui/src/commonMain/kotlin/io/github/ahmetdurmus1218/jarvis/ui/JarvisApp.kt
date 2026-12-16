@@ -119,6 +119,8 @@ class AppGraph(
         chats = chats,
         ownerVoices = ownerVoices,
         nightStudy = if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) ({ nightStudyOnce() }) else null,
+        brains = brains,
+        engine = engine,
     ).also { it.lanLink = { linkHub } }
 
     /** Starts the hotspot / Wi-Fi link (D135) for the app's life (once). */
@@ -130,9 +132,48 @@ class AppGraph(
      */
     suspend fun nightStudyOnce(): io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.Result? {
         val saved = chats.entries.value.take(30).mapNotNull { chats.load(it.id) }
-        return io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.run(learning, saved, NowProvider.System.now().epochMillis) { system, user ->
+        val exam = io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.run(learning, saved, NowProvider.System.now().epochMillis) { system, user ->
             assistant.plainText(system, user, io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.ANSWER_TOKENS)
+        } ?: return null
+        val recent = saved.flatMap { c -> c.turns.map { it.user } }.filter { !it.startsWith("💻") }
+        val (count, by) = prepareAnswers(recent)
+        return exam.copy(prepared = count, by = by)
+    }
+
+    /**
+     * The night answer bank (D136): the strongest installed brain answers, with Rick's tools and sources and thinking
+     * hard, the questions the user asked lately and the ones Rick could not answer. The answers are kept (sealed)
+     * as prepared answers the fast brain sees in the day; they reach the phone with the next sync. Returns how many
+     * were written and by which brain.
+     */
+    suspend fun prepareAnswers(recent: List<String>, limit: Int = PREPARE_PER_NIGHT): Pair<Int, String?> {
+        if (!settings.state.value.selfLearning) return 0 to null
+        val top = io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.top(brains.rungs()) ?: return 0 to null
+        val questions = learning.toPrepare(recent, limit)
+        if (questions.isEmpty()) return 0 to null
+        val name = io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(top)
+        var count = 0
+        brains.forced = top.id
+        try {
+            if (engine.current.id == "mock") return 0 to null
+            for (q in questions) {
+                var answer: String? = null
+                runCatching {
+                    assistant.ask(q, level = io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.HIGH).collect { ev ->
+                        if (ev is io.github.ahmetdurmus1218.jarvis.core.assistant.AssistantEvent.Completed) {
+                            answer = (ev.reply.scenes.joinToString(" ") { it.sahne.ses } + (ev.reply.detay?.let { "\n$it" } ?: "")).trim()
+                        }
+                    }
+                }
+                val a = answer?.takeIf { it.isNotBlank() && Assistant.NO_SOURCE_TEXT !in it } ?: continue
+                if (learning.prepare(q, a, name) != null) count++
+            }
+        } finally {
+            brains.forced = null
+            // The picked brain comes back and the strongest one leaves the memory now.
+            engine.current.release()
         }
+        return count to name
     }
 
     /** The saved chats (D103), encrypted with the rest of the app's files. */
@@ -184,7 +225,13 @@ class AppGraph(
         ) { NowProvider.System.now().epochMillis },
         linkState,
     ) { NowProvider.System.now().epochMillis }
-    val engine = EngineSelector(fallback) { realEngine?.invoke(this) }
+    /** Which brain answers: picked by name, or Rick's measured choice (D136). */
+    val brains: BrainChoice by lazy {
+        BrainChoice(registry, bridge.platform, { bridge.models.isInstalled(it) }, { bridge.deviceInfo().totalRamGb }, settings, files) {
+            NowProvider.System.now().epochMillis
+        }
+    }
+    val engine = EngineSelector(fallback, onSpeed = { brains.record(it) }) { realEngine?.invoke(this) }
     private val textStore = object : TextStore {
         override fun read(name: String) = files.read(name)
         override fun write(name: String, text: String) = files.write(name, text)
@@ -226,6 +273,8 @@ class AppGraph(
     private companion object {
         /** Exploring general knowledge on its own: at most one article this often (the user's own topics come first). */
         const val EXPLORE_EVERY_MS = 10 * 60_000L
+        /** Prepared answers written in one night (D136): enough for the day, not the whole night on the card. */
+        const val PREPARE_PER_NIGHT = 8
     }
     /**
      * The link over a hotspot or Wi-Fi (D135): runs for the app's whole life (started by [JarvisApp]), so
@@ -238,6 +287,7 @@ class AppGraph(
             dialer = bridge.lanDialer,
             listener = bridge.lanListener,
             answerer = { q -> LinkHub.assistantAnswer(this, q) },
+            answererAsk = { ev -> LinkHub.assistantAnswer(this, ev.question, ev.level, ev.opening) },
             onAnswer = { q, text, detail, from -> (sharedController ?: shownController)?.addLinkAnswer(q, text, detail, from, speak = true) },
             log = { netLog.record(it) },
         )
@@ -322,6 +372,7 @@ class AppGraph(
         generalKnowledge = { settings.state.value.generalKnowledge },
         kompi = kompi,
         council = { councilOn() },
+        thinkLevel = { brains.level },
     )
 
     /**
