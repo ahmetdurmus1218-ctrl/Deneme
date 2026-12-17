@@ -71,8 +71,11 @@ jobs:
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
-          sdkmanager --install emulator platform-tools "$image"
-          echo no | avdmanager create avd -n rick-check -k "$image"
+          sdk_bin="$(dirname "$(find "${ANDROID_HOME:?}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)")"
+          test -x "$sdk_bin/sdkmanager"
+          "$sdk_bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install emulator platform-tools "$image"
+          printf 'no\n' | "$sdk_bin/avdmanager" create avd -n rick-check -k "$image"
+          echo "$sdk_bin" >> "$GITHUB_PATH"
       - name: Verify upgrade over existing model files on a fresh emulator
         timeout-minutes: 15
         run: |
