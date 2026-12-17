@@ -122,4 +122,24 @@ class BrainChoiceTest {
         b.forced = null
         assertEquals("llm-qwen35-4b-q4km", b.engineChoice())
     }
+
+    /**
+     * The user's report (v1.26.0): "I pick 12B, it shows E4B". A 16 GB phone reports about 14.7 GiB, and a brain picked
+     * by name must show and run as picked even where Rick would not choose it by itself.
+     */
+    @Test
+    fun aPickedBrainShowsAsPickedWhateverTheMemory() {
+        val (sixteen, _) = choice(Platform.ANDROID, phoneBrains, 14.7)
+        assertEquals(3, sixteen.rungs().size, "a 16 GB phone reads under 16: the 12B is still on its ladder")
+        val (twelve, settings) = choice(Platform.ANDROID, phoneBrains, 11.2)
+        val big = twelve.allBrains().first { it.id == "llm-gemma4-12b-litertlm" }
+        assertTrue(twelve.isInstalled(big))
+        assertEquals("belleğe ağır gelebilir · yine de seçilebilir", twelve.describe(big))
+        twelve.pick(big.id)
+        assertEquals(big.id, settings.state.value.llmId)
+        assertEquals(big.id, twelve.activeId(), "the chip shows the brain the user picked")
+        assertEquals(big.id, twelve.engineChoice(), "and that brain answers")
+        val e2b = twelve.allBrains().first { it.id == "llm-gemma4-e2b-litertlm" }
+        assertFalse(choice(Platform.ANDROID, setOf("llm-gemma4-e4b-litertlm"), 11.2).first.isInstalled(e2b))
+    }
 }

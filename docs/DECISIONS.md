@@ -2880,3 +2880,10 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   cevapların kullanıcı düzeltmesini ezmemesi, bağlantı alanları), `BrainChoiceTest`, `JarvisControllerTest.
   brainsAndThinkingChangeByVoice`, `LlamaServerTest` (komut satırı, düşünme sınırı, ön okuma ve saklı kopya
   istekleri, yardımcı/MTP seçimi ve ölçümle bırakılması).
+- v1.26.1 (kullanıcı, telefon ekran görüntüsüyle: "12B seçiyorum, aşağıda E4B gösteriyor"): düğme yalnız "Otomatik"in
+  merdivenindeki beyinleri tanıyordu; 12B merdivende olmadığı için seçim düğmede E4B'ye düşüyordu (cevabı 12B veriyordu).
+  Merdivenden çıkmasının nedeni bellek: Android `totalMem` GiB cinsinden ve sisteme ayrılan kısım düşülmüş; 16 GB'lık
+  telefon ~14,7 okunuyor, 12B'nin 16 GB eşiğine 0,5'lik pay yetmiyordu. Pay 2,0'a çıkarıldı (12 GB telefon ~11,2 okur,
+  12B'ye yine yetmez; 16 GB telefon yeter). Elle seçilen kurulu beyin bellekten bağımsız olarak düğmede gösterilir ve
+  çalışır; merdivende olmayan kurulu beyin listede "belleğe ağır gelebilir · yine de seçilebilir" ile seçilebilir.
+  Sesle "Gemma 12B'ye geç" de tüm kurulu beyinlerde arar. Test: `BrainChoiceTest.aPickedBrainShowsAsPickedWhateverTheMemory`.

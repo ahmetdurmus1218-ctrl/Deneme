@@ -46,10 +46,10 @@ fun BrainBar(controller: JarvisController, accent: Color, modifier: Modifier = M
     val raised by b.raisedId.collectAsState()
     var brainOpen by remember { mutableStateOf(false) }
     var thinkOpen by remember { mutableStateOf(false) }
-    val rungs = remember(s, speeds, raised, brainOpen) { b.rungs() }
     val all = remember(s, brainOpen) { b.allBrains() }
     val phone = remember { b.platform == Platform.ANDROID }
-    val active = rungs.firstOrNull { it.id == b.activeId() }
+    // The brain answering now: the one picked by name (whatever this device's memory), else Rick's own choice.
+    val active = remember(s, speeds, raised, brainOpen) { all.firstOrNull { it.id == b.activeId() } }
     val level = ThinkLevel.of(s.thinkLevel)
     val brainLabel = when {
         s.llmId == BrainChoice.PC_BRAIN -> "PC'nin beyni"
@@ -83,7 +83,8 @@ fun BrainBar(controller: JarvisController, accent: Color, modifier: Modifier = M
                     }
                 }
                 all.forEach { item ->
-                    val usable = rungs.any { it.id == item.id }
+                    // Every installed brain can be picked; one Rick finds heavy for this phone is marked, not hidden.
+                    val usable = b.isInstalled(item)
                     Choice(BrainLadder.shortName(item), b.describe(item), selected = s.llmId == item.id, enabled = usable) {
                         brainOpen = false
                         if (usable) {

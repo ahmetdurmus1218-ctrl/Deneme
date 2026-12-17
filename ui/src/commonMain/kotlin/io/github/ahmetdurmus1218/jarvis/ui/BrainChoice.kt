@@ -46,16 +46,25 @@ class BrainChoice(
     fun rungs(): List<LockedItem> {
         val now = clock()
         rungsAt?.let { at -> if (now >= at && now - at < RUNGS_FRESH_MS) return cachedRungs }
-        val items = registry.forPlatform(platform)
-        val brains = items.filter { m ->
-            m.kind == "llm" && (platform != Platform.DESKTOP || m.fileName.endsWith(".gguf")) &&
-                // A brain split into files (Qwen4, D72) counts only with every part.
-                items.filter { it.kind == PART_KIND && it.group == m.group }.all(installed)
-        }
-        cachedRungs = BrainLadder.rungs(brains, installed, ramGb())
+        cachedRungs = BrainLadder.rungs(usableBrains(), installed, ramGb())
         rungsAt = now
         return cachedRungs
     }
+
+    /** Brains that could run here once installed (a brain split into files, Qwen4 D72, only with every part). */
+    private fun usableBrains(): List<LockedItem> {
+        val items = registry.forPlatform(platform)
+        return items.filter { m ->
+            m.kind == "llm" && (platform != Platform.DESKTOP || m.fileName.endsWith(".gguf")) &&
+                items.filter { it.kind == PART_KIND && it.group == m.group }.all(installed)
+        }
+    }
+
+    /**
+     * True when [item] is installed and can be picked by name. A brain the user picks runs even when Rick would
+     * not choose it by itself for this device's memory: the user's choice wins (D136).
+     */
+    fun isInstalled(item: LockedItem): Boolean = installed(item) && usableBrains().any { it.id == item.id }
 
     /** Every brain this device could run, installed or not (the picker shows the others grey). */
     fun allBrains(): List<LockedItem> = registry.forPlatform(platform)
@@ -87,7 +96,7 @@ class BrainChoice(
     }
 
     /** The brain answering now (the night's strongest, the picked one, else Rick's choice). */
-    fun activeId(): String? = forced ?: userChoice()?.takeIf { id -> rungs().any { it.id == id } } ?: autoId()
+    fun activeId(): String? = forced ?: userChoice()?.takeIf { id -> allBrains().any { it.id == id && isInstalled(it) } } ?: autoId()
 
     /**
      * Set while the PC prepares answers at night (D136): the strongest brain then works whatever is picked, and the
@@ -177,7 +186,7 @@ class BrainChoice(
     fun describe(item: LockedItem): String {
         val rungs = rungs()
         if (rungs.none { it.id == item.id }) {
-            return if (installed(item)) "bu cihaza büyük" else "kurulu değil · indir"
+            return if (isInstalled(item)) "belleğe ağır gelebilir · yine de seçilebilir" else "kurulu değil · indir"
         }
         val s = _speeds.value[item.id]
         val speed = if (s != null && s.measured) BrainLadder.speedWord(s.tokensPerSec) else "hızı ölçülmedi"

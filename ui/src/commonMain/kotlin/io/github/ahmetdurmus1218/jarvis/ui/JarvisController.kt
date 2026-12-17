@@ -1699,7 +1699,7 @@ class JarvisController(
                     "Bundan sonra evdeyken soruları PC'nin beyni cevaplar; hotspot bağlantısı yokken telefonun kendi beyni."
                 }
                 cmd.pc && cmd.words.isEmpty() -> "Ben zaten bilgisayardaki Rick'im."
-                else -> io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.find(cmd.words, rungs)?.let {
+                else -> io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.find(cmd.words, b.allBrains().filter(b::isInstalled))?.let {
                     b.pick(it.id); "${name(it)} beynine geçtim. Siz değiştirene kadar bu beyin cevaplar."
                 } ?: io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.find(cmd.words, b.allBrains())?.let {
                     "${name(it)} bu cihazda kurulu değil. Modeller ekranından indirebilirsiniz."

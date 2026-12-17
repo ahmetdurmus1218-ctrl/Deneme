@@ -39,7 +39,10 @@ class BrainBarUiTest {
 
     private val installed = setOf("llm-qwen35-4b-q4km", "llm-qwen35-9b-q4km", "llm-gemma4-12b-qat", "bin-llama-server-vulkan")
 
-    private class Bridge(base: PlatformBridge, installed: Set<String>) : PlatformBridge by base {
+    private class Bridge(private val base: PlatformBridge, installed: Set<String>, phoneRamGb: Double? = null) : PlatformBridge by base {
+        override val platform = if (phoneRamGb != null) io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID else base.platform
+        private val ram = phoneRamGb
+        override fun deviceInfo() = base.deviceInfo().let { d -> if (ram != null) d.copy(totalRamGb = ram) else d }
         override val models = object : ModelStorage {
             override fun isInstalled(item: LockedItem) = item.id in installed
             override fun pathOf(item: LockedItem) = "/models/" + item.fileName
@@ -105,4 +108,27 @@ class BrainBarUiTest {
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertExistsCompat() { assertExists() }
+
+    /** The user's phone (v1.26.0 report): 12B picked by name, the chip showed E4B. Now it shows 12B (screenshot 40). */
+    @Test
+    fun aPhonesPickedBrainIsTheOneOnTheChip() {
+        val phone = setOf("llm-gemma4-e4b-litertlm", "llm-gemma4-12b-litertlm")
+        val graph = AppGraph(Bridge(AppUiTest.UiTestBridge(), phone, phoneRamGb = 11.2), MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false, listenOnOpen = false) }
+        rule.setContent {
+            Box(Modifier.size(420.dp, 780.dp).testTag("app")) {
+                JarvisApp(graph) { "17 Ara 2026 08:40" }
+            }
+        }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("brain-picker").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("brain-picker").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Gemma 4 12B", substring = false).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodesWithText("belleğe ağır gelebilir", substring = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onAllNodesWithText("Gemma 4 12B", substring = false).onFirst().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("🧠 Gemma 4 12B ▾", substring = false).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("llm-gemma4-12b-litertlm", graph.settings.state.value.llmId)
+        rule.onNodeWithTag("brain-picker").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("✓ Gemma 4 12B", substring = false).fetchSemanticsNodes().isNotEmpty() }
+        shot("40-telefon-12b-secili")
+    }
 }

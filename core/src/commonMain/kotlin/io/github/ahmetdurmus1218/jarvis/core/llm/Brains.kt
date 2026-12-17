@@ -70,8 +70,15 @@ object BrainLadder {
 
     fun rank(item: LockedItem): Int = RANK[item.id] ?: (10 + item.size / 400_000_000L).toInt()
 
-    /** A brain that needs more memory than the device has is left out (it would only be killed). */
-    fun fits(item: LockedItem, ramGb: Double): Boolean = item.minRamGb == null || ramGb + 0.5 >= item.minRamGb
+    /**
+     * A brain that needs more memory than the device has is left out of "Otomatik" (it would only be killed).
+     * [ramGb] is what the system reports, and that is under the size on the box: Android counts in GiB and keeps
+     * part for itself, so a 16 GB phone reads about 14.5–15 ("bu cihaza büyük" was shown for the 12B on one, D136).
+     */
+    fun fits(item: LockedItem, ramGb: Double): Boolean = item.minRamGb == null || ramGb + REPORTED_UNDER_LABEL_GB >= item.minRamGb
+
+    /** How far the reported memory may be under the size on the box. */
+    const val REPORTED_UNDER_LABEL_GB = 2.0
 
     /** The rungs: installed brains that fit, weakest first. */
     fun rungs(brains: List<LockedItem>, installed: (LockedItem) -> Boolean, ramGb: Double): List<LockedItem> =
