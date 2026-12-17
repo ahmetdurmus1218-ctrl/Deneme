@@ -11,8 +11,6 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 55
-    env:
-      ANDROID_AVD_HOME: ${{ runner.temp }}/rick-avds
     steps:
       - uses: actions/checkout@v5
         with:
@@ -76,6 +74,8 @@ jobs:
           sdk_bin="$(dirname "$(find "${ANDROID_HOME:?}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)")"
           test -x "$sdk_bin/sdkmanager"
           "$sdk_bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/rick-avds"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
           printf 'no\n' | "$sdk_bin/avdmanager" create avd --force -n rick-check -k "$image" -p "$ANDROID_AVD_HOME/rick-check.avd"
           test -s "$ANDROID_AVD_HOME/rick-check.ini"
