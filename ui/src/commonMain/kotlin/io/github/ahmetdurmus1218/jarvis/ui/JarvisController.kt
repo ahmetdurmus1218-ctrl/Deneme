@@ -1,5 +1,9 @@
 package io.github.ahmetdurmus1218.jarvis.ui
 
+import io.github.ahmetdurmus1218.jarvis.core.assistant.RequestTiming
+import io.github.ahmetdurmus1218.jarvis.core.device.PhoneTask
+import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter
+
 import io.github.ahmetdurmus1218.jarvis.core.AssistantName
 import io.github.ahmetdurmus1218.jarvis.core.assistant.Assistant
 import io.github.ahmetdurmus1218.jarvis.core.assistant.AssistantEvent
@@ -288,10 +292,16 @@ class JarvisController(
 
     fun addLinkAnswer(question: String, text: String, detail: String?, from: String, speak: Boolean = true) {
         // The PC's brain answering a question of this chat (D136): the answer goes into that question's turn,
-        // after the phone's own first sentence (relay).
+        // with no speculative opening.
         pcWaiting.remove(question)?.let { waiting ->
-            if (_turns.value.none { it.id == waiting }) return@let
-            val scene = io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene(io.github.ahmetdurmus1218.jarvis.core.scene.Sahne(text))
+            if (currentTurnId != waiting || _turns.value.none { it.id == waiting }) return
+            val measurement = pcTiming?.first
+            pcTiming?.let { (t, start) ->
+                t.pc = t.ms() - start
+                assistant.speed.record(t.sample("PC", "Uzak model", first = t.ms()))
+            }
+            pcTiming = null
+            val scene = io.github.ahmetdurmus1218.jarvis.core.verify.Verifier.verifyScene(Sahne(text), emptyList(), false)
             updateTurn(waiting) {
                 it.copy(
                     scenes = it.scenes + scene, detay = detail, done = true, learnable = false,
@@ -301,7 +311,7 @@ class JarvisController(
             if (currentTurnId == waiting) {
                 askJob?.cancel()
                 if (_mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
-                if (speak) say(text)
+                if (speak) say(scene.sahne.ses, measurement)
             }
             return
         }
@@ -348,7 +358,7 @@ class JarvisController(
     private var nextId = 1L
     private var askJob: Job? = null
     private var currentTurnId: Long? = null
-    private val speechQueue = Channel<String>(Channel.UNLIMITED)
+    private val speechQueue = Channel<Pair<String, RequestTiming?>>(Channel.UNLIMITED)
     private var queued = 0
 
     // Hands-free standby state. Declared before init: the coroutines started there may run at once
@@ -513,14 +523,18 @@ class JarvisController(
             }
         }
         scope.launch {
-            for (text in speechQueue) {
+            for ((text, timing) in speechQueue) {
                 val tts = bridge.speechOutput
                 if (tts != null && settings.state.value.voiceEnabled && text.isNotBlank()) {
                     _mode.value = CoreMode.SPEAKING
                     _subtitle.value = text
                     // The voice takes the tone of what the user said (glad, sad, surprised); answers stay calm otherwise.
                     runCatching { tts.mood(io.github.ahmetdurmus1218.jarvis.core.assistant.EmotionCue.of(_turns.value.lastOrNull()?.user ?: "")) }
-                    runCatching { tts.speak(text, settings.state.value.speechRate) }
+                    runCatching {
+                        val rate = settings.state.value.speechRate
+                        if (timing == null || timing.playback.ms != null) tts.speak(text, rate)
+                        else tts.speakMeasured(text, rate, timing::heard)
+                    }
                     tts.takeNotice()?.let { _partial.value = it }
                     val why = tts.silentReason
                     if (why != null && lastSilentNotice != why) {
@@ -836,10 +850,10 @@ class JarvisController(
         }
     }
 
-    private fun say(text: String) {
+    private fun say(text: String, timing: RequestTiming? = null) {
         if (text.isBlank()) return
         queued++
-        speechQueue.trySend(text)
+        speechQueue.trySend(text to timing)
     }
 
     /**
@@ -1501,10 +1515,46 @@ class JarvisController(
         }
     }
 
-    fun send(text: String) {
+    fun send(text: String) = dispatch(text, RequestTiming())
+
+    private fun phoneTask(task: PhoneTask, timing: RequestTiming) {
+        timing.route = timing.ms()
+        stopSpeaking()
+        askJob?.cancel()
+        factJob?.cancel()
+        compactJob?.cancel()
+        currentTurnId?.let { old -> updateTurn(old) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        // The message, address and selected contact stay in the temporary dialog.
+        _turns.value += Turn(id, task.kind, learnable = false)
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            val start = timing.ms()
+            val result = try {
+                bridge.runPhoneTask(task, assistant::applyNote)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                "İşlemin sonucunu doğrulayamadım."
+            }
+            if (currentTurnId != id) return@launch
+            assistant.speed.record(timing.sample(task.kind, first = timing.ms(), action = timing.ms() - start))
+            finishWith(id, Sahne(result), timing)
+        }
+    }
+
+    private fun dispatch(text: String, timing: RequestTiming) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         noteActivity()
+        if (phone) {
+            val task = PhoneTask.parse(clean) ?: assistant.noteCommand(clean)?.let { PhoneTask.Note(it) }
+            if (task != null) {
+                phoneTask(task, timing)
+                return
+            }
+        }
         // An open offer ("Feneri açayım mı?") is answered by "evet" / "hayır"; anything else moves on.
         pendingOffer()?.let { t ->
             val offer = t.offer
@@ -1605,7 +1655,7 @@ class JarvisController(
         }
         // "üst beyne geç", "düşünmeyi yüksek yap", "kendini zorla" (D136): the pickers change, nothing is asked.
         if (brainCommand(clean)) return
-        startAsk(clean, clean)
+        startAsk(clean, clean, timing = timing)
     }
 
     /** The last question a brain answered, for "kendini zorla" (D136). */
@@ -1616,7 +1666,7 @@ class JarvisController(
      * "kendini zorla" (thinking as on "Yüksek"). In "Otomatik" a hard question steps one rung up first (D136); on the
      * phone at home with the hotspot link up, the PC's brain answers (D136).
      */
-    private fun startAsk(shown: String, question: String, boost: Boolean = false, viaPc: Boolean = true) {
+    private fun startAsk(shown: String, question: String, boost: Boolean = false, viaPc: Boolean = true, timing: RequestTiming = RequestTiming()) {
         val clean = question
         lastAsked = question
         stopSpeaking()
@@ -1628,22 +1678,35 @@ class JarvisController(
         // A summary being written now would make this question wait for the shared model (D128); it is made later.
         compactJob?.cancel()
         asks++
-        val recall = pastChats(clean)
-        val history = history()
+        val localCommand = QuickCommandRouter.route(clean) != null || assistant.isLibraryCommand(clean)
+        val recall = if (localCommand) null else pastChats(clean)
+        val history = if (localCommand) emptyList() else history()
         _turns.value = _turns.value + Turn(id, shown)
         _mode.value = CoreMode.THINKING
-        if (viaPc && askPc(id, clean, boost)) return
-        if (!boost) raiseIfHard(id, clean)
+        if (timing.route == null) timing.route = timing.ms()
+        if (viaPc && !localCommand && askPc(id, clean, boost, timing)) return
+        if (!boost && !localCommand) raiseIfHard(id, clean)
         askJob = scope.launch {
             // "Beyin belleğe yükleniyor…" instead of a silent spinning core while the model is not ready yet (D129).
             val watch = launch {
+                if (localCommand) return@launch
                 while (true) {
                     _preparing.value = assistant.preparing()
+                    if (_preparing.value != null) {
+                        val begin = timing.ms()
+                        while (assistant.preparing() != null) delay(50)
+                        timing.warm = timing.ms() - begin
+                        _preparing.value = null
+                    }
                     delay(PREPARING_POLL_MS)
                 }
             }
             try {
-                assistant.ask(clean, history, recall, boost).collect { ev -> watch.cancel(); _preparing.value = null; handle(id, ev) }
+                assistant.ask(clean, history, recall, boost, timing = timing).collect { ev ->
+                    watch.cancel()
+                    _preparing.value = null
+                    handle(id, ev, timing)
+                }
                 brains?.touch()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -1740,7 +1803,10 @@ class JarvisController(
     private fun raiseIfHard(id: Long, text: String) {
         val b = brains ?: return
         if (!b.auto) return
-        if (io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity != io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD) return
+        if (io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity != io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD) {
+            if (phone && b.raisedId.value != null) b.drop()
+            return
+        }
         val up = b.raiseForHardQuestion() ?: return
         updateTurn(id) { it.copy(tools = it.tools + "🧠 Zor soru: ${io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(up)}") }
     }
@@ -1751,6 +1817,7 @@ class JarvisController(
      */
     fun typing(text: String) {
         val b = brains ?: return
+        if (phone && (PhoneTask.parse(text) != null || QuickCommandRouter.route(text) != null)) return
         if (!b.auto || text.length < EARLY_LOAD_CHARS || b.raisedId.value != null) return
         if (b.usesPcBrain(lanLink?.invoke()?.up == true)) return
         if (io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity != io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD) return
@@ -1760,28 +1827,33 @@ class JarvisController(
 
     /** Questions sent to the PC's brain (D136) → the turn waiting for the answer. */
     private val pcWaiting = mutableMapOf<String, Long>()
+    private var pcTiming: Pair<RequestTiming, Long>? = null
 
     /**
      * The phone at home (D136): with the hotspot link up and the PC's brain in use, the question goes to the PC. The
-     * phone's own brain, when it is already loaded, says the first sentence at once (relay); the PC goes on from it.
+     * PC returns the verified reply.
      * False when the question stays on the phone.
      */
-    private fun askPc(id: Long, question: String, boost: Boolean): Boolean {
+    private fun askPc(id: Long, question: String, boost: Boolean, timing: RequestTiming): Boolean {
         val b = brains ?: return false
         val hub = lanLink?.invoke() ?: return false
         if (!phone || !b.usesPcBrain(hub.up)) return false
         val level = if (boost) io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.HIGH else b.level
         updateTurn(id) { it.copy(tools = it.tools + "💻 PC'nin beyni") }
         askJob = scope.launch {
-            val opening = if (engine?.preparing() == null) {
-                runCatching { kotlinx.coroutines.withTimeoutOrNull(RELAY_MS) { assistant.firstSentence(question) } }.getOrNull()
-            } else null
-            if (opening != null) {
-                updateTurn(id) { it.copy(scenes = listOf(VerifiedScene(Sahne(opening)))) }
-                say(opening)
-            }
+            // No speculative speech from an unverified local completion.
+            val begin = timing.ms()
+            pcTiming = timing to begin
+            pcWaiting.clear()
             pcWaiting[question] = id
-            val sent = runCatching { hub.ask(question, level.name, opening) }.getOrDefault(false)
+            val sent = try {
+                hub.ask(question, level.name, null)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (currentTurnId != id || pcWaiting[question] != id) return@launch
             if (sent) {
                 delay(PC_ANSWER_MS)
                 if (pcWaiting[question] != id) return@launch
@@ -1789,12 +1861,14 @@ class JarvisController(
             // The PC did not take it or did not answer: the phone's own brain answers.
             pcWaiting.remove(question)
             _turns.value = _turns.value.filterNot { it.id == id }
-            startAsk(question, question, boost, viaPc = false)
+            timing.pc = timing.ms() - begin
+            pcTiming = null
+            startAsk(question, question, boost, viaPc = false, timing = timing)
         }
         return true
     }
 
-    private suspend fun handle(id: Long, ev: AssistantEvent) {
+    private suspend fun handle(id: Long, ev: AssistantEvent, timing: RequestTiming? = null) {
         when (ev) {
             is AssistantEvent.Quick -> {
                 if (ev.command == QuickCommand.StopSpeaking) {
@@ -1807,16 +1881,19 @@ class JarvisController(
                     ev.command == QuickCommand.Sleep || ev.command == QuickCommand.Back || ev.command == QuickCommand.MainScreen || ev.command is QuickCommand.Page ||
                     ev.command == QuickCommand.Emergency
                 if (inApp) _appCommands.tryEmit(ev.command)
+                val actionStart = kotlin.time.TimeSource.Monotonic.markNow()
                 val error = if (inApp) null else bridge.execute(ev.command)
+                val actionMs = actionStart.elapsedNow().inWholeMilliseconds
+                timing?.let { assistant.speed.record(it.sample("Yerel komut", first = it.ms(), action = actionMs)) }
                 if (error == null) logHandoff(ev.command)
                 val scene = if (error == null) ev.scene else VerifiedScene(Sahne(error))
                 updateTurn(id) { it.copy(scenes = listOf(scene), done = true) }
-                say(scene.sahne.ses)
+                say(scene.sahne.ses, timing)
             }
             is AssistantEvent.ToolCall -> updateTurn(id) { it.copy(tools = it.tools + ev.name) }
             is AssistantEvent.SceneReady -> {
                 updateTurn(id) { it.copy(scenes = it.scenes + ev.scene) }
-                say(ev.scene.sahne.ses)
+                say(ev.scene.sahne.ses, timing)
             }
             is AssistantEvent.Completed -> {
                 updateTurn(id) {
@@ -1935,9 +2012,9 @@ class JarvisController(
 
     private fun finishWith(id: Long, text: String) = finishWith(id, Sahne(text))
 
-    private fun finishWith(id: Long, scene: Sahne) {
+    private fun finishWith(id: Long, scene: Sahne, timing: RequestTiming? = null) {
         updateTurn(id) { it.copy(scenes = listOf(VerifiedScene(scene)), done = true) }
-        say(scene.ses)
+        say(scene.ses, timing)
         if (queued == 0 && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
         maybeContinueConversation()
     }
@@ -2096,9 +2173,13 @@ class JarvisController(
         _typing.value = false
         _reveal.value = false
         _mode.value = CoreMode.LISTENING
+        val mic = kotlin.time.TimeSource.Monotonic.markNow()
         stt.start(object : SpeechInput.Listener {
+            private var ended: Long? = null
+            override fun onRecordingEnd() { ended = mic.elapsedNow().inWholeMilliseconds }
             override fun onPartial(text: String) { _partial.value = text; typing(text) }
             override fun onFinal(text: String) {
+                val timing = RequestTiming(ended, ended?.let { mic.elapsedNow().inWholeMilliseconds - it })
                 _partial.value = ""
                 _level.value = 0f
                 if (_mode.value == CoreMode.LISTENING) _mode.value = CoreMode.IDLE
@@ -2108,13 +2189,13 @@ class JarvisController(
                 // Rick opened the microphone itself: with "only my voice", someone else is not answered.
                 if (quiet && voiceLockOn()) {
                     scope.launch {
-                        if (isOwnersVoice(heard)) { continueAfter = nextId; send(text) }
+                        if (isOwnersVoice(heard)) { continueAfter = nextId; dispatch(text, timing) }
                     }
                     return
                 }
                 // Set before send(): a quick command can finish synchronously inside it.
                 continueAfter = nextId
-                send(text)
+                dispatch(text, timing)
             }
             override fun onError(message: String) {
                 _partial.value = if (quiet && message.startsWith(NOTHING_HEARD)) "" else message
@@ -2298,8 +2379,6 @@ class JarvisController(
 
         /** How often the "Beyin belleğe yükleniyor…" line is refreshed while a question waits for the model. */
         const val PREPARING_POLL_MS = 400L
-        /** The relay's first sentence must come this fast, or the PC's answer is not held up for it (D136). */
-        const val RELAY_MS = 4_000L
         /** Without the PC's answer this long, the phone's own brain answers (D136). */
         const val PC_ANSWER_MS = 120_000L
         /** Text this long can show a hard question (early load, D136). */

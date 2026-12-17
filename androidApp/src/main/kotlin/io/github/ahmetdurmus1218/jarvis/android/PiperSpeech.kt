@@ -285,6 +285,22 @@ class PiperSpeechOutput(
     override fun soundingWithin(ms: Long): Boolean =
         playing.get() > 0 || android.os.SystemClock.uptimeMillis() - quietSince < ms
 
+    // The playback head advances only after frames have played. Enqueue time is not playback.
+    override suspend fun speakMeasured(text: String, rate: Float, onPlayback: () -> Unit) = kotlinx.coroutines.coroutineScope {
+        val previous = track
+        val monitor = launch {
+            while (true) {
+                kotlinx.coroutines.delay(20)
+                val current = track ?: continue
+                if (current !== previous && runCatching { current.playbackHeadPosition > 0 }.getOrDefault(false)) {
+                    onPlayback()
+                    break
+                }
+            }
+        }
+        try { speak(text, rate) } finally { monitor.cancel() }
+    }
+
     override suspend fun speak(text: String, rate: Float) {
         playing.incrementAndGet()
         try {

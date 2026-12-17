@@ -77,6 +77,17 @@ object DeviceCommands {
             "telefon ac|telefon acar misin|telefonla|cevir)(?: (?:hemen|simdi|lutfen|bakalim))?$",
     )
     private val MESSAGE = Regex("^(?:(.{2,30}?)'?(?:e|a|ye|ya|ne|na)\\s+)?(?:mesaj|sms)\\s+(?:at|gonder|yaz|yolla)\\w*[: ,]+(.+)$")
+    // Match on original text for message content: do not fold Turkish letters in the draft.
+    private val CONTACT_MARKER = Regex("""^(.+?)\s+(?:kişisine|kisisine)\s+(.+)$""", RegexOption.IGNORE_CASE)
+    private val SPOKEN_MESSAGE = Regex(
+        """^(?:(?:mesajlar(?:\s+uygulamas[ıi])?(?:ndan| üzerinden)?)[ ,]+)?(.{2,60}?)\s+(.+?)\s+diye\s+(?:mesaj[ıi]?(?:n[ıi]z)?|sms)\s+(?:gönder|gonder|at|yolla|yaz)(?:\s+(?:misin|m[ıi]s[ıi]n))?[.!?]*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SHORT_MESSAGE = Regex(
+        """^(.{2,60}?)[ ,]+[“"«]([^”"»]+)[”"»]\s+(?:yaz|(?:mesaj|sms)\s+(?:gönder|gonder|at|yolla|yaz))[.!?]*$""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val NAVIGATE = Regex("^(.{2,40}?)'?(?:e|a|ye|ya|ne|na)?\\s+(?:yol tarifi(?: ver)?|nasil gidilir|nasil giderim|navigasyon(?: ac)?|navigasyonu ac)$|^(?:haritada|haritadan)\\s+(.{2,40})\\s+(?:goster|ac|bul)$")
 
     // ---- handing a search to YouTube / Spotify / Google ----
@@ -164,6 +175,12 @@ object DeviceCommands {
         }
         if (BATTERY.matches(n)) return DeviceAction.Battery
         CALL_NUMBER.matchEntire(n)?.let { return DeviceAction.Call(it.groupValues[1].filter { c -> c.isDigit() || c == '+' }) }
+        (SPOKEN_MESSAGE.matchEntire(raw.trim()) ?: SHORT_MESSAGE.matchEntire(raw.trim()))?.let { match ->
+            val explicit = CONTACT_MARKER.matchEntire(match.groupValues[1] + " " + match.groupValues[2])
+            val who = (explicit?.groupValues?.get(1) ?: match.groupValues[1]).trim()
+            val body = (explicit?.groupValues?.get(2) ?: match.groupValues[2]).trim().trim('"', '“', '”', '«', '»')
+            if (who.isNotBlank() && body.isNotBlank()) return DeviceAction.Message(who, body)
+        }
         MESSAGE.matchEntire(n)?.let { m ->
             val text = original(raw, m.groupValues[2]).trim()
             val who = m.groupValues[1].takeIf { it.isNotBlank() }?.let { original(raw, it).trim().trimEnd('\'', '’') }
@@ -216,16 +233,23 @@ object DeviceCommands {
      * name → number), read on the device: case endings and "my" are tried off one by one, then the
      * name is matched whole, by one of its words, by its start, by a part.
      */
-    fun findContact(said: String, contacts: List<Pair<String, String>>): Pair<String, String>? {
+    fun findContact(said: String, contacts: List<Pair<String, String>>): Pair<String, String>? =
+        findContacts(said, contacts).firstOrNull()
+
+    /** A message draft must ask when the strongest match still has multiple numbers. */
+    fun findContacts(said: String, contacts: List<Pair<String, String>>): List<Pair<String, String>> {
         val all = contacts.map { Triple(Turkish.normalize(it.first).replace(Regex("[^a-z0-9 ]"), " ").trim(), it.first, it.second) }
         for (want in nameForms(said)) {
-            val hit = all.firstOrNull { it.first == want }
-                ?: all.firstOrNull { it.first.split(Regex(" +")).any { w -> w == want } }
-                ?: all.filter { want.length >= 3 && it.first.startsWith(want) }.minByOrNull { it.first.length }
-                ?: all.filter { want.length >= 4 && it.first.contains(want) }.minByOrNull { it.first.length }
-            if (hit != null) return hit.second to hit.third
+            val tiers = listOf(
+                all.filter { it.first == want },
+                all.filter { it.first.split(Regex(" +")).any { w -> w == want } },
+                all.filter { want.length >= 3 && it.first.startsWith(want) }.sortedBy { it.first.length },
+                all.filter { want.length >= 4 && it.first.contains(want) }.sortedBy { it.first.length },
+            )
+            val hits = tiers.firstOrNull { it.isNotEmpty() } ?: continue
+            return hits.map { it.second to it.third }.distinctBy { if ("@" in it.second) it.second else it.second.filter(Char::isDigit) }
         }
-        return null
+        return emptyList()
     }
 
     /** "annemi" → annemi, annem, anne; "ahmete" → ahmete, ahmet; "Ahmet'i" → ahmet. */

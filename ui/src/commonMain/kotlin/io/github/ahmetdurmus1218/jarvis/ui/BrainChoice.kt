@@ -85,6 +85,11 @@ class BrainChoice(
     /** True when Rick chooses the brain itself ("Otomatik", or "PC'nin beyni" for what the phone does alone). */
     val auto: Boolean get() = userChoice() == null
 
+    // A fast 12B benchmark should not permanently displace the compact phone model.
+    private fun baseline(rungs: List<LockedItem>): LockedItem? =
+        if (platform == Platform.ANDROID && level == ThinkLevel.MEDIUM) usual(rungs)
+        else BrainLadder.forLevel(level, rungs, _speeds.value.forLadder, usual(rungs))
+
     /** Rick's own choice in "Otomatik": a raised brain still in use, else the brain for the thinking level. */
     fun autoId(now: Long = clock()): String? {
         val rungs = rungs()
@@ -92,7 +97,7 @@ class BrainChoice(
             if (now - r.lastUse <= RAISED_IDLE_MS && rungs.any { it.id == r.id }) return r.id
             drop()
         }
-        return BrainLadder.forLevel(level, rungs, _speeds.value.forLadder, usual(rungs))?.id
+        return baseline(rungs)?.id
     }
 
     /** The brain answering now (the night's strongest, the picked one, else Rick's choice). */
@@ -115,7 +120,7 @@ class BrainChoice(
         if (!auto || level == ThinkLevel.LOW) return null
         val rungs = rungs()
         // One rung above the normal brain, not above a brain already stepped up to.
-        val normal = BrainLadder.forLevel(level, rungs, _speeds.value.forLadder, usual(rungs)) ?: return null
+        val normal = baseline(rungs) ?: return null
         val up = BrainLadder.up(rungs, normal) ?: return null
         if (raised?.id == up.id) { touch(); return up }
         val s = _speeds.value[up.id]

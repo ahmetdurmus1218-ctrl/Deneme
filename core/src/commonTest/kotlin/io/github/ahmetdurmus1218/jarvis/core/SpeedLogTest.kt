@@ -17,7 +17,10 @@ class SpeedLogTest {
     @Test
     fun aLineSaysTheWaitAndTheWhole() {
         val s = SpeedSample("Gemma 4 E4B · GPU", firstSceneMs = 3_240, firstTokenMs = 2_000, totalMs = 7_950, chars = 240, calls = 2)
-        assertEquals("Gemma 4 E4B · GPU · ilk cümle 3,2 sn · tamamı 8,0 sn · 2 çağrı · 40 harf/sn", s.line())
+        assertTrue(s.line().contains("model ilk parça 2000 ms"))
+        assertTrue(s.line().contains("ilk metin 3240 ms"))
+        assertTrue(s.line().contains("ses başlangıcı ölçülmedi"))
+        assertTrue(s.line().contains("toplam 7950 ms"))
     }
 
     @Test

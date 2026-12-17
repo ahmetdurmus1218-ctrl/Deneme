@@ -1,0 +1,71 @@
+package io.github.ahmetdurmus1218.jarvis.core.device
+
+import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand
+import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter
+import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
+import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
+
+/** Parsed locally. Missing fields stay empty until the phone asks for them. */
+sealed class PhoneTask(val kind: String) {
+    data class Draft(val mail: Boolean, val target: String?, val body: String) : PhoneTask(if (mail) "Gmail" else "SMS")
+    data class Alarm(val time: QuickCommand.SetAlarm?, val ambiguous: Boolean, val dayOffset: Int? = null) : PhoneTask("Alarm")
+    data class Timer(val seconds: Int) : PhoneTask("Zamanlayıcı")
+    data class Calendar(val request: String) : PhoneTask("Takvim")
+    data class Note(val action: TodoAction) : PhoneTask("Not")
+    data object Unsupported : PhoneTask("Desteklenmiyor")
+
+    companion object {
+        private val channel = Regex("""\b(gmail|e-?posta|e posta|mail|sms|mesaj)(?:dan|den|tan|ten|la|le|i|ini)?\b""")
+        private val verb = Regex("""\b(at|yaz|gonder|yolla|hazirla|ilet|gondersene|atsana|atar|yazar|gonderir|yollar|olustur|yazsana|gonderebilir|atabilir|yazabilir|hazirlar|yollasana)\b""")
+        private val prefix = Regex("""^(?:(?:hey )?rick[ ,]+)?(?:lütfen |lutfen )?""", RegexOption.IGNORE_CASE)
+        private val direct = Regex("""^(?:(.+?)\s+)?(?:sms|mesaj|e[ -]?posta|mail|gmail)\s+(?:gönder|gonder|yolla|yaz|at|hazırla|hazirla|ilet)(?:[,: ]+(.+))?$""", RegexOption.IGNORE_CASE)
+        private val quoted = Regex("""^(.+?(?:['’][ayen]+| kişisine| kisisine)|\S+)\s+(.+?)\s+diye\s+""", RegexOption.IGNORE_CASE)
+
+        fun parse(text: String, quick: QuickCommand? = QuickCommandRouter.route(text)): PhoneTask? {
+            val raw = text.trim().replaceFirst(prefix, "")
+            val n = Turkish.normalize(raw).trimEnd('?', '!', '.')
+            if (Regex("""\b(nasil (?:yazilir|gonderilir|kurulur)|ne demek|nedir)$""").containsMatchIn(n) && quick == null) return null
+            if (Regex("""^(?:bir )?not (?:al|et|yaz)[: ,]+""").containsMatchIn(n)) {
+                return Note(TodoAction.Add(raw.replaceFirst(Regex("""^(?:bir )?not (?:al|et|yaz)[: ,]+""", RegexOption.IGNORE_CASE), "")))
+            }
+            if (n == "not al" || n == "bir not al") return Note(TodoAction.Add(""))
+            if (Regex("""\b(?:alarm\w*|takvim\w*|mesaj\w*)\b""").containsMatchIn(n) &&
+                Regex("""\b(?:iptal et|sil|kaldir|ertelet?|degistir)$""").containsMatchIn(n)) return Unsupported
+            if (Regex("""\b(whatsapp|telegram|instagram|signal)(?:tan|dan|den|ten)?\b""").containsMatchIn(n) && verb.containsMatchIn(n)) return Unsupported
+            val message = (quick as? QuickCommand.Device)?.action as? DeviceAction.Message
+            val medium = channel.find(n)
+            if (medium != null && (verb.containsMatchIn(n) || n == "sms")) {
+                val mail = !medium.value.startsWith("mesaj") && !medium.value.startsWith("sms")
+                val source = raw.replace(Regex("""^(?:gmail|mesajlar)(?:['’]?(?:den|dan)| üzerinden)[ ,]+""", RegexOption.IGNORE_CASE), "")
+                val directMatch = direct.matchEntire(source)
+                val parts = directMatch?.takeIf { it.groupValues[2].isNotBlank() } ?: quoted.find(source) ?: directMatch
+                if (parts != null) {
+                    val who = parts.groupValues[1].replace(Regex("""\s+ki[şs]isine$""", RegexOption.IGNORE_CASE), "").trim()
+                    return Draft(mail, who.ifEmpty { null }, parts.groupValues[2].trim().trim('“', '”', '"'))
+                }
+                if (!mail && message != null) return Draft(false, message.target, message.text)
+                return Draft(mail, null, "")
+            }
+            if (message != null) return Draft(false, message.target, message.text)
+            if (quick is QuickCommand.StartTimer) return Timer(quick.seconds)
+            if (n.contains("takvim") && Regex("""\b(ekle|yaz|kaydet|koy|olustur)\w*""").containsMatchIn(n)) return Calendar(raw)
+            if (quick is QuickCommand.SetAlarm || (n.contains("alarm") && Regex("""\b(kur|ayarla|koy)\w*""").containsMatchIn(n)) || n.contains("uyandir")) {
+                if (Regex("""\b(pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|her|hafta|sonra|sil|iptal|kapat)\b""").containsMatchIn(n)) return Unsupported
+                val day = when {
+                    "yarin" in n && "bugun" in n -> return Unsupported
+                    "yarin" in n -> 1
+                    "bugun" in n -> 0
+                    else -> null
+                }
+                val digits = io.github.ahmetdurmus1218.jarvis.core.text.TurkishNumbers.wordsToDigits(n)
+                val numbers = Regex("""\d+""").findAll(digits).count()
+                val multiple = numbers > 1 && !Regex("""\d{1,2}[:.]\d{2}""").containsMatchIn(digits) || numbers > 2
+                val time = (quick as? QuickCommand.SetAlarm)?.takeUnless { multiple || n.contains("veya") || n.contains(" ya da ") }
+                val clear = Regex("""\b(sabah|aksam|ogleden sonra|gece)\b|\b\d{2}[:.]\d{2}""").containsMatchIn(n)
+                return Alarm(time, !clear && time != null && time.hour in 1..12, day)
+            }
+            if (Regex("""\b(havale|eft|para transferi)\b""").containsMatchIn(n) && Regex("""\b(yap|gonder)\w*""").containsMatchIn(n)) return Unsupported
+            return null
+        }
+    }
+}

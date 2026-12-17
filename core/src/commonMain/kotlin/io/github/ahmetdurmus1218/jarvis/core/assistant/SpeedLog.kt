@@ -1,15 +1,28 @@
 package io.github.ahmetdurmus1218.jarvis.core.assistant
 
-import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
-/**
- * How fast the last answers came, measured on this device (nothing leaves it): how long the user waited
- * for the first word, how long the whole answer took, how many model calls it needed. Shown in Settings
- * so a slow phone or PC can be reported with real numbers instead of "it feels slow".
- */
+class RequestTiming(val listening: Long? = null, val transcript: Long? = null) {
+    private val start = TimeSource.Monotonic.markNow()
+    fun ms() = start.elapsedNow().inWholeMilliseconds
+    var route: Long? = null
+    var warm: Long? = null
+    var pc: Long? = null
+    val playback = Playback()
+    fun heard() { if (playback.ms == null) playback.ms = ms() }
+    fun sample(kind: String, model: String = "Model yok", first: Long? = null, token: Long = 0,
+               chars: Int = 0, calls: Int = 0, action: Long? = null) =
+        SpeedSample(model, first, token, ms(), chars, calls, kind, listening, route, action, transcript, warm, pc, playback)
+}
+
+/** Shared with the speech queue because playback can start after generation ends. */
+class Playback {
+    @Volatile var ms: Long? = null
+}
+
 data class SpeedSample(
     val engine: String,
-    /** From the question to the first spoken sentence (what the user feels as the wait). */
+    /** From the question to the first verified sentence (what the user feels as the wait). */
     val firstSceneMs: Long?,
     /** From the question to the model's first token. */
     val firstTokenMs: Long,
@@ -18,20 +31,30 @@ data class SpeedSample(
     val chars: Int,
     /** Model calls for this answer (tool rounds and a JSON repair add one each). */
     val calls: Int,
+    val kind: String = "Sohbet",
+    val listenMs: Long? = null,
+    val routeMs: Long? = null,
+    val actionMs: Long? = null,
+    val transcriptMs: Long? = null,
+    val warmMs: Long? = null,
+    val pcMs: Long? = null,
+    val playback: Playback = Playback(),
 ) {
-    /** One line for the screen, e.g. "Gemma 4 E4B · GPU · ilk cümle 3,2 sn · tamamı 7,9 sn · 2 çağrı · 41 harf/sn". */
     fun line(): String = buildString {
-        append(engine)
-        firstSceneMs?.let { append(" · ilk cümle ").append(sec(it)) } ?: append(" · ilk kelime ").append(sec(firstTokenMs))
-        append(" · tamamı ").append(sec(totalMs))
-        if (calls > 1) append(" · $calls çağrı")
-        val writing = totalMs - firstTokenMs
-        if (writing > 0 && chars > 0) append(" · ").append((chars * 1000.0 / writing).roundToInt()).append(" harf/sn")
-    }
-
-    private fun sec(ms: Long): String {
-        val tenths = (ms + 50) / 100
-        return "${tenths / 10},${tenths % 10} sn"
+        append(kind).append(" · ").append(engine)
+        fun phase(label: String, value: Long?) {
+            append(" · ").append(label).append(" ").append(value?.let { "$it ms" } ?: "ölçülmedi")
+        }
+        phase("dinleme", listenMs)
+        phase("transkript", transcriptMs)
+        phase("yönlendirme", routeMs)
+        phase("ısınma (yaklaşık)", warmMs)
+        phase("PC bekleme", pcMs)
+        phase("model ilk parça", firstTokenMs.takeIf { calls > 0 })
+        phase("ilk metin", firstSceneMs)
+        phase("ses başlangıcı", playback.ms)
+        actionMs?.let { phase("işlem ve onay", it) }
+        phase("toplam", totalMs)
     }
 }
 
@@ -42,6 +65,10 @@ class SpeedLog(private val max: Int = 10) {
         samples.addLast(s)
         while (samples.size > max) samples.removeFirst()
     }
+
+    /** Deliberately includes only technical measurements, never prompts or message recipients. */
+    fun report(): String = "Rick · Hız raporu (son ${samples.size} ölçüm)\n" +
+        recent().joinToString("\n") { it.line() }
 
     /** Newest first. */
     fun recent(): List<SpeedSample> = samples.reversed()

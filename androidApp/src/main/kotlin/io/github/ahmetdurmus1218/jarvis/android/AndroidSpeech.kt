@@ -110,7 +110,7 @@ class AndroidSpeechInput(
             override fun onBeginningOfSpeech() { Log.i(TAG, "speech began") }
             override fun onRmsChanged(rmsdB: Float) = listener.onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() { if (mine == session) listener.onRecordingEnd() }
             override fun onError(error: Int) {
                 Log.i(TAG, "error $error (cancelling=$cancelling)")
                 finished = true

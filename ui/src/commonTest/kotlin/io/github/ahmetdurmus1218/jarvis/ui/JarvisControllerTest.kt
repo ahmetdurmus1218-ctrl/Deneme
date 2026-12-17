@@ -1,4 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.ui
+import io.github.ahmetdurmus1218.jarvis.core.device.PhoneTask
+import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
 
 import io.github.ahmetdurmus1218.jarvis.core.assistant.Assistant
 import io.github.ahmetdurmus1218.jarvis.core.assistant.DefaultTools
@@ -123,6 +125,11 @@ class JarvisControllerTest {
         override val textReader: TextReader? get() = reader
         var pk: Pocket? = null
         override val pocket: Pocket? get() = pk
+        val tasks = mutableListOf<PhoneTask>()
+        override suspend fun runPhoneTask(task: PhoneTask, applyNote: (TodoAction) -> String): String {
+            tasks += task
+            return "İptal edildi."
+        }
         val executed = mutableListOf<QuickCommand>()
         override val platform = Platform.ANDROID
         override val appVersion = "test"
@@ -460,6 +467,22 @@ class JarvisControllerTest {
         c.send("Saat kaç?")
         advanceUntilIdle()
         assertEquals(0, stt.starts)
+        scope.cancel()
+    }
+
+    @Test
+    fun typedAndVoiceDraftsStopBeforeModelOrLink() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, tts) = setup(scope = scope, stt = ScriptedStt("Ada'ya mail yaz: Örnek içerik"))
+        c.lanLink = { error("A local draft must never consult the PC") }
+        c.sendTyped("Ada'ya SMS at: Örnek içerik")
+        advanceUntilIdle()
+        c.startListening()
+        advanceUntilIdle()
+        assertEquals(listOf("SMS", "Gmail"), bridge.tasks.map { it.kind })
+        assertTrue(bridge.executed.isEmpty())
+        assertTrue(c.turns.value.none { it.user.contains("Örnek") })
+        assertEquals(listOf("İptal edildi.", "İptal edildi."), tts.spoken)
         scope.cancel()
     }
 

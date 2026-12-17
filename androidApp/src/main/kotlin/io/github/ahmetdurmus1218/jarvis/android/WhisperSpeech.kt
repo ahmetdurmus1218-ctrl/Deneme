@@ -84,6 +84,7 @@ class WhisperSpeechInput(
                     listener.onError("Bir şey duyamadım. Mikrofona dokunup konuşun; susunca kendisi durur.")
                     return@launch
                 }
+                listener.onRecordingEnd()
                 listener.onPartial("Anlamaya çalışıyorum…")
                 lastRequest = samples
                 val text = transcribeTurkish(samples) ?: ""

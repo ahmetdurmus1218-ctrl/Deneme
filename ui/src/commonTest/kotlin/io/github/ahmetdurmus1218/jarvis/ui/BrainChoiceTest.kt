@@ -93,6 +93,21 @@ class BrainChoiceTest {
     }
 
     @Test
+    fun automaticPhoneKeepsBigModelForHardQuestionsOnly() {
+        val (b, _) = choice(Platform.ANDROID, phoneBrains, 15.6)
+        val big = "llm-gemma4-12b-litertlm"
+        repeat(4) { b.record(SpeedSample(big, null, 100, 30.0, null)) }
+        assertEquals("llm-gemma4-e4b-litertlm", b.activeId())
+        repeat(2) { assertEquals(big, b.raiseForHardQuestion()?.id) }
+        b.drop()
+        assertEquals("llm-gemma4-e4b-litertlm", b.activeId())
+        b.pick(big)
+        assertNull(b.raiseForHardQuestion())
+        assertEquals(big, b.activeId())
+        assertFalse(b.usesPcBrain(true))
+    }
+
+    @Test
     fun thePhoneLadderAndThePcBrainAtHome() {
         val (small, _) = choice(Platform.ANDROID, phoneBrains, 11.7)
         assertEquals(listOf("llm-gemma4-e2b-litertlm", "llm-gemma4-e4b-litertlm"), small.rungs().map { it.id }, "12B needs 16 GB")

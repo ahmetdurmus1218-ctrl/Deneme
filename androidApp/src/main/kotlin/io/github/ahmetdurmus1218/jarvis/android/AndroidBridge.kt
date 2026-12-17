@@ -1,5 +1,8 @@
 package io.github.ahmetdurmus1218.jarvis.android
 
+import io.github.ahmetdurmus1218.jarvis.core.device.PhoneTask
+import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
+
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
@@ -417,23 +420,15 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
                 "Pil yüzde $p" + if (charging) ", şarj oluyor." else "."
             } ?: "Pil durumunu okuyamadım."
             is DeviceAction.Call -> call(a.target)
-            is DeviceAction.Message -> {
-                val number = a.target?.let { t -> if (t.all { it.isDigit() || it == '+' || it == ' ' }) t.filterNot { it == ' ' } else contactNumber(t) }
-                when {
-                    a.target != null && number == null -> "Rehberde \"${a.target}\" adında birini bulamadım."
-                    number == "" -> "Rehbere bakmak için izin gerekli."
-                    else -> start(
-                        Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + (number?.let { android.net.Uri.encode(it) } ?: ""))).putExtra("sms_body", a.text),
-                        "Mesaj uygulaması bulunamadı",
-                    )
-                }
-            }
+            is DeviceAction.Message -> draft(PhoneTask.Draft(false, a.target, a.text))
             is DeviceAction.Navigate -> start(
                 Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(a.place))),
                 "Harita uygulaması bulunamadı",
             )
             is DeviceAction.OpenIn -> openIn(a)
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
     } catch (e: SecurityException) {
         "Telefon buna izin vermedi: ${e.message ?: "güvenlik"}"
     } catch (e: Exception) {
@@ -484,16 +479,12 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
      * permission the dialer opens with the number and the user presses call.
      */
     private suspend fun call(target: String): String? {
-        val isNumber = target.any { it.isDigit() } && target.all { it.isDigit() || it == '+' || it == ' ' }
-        val (name, number) = if (isNumber) target to target.filterNot { it == ' ' } else when (val c = contact(target)) {
-            null -> return "Rehberde \"$target\" adında birini bulamadım. Rehberdeki adıyla söyler misiniz?"
-            CONTACTS_REFUSED -> return "Rehbere bakmak için izin gerekli; izin verirseniz kişileri adıyla arayabilirim."
-            else -> c
-        }
+        val (name, number) = chooseRecipient(target, false) ?: return "Arama iptal edildi."
+        if (!confirmTask("Telefon", "$name · $number\nArama isteğini onaylıyor musunuz?")) return "Arama iptal edildi."
         val uri = android.net.Uri.parse("tel:" + android.net.Uri.encode(number))
         // A misheard number must not cost money or ring a stranger: contacts are called, an unknown
         // number only opens the dialer (the user presses call), paid / short service numbers are refused.
-        when (io.github.ahmetdurmus1218.jarvis.core.device.CallSafety.kind(number, fromContacts = !isNumber)) {
+        when (io.github.ahmetdurmus1218.jarvis.core.device.CallSafety.kind(number, fromContacts = name != number)) {
             io.github.ahmetdurmus1218.jarvis.core.device.CallSafety.Kind.PAID ->
                 return "$number ücretli ya da kısa bir servis numarası; güvenlik için onu ben aramıyorum. İsterseniz kendiniz çevirin."
             io.github.ahmetdurmus1218.jarvis.core.device.CallSafety.Kind.EMERGENCY ->
@@ -506,25 +497,162 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             activity?.ensurePermission(android.Manifest.permission.CALL_PHONE) == true
         if (mayCall) {
             start(Intent(Intent.ACTION_CALL, uri), "Telefon uygulaması bulunamadı")?.let { return it }
-            return "$name aranıyor."
+            return "Arama isteğini Telefon uygulamasına ilettim."
         }
         return start(Intent(Intent.ACTION_DIAL, uri), "Telefon uygulaması bulunamadı")
             ?: "Arama izni verilmedi; $name numarasını çevirdim, aramak için yeşil tuşa basın."
     }
 
-    /**
-     * Display name and number of the contact meant by [said] (read on the device, nothing leaves
-     * it). Null: no such contact; [CONTACTS_REFUSED]: the contacts permission was refused.
-     */
-    private suspend fun contact(said: String): Pair<String, String>? {
+    private suspend fun askField(title: String, initial: String = ""): String? = withContext(Dispatchers.Main) {
+        val act = activity ?: return@withContext null
+        if (act.isDestroyed || act.isFinishing || locked()) return@withContext null
+        suspendCancellableCoroutine { cont ->
+            val field = android.widget.EditText(act).apply { setText(initial) }
+            val dialog = android.app.AlertDialog.Builder(act).setTitle(title).setView(field)
+                .setNegativeButton("Vazgeç", null)
+                .setPositiveButton("Devam") { _, _ ->
+                    if (cont.isActive) cont.resume(field.text.toString().trim().ifEmpty { null })
+                }.show()
+            dialog.setOnDismissListener { if (cont.isActive) cont.resume(null) }
+            cont.invokeOnCancellation { act.runOnUiThread { dialog.dismiss() } }
+        }
+    }
+
+    private suspend fun chooseRecipient(input: String?, mail: Boolean): Pair<String, String>? {
+        var target = input.orEmpty()
+        val prompt = if (mail) "Kime? Ad veya e-posta adresi" else "Kime? Ad veya telefon numarası"
+        while (true) {
+            if (target.isBlank()) target = askField(prompt) ?: return null
+            val bare = target.substringBefore('’').substringBefore('\'')
+            if (mail && android.util.Patterns.EMAIL_ADDRESS.matcher(bare).matches()) return bare to bare
+            val number = bare.replace(Regex("""[ ()-]"""), "")
+            if (!mail && number.matches(Regex("""\+?[0-9]{5,15}"""))) return bare to number
+            val matches = contactsFor(target, mail)
+            if (!matches.isNullOrEmpty()) {
+                val i = draftChoice("Hangisi?", matches.map { (name, value) -> "$name · $value" }) ?: return null
+                return matches[i]
+            }
+            target = askField((if (matches == null) "Rehber izni yok. " else "Eşleşme yok. ") + prompt) ?: return null
+        }
+    }
+
+    private suspend fun confirmTask(title: String, preview: String, button: String = "Onayla"): Boolean =
+        draftChoice(title, emptyList(), preview, button) != null && !locked()
+
+    private suspend fun draft(task: PhoneTask.Draft): String {
+        val cancel = "Taslak açılmadı."
+        val (name, address) = chooseRecipient(task.target, task.mail) ?: return cancel
+        val body = task.body.ifBlank { askField("Ne yazayım?") ?: return cancel }
+        val account = if (task.mail) {
+            val choice = draftChoice("Gönderen hesabı", listOf("Gmail'de seçeceğim", "Hesap adresini önizlemeye yaz")) ?: return cancel
+            val hint = if (choice == 1) askField("Hangi hesabı kullanmak istiyorsunuz?") ?: return cancel else ""
+            "Gönderen tercihi: $hint\nHesabı Gmail'de siz seçip doğrulayın.\n"
+        } else ""
+        if (!confirmTask(task.kind + " taslağı", "Alıcı: $name · $address\n$account\n$body\n\nGönder tuşuna siz basacaksınız.", "Taslağı aç")) return cancel
+        val intent = if (task.mail) {
+            Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + android.net.Uri.encode(address) + "?body=" + android.net.Uri.encode(body)))
+                .setPackage("com.google.android.gm").putExtra(Intent.EXTRA_TEXT, body)
+        } else Intent(Intent.ACTION_SENDTO, android.net.Uri.fromParts("smsto", address, null)).putExtra("sms_body", body)
+        return start(intent, "Taslak uygulaması açılamadı.") ?: "Taslak ekranını açtım. Gönderme işlemi sizde."
+    }
+
+    override suspend fun runPhoneTask(task: PhoneTask, applyNote: (TodoAction) -> String): String {
+        val cancel = "İşlem yapılmadı."
+        if (locked()) return "Önce telefonun kilidini açın."
+        return when (task) {
+            PhoneTask.Unsupported -> "Bu işlemi desteklemiyorum. İşlem yapılmadı."
+            is PhoneTask.Draft -> draft(task)
+            is PhoneTask.Note -> {
+                val original = task.action
+                val action = if (original is TodoAction.Add && original.text.isBlank()) {
+                    TodoAction.Add(askField("Neyi not alayım?") ?: return cancel)
+                } else original
+                if (action == TodoAction.List) return applyNote(action)
+                val preview = when (action) {
+                    is TodoAction.Add -> "Listeye ekle\n" + action.text
+                    is TodoAction.Done -> "Tamamlandı olarak işaretle\n" + action.text
+                    else -> "Tamamlananları sil"
+                }
+                if (confirmTask("Yapılacaklar", preview)) applyNote(action) else cancel
+            }
+            is PhoneTask.Timer -> {
+                if (!confirmTask("Zamanlayıcı", task.seconds.toString() + " saniye")) return cancel
+                execute(QuickCommand.StartTimer(task.seconds)) ?: "Zamanlayıcı isteğini Saat uygulamasına ilettim."
+            }
+            is PhoneTask.Alarm -> {
+                val time = task.time
+                val at = when {
+                    time == null -> askField("Alarm saati (SS:dd)")?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
+                    task.ambiguous -> {
+                        val options = listOf(time.hour % 12, time.hour % 12 + 12).map { java.time.LocalTime.of(it, time.minute) }
+                        options[draftChoice("Hangi saat?", options.map { it.toString() }) ?: return cancel]
+                    }
+                    else -> java.time.LocalTime.of(time.hour, time.minute)
+                } ?: return "Saat belirlenmedi. Alarm kurulmadı."
+                fun nextDate(): java.time.LocalDate {
+                    val now = java.time.LocalDateTime.now()
+                    return now.toLocalDate().plusDays(if (at > now.toLocalTime()) 0L else 1L)
+                }
+                val date = nextDate()
+                val requested = task.dayOffset?.let { java.time.LocalDate.now().plusDays(it.toLong()) }
+                if (requested != null && requested != date) {
+                    return "Saat uygulaması bu saati $date için kurabilir. İstediğiniz tarihle uyuşmadığı için alarm isteği iletilmedi."
+                }
+                if (!confirmTask("Alarm", "$date $at için Saat uygulamasına ilet")) return cancel
+                if (nextDate() != date) return "Saat geçti. Alarm isteği iletilmedi."
+                execute(QuickCommand.SetAlarm(at.hour, at.minute)) ?: "İsteği Saat uygulamasına ilettim. Alarmı oradan kontrol edin."
+            }
+            is PhoneTask.Calendar -> {
+                val title = askField("Etkinlik adı") ?: return cancel
+                val date = askField("Tarih (YYYY-AA-GG)\n" + task.request) ?: return cancel
+                val time = askField("Saat (SS:dd)") ?: return cancel
+                val local = runCatching { java.time.LocalDateTime.parse(date + "T" + time) }.getOrNull()
+                    ?: return "Tarih veya saat geçersiz. Etkinlik eklenmedi."
+                val zone = java.time.ZoneId.systemDefault()
+                if (zone.rules.getValidOffsets(local).size != 1) return "Bu saat belirsiz veya geçersiz. Etkinlik eklenmedi."
+                val at = local.atZone(zone)
+                if (!confirmTask("Takvim", "$title\n$date $time · $zone\nTakvim'de kaydı siz tamamlayın.", "Takvimi aç")) return cancel
+                val intent = Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI)
+                    .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, at.toInstant().toEpochMilli())
+                    .putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                start(intent, "Takvim açılamadı.") ?: "Takvim düzenleyicisini açtım. Kaydet tuşuna siz basın."
+            }
+        }
+    }
+
+    private suspend fun draftChoice(title: String, choices: List<String>, preview: String? = null, button: String = "Onayla"): Int? =
+        withContext(Dispatchers.Main) {
+            val act = activity ?: return@withContext null
+            if (act.isFinishing || act.isDestroyed || locked()) return@withContext null
+            suspendCancellableCoroutine { cont ->
+                val builder = android.app.AlertDialog.Builder(act).setTitle(title)
+                    .setNegativeButton("Vazgeç") { _, _ -> if (cont.isActive) cont.resume(null) }
+                    .setOnCancelListener { if (cont.isActive) cont.resume(null) }
+                if (preview != null) {
+                    builder.setMessage(preview).setPositiveButton(button) { _, _ ->
+                        if (cont.isActive) cont.resume(0)
+                    }
+                } else {
+                    builder.setItems(choices.toTypedArray()) { _, which ->
+                        if (cont.isActive) cont.resume(which)
+                    }
+                }
+                val dialog = builder.show()
+                dialog.setOnDismissListener { if (cont.isActive) cont.resume(null) }
+                cont.invokeOnCancellation { act.runOnUiThread { dialog.dismiss() } }
+            }
+        }
+
+    private suspend fun contactsFor(said: String, mail: Boolean): List<Pair<String, String>>? {
         val granted = ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED ||
             activity?.ensurePermission(android.Manifest.permission.READ_CONTACTS) == true
-        if (!granted) return CONTACTS_REFUSED
+        if (!granted) return null
         return withContext(Dispatchers.IO) {
-            val phone = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            val phone = if (mail) android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI
+                else android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
             val cols = arrayOf(
                 android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                if (mail) android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS else android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
             )
             val all = mutableListOf<Pair<String, String>>()
             app.contentResolver.query(phone, cols, null, null, null)?.use { c ->
@@ -534,15 +662,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
                     all += n to num
                 }
             }
-            io.github.ahmetdurmus1218.jarvis.core.device.DeviceCommands.findContact(said, all)
+            io.github.ahmetdurmus1218.jarvis.core.device.DeviceCommands.findContacts(said, all)
         }
-    }
-
-    /** The phone number of the contact meant by [name]; null: none; "": no permission. */
-    private suspend fun contactNumber(name: String): String? = when (val c = contact(name)) {
-        null -> null
-        CONTACTS_REFUSED -> ""
-        else -> c.second
     }
 
     /** Starts [intent] from Rick's window, or (the floating Rick, no window) from the app itself. */
@@ -560,7 +681,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     }
 
     private companion object Packages {
-        val CONTACTS_REFUSED = "" to ""
+
         const val YOUTUBE = "com.google.android.youtube"
         const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
         const val SPOTIFY = "com.spotify.music"

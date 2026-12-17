@@ -1,5 +1,8 @@
 package io.github.ahmetdurmus1218.jarvis.ui
 
+import io.github.ahmetdurmus1218.jarvis.core.device.PhoneTask
+import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
+
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand
@@ -152,6 +155,8 @@ interface PlatformBridge {
 
     /** One approved Wikipedia web search through the gate; null when this device has no gate. */
     val web: WebGate? get() = null
+
+    suspend fun runPhoneTask(task: PhoneTask, applyNote: (TodoAction) -> String): String = "Bu işlem desteklenmiyor."
 
     /** Executes a quick command on the device. Returns an error message, or null on success. */
     suspend fun execute(command: QuickCommand): String?
@@ -308,6 +313,7 @@ interface SpeechInput {
 
     interface Listener {
         fun onPartial(text: String)
+        fun onRecordingEnd() {}
         fun onFinal(text: String)
         fun onError(message: String)
         fun onLevel(rms: Float) {}
@@ -345,6 +351,7 @@ interface SpeechOutput {
     val engineName: String
     /** Speaks [text] and suspends until finished (or stopped). */
     suspend fun speak(text: String, rate: Float)
+    suspend fun speakMeasured(text: String, rate: Float, onPlayback: () -> Unit) = speak(text, rate)
     fun stop()
 
     /**

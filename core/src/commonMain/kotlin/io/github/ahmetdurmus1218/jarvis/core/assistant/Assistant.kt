@@ -1,5 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.core.assistant
 
+import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
+
 import io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer
 
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
@@ -135,8 +137,15 @@ class Assistant(
     /** Timings of the last answers (Settings → "Rick ne kadar hızlı?"). */
     val speed = SpeedLog()
 
-    /** When the question being answered was asked (for [speed]). */
-    private var askedAt: kotlin.time.TimeMark? = null
+    fun isLibraryCommand(text: String) = library?.let {
+        io.github.ahmetdurmus1218.jarvis.core.library.LibraryCommands.parse(text, it)
+    } != null
+
+    fun noteCommand(text: String) = todos?.let { io.github.ahmetdurmus1218.jarvis.core.todo.TodoCommands.parse(text, it) }
+
+    fun applyNote(action: TodoAction) = todos?.let { io.github.ahmetdurmus1218.jarvis.core.todo.TodoCommands.apply(it, action) }
+        ?: "Yapılacaklar listesine erişemedim."
+
 
     /**
      * [recall]: notes from earlier chats this question points back to (D116). It goes into the changing part
@@ -161,8 +170,8 @@ class Assistant(
         userText: String, history: List<ChatMessage> = emptyList(), recall: String? = null, boost: Boolean = false,
         /** The asking device's level (the phone's, for a question the PC answers, D136); null: this device's own. */
         level: io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel? = null,
+        timing: RequestTiming = RequestTiming(),
     ): Flow<AssistantEvent> = flow {
-        askedAt = kotlin.time.TimeSource.Monotonic.markNow()
         // "Günün haberleri", "gündemde ne var": the headlines, after the approval.
         if (OnlineNews.matches(userText)) {
             emit(AssistantEvent.NewsRequested(VerifiedScene(Sahne("Günün haberlerine bakıyorum."))))
@@ -328,7 +337,7 @@ class Assistant(
             if (nothing && engine.id != "mock" && generalKnowledge()) {
                 val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
                 messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall))
-                generate(turn, config, knowledge, preparedBy)
+                generate(turn, config, knowledge, preparedBy, timing)
                 return@flow
             }
             // Nothing in the offline library: rather than only saying so, offer to look it up online.
@@ -348,7 +357,7 @@ class Assistant(
         }
         // A hard question: the inner council talks it over first, and the answer weighs both.
         if (budget.selfCheck && engine.id != "mock" && (council() || boost)) deliberate(turn, userText)
-        generate(turn, config, knowledge, preparedBy)
+        generate(turn, config, knowledge, preparedBy, timing)
     }
 
     /**
@@ -460,12 +469,12 @@ class Assistant(
         config: GenerationConfig,
         knowledge: Boolean,
         extraSources: List<Kaynak> = emptyList(),
+        timing: RequestTiming = RequestTiming(),
     ) {
         val messages = turn.messages
         val evidence = turn.evidence
         var repaired = false
         var round = 0
-        val start = askedAt ?: kotlin.time.TimeSource.Monotonic.markNow()
         var firstToken: Long? = null
         var firstScene: Long? = null
         var chars = 0
@@ -478,13 +487,13 @@ class Assistant(
             val stripper = ThinkStripper()
             calls++
             engine.stream(messages, config).collect { token ->
-                if (firstToken == null && token.isNotEmpty()) firstToken = start.elapsedNow().inWholeMilliseconds
+                if (firstToken == null && token.isNotEmpty()) firstToken = timing.ms()
                 chars += token.length
                 parser.feed(stripper.feed(token))
                 while (pending.isNotEmpty()) {
                     val verified = Verifier.verifyScene(pending.removeAt(0), evidence, knowledge)
                     emittedScenes += verified
-                    if (firstScene == null) firstScene = start.elapsedNow().inWholeMilliseconds
+                    if (firstScene == null) firstScene = timing.ms()
                     emit(AssistantEvent.SceneReady(emittedScenes.size - 1, verified))
                 }
             }
@@ -508,6 +517,7 @@ class Assistant(
                     remaining.forEach { s ->
                         val v = Verifier.verifyScene(s, evidence, knowledge)
                         emittedScenes += v
+                        if (firstScene == null) firstScene = timing.ms()
                         emit(AssistantEvent.SceneReady(emittedScenes.size - 1, v))
                     }
                     emit(AssistantEvent.Completed(VerifiedReply(emittedScenes, reply.detay, (reply.kaynaklar + extraSources).distinctBy { it.baslik }), raw))
@@ -532,7 +542,7 @@ class Assistant(
         } finally {
             // Only answers the model really started count; a cancelled question is not a measurement.
             firstToken?.let { ft ->
-                speed.record(SpeedSample(engine.id, firstScene, ft, start.elapsedNow().inWholeMilliseconds, chars, calls))
+                speed.record(timing.sample("Sohbet", engine.brainId ?: if (engine.id == "mock") "mock" else "Yerel model", firstScene, ft, chars, calls))
             }
         }
     }

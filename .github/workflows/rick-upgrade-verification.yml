@@ -1,0 +1,90 @@
+name: Rick signed upgrade verification
+on:
+  push:
+    branches: [rick/model-preserving-upgrade-12602]
+permissions:
+  contents: read
+concurrency:
+  group: rick-signed-upgrade-verification-12602
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and verify a release APK, without publishing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" && test -n "$JARVIS_KEYSTORE_PASSWORD" && test -n "$JARVIS_KEY_ALIAS" || { echo "Production signing unavailable"; exit 1; }
+          umask 077
+          export JARVIS_KEYSTORE_FILE="$RUNNER_TEMP/rick-release.keystore"
+          trap 'rm -f "$JARVIS_KEYSTORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$JARVIS_KEYSTORE_FILE"
+          unset ANDROID_KEYSTORE_BASE64
+          export JARVIS_KEY_PASSWORD="${JARVIS_KEY_PASSWORD:-$JARVIS_KEYSTORE_PASSWORD}"
+          sudo apt-get install -y patchelf
+          ./gradlew --no-daemon -Pjarvis.version=1.26.2 :androidApp:assembleRelease
+      - name: Check published baseline, package, signature, permissions and ABI
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rick-upgrade"
+          mkdir -p "$dir"
+          curl -fLsS --retry 3 https://github.com/ahmetdurmus1218-ctrl/Deneme/releases/download/v1.26.1/rick.apk -o "$dir/old.apk"
+          cp androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk "$dir/rick.apk"
+          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          python3 tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" | tee "$GITHUB_STEP_SUMMARY"
+      - name: Encrypt the candidate APK for private delivery
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/rick-upgrade"
+          out="$RUNNER_TEMP/rick-encrypted"
+          mkdir -p "$out"
+          passfile="$(mktemp)"
+          trap 'rm -f "$passfile"' EXIT
+          openssl rand -hex 48 > "$passfile"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 -pass "file:$passfile" -in "$dir/rick.apk" -out "$out/rick.apk.enc"
+          openssl pkeyutl -encrypt -pubin -inkey tools/rick-upgrade-artifact-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$passfile" -out "$out/recipient.key"
+          (cd "$dir" && sha256sum rick.apk) > "$out/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rick-12602-encrypted-candidate
+          path: ${{ runner.temp }}/rick-encrypted/
+          compression-level: 0
+          retention-days: 3
+      - name: Configure Android emulator
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator platform-tools "$image"
+          echo no | avdmanager create avd -n rick-check -k "$image"
+      - name: Verify upgrade over existing model files on a fresh emulator
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          dir="$RUNNER_TEMP/rick-upgrade"
+          emulator -avd rick-check -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/rick-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true; tail -n 15 "$RUNNER_TEMP/rick-emulator.log"' EXIT
+          timeout 240 adb -s emulator-5554 wait-for-device
+          for attempt in {1..100}; do
+            if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
+          python3 tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" --emulator emulator-5554 | tee -a "$GITHUB_STEP_SUMMARY"

@@ -402,15 +402,21 @@ fun SettingsScreen(
 @Composable
 private fun SpeedHistory(speed: io.github.ahmetdurmus1218.jarvis.core.assistant.SpeedLog) {
     var lines by remember { mutableStateOf(speed.recent().map { it.line() }) }
+    @Suppress("DEPRECATION")
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     Text("Rick ne kadar hızlı?", fontWeight = FontWeight.SemiBold)
     Text(
-        "Son cevapların bu cihazdaki süresi: \"ilk cümle\" sorudan Rick'in konuşmaya başlamasına kadar geçen süredir. " +
-            "Yavaşlık bildirirken bu satırları paylaşabilirsiniz.",
+        "İlk metin ve toplam süre, transkript hazır olduğunda veya yazı gönderildiğinde başlar. Ses başlangıcı ayrıca gösterilir. " +
+            "Rapor yalnızca süreleri ve kullanılan modeli içerir; sohbet metni ve kişi bilgisi yoktur.",
         color = JarvisColors.TextDim, fontSize = 12.sp,
     )
     if (lines.isEmpty()) Text("Henüz ölçüm yok: Rick'e bir soru sorun.", fontSize = 12.sp)
     lines.take(5).forEach { Text(it, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
     OutlinedButton(onClick = { lines = speed.recent().map { it.line() } }) { Text("Yenile") }
+    OutlinedButton(
+        onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(speed.report())) },
+        enabled = lines.isNotEmpty(),
+    ) { Text("Hız raporunu kopyala") }
 }
 
 /** Why Rick closed the last few times, from the phone's own record (nothing leaves the device). */
