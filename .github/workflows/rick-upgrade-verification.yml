@@ -11,6 +11,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    env:
+      ANDROID_AVD_HOME: ${{ runner.temp }}/rick-avds
     steps:
       - uses: actions/checkout@v5
         with:
@@ -74,7 +76,10 @@ jobs:
           sdk_bin="$(dirname "$(find "${ANDROID_HOME:?}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)")"
           test -x "$sdk_bin/sdkmanager"
           "$sdk_bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install emulator platform-tools "$image"
-          printf 'no\n' | "$sdk_bin/avdmanager" create avd -n rick-check -k "$image"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$sdk_bin/avdmanager" create avd --force -n rick-check -k "$image" -p "$ANDROID_AVD_HOME/rick-check.avd"
+          test -s "$ANDROID_AVD_HOME/rick-check.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx rick-check
           echo "$sdk_bin" >> "$GITHUB_PATH"
       - name: Verify upgrade over existing model files on a fresh emulator
         timeout-minutes: 15
