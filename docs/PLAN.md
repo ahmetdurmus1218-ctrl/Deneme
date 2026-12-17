@@ -405,6 +405,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] CI yeşil (emülatör dahil; Windows adımı GitHub'ın geçici 504 hatası yüzünden bir kez yeniden çalıştırıldı), v1.26.0
     yayınlandı ve doğrulandı: imza, sürüm (12600), Kale'de internet ve yerel ağ izni yok, kilit dosyası aynı, MSI
     `LocalAppData\Rick`, yeni sınıflar içinde. Ekran görüntüleri kullanıcıya gönderildi; kullanıcı onayı bekleniyor.
-- [ ] **v1.26.1 — Telefonda seçilen beyin düğmede doğru görünsün (kullanıcı ekran görüntüsü, 2026-12-17)**
+- [x] **v1.26.1 — Telefonda seçilen beyin düğmede doğru görünsün (kullanıcı ekran görüntüsü, 2026-12-17)**
   - [x] Elle seçilen kurulu beyin her zaman gösterilir ve çalışır; bellek payı Android'in az göstermesine göre (D136 eki).
-  - [ ] Test, CI, sürüm.
+  - [x] Test (BrainChoiceTest, BrainBarUiTest ekran 40), CI yeşil (emülatör yavaş makinede 45 dk sınırına takıldı, aynı
+    adımlarla yeniden geçti; sınır 60 dk yapıldı), v1.26.1 yayınlandı ve doğrulandı (imza, 12601, internet izni yok,
+    kilit dosyası aynı, MSI `LocalAppData\Rick`).
