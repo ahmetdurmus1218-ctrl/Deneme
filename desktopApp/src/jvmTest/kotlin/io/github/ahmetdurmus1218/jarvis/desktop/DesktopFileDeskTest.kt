@@ -219,12 +219,18 @@ class DesktopFileDeskTest {
         // "Özetle" on a lab report gives the results, not the model's words.
         assertIs<FileDesk.Outcome.Labs>(desk.run(doc, Job.Summarize) {})
 
-        // A photo: read by the seeing model; without one, Rick says what it needs.
+        // A lab image needs literal OCR evidence; the generative model must not supply numbers.
         val photo = File(dir, "tahlil.jpg").apply { writeBytes(byteArrayOf(-1, -40, -1, -32, 0, 16)) }
         val picture = DesktopFileWorks.given(photo)
         assertIs<FileDesk.Outcome.Needs>(desk.run(picture, Job.LabResults) {})
-        val seeing = FileDesk(works, null, null, { _, _, _ -> null }, phone = false, see = { _, prompt -> assertTrue("tahlil" in prompt); report })
-        assertEquals(4, assertIs<FileDesk.Outcome.Labs>(seeing.run(picture, Job.LabResults) {}).values.size)
+        val seeing = FileDesk(works, null, null, { _, _, _ -> null }, phone = false, see = { _, _ -> error("Generative vision cannot transcribe tahlil values") })
+        assertIs<FileDesk.Outcome.Needs>(seeing.run(picture, Job.LabResults) {})
+        val ocr = FileDesk(works, null, null, { _, _, _ -> null }, phone = false, readImageText = {
+            io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading(report, 96)
+        })
+        val imageLabs = assertIs<FileDesk.Outcome.Labs>(ocr.run(picture, Job.LabResults) {})
+        assertEquals(4, imageLabs.values.size)
+        assertTrue(imageLabs.fromImage)
         // Something that is not a report.
         val note = DesktopFileWorks.given(File(dir, "not.txt").apply { writeText("Market: süt, ekmek, yumurta") })
         assertIs<FileDesk.Outcome.Needs>(desk.run(note, Job.LabResults) {})

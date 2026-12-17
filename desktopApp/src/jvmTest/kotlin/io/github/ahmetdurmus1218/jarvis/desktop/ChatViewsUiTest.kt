@@ -101,6 +101,8 @@ class ChatViewsUiTest {
         // Drawing: the Studio, with the small core where the microphone button was.
         rule.chatBox().performTextInput("güneş sistemi çiz")
         rule.onNodeWithText("Gönder").performClick()
+        waitForText("🎨 Stüdyo'da aç")
+        rule.onNodeWithText("🎨 Stüdyo'da aç").performClick()
         waitForText("gezegen")
         rule.onNodeWithContentDescription("Stüdyo mikrofonu").assertExists()
         shot("36c-studyo-kucuk-kure")

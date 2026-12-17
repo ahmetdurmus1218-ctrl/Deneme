@@ -3,6 +3,8 @@ package io.github.ahmetdurmus1218.jarvis.desktop.workshop
 import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile
 import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeLanguage
 import io.github.ahmetdurmus1218.jarvis.core.workshop.Stage
+import io.github.ahmetdurmus1218.jarvis.core.workshop.RunReport
+import io.github.ahmetdurmus1218.jarvis.core.workshop.TestResult
 import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -16,6 +18,7 @@ class WindowsAppExporterTest {
         id = "p1", title = "Not defteri", request = "not defteri", language = CodeLanguage.WEB,
         files = listOf(CodeFile("index.html", "<html><head></head><body>Merhaba</body></html>"), CodeFile("tests.js", "")),
         stage = Stage.READY,
+        report = RunReport(tests = listOf(TestResult("page renders", true))),
     )
 
     @Test
