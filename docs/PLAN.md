@@ -384,7 +384,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] PC: dinleyici (TCP+UDP 47313, yalnız yerel ağ), güvenlik duvarı gelen izin kuralı (UAC).
   - [x] Testler, belgeler. CI (emülatör dahil) ve sürüm: bkz. üst satır.
 
-- [ ] **v1.26.0 — Beyin merdiveni, seçiciler, hız yöntemleri, gece cevap bankası (D136, kullanıcı 2026-12-16)**
+- [x] **v1.26.0 — Beyin merdiveni, seçiciler, hız yöntemleri, gece cevap bankası (D136, kullanıcı 2026-12-16)**
   - Kullanıcı: "üst ve alt beyinlere geçiş sağlansın, nasıl seçilecek bilmiyorum; bellek boşalabilsin"; "en iyi beyni en
     hızlı çalıştır, çözüm üret"; "altta beyin adları, düşük / orta / yüksek düşünme, varsayılan orta; isimleriyle görüp
     değiştirebileyim"; "hepsini tek sürümde ver, beyinleri tekrar indirmek gerekmesin". 1.25.0 atlanıp 1.26.0'a geçildi.
@@ -402,4 +402,6 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
     PC içinde iki beyinle bayrak yapılmadı (tek beyin kuralı ve işlemci yükü; D136).
   - [x] Gece cevap bankası ("Gece kendini sına" açıkken; şifreli, telefona eşitlenir, kaynak sayılmaz).
   - [x] Testler (core, ui, desktop), D136, sürüm notu.
-  - [ ] CI (emülatör dahil), sürüm ve doğrulama, ekran görüntüleri kullanıcıya.
+  - [x] CI yeşil (emülatör dahil; Windows adımı GitHub'ın geçici 504 hatası yüzünden bir kez yeniden çalıştırıldı), v1.26.0
+    yayınlandı ve doğrulandı: imza, sürüm (12600), Kale'de internet ve yerel ağ izni yok, kilit dosyası aynı, MSI
+    `LocalAppData\Rick`, yeni sınıflar içinde. Ekran görüntüleri kullanıcıya gönderildi; kullanıcı onayı bekleniyor.
