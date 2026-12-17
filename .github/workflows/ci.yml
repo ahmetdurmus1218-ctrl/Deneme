@@ -147,7 +147,8 @@ jobs:
     name: Android emulator end-to-end
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The whole walk takes 33-44 minutes; a slow runner went past 45 on its last step (2026-12-17).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache/restore@v4
