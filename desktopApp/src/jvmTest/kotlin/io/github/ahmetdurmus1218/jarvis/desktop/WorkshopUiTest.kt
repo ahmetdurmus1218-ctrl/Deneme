@@ -163,6 +163,40 @@ class WorkshopUiTest {
     }
 
     @Test
+    fun chatCreatesASavedWorkshopProjectAndReopensItsCheckedProgram() {
+        if (!ready()) { println("skipped: no node/Playwright or runtime"); return }
+        val brain = ScriptedBrain(listOf(ShoppingList.buggy, ShoppingList.fixed))
+        runDesktopComposeUiTest(412, 880) {
+            val graph = graph(brain)
+            graph.settings.update { it.copy(saveChats = true) }
+            setContent { Box(Modifier.fillMaxSize().testTag("app")) { JarvisApp(graph) { "14:05" } } }
+            waitForText("Hazır · internetsiz")
+            runOnIdle {
+                graph.shownController!!.sendTyped("Market listesi uygulaması yap")
+            }
+            waitForText("Atölye'de incele")
+            onNodeWithText("Atölye'de incele").performClick()
+            waitForText("Yazıyor…")
+            val id = graph.workshop.open.value!!.id
+            waitUntil(timeoutMillis = 10_000) { graph.shownController?.chatId?.value != null }
+            val chatId = graph.shownController!!.chatId.value!!
+            onNodeWithContentDescription("Geri").performClick()
+            waitForText("Ne yapalım?")
+            onNodeWithContentDescription("Geri").performClick()
+            waitForText("Atölye'de incele")
+            brain.gate.complete(Unit)
+            waitForText("Aç", timeout = 180_000)
+            runOnIdle { graph.shownController!!.openChat(chatId) }
+            waitForText("Aç")
+            onNodeWithText("Aç").performClick()
+            waitForText("Hazır")
+            kotlin.test.assertEquals(id, graph.workshop.open.value?.id)
+            onNodeWithText("Ayrıntılar").performClick()
+            waitForText("Kontroller")
+        }
+    }
+
+    @Test
     fun aPythonProgramOnThePc() {
         if (!ready()) { println("skipped: no node/Playwright or runtime"); return }
         val brain = ScriptedBrain(listOf(Budget.files), CompletableDeferred(Unit))

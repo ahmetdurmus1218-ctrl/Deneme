@@ -24,6 +24,7 @@ data class SavedTurn(
     val at: Long = 0,
     /** A 3D scene, a diagram or a chart was drawn in the Studio. */
     val inStudio: Boolean = false,
+    val workshopId: String? = null,
 ) {
     /** What Rick said in this exchange, as one text. */
     val said: String get() = scenes.joinToString(" ") { it.ses }.trim()

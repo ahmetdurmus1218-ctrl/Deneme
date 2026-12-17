@@ -202,15 +202,16 @@ private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopB
     var change by remember(p.id) { mutableStateOf("") }
     var reloads by remember(p.id) { mutableStateOf(0) }
     val written by model.written.collectAsState()
+    val active by model.working.collectAsState()
     var exported by remember(p.id) { mutableStateOf<String?>(null) }
     var exporting by remember(p.id) { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Header(p.title, p.language.label, onBack)
-        StatusCard(model, p, written)
+        StatusCard(model, p, if (active?.id == p.id) written else 0, active?.id != p.id && p.stage.working)
         // v1.23: the finished program as an app of its own (APK on the phone, Windows app on the PC).
         val exportLabel = box?.exportLabel
-        if (exportLabel != null && p.files.isNotEmpty() && !p.stage.working) {
+        if (exportLabel != null && p.playable) {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip(if (exporting) "Uygulama yapılıyor…" else exportLabel, false) {
                     if (exporting) return@Chip
@@ -228,7 +229,7 @@ private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopB
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             View.entries.forEach { v -> Chip(v.title, view == v) { view = v } }
             Spacer(Modifier.weight(1f))
-            if (view == View.PROGRAM && p.files.isNotEmpty()) Chip("↻ Yeniden başlat", false) { reloads++ }
+            if (view == View.PROGRAM && p.playable) Chip("↻ Yeniden başlat", false) { reloads++ }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
             when (view) {
@@ -250,7 +251,7 @@ private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopB
 }
 
 @Composable
-private fun StatusCard(model: WorkshopModel, p: WorkshopProject, written: Int) {
+private fun StatusCard(model: WorkshopModel, p: WorkshopProject, written: Int, queued: Boolean) {
     Column(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().background(JarvisColors.Surface, RoundedCornerShape(16.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -258,7 +259,7 @@ private fun StatusCard(model: WorkshopModel, p: WorkshopProject, written: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(p.stage.tint(), CircleShape))
             Text(
-                p.stage.label() + (if (p.stage.working && p.round > 0) "  ·  tur ${p.round}" else "") +
+                (if (queued) "Sırada" else p.stage.label()) + (if (!queued && p.stage.working && p.round > 0) "  ·  tur ${p.round}" else "") +
                     (if (p.stage == Stage.WRITING || p.stage == Stage.FIXING) (if (written > 0) "  ·  ${chars(written)}" else "") else ""),
                 color = JarvisColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp).weight(1f),
             )
@@ -276,7 +277,8 @@ private fun StatusCard(model: WorkshopModel, p: WorkshopProject, written: Int) {
             Text("• " + s.text, color = JarvisColors.TextDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (p.stage.working) Text(
-            "Kapatabilirsiniz; Rick arka planda sürdürür. Bu sırada sohbet cevapları biraz bekleyebilir.",
+            if (queued) "Bu proje sırada; aynı anda yalnızca bir Atölye işi çalışır."
+            else "Kapatabilirsiniz; proje ve son adım kaydedilir. Sohbet için gerekirse bu işi durdurup sonra sürdürebilirsiniz.",
             color = JarvisColors.TextDim, fontSize = 11.sp,
         )
     }
@@ -291,6 +293,7 @@ private fun ProgramArea(p: WorkshopProject, box: WorkshopBoxPlatform?, reloads: 
     when {
         p.files.isEmpty() -> Message(frame, if (p.stage.working) "Program yazılıyor. Hazır olunca burada açılacak." else "Henüz program yok.")
         report != null && report.leaves -> Message(frame, "Bu program internete çıkmaya çalıştı; güvenlik için açılmıyor. Ayrıntılar'da ne yaptığı yazıyor. “Tekrar dene” ile Rick düzeltebilir.", JarvisColors.Red)
+        !p.playable -> Message(frame, if (p.stage.working) "Program testten geçince burada açılacak." else "Program tamamlanamadı. Kod ve hata bilgisi Ayrıntılar'da.")
         box == null -> Message(frame, "Bu cihazda programı gösterecek WebView yok.")
         else -> key(p.files, reloads) {
             val nonce = remember { BoxRunner.newNonce() }

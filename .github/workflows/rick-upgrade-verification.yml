@@ -1,11 +1,11 @@
 name: Rick signed upgrade verification
 on:
   push:
-    branches: [rick/model-preserving-upgrade-12602]
+    branches: [rick/model-preserving-upgrade-12602, rick/chat-workflows-12603]
 permissions:
   contents: read
 concurrency:
-  group: rick-signed-upgrade-verification-12602
+  group: rick-signed-upgrade-verification-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   check:
@@ -20,6 +20,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Test chat and tool flows before signing
+        if: github.ref_name == 'rick/chat-workflows-12603'
+        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest
       - name: Build and verify a release APK, without publishing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -36,7 +39,12 @@ jobs:
           unset ANDROID_KEYSTORE_BASE64
           export JARVIS_KEY_PASSWORD="${JARVIS_KEY_PASSWORD:-$JARVIS_KEYSTORE_PASSWORD}"
           sudo apt-get install -y patchelf
-          ./gradlew --no-daemon -Pjarvis.version=1.26.2 :androidApp:assembleRelease
+          case "$GITHUB_REF_NAME" in
+            rick/model-preserving-upgrade-12602) version=1.26.2 ;;
+            rick/chat-workflows-12603) version=1.26.3 ;;
+            *) exit 1 ;;
+          esac
+          ./gradlew --no-daemon -Pjarvis.version="$version" :androidApp:assembleRelease
       - name: Check published baseline, package, signature, permissions and ABI
         run: |
           set -euo pipefail
@@ -61,7 +69,7 @@ jobs:
           (cd "$dir" && sha256sum rick.apk) > "$out/SHA256SUMS.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: rick-12602-encrypted-candidate
+          name: ${{ github.ref_name == 'rick/chat-workflows-12603' && 'rick-12603-encrypted-candidate' || 'rick-12602-encrypted-candidate' }}
           path: ${{ runner.temp }}/rick-encrypted/
           compression-level: 0
           retention-days: 3

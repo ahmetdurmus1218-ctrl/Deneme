@@ -274,6 +274,39 @@ class Probes : Instrumentation() {
         log.append("dub ${ms(t)} ms\n")
         info(dub).let { (v, a, d) -> check(v && a && d >= 5.0) { "dub: $log" } }
 
+        // A PNG selected in chat becomes a real one-page PDF. Render it and check the original stays intact.
+        val source = File(dir, "ornek.png")
+        val png = android.graphics.Bitmap.createBitmap(300, 200, android.graphics.Bitmap.Config.ARGB_8888)
+        png.eraseColor(android.graphics.Color.RED)
+        source.outputStream().use { png.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        png.recycle()
+        val original = source.readBytes()
+        val image = io.github.ahmetdurmus1218.jarvis.ui.GivenFile(source.name, "image/png", android.net.Uri.fromFile(source).toString())
+        val pdf = File(works.imageToPdf(image).where)
+        check(pdf.name == "ornek.pdf" && source.readBytes().contentEquals(original))
+        val fd = android.os.ParcelFileDescriptor.open(pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+        val renderer = android.graphics.pdf.PdfRenderer(fd)
+        try {
+            check(renderer.pageCount == 1)
+            val page = renderer.openPage(0)
+            try {
+                check(page.width > page.height)
+                val raster = android.graphics.Bitmap.createBitmap(page.width, page.height, android.graphics.Bitmap.Config.ARGB_8888)
+                try {
+                    page.render(raster, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val color = raster.getPixel(raster.width / 2, raster.height / 2)
+                    check(android.graphics.Color.red(color) > 220 && android.graphics.Color.green(color) < 30)
+                } finally {
+                    raster.recycle()
+                }
+            } finally {
+                page.close()
+            }
+        } finally {
+            renderer.close()
+        }
+        log.append("image→PDF: one rendered page, PNG unchanged\n")
+
         // One file through MediaStore, as the user gets them: İndirilenler/Rick.
         val store = io.github.ahmetdurmus1218.jarvis.android.AndroidFileWorks(app, null, { null })
         val srt = store.saveText("rick-probe.srt", io.github.ahmetdurmus1218.jarvis.core.media.Subtitles.srt(cues))

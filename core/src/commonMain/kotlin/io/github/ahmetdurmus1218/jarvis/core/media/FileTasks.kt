@@ -18,6 +18,8 @@ object FileTasks {
         data object Summarize : Job("Özetle")
         data class ExtractAudio(val format: AudioFormat) : Job("Sesini çıkar (${format.ext.uppercase()})")
         data object ToMp4 : Job("MP4'e çevir")
+        data object ToPdf : Job("PDF'e çevir")
+        data object ReadImageText : Job("Resimdeki yazıyı oku")
         data object Subtitles : Job("Altyazı çıkar (.srt)")
         data object BurnSubtitles : Job("Altyazıyı videoya yaz")
         /** [toTurkish]: English → Turkish; false: Turkish → English. [lips]: the mouths follow the new voice (PC, D110). */
@@ -72,7 +74,7 @@ object FileTasks {
             Job.Dub(true, lips = true), Job.ToMp4, Job.LipSync(), Job.CleanNoise, Job.Describe,
         )
         Kind.AUDIO -> listOf(Job.Summarize, Job.Subtitles, Job.ExtractAudio(AudioFormat.MP3), Job.Dub(true), Job.Dub(false), Job.CloneVoice, Job.CleanNoise, Job.ToMp4)
-        Kind.IMAGE -> listOf(Job.Describe, Job.EditPhoto(), Job.LabResults, Job.Intro, Job.Slides, Job.LipSync())
+        Kind.IMAGE -> listOf(Job.Describe, Job.ReadImageText, Job.ToPdf, Job.LabResults, Job.EditPhoto(), Job.Intro, Job.Slides, Job.LipSync())
         Kind.DOCUMENT -> listOf(Job.Summarize, Job.LabResults, Job.Slides, Job.Intro, Job.Translate(true), Job.Translate(false), Job.ReadInLearnedVoice)
         Kind.SUBTITLE -> listOf(Job.Translate(true), Job.Translate(false), Job.Summarize, Job.ReadInLearnedVoice)
         Kind.OTHER -> listOf(Job.Describe)
@@ -111,6 +113,7 @@ object FileTasks {
                 (kind == Kind.AUDIO || kind == Kind.VIDEO) -> Job.CleanNoise
             has("dublaj", "seslendir") && kind != Kind.DOCUMENT -> Job.Dub(toTurkish, lips = lips && kind == Kind.VIDEO)
             lips && kind == Kind.VIDEO -> Job.Dub(toTurkish, lips = true)
+            has(" pdf ", " pdfe ", " pdfye ") && has("cevir", "donustur", "yap", "olarak kaydet") -> Job.ToPdf
             has("tahlil", "kan sonuc", "kan degerler", "test sonuc", "laboratuvar", "degerlerim", "sonuclarimi", "sonuclari yorumla") &&
                 (kind == Kind.DOCUMENT || kind == Kind.IMAGE) -> Job.LabResults
             has("sesimle", "klon sesle", "klon sesimle", "ogrendigin sesle", "ogrendigin sesimle") && (kind == Kind.DOCUMENT || kind == Kind.SUBTITLE) ->
@@ -125,6 +128,10 @@ object FileTasks {
             format != null -> Job.ExtractAudio(format)
             has("mp4", "videoya cevir", "video yap") && kind != Kind.IMAGE && kind != Kind.DOCUMENT -> Job.ToMp4
             has("cevir", "tercume", "translate") && (kind == Kind.DOCUMENT || kind == Kind.SUBTITLE) -> Job.Translate(toTurkish)
+            kind == Kind.IMAGE && (
+                io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.wantsText(text) ||
+                    has("resmi oku", "fotografi oku", "gorseli oku", "bunu oku")
+                ) -> Job.ReadImageText
             kind == Kind.IMAGE && editsPhoto(t) -> Job.EditPhoto(text.trim())
             has("ozet", "ozetle", "kisaca", "ne anlatiyor", "ne diyor") -> Job.Summarize
             has("anlat", "ne var", "nedir", "ne bu", "bu ne") -> Job.Describe

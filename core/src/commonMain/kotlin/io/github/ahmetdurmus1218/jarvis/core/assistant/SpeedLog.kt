@@ -11,13 +11,20 @@ class RequestTiming(val listening: Long? = null, val transcript: Long? = null) {
     val playback = Playback()
     fun heard() { if (playback.ms == null) playback.ms = ms() }
     fun sample(kind: String, model: String = "Model yok", first: Long? = null, token: Long = 0,
-               chars: Int = 0, calls: Int = 0, action: Long? = null) =
-        SpeedSample(model, first, token, ms(), chars, calls, kind, listening, route, action, transcript, warm, pc, playback)
+               chars: Int = 0, calls: Int = 0, action: Long? = null,
+               firstFiltered: Long? = null, outcome: SpeedOutcome? = null) =
+        SpeedSample(model, first, token, ms(), chars, calls, kind, listening, route, action, transcript, warm, pc, playback, firstFiltered, outcome)
 }
 
 /** Shared with the speech queue because playback can start after generation ends. */
 class Playback {
     @Volatile var ms: Long? = null
+}
+
+enum class SpeedOutcome(val label: String) {
+    COMPLETE("tamamlandı"),
+    INTERRUPTED("kesildi"),
+    FAILED("hata"),
 }
 
 data class SpeedSample(
@@ -39,6 +46,8 @@ data class SpeedSample(
     val warmMs: Long? = null,
     val pcMs: Long? = null,
     val playback: Playback = Playback(),
+    val firstFilteredMs: Long? = null,
+    val outcome: SpeedOutcome? = null,
 ) {
     fun line(): String = buildString {
         append(kind).append(" · ").append(engine)
@@ -50,11 +59,13 @@ data class SpeedSample(
         phase("yönlendirme", routeMs)
         phase("ısınma (yaklaşık)", warmMs)
         phase("PC bekleme", pcMs)
-        phase("model ilk parça", firstTokenMs.takeIf { calls > 0 })
-        phase("ilk metin", firstSceneMs)
+        phase("model ilk parça", firstTokenMs.takeIf { calls > 0 && (outcome == null || chars > 0) })
+        if (outcome != null || firstFilteredMs != null) phase("düşünce dışı ilk çıktı", firstFilteredMs)
+        phase("ilk doğrulanmış yanıt", firstSceneMs)
         phase("ses başlangıcı", playback.ms)
         actionMs?.let { phase("işlem ve onay", it) }
         phase("toplam", totalMs)
+        outcome?.let { append(" · durum ").append(it.label) }
     }
 }
 

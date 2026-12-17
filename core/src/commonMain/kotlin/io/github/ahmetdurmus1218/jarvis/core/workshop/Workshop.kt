@@ -139,6 +139,9 @@ data class WorkshopProject(
     /** The file the program starts from. */
     val entry: String get() = if (language == CodeLanguage.PYTHON) "main.py" else "index.html"
 
+    /** A draft or a file from a failed run is not a playable program. */
+    val playable: Boolean get() = stage == Stage.READY && report?.ok == true && file(entry) != null
+
     val testFile: String get() = if (language == CodeLanguage.PYTHON) "tests.py" else "tests.js"
 
     /** The program without its tests (what is shown and what is packaged). */

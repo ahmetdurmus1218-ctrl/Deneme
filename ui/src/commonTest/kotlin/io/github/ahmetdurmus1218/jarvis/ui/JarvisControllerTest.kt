@@ -9,7 +9,10 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
+import io.github.ahmetdurmus1218.jarvis.core.media.FileTasks
+import io.github.ahmetdurmus1218.jarvis.core.media.Subtitles
 import io.github.ahmetdurmus1218.jarvis.core.memory.InMemoryMemoryStore
+import io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand
@@ -123,6 +126,8 @@ class JarvisControllerTest {
         override val voiceEar: VoiceEar? get() = ear
         var reader: TextReader? = null
         override val textReader: TextReader? get() = reader
+        var attachments: FileWorks? = null
+        override val fileWorks: FileWorks? get() = attachments
         var pk: Pocket? = null
         override val pocket: Pocket? get() = pk
         val tasks = mutableListOf<PhoneTask>()
@@ -255,7 +260,33 @@ class JarvisControllerTest {
     }
 
     @Test
-    fun aDrawingAskedInTheChatOpensTheStudio() = runTest {
+    fun aSecondPictureWaitsAndDoesNotShowTheFirstPicturesProgress() = runTest {
+        val scope = controllerScope()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var renders = 0
+        val c = studioSetup(scope, io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureMaker { _, _, progress ->
+            renders++
+            progress(io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureProgress(
+                io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline.Stage.DRAWING, 2, 8,
+            ))
+            if (renders == 1) gate.await()
+            byteArrayOf(1, 2, 3, 4)
+        })
+        c.send("Bir kedi resmi çiz")
+        runCurrent()
+        c.sendTyped("Bir köpek resmi çiz")
+        runCurrent()
+        assertTrue(c.turns.value.first().working.orEmpty().contains("2/8"))
+        assertEquals("Stüdyo sırasına alındı", c.turns.value.last().working)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, renders)
+        assertTrue(c.turns.value.all { it.done && it.drawing != null })
+        scope.cancel()
+    }
+
+    @Test
+    fun aDrawingAskedInTheChatStaysAvailableWithoutNavigatingAway() = runTest {
         val scope = controllerScope()
         val c = studioSetup(scope)
         val navs = mutableListOf<GuideNav>()
@@ -263,9 +294,12 @@ class JarvisControllerTest {
         runCurrent()
         c.send("Güneş sistemini çiz")
         advanceUntilIdle()
-        // A 3D scene lives in the Studio: it opens once the drawing is ready (D102), not before.
+        assertTrue(navs.isEmpty(), "background completion should not navigate")
+        val result = c.turns.value.last().drawing
+        assertEquals("Güneş sistemi", result?.title)
+        c.openDrawing(result)
+        runCurrent()
         assertEquals(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D), navs.single())
-        assertEquals(null, c.turns.value.last().drawing)
         assertEquals("Güneş sistemi", c.studio!!.scene.value?.title)
         assertTrue(c.turns.value.last().done)
         // In the Studio, an edit goes to the drawing; outside it, "Mars'ı mavi yap" is a question like any other.
@@ -957,6 +991,103 @@ class JarvisControllerTest {
             advanceTimeBy(OPENS)
             assertEquals(0, ear.prints)
             assertEquals(listOf("Saat kaç"), c.turns.value.map { it.user })
+        } finally {
+            c.setAppVisible(false)
+            scope.cancel()
+        }
+    }
+
+    private class AttachmentFiles(private val pdfDelay: Long = 0) : FileWorks {
+        override suspend fun pick(): GivenFile? = null
+        override fun can(job: FileTasks.Job) = true
+        override suspend fun read(file: GivenFile, maxSeconds: Int) = null
+        override suspend fun bytes(file: GivenFile, max: Long) = byteArrayOf(1, 2)
+        override suspend fun text(file: GivenFile) = "Örnek belgenin kaynak metni."
+        override suspend fun imageToPdf(file: GivenFile): MadeFile {
+            delay(pdfDelay)
+            return MadeFile("ornek.pdf", "İndirilenler/Rick/ornek.pdf")
+        }
+        override suspend fun extractAudio(file: GivenFile, format: FileTasks.AudioFormat, progress: (String) -> Unit): MadeFile = error("unused")
+        override suspend fun toMp4(file: GivenFile, progress: (String) -> Unit): MadeFile = error("unused")
+        override suspend fun burn(file: GivenFile, cues: List<Subtitles.Cue>, progress: (String) -> Unit): MadeFile = error("unused")
+        override suspend fun slides(name: String, cards: List<SlideCard>, voice: Recorded?, progress: (String) -> Unit): MadeFile = error("unused")
+        override suspend fun dub(file: GivenFile, voice: Recorded, keepOriginal: Boolean, progress: (String) -> Unit): MadeFile = error("unused")
+        override suspend fun saveText(name: String, text: String): MadeFile = error("unused")
+    }
+
+    @Test
+    fun labPhotoUsesLiteralOnDeviceOcrWithoutAnyModel() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, _) = setup(scope = scope)
+        bridge.attachments = AttachmentFiles()
+        bridge.reader = object : TextReader {
+            override suspend fun read(jpeg: ByteArray) = PhotoText.Reading(
+                "Ferritin: 8,20 ng/mL 13–150\nHemoglobin: 11,20 g/dL 12–16", 92,
+            )
+        }
+        try {
+            c.giveFile(GivenFile("ornek.png", "image/png", "fake"))
+            c.sendTyped("Tahlili açıkla")
+            advanceUntilIdle()
+            val turn = c.turns.value.last()
+            assertTrue(turn.done && !turn.interrupted, turn.toString())
+            assertTrue(turn.detay.orEmpty().contains("8,20 ng/mL"), turn.toString())
+            assertTrue(turn.detay.orEmpty().contains("13 – 150"), turn.toString())
+            assertTrue(turn.detay.orEmpty().contains("asıl raporla"), turn.toString())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unreadableOrSlowLabPhotoNeverInventsValuesOrWaitsForGlobalStop() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, _) = setup(scope = scope)
+        bridge.attachments = AttachmentFiles()
+        bridge.reader = object : TextReader {
+            override suspend fun read(jpeg: ByteArray): PhotoText.Reading {
+                delay(120_000)
+                error("timeout must cancel OCR")
+            }
+        }
+        try {
+            c.giveFile(GivenFile("ornek.png", "image/png", "fake"))
+            c.sendTyped("Tahlili açıkla")
+            runCurrent()
+            assertTrue(c.turns.value.last().working.orEmpty().contains("okuyorum"))
+            advanceTimeBy(FileDesk.IMAGE_OCR_MS + 1)
+            runCurrent()
+            val turn = c.turns.value.last()
+            assertTrue(turn.done && !turn.interrupted, turn.toString())
+            assertTrue(turn.scenes.any { "zamanında tamamlanmadı" in it.sahne.ses })
+            assertEquals(null, turn.working)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun fromChatCanReadAnImageThenMakeAnOpenablePdfWithoutLosingJobOnNavigation() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, _) = setup(scope = scope)
+        bridge.attachments = AttachmentFiles(pdfDelay = 200)
+        bridge.reader = object : TextReader {
+            override suspend fun read(jpeg: ByteArray) = PhotoText.Reading("Örnek: 12,30", 93)
+        }
+        try {
+            c.giveFile(GivenFile("ornek.png", "image/png", "fake"))
+            c.sendTyped("Resmi oku")
+            advanceUntilIdle()
+            assertTrue(c.turns.value.last().detay.orEmpty().contains("12,30"))
+            c.sendTyped("PDF’e çevir")
+            runCurrent()
+            assertTrue(c.turns.value.last().working.orEmpty().contains("PDF"))
+            c.setAppVisible(false)
+            advanceUntilIdle()
+            c.setAppVisible(true)
+            val result = c.turns.value.last()
+            assertTrue(result.done && !result.interrupted)
+            assertEquals("İndirilenler/Rick/ornek.pdf", result.made.single().where)
         } finally {
             c.setAppVisible(false)
             scope.cancel()

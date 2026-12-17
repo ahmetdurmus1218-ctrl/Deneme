@@ -74,7 +74,7 @@ class StudioGuideUiTest {
     }
 
     @Test
-    fun aDrawingFromTheChatOpensTheStudio() {
+    fun aDrawingFromTheChatCanBeOpenedInTheStudio() {
         val graph = graph()
         rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
         waitForText("Hazır · internetsiz")
@@ -82,7 +82,9 @@ class StudioGuideUiTest {
 
         rule.chatBox().performTextInput("Güneş sistemini çiz")
         rule.onNodeWithText("Gönder").performClick()
-        // The Studio opens by itself and the ready drawing is there at once.
+        // The result stays in the chat until explicitly opened.
+        waitForText("🎨 Stüdyo'da aç")
+        rule.onNodeWithText("🎨 Stüdyo'da aç").performClick()
         waitForText("Güneş sistemi")
         waitForText("Çiz")
         rule.waitUntil(5_000) { graph.studio.scene.value?.objects?.any { it.label == "Satürn" } == true }

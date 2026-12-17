@@ -18,7 +18,7 @@ class SpeedLogTest {
     fun aLineSaysTheWaitAndTheWhole() {
         val s = SpeedSample("Gemma 4 E4B · GPU", firstSceneMs = 3_240, firstTokenMs = 2_000, totalMs = 7_950, chars = 240, calls = 2)
         assertTrue(s.line().contains("model ilk parça 2000 ms"))
-        assertTrue(s.line().contains("ilk metin 3240 ms"))
+        assertTrue(s.line().contains("ilk doğrulanmış yanıt 3240 ms"))
         assertTrue(s.line().contains("ses başlangıcı ölçülmedi"))
         assertTrue(s.line().contains("toplam 7950 ms"))
     }
@@ -38,5 +38,7 @@ class SpeedLogTest {
         val s = a.speed.recent().single()
         assertEquals("mock", s.engine)
         assertTrue(s.calls >= 1 && s.chars > 0 && s.totalMs >= s.firstTokenMs)
+        assertTrue(s.firstFilteredMs != null && s.firstSceneMs != null)
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.assistant.SpeedOutcome.COMPLETE, s.outcome)
     }
 }

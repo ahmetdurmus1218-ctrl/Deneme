@@ -54,6 +54,8 @@ class DesktopFileWorks(
     }
 
     override fun can(job: Job): Boolean = when (job) {
+        Job.ToPdf -> false
+        Job.ReadImageText -> true
         Job.CloneVoice, Job.ReadInLearnedVoice, is Job.LipSync -> false
         is Job.EditPhoto -> photoEdit != null
         Job.Summarize, Job.Describe, is Job.Translate, Job.LabResults -> true

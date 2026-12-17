@@ -406,8 +406,8 @@ private fun SpeedHistory(speed: io.github.ahmetdurmus1218.jarvis.core.assistant.
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     Text("Rick ne kadar hızlı?", fontWeight = FontWeight.SemiBold)
     Text(
-        "İlk metin ve toplam süre, transkript hazır olduğunda veya yazı gönderildiğinde başlar. Ses başlangıcı ayrıca gösterilir. " +
-            "Rapor yalnızca süreleri ve kullanılan modeli içerir; sohbet metni ve kişi bilgisi yoktur.",
+        "Süreler, transkript hazır olduğunda veya yazı gönderildiğinde başlar. Modelin ilk çıktısı, ilk doğrulanmış yanıt ve ses başlangıcı ayrı gösterilir. " +
+            "Rapor süreleri, modeli ve tamamlanma durumunu içerir; sohbet metni ve kişi bilgisi yoktur.",
         color = JarvisColors.TextDim, fontSize = 12.sp,
     )
     if (lines.isEmpty()) Text("Henüz ölçüm yok: Rick'e bir soru sorun.", fontSize = 12.sp)

@@ -14,8 +14,7 @@ object WorkshopExport {
         p.files.isEmpty() -> "Henüz program yok."
         p.file("index.html") == null -> "Programın açılış sayfası (index.html) yok."
         p.report?.leaves == true -> "Bu program internete çıkmaya çalıştı; uygulama yapılmaz."
-        // NEEDS_WORK: the best version, with a check or two still failing; the user may want it as it is.
-        p.stage != Stage.READY && p.stage != Stage.NEEDS_WORK -> "Önce program bitmeli (\"Devam et\" ya da \"Tekrar dene\")."
+        !p.playable -> "Program henüz testlerden geçmedi; kodu Ayrıntılar'da inceleyebilirsin."
         else -> null
     }
 

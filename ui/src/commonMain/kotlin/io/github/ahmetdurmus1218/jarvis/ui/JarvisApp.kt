@@ -121,6 +121,7 @@ class AppGraph(
         nightStudy = if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) ({ nightStudyOnce() }) else null,
         brains = brains,
         engine = engine,
+        workshop = workshop,
     ).also { it.lanLink = { linkHub } }
 
     /** Starts the hotspot / Wi-Fi link (D135) for the app's life (once). */
@@ -739,6 +740,12 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                     // A drawing from the chat: the Studio shows it in its own section (a chart in "Grafik").
                     is GuideNav.Open -> open(nav.place)
                     is GuideNav.Show -> spotlight = nav.place
+                    is GuideNav.Workshop -> {
+                        tab = Tab.RICK
+                        toolsOpen = false
+                        if (nav.id == null) graph.workshop.hide() else graph.workshop.show(nav.id)
+                        workshopOpen = true
+                    }
                 }
             }
         }

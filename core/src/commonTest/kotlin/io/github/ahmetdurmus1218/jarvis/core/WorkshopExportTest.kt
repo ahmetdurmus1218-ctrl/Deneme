@@ -47,6 +47,7 @@ class WorkshopExportTest {
         assertNotNull(WorkshopExport.problem(ready.copy(stage = Stage.FAILED)))
         assertNotNull(WorkshopExport.problem(ready.copy(files = ready.files.filter { it.path != "index.html" })))
         assertNotNull(WorkshopExport.problem(ready.copy(report = RunReport(blocked = listOf("https://example.com: connect-src")))))
-        assertNull(WorkshopExport.problem(ready.copy(stage = Stage.NEEDS_WORK)))
+        assertNotNull(WorkshopExport.problem(ready.copy(stage = Stage.NEEDS_WORK)))
+        assertNotNull(WorkshopExport.problem(ready.copy(report = RunReport(errors = listOf("SyntaxError")))))
     }
 }

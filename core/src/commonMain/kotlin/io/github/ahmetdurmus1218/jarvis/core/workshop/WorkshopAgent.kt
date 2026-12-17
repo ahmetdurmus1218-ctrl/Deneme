@@ -7,6 +7,7 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkStripper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Write → run → read the problems → fix, like a programmer (and like Claude Code). Each step is saved
@@ -20,6 +21,7 @@ class WorkshopAgent(
     private val save: suspend (WorkshopProject) -> Unit,
     private val now: () -> Long,
     val maxRounds: Int = MAX_ROUNDS,
+    private val generationTimeoutMs: Long = GENERATION_TIMEOUT_MS,
     /** Called with every token count while the model writes (for "yazıyor… 1.2 bin karakter"). */
     private val onWriting: (WorkshopProject, Int) -> Unit = { _, _ -> },
 ) {
@@ -64,7 +66,9 @@ class WorkshopAgent(
         val messages = if (first) WorkshopPrompts.build(p) else WorkshopPrompts.change(p, budget())
         val writing = p.step(now(), if (first) "Program yazılıyor" else "Değişiklik yazılıyor")
         save(writing)
-        val files = generate(writing, messages, p.language)
+        val files = withTimeoutOrNull(generationTimeoutMs) { generate(writing, messages, p.language) }
+            ?: return writing.copy(stage = if (p.files.isEmpty()) Stage.FAILED else Stage.NEEDS_WORK)
+                .step(now(), "Model kodu zamanında bitiremedi; eldeki dosyalar korundu.")
         if (files.isEmpty()) {
             return if (p.files.isEmpty()) writing.copy(stage = Stage.FAILED).step(now(), "Beyin dosya yazmadı; isteği biraz daha açık yazıp tekrar deneyin")
             else writing.copy(stage = Stage.NEEDS_WORK).step(now(), "Değişiklik yazılamadı; önceki hâli duruyor")
@@ -113,11 +117,14 @@ class WorkshopAgent(
         val report = p.report ?: return p.copy(stage = Stage.CHECKING)
         val fixing = p.copy(round = p.round + 1).step(now(), "Düzeltiliyor (${p.round + 1}/$maxRounds): " + report.problems().take(2).joinToString("; "))
         save(fixing)
-        val files = generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
-        if (files.isEmpty()) {
-            return if (fixing.round >= maxRounds) best(fixing) else fixing.copy(stage = Stage.FIXING).step(now(), "Düzeltme gelmedi, yeniden deneniyor")
+        val files = withTimeoutOrNull(generationTimeoutMs) {
+            generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
+        } ?: return best(fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi."))
+        val revised = FileBlocks.merge(p.files, files)
+        if (revised == p.files) {
+            return best(fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı."))
         }
-        return fixing.copy(files = FileBlocks.merge(p.files, files), stage = Stage.CHECKING)
+        return fixing.copy(files = revised, stage = Stage.CHECKING)
     }
 
     private suspend fun generate(p: WorkshopProject, messages: List<ChatMessage>, language: CodeLanguage): List<CodeFile> {
@@ -135,6 +142,7 @@ class WorkshopAgent(
     private fun budget(): Int = ((engine.contextTokens() - MAX_TOKENS - 1500).coerceAtLeast(1500) * 3)
 
     companion object {
+        const val GENERATION_TIMEOUT_MS = 150_000L
         const val MAX_ROUNDS = 6
         const val MAX_TOKENS = 8192
     }

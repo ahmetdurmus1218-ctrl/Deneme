@@ -113,7 +113,21 @@ object WorkshopBox {
                 html.substring(0, last.range.first) + block + html.substring(last.range.first)
             } else html + block
         }
-        return html
+        // Browser errors name run.html because JS was inlined. Translate its line back to the file
+        // the repair model (and the user in Ayrıntılar) can actually find.
+        val scripts = Regex("""(?is)<script\b[^>]*\bdata-file="([^"]+)"[^>]*>\n(.*?)</script\s*>""")
+        html = html.replace("\r\n", "\n").replace('\r', '\n')
+        val scriptLines = buildJsonArray {
+            scripts.findAll(html).forEach { m ->
+                val path = m.groupValues[1]
+                if (project.file(path) == null) return@forEach
+                val body = m.groups[2] ?: return@forEach
+                val start = html.take(body.range.first).count { it == '\n' } + 1
+                val count = body.value.count { it == '\n' } + 1
+                add(buildJsonArray { add(JsonPrimitive(path)); add(JsonPrimitive(start)); add(JsonPrimitive(start + count - 1)) })
+            }
+        }.toString().replace("<", "\\u003c")
+        return html.replaceFirst("var RICK_LINES=[];", "var RICK_LINES=$scriptLines;")
     }
 
     private fun jsString(s: String) = JsonPrimitive(s).toString().replace("<", "\\u003c")
@@ -246,6 +260,7 @@ Object.defineProperty(window,"__rickSent",{value:function(){ return sent.splice(
   try{ Object.defineProperty(window,"localStorage",{value:local,configurable:false}); }catch(e){}
   try{ Object.defineProperty(window,"sessionStorage",{value:make(null,""),configurable:false}); }catch(e){}
 })();
+var RICK_LINES=[];
 var errors=[], logs=[], blocked=[], outLen=0, tests=[];
 function str(v){ if(typeof v==="string") return v; try{ var j=JSON.stringify(v); return j===undefined?String(v):j; }catch(e){ return String(v); } }
 function addErr(m){ m=String(m).slice(0,800); if(errors.indexOf(m)<0&&errors.length<30){ errors.push(m); if(MODE==="use") post({type:"error",message:m}); } }
@@ -254,6 +269,11 @@ window.addEventListener("error",function(e){
   var t=e.target;
   if(t&&t!==window&&t.getAttribute){ addErr("Dosya yüklenemedi: "+(t.getAttribute("src")||t.getAttribute("href")||t.tagName)); return; }
   var m=e.message||"Hata"; if(e.error&&e.error.name&&m.indexOf(e.error.name)<0) m=e.error.name+": "+m;
+  var line=e.lineno||0, col=e.colno||0;
+  if(line){
+    var item=RICK_LINES.find(function(r){ return line>=r[1]&&line<=r[2]; });
+    m=(item?item[0]+":"+(line-item[1]+1):"run.html:"+line)+(col?":"+col:"")+": "+m;
+  }
   addErr(m);
 },true);
 window.addEventListener("unhandledrejection",function(e){ var r=e.reason; addErr("Yakalanmamış hata (async): "+(r&&r.message||str(r))); });

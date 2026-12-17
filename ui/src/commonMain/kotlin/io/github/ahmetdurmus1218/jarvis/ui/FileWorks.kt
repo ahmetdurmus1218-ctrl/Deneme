@@ -44,6 +44,9 @@ interface FileWorks {
     suspend fun text(file: GivenFile): String?
 
     suspend fun extractAudio(file: GivenFile, format: FileTasks.AudioFormat, progress: (String) -> Unit): MadeFile
+    /** A local, single-page PDF copy of an image. The original is never changed. */
+    suspend fun imageToPdf(file: GivenFile): MadeFile = throw UnsupportedOperationException("imageToPdf")
+
     suspend fun toMp4(file: GivenFile, progress: (String) -> Unit): MadeFile
     suspend fun burn(file: GivenFile, cues: List<Subtitles.Cue>, progress: (String) -> Unit): MadeFile
 

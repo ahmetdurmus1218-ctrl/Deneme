@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.ui.screens
 
+import io.github.ahmetdurmus1218.jarvis.core.workshop.Stage
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.offset
@@ -252,6 +253,7 @@ fun ChatScreen(
                         onGuide = controller::guide,
                         decode = controller::bitmap,
                         onOpenDrawing = controller::openDrawing,
+                        workshop = controller.workshop,
                         onSuggestion = { input = it },
                     )
                 } else {
@@ -864,6 +866,7 @@ private fun Conversation(
     onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
     decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
     onOpenDrawing: (StudioScene?) -> Unit = {},
+    workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel? = null,
     onSuggestion: (String) -> Unit,
 ) {
     val scroll = rememberLazyListState()
@@ -924,7 +927,7 @@ private fun Conversation(
                     }
                 }
                 items(turns, key = { it.id }) { turn ->
-                    TurnView(turn, turn === last, onFeedback, onOffer, onGuide, decode, onOpenDrawing)
+                    TurnView(turn, turn === last, onFeedback, onOffer, onGuide, decode, onOpenDrawing, workshop)
                 }
             }
         }
@@ -1039,6 +1042,7 @@ private fun TurnView(
     onGuide: (io.github.ahmetdurmus1218.jarvis.ui.GuideNav) -> Unit,
     decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
     onOpenDrawing: (StudioScene?) -> Unit = {},
+    workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1057,11 +1061,36 @@ private fun TurnView(
         if (!turn.done && turn.scenes.isEmpty()) {
             Text(turn.working ?: if (turn.tools.isEmpty()) "…" else "Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 13.sp)
         }
-        turn.drawing?.let { drawing -> DrawingView(drawing, decode) { onOpenDrawing(drawing) } }
-        if (turn.inStudio && turn.done && turn.drawing == null) OutlinedButton(onClick = { onOpenDrawing(null) }) { Text("🎨 Stüdyo'da aç") }
+        val inlineDrawing = turn.drawing?.takeIf { drawing ->
+            drawing.image != null && drawing.mode in setOf(StudioScene.MODE_PICTURE, StudioScene.MODE_VIDEO)
+        }
+        inlineDrawing?.let { drawing -> DrawingView(drawing, decode) { onOpenDrawing(drawing) } }
+        if (turn.inStudio && inlineDrawing == null) {
+            OutlinedButton(onClick = { onOpenDrawing(turn.drawing) }) {
+                Text(if (turn.done) "🎨 Stüdyo'da aç" else "🎨 Stüdyo'da izle")
+            }
+        }
         turn.scenes.forEachIndexed { i, scene -> key(turn.id, i) { if (latest) Appear { SceneCard(scene) } else SceneCard(scene) } }
         turn.detay?.takeIf { it.isNotBlank() && turn.done }?.let {
             Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp)
+        }
+        if (workshop != null && turn.workshopId != null) {
+            val projects by workshop.projects.collectAsState()
+            val project = projects.firstOrNull { it.id == turn.workshopId }
+            if (project != null) {
+                val status = when (project.stage) {
+                    Stage.WRITING -> "Yazılıyor"
+                    Stage.CHECKING -> "Test ediliyor"
+                    Stage.FIXING -> "Hatalar düzeltiliyor"
+                    Stage.READY -> "Hazır · testler geçti"
+                    Stage.PAUSED -> "Durduruldu"
+                    Stage.NEEDS_WORK, Stage.FAILED -> "Tamamlanamadı"
+                }
+                Text("${project.title} · $status", color = JarvisColors.TextDim, fontSize = 13.sp)
+                OutlinedButton(onClick = { onGuide(io.github.ahmetdurmus1218.jarvis.ui.GuideNav.Workshop(project.id)) }) {
+                    Text(if (project.stage == Stage.READY) "Aç" else "Atölye'de incele")
+                }
+            }
         }
         SourceChips(turn.kaynaklar)
         FileRow(turn, latest)

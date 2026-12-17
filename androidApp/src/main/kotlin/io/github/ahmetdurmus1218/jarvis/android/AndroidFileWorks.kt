@@ -7,6 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.RectF
+import android.graphics.pdf.PdfDocument
+import android.media.ExifInterface
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
@@ -31,6 +35,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.MediaReader
 import io.github.ahmetdurmus1218.jarvis.ui.Recorded
 import io.github.ahmetdurmus1218.jarvis.ui.SlideCard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
@@ -82,6 +87,62 @@ class AndroidFileWorks(
 
     private fun src(file: GivenFile) = MediaKit.Source(uri = Uri.parse(file.ref))
     private fun work(ext: String) = File.createTempFile("rick-work", ".$ext", context.cacheDir)
+
+    override suspend fun imageToPdf(file: GivenFile): MadeFile = withContext(Dispatchers.IO) {
+        require(file.kind == Kind.IMAGE)
+        val bytes = bytes(file, 32L shl 20) ?: error("Resim açılamadı veya 32 MB sınırını aşıyor.")
+        val bounds = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("Resim biçimi okunamadı.")
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3_200) sample *= 2
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().also { it.inSampleSize = sample })
+            ?: error("Resim açılamadı.")
+        val orientation = runCatching {
+            ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val matrix = Matrix().apply {
+            when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> setRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> setScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { setRotate(90f); postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_90 -> setRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> { setRotate(-90f); postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> setRotate(-90f)
+            }
+        }
+        val out = work("pdf")
+        var bitmap = raw
+        try {
+            if (!matrix.isIdentity) bitmap = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            val document = PdfDocument()
+            try {
+                val landscape = bitmap.width > bitmap.height
+                val w = if (landscape) 842 else 595
+                val h = if (landscape) 595 else 842
+                val page = document.startPage(PdfDocument.PageInfo.Builder(w, h, 1).create())
+                try {
+                    val scale = minOf((w - 32f) / bitmap.width, (h - 32f) / bitmap.height)
+                    val bw = bitmap.width * scale
+                    val bh = bitmap.height * scale
+                    page.canvas.drawColor(Color.WHITE)
+                    page.canvas.drawBitmap(bitmap, null, RectF((w - bw) / 2f, (h - bh) / 2f, (w + bw) / 2f, (h + bh) / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
+                } finally {
+                    document.finishPage(page)
+                }
+                out.outputStream().use(document::writeTo)
+            } finally {
+                document.close()
+            }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            publish(out, FileWorks.outName(file.name, "", "pdf"), "application/pdf")
+        } finally {
+            if (bitmap !== raw) bitmap.recycle()
+            raw.recycle()
+            out.delete()
+        }
+    }
 
     override suspend fun extractAudio(file: GivenFile, format: FileTasks.AudioFormat, progress: (String) -> Unit): MadeFile = withContext(Dispatchers.IO) {
         val name = FileWorks.outName(file.name, if (file.kind == Kind.AUDIO) "" else "ses", format.ext)

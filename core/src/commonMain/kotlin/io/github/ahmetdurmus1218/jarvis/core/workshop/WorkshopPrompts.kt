@@ -88,8 +88,10 @@ object WorkshopPrompts {
             "Request: \"${project.change ?: project.request}\"\nCurrent files:\n" + filesWithin(project.files, budgetChars) +
                 "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
                 (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
-                "\n\nFix the program so every problem is gone. If a test itself is wrong (it checks something the user " +
-                "did not ask for), fix the test instead. Return every changed file in full.",
+                "\n\nFix the first syntax or load error before any failures it causes in later files. " +
+                "Use the reported file and line when present. Preserve the requested behavior and valid tests; " +
+                "don't delete an assertion to hide a failure. If a test itself is wrong, fix it with an equivalent real assertion. " +
+                "Return each changed file in full in the required file-block format, not a diff.",
         ),
     )
 

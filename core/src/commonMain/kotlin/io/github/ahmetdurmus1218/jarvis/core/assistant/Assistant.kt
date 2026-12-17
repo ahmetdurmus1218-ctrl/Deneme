@@ -477,6 +477,8 @@ class Assistant(
         var round = 0
         var firstToken: Long? = null
         var firstScene: Long? = null
+        var firstFiltered: Long? = null
+        var status = SpeedOutcome.FAILED
         var chars = 0
         var calls = 0
         try {
@@ -489,7 +491,9 @@ class Assistant(
             engine.stream(messages, config).collect { token ->
                 if (firstToken == null && token.isNotEmpty()) firstToken = timing.ms()
                 chars += token.length
-                parser.feed(stripper.feed(token))
+                val filtered = stripper.feed(token)
+                if (firstFiltered == null && filtered.isNotBlank()) firstFiltered = timing.ms()
+                parser.feed(filtered)
                 while (pending.isNotEmpty()) {
                     val verified = Verifier.verifyScene(pending.removeAt(0), evidence, knowledge)
                     emittedScenes += verified
@@ -521,11 +525,13 @@ class Assistant(
                         emit(AssistantEvent.SceneReady(emittedScenes.size - 1, v))
                     }
                     emit(AssistantEvent.Completed(VerifiedReply(emittedScenes, reply.detay, (reply.kaynaklar + extraSources).distinctBy { it.baslik }), raw))
+                    status = SpeedOutcome.COMPLETE
                     return
                 }
                 is SceneStreamParser.Outcome.Broken -> {
                     if (emittedScenes.isNotEmpty()) {
                         emit(AssistantEvent.Completed(VerifiedReply(emittedScenes, null, emptyList()), raw))
+                        status = SpeedOutcome.COMPLETE
                         return
                     }
                     if (!repaired) {
@@ -534,16 +540,21 @@ class Assistant(
                         messages += ChatMessage(Role.USER, REPAIR_PROMPT)
                         continue
                     }
-                    emit(finish(listOf(SceneStreamParser.plainTextScene(raw)), null, emptyList(), evidence, knowledge, raw))
+                    val fallback = SceneStreamParser.plainTextScene(raw)
+                    // The plain-text fallback is not a verified structured model reply.
+                    emit(finish(listOf(fallback), null, emptyList(), evidence, knowledge, raw))
                     return
                 }
             }
         }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            status = SpeedOutcome.INTERRUPTED
+            throw e
         } finally {
-            // Only answers the model really started count; a cancelled question is not a measurement.
-            firstToken?.let { ft ->
-                speed.record(timing.sample("Sohbet", engine.brainId ?: if (engine.id == "mock") "mock" else "Yerel model", firstScene, ft, chars, calls))
-            }
+            if (calls > 0) speed.record(timing.sample(
+                "Sohbet", engine.brainId ?: if (engine.id == "mock") "mock" else "Yerel model",
+                firstScene, firstToken ?: 0, chars, calls, firstFiltered = firstFiltered, outcome = status,
+            ))
         }
     }
 
@@ -631,8 +642,17 @@ class Assistant(
      * Lab results explained (D101): an overview chart, a card for each value out of range and the voice,
      * all from the built-in notes; every number is checked against [evidence], the report's own text.
      */
-    fun labReply(values: List<io.github.ahmetdurmus1218.jarvis.core.health.LabValue>, source: String, evidence: String): Flow<AssistantEvent> = flow {
-        val reply = io.github.ahmetdurmus1218.jarvis.core.health.Health.explain(values, source)
+    fun labReply(
+        values: List<io.github.ahmetdurmus1218.jarvis.core.health.LabValue>,
+        source: String,
+        evidence: String,
+        fromImage: Boolean = false,
+    ): Flow<AssistantEvent> = flow {
+        val report = io.github.ahmetdurmus1218.jarvis.core.health.Health.explain(values, source)
+        val reply = if (!fromImage) report else {
+            val note = "Yalnızca görselde okuyabildiğim satırları gösteriyorum. Sayıları, birimleri ve aralıkları asıl raporla karşılaştırın."
+            report.copy(sahneler = listOf(Sahne(note)) + report.sahneler, detay = note + "\n\n" + report.detay.orEmpty())
+        }
         val verified = reply.sahneler.map { Verifier.verifyScene(it, listOf(evidence), false) }
         verified.forEachIndexed { i, v -> emit(AssistantEvent.SceneReady(i, v)) }
         emit(AssistantEvent.Completed(VerifiedReply(verified, reply.detay, reply.kaynaklar), SceneJson.encodeToString(Reply.serializer(), reply)))

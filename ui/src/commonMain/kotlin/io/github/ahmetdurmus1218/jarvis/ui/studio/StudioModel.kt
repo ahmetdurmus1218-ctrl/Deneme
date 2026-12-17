@@ -56,11 +56,11 @@ class StudioModel(
     private val lock = Mutex()
 
     /** Draws or changes the drawing as [request] says; returns what to tell the user. */
-    suspend fun draw(request: String): Studio.Result = run(request) { studio.draw(request, _scene.value) }
+    suspend fun draw(request: String, onStarted: () -> Unit = {}): Studio.Result = run(request, onStarted) { studio.draw(request, _scene.value) }
 
     /** Turns a photo (a sketch on paper, an object) into a drawing. */
-    suspend fun fromImage(jpeg: ByteArray, hint: String = ""): Studio.Result =
-        run(if (hint.isBlank()) "🖼 Görselden çiz" else "🖼 $hint") { studio.fromImage(jpeg, hint, _scene.value) }
+    suspend fun fromImage(jpeg: ByteArray, hint: String = "", onStarted: () -> Unit = {}): Studio.Result =
+        run(if (hint.isBlank()) "🖼 Görselden çiz" else "🖼 $hint", onStarted) { studio.fromImage(jpeg, hint, _scene.value) }
 
     /** "Durdur" (D82): stops the drawing in progress; the engine frees the phone's cores at its next step. */
     fun stop() {
@@ -69,12 +69,13 @@ class StudioModel(
         job.cancel()
     }
 
-    private suspend fun run(label: String, work: suspend () -> Studio.Result): Studio.Result = lock.withLock {
+    private suspend fun run(label: String, onStarted: () -> Unit, work: suspend () -> Studio.Result): Studio.Result = lock.withLock {
         _busy.value = true
         _interrupted.value = null
-        // Written before the work and cleared after it: still there at the next start means it was cut off.
-        if (!label.startsWith("🖼")) runCatching { store?.write(PENDING, label) }
         try {
+            onStarted()
+            // Written before the work and cleared after it: still there at the next start means it was cut off.
+            if (!label.startsWith("🖼")) persist(PENDING, label)
             val r = try {
                 kotlinx.coroutines.coroutineScope {
                     val job = async { work() }
@@ -89,17 +90,18 @@ class StudioModel(
                 running = null
                 _stopping.value = false
             }
-            if (r.scene != null && r.scene != _scene.value) {
+            val made = r.scene
+            if (made != null && made != _scene.value) {
                 past.addLast(_scene.value)
                 if (past.size > UNDO) past.removeFirst()
-                _scene.value = r.scene
-                saveScene()
+                _scene.value = made
+                // Encoding and sealing an image/video can be large; never make the UI thread wait on it.
+                persist(LAST) { made.toJson() }
             }
             _history.value = (_history.value + Entry(label, r.said, r.how, r.ms)).takeLast(HISTORY)
             r
         } finally {
-            runCatching { store?.write(PENDING, "") }
-            _busy.value = false
+            try { persist(PENDING, "") } finally { _busy.value = false }
         }
     }
 
@@ -115,16 +117,25 @@ class StudioModel(
     fun canUndo(): Boolean = past.isNotEmpty()
 
     fun undo(): Boolean {
-        if (past.isEmpty()) return false
+        if (busy.value || past.isEmpty()) return false
         _scene.value = past.removeLast()
         saveScene()
         return true
     }
 
     fun clear() {
+        if (busy.value) return
         if (_scene.value != null) past.addLast(_scene.value)
         _scene.value = null
         saveScene()
+    }
+
+    private suspend fun persist(name: String, text: String) = persist(name) { text }
+    private suspend fun persist(name: String, text: () -> String) {
+        val target = store ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { target.write(name, text()) }
+        }
     }
 
     private fun saveScene() { runCatching { store?.write(LAST, _scene.value?.toJson() ?: "") } }
