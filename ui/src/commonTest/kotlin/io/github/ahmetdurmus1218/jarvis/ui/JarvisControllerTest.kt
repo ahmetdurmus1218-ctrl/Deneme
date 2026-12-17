@@ -1011,7 +1011,7 @@ class JarvisControllerTest {
         override suspend fun toMp4(file: GivenFile, progress: (String) -> Unit): MadeFile = error("unused")
         override suspend fun burn(file: GivenFile, cues: List<Subtitles.Cue>, progress: (String) -> Unit): MadeFile = error("unused")
         override suspend fun slides(name: String, cards: List<SlideCard>, voice: Recorded?, progress: (String) -> Unit): MadeFile = error("unused")
-        override suspend fun dub(file: GivenFile, voice: Recorded, keepOriginal: Boolean, progress: (String) -> Unit): MadeFile = error("unused")
+        override suspend fun dub(file: GivenFile, voice: Recorded, progress: (String) -> Unit): MadeFile = error("unused")
         override suspend fun saveText(name: String, text: String): MadeFile = error("unused")
     }
 
