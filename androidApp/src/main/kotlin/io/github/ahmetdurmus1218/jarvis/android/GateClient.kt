@@ -60,6 +60,17 @@ class GateClient(private val context: Context, private val storage: AndroidModel
         }
     }
 
+    /** An older Kapı refusing an item it does not know yet: says to update Kapı instead of a bare refusal. */
+    private fun gateMessage(message: String): String = runCatching {
+        val pm = context.packageManager
+        val gate = pm.getPackageInfo(GateProtocol.GATE_PACKAGE, 0)
+        val app = pm.getPackageInfo(context.packageName, 0)
+        io.github.ahmetdurmus1218.jarvis.core.models.GateAdvice.explain(
+            message, gate.versionName, androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(gate),
+            app.versionName ?: "?", androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(app),
+        )
+    }.getOrDefault(message)
+
     private suspend fun bind(): Pair<Messenger, ServiceConnection>? = suspendCancellableCoroutine { cont ->
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -113,7 +124,7 @@ class GateClient(private val context: Context, private val storage: AndroidModel
                         DownloadOutcome.Done(dest.absolutePath, data.getLong(GateProtocol.KEY_BYTES), "", data.getString(GateProtocol.KEY_HOST) ?: item.host),
                     )
                     GateProtocol.MSG_ERROR -> result.complete(
-                        DownloadOutcome.Failed(data.getString(GateProtocol.KEY_MESSAGE) ?: "Bilinmeyen hata", data.getLong(GateProtocol.KEY_BYTES)),
+                        DownloadOutcome.Failed(gateMessage(data.getString(GateProtocol.KEY_MESSAGE) ?: "Bilinmeyen hata"), data.getLong(GateProtocol.KEY_BYTES)),
                     )
                 }
             }
