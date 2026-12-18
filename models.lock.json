@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T22:23:10Z",
+  "generatedAt": "2026-12-18T16:52:25Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -537,6 +537,120 @@
       "sha256": "8a7b54984abb171aace56514bd4a0338e301e5143d011a3666f1170f45893764",
       "revision": "2026-09",
       "origin": "kiwix:zim/wikibooks/wikibooks_tr_all_maxi_2026-09.zim",
+      "host": "mirror.download.kiwix.org"
+    },
+    {
+      "id": "kitap-sozluk-vikisozluk-tr",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Vikisözlük: Türkçe sözlük",
+      "group": "kitap-sozluk",
+      "license": "CC BY-SA 4.0",
+      "about": "Kelimelerin anlamı, kökeni ve çevirileri. Rick 'bu kelime ne demek' sorularını internetsiz, buradan kaynak göstererek cevaplar. Arama anında sonuç verir.",
+      "url": "https://mirror.download.kiwix.org/zim/wiktionary/wiktionary_tr_all_nopic_2026-10.zim",
+      "fileName": "wiktionary_tr_all_nopic_2026-10.zim",
+      "size": 812544663,
+      "sha256": "a3b710826c24c38cfe0f357a827721b070c8256b0f7ae0c82bcac6624274ff49",
+      "revision": "2026-10",
+      "origin": "kiwix:zim/wiktionary/wiktionary_tr_all_nopic_2026-10.zim",
+      "host": "mirror.download.kiwix.org"
+    },
+    {
+      "id": "kitap-gezi-vikigezgin",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Vikigezgin: gezi rehberi",
+      "group": "kitap-gezi",
+      "license": "CC BY-SA 4.0",
+      "about": "Şehirler, ulaşım, görülecek yerler. Türkçe baskı yoksa İngilizce resimsiz baskı iner. Arama anında sonuç verir.",
+      "url": "https://mirror.download.kiwix.org/zim/wikivoyage/wikivoyage_en_all_nopic_2026-12.zim",
+      "fileName": "wikivoyage_en_all_nopic_2026-12.zim",
+      "size": 278578172,
+      "sha256": "79a470885a0d93970c2181cdeed55915fdbb62ca9486959c60b2574371c7ee30",
+      "revision": "2026-12",
+      "origin": "kiwix:zim/wikivoyage/wikivoyage_en_all_nopic_2026-12.zim",
+      "host": "mirror.download.kiwix.org"
+    },
+    {
+      "id": "kitap-kod-devdocs-js",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "DevDocs: JavaScript belgeleri (İngilizce)",
+      "group": "kitap-kod-devdocs-js",
+      "license": "MPL 2.0 / CC BY-SA (kaynağa göre)",
+      "about": "Atölye kod yazarken JavaScript dilinin resmî belgelerine internetsiz bakar. Küçük bir kitap, arama anında.",
+      "url": "https://mirror.download.kiwix.org/zim/devdocs/devdocs_en_javascript_2026-10.zim",
+      "fileName": "devdocs_en_javascript_2026-10.zim",
+      "size": 2641021,
+      "sha256": "a4a70cffdc68d2c70d40ff6bd55bf42c70d2e18c2445e5b481b22d6b9495f344",
+      "revision": "2026-10",
+      "origin": "kiwix:zim/devdocs/devdocs_en_javascript_2026-10.zim",
+      "host": "mirror.download.kiwix.org"
+    },
+    {
+      "id": "kitap-kod-devdocs-html",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "DevDocs: HTML ve CSS belgeleri (İngilizce)",
+      "group": "kitap-kod-devdocs-html",
+      "license": "CC BY-SA 2.5 (MDN)",
+      "about": "Atölye'nin web sayfası ve oyun yazarken baktığı HTML ve CSS belgeleri. Küçük bir kitap, arama anında.",
+      "url": "https://mirror.download.kiwix.org/zim/devdocs/devdocs_en_html_2026-10.zim",
+      "fileName": "devdocs_en_html_2026-10.zim",
+      "size": 1721660,
+      "sha256": "c0e1f40b73fd9831b48cda124e167c0847a779972afc406a27cd842edc909516",
+      "revision": "2026-10",
+      "origin": "kiwix:zim/devdocs/devdocs_en_html_2026-10.zim",
+      "host": "mirror.download.kiwix.org"
+    },
+    {
+      "id": "kitap-kod-devdocs-python",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "DevDocs: Python belgeleri (İngilizce)",
+      "group": "kitap-kod-devdocs-python",
+      "license": "PSF",
+      "about": "Atölye'nin Python programlarında baktığı resmî belgeler. Küçük bir kitap, arama anında.",
+      "url": "https://mirror.download.kiwix.org/zim/devdocs/devdocs_en_python_2026-10.zim",
+      "fileName": "devdocs_en_python_2026-10.zim",
+      "size": 4775641,
+      "sha256": "f9ac72bb99c0b29f57ddff1c686e83b63b35568d35dc58b63bdd7ef554a83009",
+      "revision": "2026-10",
+      "origin": "kiwix:zim/devdocs/devdocs_en_python_2026-10.zim",
+      "host": "mirror.download.kiwix.org"
+    },
+    {
+      "id": "kitap-kod-codereview",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Stack Exchange: Code Review soruları (İngilizce)",
+      "group": "kitap-kod-stack",
+      "license": "CC BY-SA 4.0",
+      "about": "Stack Overflow'un tamamı onlarca GB olduğu için yerine küçük bir parça: kod iyileştirme soruları ve cevapları. Arama anında.",
+      "url": "https://mirror.download.kiwix.org/zim/stack_exchange/codereview.stackexchange.com_en_all_2026-10.zim",
+      "fileName": "codereview.stackexchange.com_en_all_2026-10.zim",
+      "size": 553608912,
+      "sha256": "487279792d4f6e71312aa3aae2bba2bd11bf9973d177a88b49d85d451d25e0e8",
+      "revision": "2026-10",
+      "origin": "kiwix:zim/stack_exchange/codereview.stackexchange.com_en_all_2026-10.zim",
       "host": "mirror.download.kiwix.org"
     },
     {
