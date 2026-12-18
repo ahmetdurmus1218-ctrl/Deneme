@@ -161,11 +161,35 @@ class Probes : Instrumentation() {
                 tests = listOf(io.github.ahmetdurmus1218.jarvis.core.workshop.TestResult("Program çalışıyor", passed = true)),
             ),
         )
+        // Measure whether the offscreen Android WebView actually starts and returns results.
+        val host = io.github.ahmetdurmus1218.jarvis.android.AndroidBox(app).host
+        val events = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val timer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        try {
+            host.open(
+                """<!doctype html><html><head><script>
+                RickWorkshop.post('bootstrap');
+                document.addEventListener('DOMContentLoaded', function(){RickWorkshop.post('dom');});
+                window.addEventListener('load', function(){
+                    RickWorkshop.post('load');
+                    setTimeout(function(){RickWorkshop.post('timer');},300);
+                });</script></head><body><p>probe</p></body></html>""".trimIndent(),
+                io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopBox.WEB_CSP,
+            ) { event -> events.add(event); if (event == "timer") timer.complete(Unit) }
+            kotlinx.coroutines.withTimeoutOrNull(8000L) { timer.await() }
+        } finally { host.close() }
+        out.putString("workshop_webview_phases", events.joinToString(","))
+        val actual = io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner(host, webTimeoutMs = 30_000L)
+            .run(project)
+        out.putString("workshop_report", actual.summary())
+        if (!actual.ok || actual.passed != 1) {
+            error("Android Atölye: phases=${events.joinToString(",")}; ${actual.problems().joinToString("; ")}")
+        }
         val exporter = io.github.ahmetdurmus1218.jarvis.android.AppExporter(app)
         val t = System.nanoTime()
-        val first = exporter.export(project)
+        val first = exporter.export(project.copy(report = actual))
         out.putString("first_ms", ((System.nanoTime() - t) / 1_000_000).toString())
-        val second = exporter.export(project)
+        val second = exporter.export(project.copy(report = actual))
         out.putString("first", first)
         out.putString("second", second)
         fun path(line: String) = Regex("İndirilenler/Rick/([^\\s].*?\\.apk)").find(line)?.groupValues?.get(1)?.let { "/sdcard/Download/Rick/$it" }
