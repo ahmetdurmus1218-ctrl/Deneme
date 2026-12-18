@@ -12,8 +12,9 @@ class RequestTiming(val listening: Long? = null, val transcript: Long? = null) {
     fun heard() { if (playback.ms == null) playback.ms = ms() }
     fun sample(kind: String, model: String = "Model yok", first: Long? = null, token: Long = 0,
                chars: Int = 0, calls: Int = 0, action: Long? = null,
-               firstFiltered: Long? = null, outcome: SpeedOutcome? = null) =
-        SpeedSample(model, first, token, ms(), chars, calls, kind, listening, route, action, transcript, warm, pc, playback, firstFiltered, outcome)
+               firstFiltered: Long? = null, outcome: SpeedOutcome? = null,
+               backend: String? = null, fallback: String? = null) =
+        SpeedSample(model, first, token, ms(), chars, calls, kind, listening, route, action, transcript, warm, pc, playback, firstFiltered, outcome, backend, fallback)
 }
 
 /** Shared with the speech queue because playback can start after generation ends. */
@@ -48,9 +49,24 @@ data class SpeedSample(
     val playback: Playback = Playback(),
     val firstFilteredMs: Long? = null,
     val outcome: SpeedOutcome? = null,
+    /** "GPU" / "CPU" for a model answer; null: no model or not known. */
+    val backend: String? = null,
+    /** Why the model fell back to the CPU (the GPU's error); null: it did not. */
+    val fallback: String? = null,
 ) {
+    /**
+     * Writing speed, from the first piece to the end: characters per second (the stream gives text, not
+     * token counts; a Turkish token is about 3–4 characters). Null when too little was written to say.
+     */
+    val charsPerSec: Double? get() {
+        val writing = totalMs - firstTokenMs
+        return if (calls > 0 && chars >= 20 && writing >= 200) chars * 1000.0 / writing else null
+    }
+
     fun line(): String = buildString {
         append(kind).append(" · ").append(engine)
+        backend?.let { append(" · ").append(it) }
+        fallback?.let { append(" (GPU açılamadı: ").append(it.take(80)).append(")") }
         fun phase(label: String, value: Long?) {
             append(" · ").append(label).append(" ").append(value?.let { "$it ms" } ?: "ölçülmedi")
         }
@@ -65,6 +81,7 @@ data class SpeedSample(
         phase("ses başlangıcı", playback.ms)
         actionMs?.let { phase("işlem ve onay", it) }
         phase("toplam", totalMs)
+        charsPerSec?.let { append(" · yazma hızı ").append(((it * 10).toLong() / 10.0).toString()).append(" karakter/sn") }
         outcome?.let { append(" · durum ").append(it.label) }
     }
 }

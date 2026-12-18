@@ -19,6 +19,10 @@ class EngineSelector(
 
     override val brainId: String? get() = current.brainId
 
+    override val backend: String? get() = current.backend
+
+    override val fallbackReason: String? get() = current.fallbackReason
+
     override val speedVariant: String? get() = current.speedVariant
 
     override fun release() = current.release()

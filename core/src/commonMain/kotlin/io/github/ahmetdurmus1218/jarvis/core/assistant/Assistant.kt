@@ -554,6 +554,7 @@ class Assistant(
             if (calls > 0) speed.record(timing.sample(
                 "Sohbet", engine.brainId ?: if (engine.id == "mock") "mock" else "Yerel model",
                 firstScene, firstToken ?: 0, chars, calls, firstFiltered = firstFiltered, outcome = status,
+                backend = engine.backend, fallback = engine.fallbackReason,
             ))
         }
     }

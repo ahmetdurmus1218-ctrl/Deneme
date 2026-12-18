@@ -72,6 +72,9 @@ class LiteRtLmEngine(
 
     @Volatile private var engine: Engine? = null
     @Volatile private var backendName: String = ""
+
+    /** Why the GPU did not load, when the engine ended up on the CPU (Hız Geçmişi shows it). */
+    @Volatile private var gpuFailure: String? = null
     private val lock = Mutex()
 
     /** The loaded engine runs on the GPU, where Google shows Gemma 4's multi-token prediction working. */
@@ -92,6 +95,14 @@ class LiteRtLmEngine(
         get() = item.title.substringBefore(" (") + if (backendName.isNotEmpty()) " · $backendName" else ""
 
     override val brainId: String get() = item.id
+
+    override val backend: String? get() = when {
+        engine == null -> null
+        onGpu -> "GPU"
+        else -> "CPU"
+    }
+
+    override val fallbackReason: String? get() = if (engine != null && !onGpu) gpuFailure else null
 
     /** Put aside (D136): the memory is freed at once if no answer is being made. */
     override fun release() { releaseIfIdle(0) }
@@ -188,6 +199,7 @@ class LiteRtLmEngine(
                 loadedWindow = window
                 backendName = backend.name
                 onGpu = backend is Backend.GPU
+                if (onGpu) gpuFailure = null
                 visionLoaded = withVision
                 audioLoaded = withVision && audio
                 return e
@@ -196,6 +208,7 @@ class LiteRtLmEngine(
                 runCatching { e?.close() }
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 lastError = t
+                if (backend is Backend.GPU) gpuFailure = (t.message ?: t::class.simpleName ?: "bilinmeyen hata").take(80)
             }
         }
         return null

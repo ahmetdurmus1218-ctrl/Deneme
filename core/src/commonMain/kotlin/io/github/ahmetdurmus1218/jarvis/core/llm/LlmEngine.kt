@@ -50,6 +50,12 @@ interface LlmEngine {
     /** A way of running the same brain that may change its speed ("yardimci": with its drafter file); null: plain. */
     val speedVariant: String? get() = null
 
+    /** Where the model runs now ("GPU", "CPU"); null: not loaded or not known. Shown in Hız Geçmişi. */
+    val backend: String? get() = null
+
+    /** Why it runs on the CPU although the GPU was tried first (the GPU's own error, short); null: no fall back. */
+    val fallbackReason: String? get() = null
+
     /** Lets go of the model's memory now (the brain was put aside, D136); the next question loads it again. */
     fun release() {}
 }
