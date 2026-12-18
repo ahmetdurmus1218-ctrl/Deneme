@@ -176,6 +176,7 @@ pre{margin:0;padding:14px 16px;white-space:pre-wrap;word-break:break-word}
 
     sealed interface Message {
         data object Ready : Message
+        data object CheckStarted : Message
         data class Error(val text: String) : Message
         data class Report(val report: RunReport) : Message
         /** The box itself could not start (e.g. Python's runtime failed to load). */
@@ -193,6 +194,7 @@ pre{margin:0;padding:14px 16px;white-space:pre-wrap;word-break:break-word}
         if (o.str("nonce") != nonce) return null
         when (o.str("type")) {
             "ready" -> Message.Ready
+            "check_started" -> Message.CheckStarted
             "error" -> Message.Error(o.str("message").orEmpty().take(MAX_LINE))
             "unavailable" -> Message.Unavailable(o.str("message").orEmpty().take(MAX_LINE))
             "report" -> Message.Report(
@@ -341,6 +343,7 @@ def("text",function(s){ var e=el(s); return String(e.innerText!==undefined?e.inn
 def("val",function(s){ return el(s).value; });
 function msg(e){ return e&&e.message?String(e.message):str(e); }
 function run(){
+  post({type:"check_started"});
   var res=[], i=0, t0=Date.now();
   function done(){ post({type:"report",errors:errors,tests:res,output:logs.join("\n").slice(-4000),blocked:blocked}); }
   function next(){
@@ -359,6 +362,7 @@ Object.defineProperty(window,"__rickPython",{value:{
   unavailable:function(m){ post({type:"unavailable",message:String(m)}); },
   error:addErr, log:log, mode:MODE
 }});
+if(MODE==="check") post({type:"ready"});
 window.addEventListener("load",function(){
   if(document.getElementById("rick-files")) return;
   if(MODE==="check") setTimeout(run,300); else post({type:"ready"});

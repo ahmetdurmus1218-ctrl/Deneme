@@ -53,12 +53,13 @@ data class RunReport(
     val checks: List<String> = emptyList(),
     /** What the box stopped while the program ran (an outside address, with the rule that stopped it). */
     val blocked: List<String> = emptyList(),
+    val testEnvironmentError: String? = null,
 ) {
     val passed: Int get() = tests.count { it.passed }
     val failed: Int get() = tests.count { !it.passed }
 
     /** Everything is fine: no error, no failed check, and at least one test, all passed. */
-    val ok: Boolean get() = errors.isEmpty() && checks.isEmpty() && blocked.isEmpty() && !timedOut && tests.isNotEmpty() && failed == 0
+    val ok: Boolean get() = errors.isEmpty() && checks.isEmpty() && blocked.isEmpty() && !timedOut && testEnvironmentError == null && tests.isNotEmpty() && failed == 0
 
     /** The program tried to reach outside the box: it is never opened for the user (D90). */
     val leaves: Boolean get() = CodeSafety.leaves(checks) || blocked.any { "http:" in it || "https:" in it || "ws:" in it || "wss:" in it }
@@ -72,12 +73,14 @@ data class RunReport(
         errors.forEach { add("Hata: $it") }
         blocked.forEach { add("Kapalı kutu engelledi: $it (internete ya da dışarıdaki bir dosyaya erişmeye çalıştı)") }
         tests.filter { !it.passed }.forEach { add("Test kaldı: ${it.name}" + if (it.message.isNotBlank()) " — ${it.message}" else "") }
-        if (timedOut) add("Program zamanında bitmedi (sonsuz döngü ya da çok uzun iş)")
-        if (tests.isEmpty() && checks.none { it.startsWith(CodeSafety.NO_TESTS) }) add("Hiç test çalışmadı")
+        if (testEnvironmentError != null) add(testEnvironmentError)
+        else if (timedOut) add("Test sonucu süre içinde gelmedi")
+        if (!timedOut && testEnvironmentError == null && tests.isEmpty() && checks.none { it.startsWith(CodeSafety.NO_TESTS) }) add("Hiç test çalışmadı")
     }
 
     /** One short line for the screen: "12/12 test geçti" or what went wrong. */
     fun summary(): String = when {
+        testEnvironmentError != null -> testEnvironmentError
         ok -> "$passed/${tests.size} test geçti"
         tests.isNotEmpty() -> "$passed/${tests.size} test geçti" + (if (errors.isNotEmpty()) ", ${errors.size} hata" else "")
         errors.isNotEmpty() -> "${errors.size} hata"

@@ -40,10 +40,14 @@ class BoxRunner(
         if (!available(project.language)) throw BoxUnavailable("Python çalışma ortamı bu kurulumda yok")
         val nonce = newNonce()
         val result = CompletableDeferred<WorkshopBox.Message>()
+        val pageReady = CompletableDeferred<Unit>()
+        val checksStarted = CompletableDeferred<Unit>()
         try {
             host.open(WorkshopBox.page(project, WorkshopBox.Mode.CHECK, nonce), WorkshopBox.csp(project.language)) { text ->
                 when (val m = WorkshopBox.parse(text, nonce)) {
                     is WorkshopBox.Message.Report, is WorkshopBox.Message.Unavailable -> result.complete(m)
+                    WorkshopBox.Message.Ready -> pageReady.complete(Unit)
+                    WorkshopBox.Message.CheckStarted -> checksStarted.complete(Unit)
                     else -> Unit
                 }
             }
@@ -51,7 +55,11 @@ class BoxRunner(
             when (val m = withTimeoutOrNull(timeout) { result.await() }) {
                 is WorkshopBox.Message.Report -> m.report
                 is WorkshopBox.Message.Unavailable -> throw BoxUnavailable(m.text)
-                else -> RunReport(timedOut = true)
+                else -> RunReport(timedOut = true, testEnvironmentError = when {
+                    checksStarted.isCompleted -> "Test başladı ama süre içinde rapor dönmedi"
+                    pageReady.isCompleted -> "Test sayfası açıldı ama test raporu gelmedi"
+                    else -> "Test penceresinden açılış yanıtı alınamadı"
+                })
             }
         } finally {
             withContext(NonCancellable) { runCatching { host.close() } }

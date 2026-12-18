@@ -157,6 +157,19 @@ class WorkshopBoxTest {
         val host = FakeHost { _, _ -> }
         val r = BoxRunner(host, webTimeoutMs = 1_000).run(web("index.html" to "<html></html>"))
         assertTrue(r.timedOut)
+        assertEquals("Test penceresinden açılış yanıtı alınamadı", r.summary())
+        assertEquals(1, host.closed)
+    }
+
+    @Test
+    fun aStartedTestWithoutReportIsSeparateFromMissingStartup() = runTest {
+        val host = FakeHost { post, nonce ->
+            post("""{"type":"ready","nonce":"$nonce"}""")
+            post("""{"type":"check_started","nonce":"$nonce"}""")
+        }
+        val r = BoxRunner(host, webTimeoutMs = 1_000).run(web("index.html" to "<html></html>"))
+        assertTrue(r.timedOut)
+        assertEquals("Test başladı ama süre içinde rapor dönmedi", r.summary())
         assertEquals(1, host.closed)
     }
 

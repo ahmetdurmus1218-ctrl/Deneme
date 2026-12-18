@@ -16,14 +16,18 @@ import io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
+import java.awt.BorderLayout
+import java.awt.GraphicsEnvironment
+import javax.swing.BorderFactory
+import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JWindow
 
 /**
  * The workshop's closed box on the PC (D90), in the system WebView (WebView2). The page comes from
  * [BoxServer] (127.0.0.1 only) with its CSP as a header; the WebView may go nowhere else, opens no
- * window and gets no camera or microphone. Checks run in a WebView inside a small window kept off the
- * screen, so they go on while Rick's own window is hidden in the tray.
+ * window and gets no camera or microphone. The Windows test WebView needs a first on-screen paint
+ * to initialize. The short-lived test window does not take the user's input focus.
  */
 class DesktopBox(private val server: BoxServer, private val supported: Boolean, private val apps: WindowsAppExporter? = null) : WorkshopBoxPlatform {
     override val host: BoxHost = Host()
@@ -45,19 +49,26 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
             close()
             val pageId = "c" + BoxRunner.newNonce().take(12)
             val url = server.put(pageId, html, csp)
+            id = pageId
             withContext(Dispatchers.Swing) {
                 val v = runCatching { create(onMessage) }.getOrElse { server.remove(pageId); throw BoxUnavailable("WebView açılamadı: ${it.message}") }
-                val w = JWindow().apply {
-                    type = java.awt.Window.Type.UTILITY
-                    focusableWindowState = false
-                    contentPane.add(v)
-                    setSize(1000, 1400)
-                    // Off every screen: it exists (a WebView needs a window) but is never seen.
-                    setLocation(-30000, -30000)
-                    isVisible = true
-                }
+                view = v
+                val w = JWindow()
+                window = w
+                w.type = java.awt.Window.Type.UTILITY
+                w.focusableWindowState = false
+                w.isAutoRequestFocus = false
+                val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
+                val width = minOf(680, (bounds.width - 40).coerceAtLeast(240))
+                val height = minOf(560, (bounds.height - 80).coerceAtLeast(200))
+                w.contentPane.add(JLabel("Rick Atölye · Program test ediliyor").apply {
+                    border = BorderFactory.createEmptyBorder(6, 10, 6, 10)
+                }, BorderLayout.NORTH)
+                w.contentPane.add(v, BorderLayout.CENTER)
+                w.setSize(width, height)
+                w.setLocation(bounds.x + (bounds.width - width - 20).coerceAtLeast(0), bounds.y + 20)
                 v.setUrl(url)
-                window = w; view = v; id = pageId
+                w.isVisible = true
             }
         }
 

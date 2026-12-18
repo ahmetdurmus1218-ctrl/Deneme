@@ -160,6 +160,23 @@ class WorkshopTest {
     }
 
     @Test
+    fun aMissingTestReportDoesNotRewriteTheProgram() = runTest {
+        val engine = Scripted(buggy, fixed)
+        val noReport = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject) =
+                RunReport(timedOut = true, testEnvironmentError = "Test penceresinden açılış yanıtı alınamadı")
+        }
+        val a = agent(engine, noReport)
+        val done = a.run(a.start("p-timeout", "yılan oyunu"))
+        assertEquals(Stage.NEEDS_WORK, done.stage)
+        assertEquals(0, done.round)
+        assertEquals(1, engine.asked.size)
+        assertFalse(done.playable)
+        assertTrue(done.file("app.js")!!.text.contains("BUG"))
+    }
+
+    @Test
     fun whenRoundsRunOutTheBestVersionIsKept() = runTest {
         // Never fixed; the second answer even breaks the page (no index.html check passes, but fewer tests).
         val engine = Scripted(buggy, "<<<FILE app.js>>>\nconst add = 0 // BUG\n<<<END>>>", "<<<FILE app.js>>>\nBUG BUG\n<<<END>>>")

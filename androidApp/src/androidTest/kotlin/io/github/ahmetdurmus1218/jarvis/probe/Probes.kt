@@ -161,11 +161,50 @@ class Probes : Instrumentation() {
                 tests = listOf(io.github.ahmetdurmus1218.jarvis.core.workshop.TestResult("Program çalışıyor", passed = true)),
             ),
         )
+        val runner = io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner(
+            io.github.ahmetdurmus1218.jarvis.android.AndroidBox(app).host, webTimeoutMs = 30_000L,
+        )
+        val actual = runner.run(project)
+        out.putString("workshop_report", actual.summary())
+        check(actual.ok && actual.passed == 1) { "Android Atölye: " + actual.problems().joinToString("; ") }
+        val snake = project.copy(id = "probe-snake", title = "Yılan", files = listOf(
+                    io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("index.html", """<!doctype html><html><body><button id="start">Başla</button><p id="score">0</p><p id="status">Bekliyor</p><script src="app.js"></script></body></html>"""),
+                    io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("app.js", """
+                        let snake=[[2,2]], dir=[1,0], food=[3,2], score=0, timer;
+                        function step(){
+                            const next=[snake[0][0]+dir[0],snake[0][1]+dir[1]];
+                            if(next.some(n=>n<0||n>=6)||snake.some(p=>p[0]===next[0]&&p[1]===next[1])){
+                                clearInterval(timer);
+                                document.querySelector('#status').textContent='Bitti';
+                                return;
+                            }
+                            snake.unshift(next);
+                            if(next[0]===food[0]&&next[1]===food[1]){score++;food=[3,3];}else snake.pop();
+                            document.querySelector('#score').textContent=score;
+                        }
+                        document.querySelector('#start').onclick=()=>{
+                            clearInterval(timer);snake=[[2,2]];dir=[1,0];food=[3,2];score=0;
+                            document.querySelector('#score').textContent='0';
+                            document.querySelector('#status').textContent='Oynanıyor';
+                            timer=setInterval(step,10000);
+                        };
+                        document.addEventListener('keydown',e=>{if(e.key==='ArrowDown')dir=[0,1];});
+                    """.trimIndent()),
+                    io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("tests.js", """
+                        test('Başlatma',()=>{click('#start');expect(text('#status')).toBe('Oynanıyor');});
+                        test('Yemi toplama',()=>{step();expect(text('#score')).toBe('1');expect(snake.length).toBe(2);});
+                        test('Yön değiştirme',()=>{key(document.body,'ArrowDown');step();expect(snake[0]).toEqual([3,3]);});
+                        test('Duvara çarpma',()=>{step();step();step();expect(text('#status')).toBe('Bitti');});
+                    """.trimIndent()),
+        ))
+        val game = runner.run(snake)
+        out.putString("workshop_snake", game.summary())
+        check(game.ok && game.passed == 4) { "Android yılan oyunu: " + game.problems().joinToString("; ") }
         val exporter = io.github.ahmetdurmus1218.jarvis.android.AppExporter(app)
         val t = System.nanoTime()
-        val first = exporter.export(project)
+        val first = exporter.export(project.copy(report = actual))
         out.putString("first_ms", ((System.nanoTime() - t) / 1_000_000).toString())
-        val second = exporter.export(project)
+        val second = exporter.export(project.copy(report = actual))
         out.putString("first", first)
         out.putString("second", second)
         fun path(line: String) = Regex("İndirilenler/Rick/([^\\s].*?\\.apk)").find(line)?.groupValues?.get(1)?.let { "/sdcard/Download/Rick/$it" }

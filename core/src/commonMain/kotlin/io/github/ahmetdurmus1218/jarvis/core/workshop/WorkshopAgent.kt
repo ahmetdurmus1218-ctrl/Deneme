@@ -95,7 +95,7 @@ class WorkshopAgent(
         val ran = try {
             if (p.file(p.entry) == null) RunReport() else runCatchingRun(p)
         } catch (e: BoxUnavailable) {
-            return p.copy(stage = Stage.FAILED).step(now(), "Kapalı kutu açılamadı: ${e.message}")
+            RunReport(testEnvironmentError = "Test penceresi açılamadı: ${e.message ?: "bilinmeyen hata"}")
         }
         val report = ran.copy(checks = checks + ran.checks)
         val version = Version(p.versions.size + 1, p.change ?: "İlk sürüm", p.files, report)
@@ -103,6 +103,8 @@ class WorkshopAgent(
             .step(now(), "Denendi: ${report.summary()}")
         return when {
             report.ok -> checked.copy(stage = Stage.READY).step(now(), "Hazır")
+            report.timedOut || report.testEnvironmentError != null -> checked.copy(stage = Stage.NEEDS_WORK)
+                .step(now(), "Dosyalar saklandı. Test sonucu alınamadığı için kod yeniden yazdırılmadı.")
             p.round >= maxRounds -> best(checked)
             else -> checked.copy(stage = Stage.FIXING)
         }
@@ -115,7 +117,7 @@ class WorkshopAgent(
     } catch (e: BoxUnavailable) {
         throw e
     } catch (e: Throwable) {
-        RunReport(errors = listOf("Kapalı kutu çalıştıramadı: ${e.message ?: e::class.simpleName}"))
+        RunReport(testEnvironmentError = "Test penceresi çalıştırılamadı: ${e.message ?: e::class.simpleName}")
     }
 
     /** The rounds ran out: back to the version with the fewest problems of this job. */
