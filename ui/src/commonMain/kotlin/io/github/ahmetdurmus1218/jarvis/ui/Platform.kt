@@ -115,6 +115,9 @@ interface PlatformBridge {
     /** Raw 16 kHz microphone samples for the clap wake-up (sleep mode); null if the device has none. */
     val micStream: MicStream? get() = null
 
+    /** Reads QR codes and barcodes in photos (null: not on this platform). */
+    val codeReader: CodeReader? get() = null
+
     /** Where Rick goes on out of sight: the notification bar (phone) or the tray (PC) (D95). Null: nowhere. */
     val pocket: Pocket? get() = null
 
@@ -256,7 +259,18 @@ interface MicStream {
      * the plain microphone, which takes steady beeps for noise and removes them.
      */
     suspend fun startForTones(onSamples: (FloatArray, Int) -> Unit): Boolean = start(onSamples)
+
+    /**
+     * While Rick speaks, to hear the user talk over him: the phone's voice-call path, with its echo
+     * canceller and noise suppressor where it has them, so Rick's own voice is quieter in what is heard.
+     */
+    suspend fun startWhileSpeaking(onSamples: (FloatArray, Int) -> Unit): Boolean = start(onSamples)
     fun stop()
+}
+
+/** QR codes and barcodes in a photo, read on the device. */
+interface CodeReader {
+    fun read(jpeg: ByteArray): List<io.github.ahmetdurmus1218.jarvis.core.vision.CodeAsk.Code>
 }
 
 /** How every "nothing was said" message of a recognizer starts (hands-free listening stays quiet about it). */

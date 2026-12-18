@@ -204,6 +204,21 @@ fun DisplaySettings(settings: SettingsStore) {
             androidx.compose.material3.Switch(checked = s.bigButtons, onCheckedChange = { v -> settings.update { it.copy(bigButtons = v) } })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Sözümü kesebilirsin (Rick konuşurken konuşmaya başlarsanız susar ve sizi dinler; yanlışlıkla susuyorsa kapatın)", fontSize = 13.sp, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = s.bargeIn, onCheckedChange = { v -> settings.update { it.copy(bargeIn = v) } })
+        }
+        // "Önce sor / kendin yap", per kind of task: on = Rick asks "… yapayım mı?" first.
+        Text("Önce sor / kendin yap (açık olanlarda Rick önce sorar, kapalılarda hemen yapar; arama her zaman sorar)", fontSize = 13.sp)
+        io.github.ahmetdurmus1218.jarvis.core.assistant.AskFirst.Kind.entries.forEach { kind ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${kind.label}: ${if (kind.name in s.askFirst) "önce sor" else "kendin yap"}", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(
+                    checked = kind.name in s.askFirst,
+                    onCheckedChange = { v -> settings.update { it.copy(askFirst = if (v) it.askFirst + kind.name else it.askFirst - kind.name) } },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Hareketi azalt (sakin çekirdek, sarsıntı ve ateş yok)", fontSize = 13.sp, modifier = Modifier.weight(1f))
             androidx.compose.material3.Switch(checked = s.reduceMotion, onCheckedChange = { v -> settings.update { it.copy(reduceMotion = v) } })
         }

@@ -267,6 +267,8 @@ dependencies {
     implementation(files(sherpaAarPatched).builtBy(patchSherpaAar))
     // The Studio's picture model (D69).
     implementation(libs.onnxruntime.android)
+    // QR codes and barcodes in photos (Apache-2.0, pure Java, no network).
+    implementation(libs.zxing.core)
 }
 
 // The workshop's app template (v1.23), built unsigned by :appshell.

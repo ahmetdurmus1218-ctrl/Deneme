@@ -41,8 +41,15 @@ class AndroidMicStream(
         return open(sources, onSamples)
     }
 
+    /**
+     * While Rick speaks (talking over him): the voice-call source, which phones route through their echo
+     * canceller, and Android's own echo canceller and noise suppressor on top where the phone has them.
+     */
+    override suspend fun startWhileSpeaking(onSamples: (FloatArray, Int) -> Unit): Boolean =
+        open(listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.MIC), onSamples, cancelEcho = true)
+
     @SuppressLint("MissingPermission") // ensurePermission() is checked first
-    private suspend fun open(sources: List<Int>, onSamples: (FloatArray, Int) -> Unit): Boolean {
+    private suspend fun open(sources: List<Int>, onSamples: (FloatArray, Int) -> Unit, cancelEcho: Boolean = false): Boolean {
         stop()
         if (!ensurePermission()) return false
         val rate = 16_000
@@ -59,6 +66,10 @@ class AndroidMicStream(
             r.release()
         }
         val rec = opened ?: return false
+        val effects = if (cancelEcho) listOfNotNull(
+            runCatching { if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) android.media.audiofx.AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.setEnabled(true) } else null }.getOrNull(),
+            runCatching { if (android.media.audiofx.NoiseSuppressor.isAvailable()) android.media.audiofx.NoiseSuppressor.create(rec.audioSessionId)?.also { it.setEnabled(true) } else null }.getOrNull(),
+        ) else emptyList()
         running = true
         worker = thread(name = "jarvis-clap-mic", isDaemon = true) {
             val buf = ShortArray(rate / 20)
@@ -82,6 +93,7 @@ class AndroidMicStream(
             } catch (_: Exception) {
             } finally {
                 runCatching { rec.stop() }
+                effects.forEach { runCatching { it.release() } }
                 rec.release()
             }
         }

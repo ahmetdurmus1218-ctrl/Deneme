@@ -381,6 +381,11 @@ class JarvisController(
     private var appAwake = true
     private var floating = false
     private var standbyJob: Job? = null
+    /** The microphone while Rick speaks, for talking over him (null: not listening for it). */
+    private var bargeJob: Job? = null
+    private val bargeEar = io.github.ahmetdurmus1218.jarvis.core.stt.BargeInEar()
+    /** The answer the user talked over (its later sentences stay silent). */
+    private var hushedTurn: Long? = null
     private var standbyWatch: Job? = null
     private var decoding = false
     /** Utterances in a row that were not meant for Rick (the next standby then waits longer). */
@@ -539,6 +544,7 @@ class JarvisController(
                 if (tts != null && settings.state.value.voiceEnabled && text.isNotBlank()) {
                     _mode.value = CoreMode.SPEAKING
                     _subtitle.value = text
+                    startBargeIn()
                     // The voice takes the tone of what the user said (glad, sad, surprised); answers stay calm otherwise.
                     runCatching { tts.mood(io.github.ahmetdurmus1218.jarvis.core.assistant.EmotionCue.of(_turns.value.lastOrNull()?.user ?: "")) }
                     runCatching {
@@ -561,6 +567,7 @@ class JarvisController(
                 queued--
                 if (queued <= 0) {
                     queued = 0
+                    stopBargeIn()
                     _subtitle.value = ""
                     // After the quick "Bakıyorum." the answer is still being thought out: the core keeps thinking.
                     val stillThinking = ackTurn != null && ackTurn == currentTurnId && askJob?.isActive == true &&
@@ -745,6 +752,55 @@ class JarvisController(
         }
     }
 
+    // ---- talking over Rick ("araya girme") ----
+
+    /**
+     * Only on the phone, where the voice-call microphone has the echo canceller: on a computer with
+     * loudspeakers Rick would hear himself. Not while a screen holds the microphone, nor without a recognizer.
+     */
+    private fun bargeInWanted(): Boolean {
+        if (bridge.platform != io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) return false
+        if (!settings.state.value.bargeIn || MicUse.taken || micRefused) return false
+        if (bridge.micStream?.permitted != true || bridge.speechInput?.isAvailable() != true) return false
+        return if (appVisible) appAwake else floating || pocketed
+    }
+
+    /** Rick starts speaking: the microphone listens for the user talking over him. */
+    private fun startBargeIn() {
+        if (bargeJob != null || !bargeInWanted()) return
+        val mic = bridge.micStream ?: return
+        // One microphone: standby steps aside while Rick speaks (it does not listen then anyway).
+        stopStandby()
+        bargeEar.reset()
+        val job = Job()
+        bargeJob = job
+        scope.launch {
+            val ok = runCatching {
+                mic.startWhileSpeaking { samples, n ->
+                    if (bargeEar.feed(samples, n)) scope.launch { if (bargeJob === job) bargedIn() }
+                }
+            }.getOrDefault(false)
+            if (!ok && bargeJob === job) bargeJob = null
+        }
+    }
+
+    /** Rick stopped speaking (or was stopped): the speaking-time microphone closes. */
+    private fun stopBargeIn() {
+        val job = bargeJob ?: return
+        bargeJob = null
+        job.cancel()
+        bridge.micStream?.stop()
+    }
+
+    /** The user talks over Rick: he stops at once and listens, as after a tap on the core. */
+    private fun bargedIn() {
+        stopBargeIn()
+        if (_mode.value != CoreMode.SPEAKING) return
+        hushedTurn = currentTurnId
+        stopSpeaking()
+        startListening(quiet = true)
+    }
+
     /** Closes the standby microphone (only if standby has it). */
     private fun stopStandby() {
         val job = standbyJob ?: return
@@ -870,6 +926,8 @@ class JarvisController(
 
     private fun say(text: String, timing: RequestTiming? = null) {
         if (text.isBlank()) return
+        // The user talked over this answer: the rest of it is shown, not spoken over their voice.
+        if (hushedTurn != null && hushedTurn == currentTurnId) return
         queued++
         speechQueue.trySend(text to timing)
     }
@@ -885,6 +943,7 @@ class JarvisController(
     }
 
     fun stopSpeaking() {
+        stopBargeIn()
         while (speechQueue.tryReceive().isSuccess) queued--
         queued = 0
         bridge.speechOutput?.stop()
@@ -1462,6 +1521,7 @@ class JarvisController(
             io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.IMAGE -> {
                 val shown = "📎 ${f.name}: $question"
                 val load: suspend () -> ByteArray? = { works.bytes(f, 32L shl 20) }
+                if (io.github.ahmetdurmus1218.jarvis.core.vision.CodeAsk.wanted(question)) { readCodes(shown, load); return }
                 when (val kind = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.kind(question)) {
                     io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.REPAIR -> repairFromPhoto(shown, load)
                     io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.PLACE ->
@@ -1493,6 +1553,38 @@ class JarvisController(
     val paint: StateFlow<PaintJob?> = _paint.asStateFlow()
 
     /** "Bu dolabın kapağı yerinden çıktı": the vision model names the thing, the iFixit book gives the steps. */
+    /** "Bu QR kodda ne yazıyor", "barkodu oku": read on the device, no model and no internet needed. */
+    private fun readCodes(shown: String, load: suspend () -> ByteArray?) {
+        val code = io.github.ahmetdurmus1218.jarvis.core.vision.CodeAsk
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, shown, learnable = false)
+        val reader = bridge.codeReader
+        if (reader == null) { finishWith(id, code.NO_READER); return }
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                attachmentProgress(id, "Kodu okuyorum…")
+                val jpeg = kotlinx.coroutines.withTimeoutOrNull(FileDesk.FILE_READ_MS) { load() }
+                if (jpeg == null || jpeg.isEmpty()) { failTurn(id, "resmi açamadım"); return@launch }
+                val codes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { reader.read(jpeg) }.getOrDefault(emptyList())
+                }
+                finishWith(id, code.answer(codes))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, "kodu okuyamadım")
+            } finally {
+                attachmentProgress(id, null)
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+    }
+
     private fun repairFromPhoto(shown: String, load: suspend () -> ByteArray?) {
         val help = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp
         stopSpeaking()
@@ -1864,6 +1956,21 @@ class JarvisController(
                 else -> {}
             }
         }
+        // "Almancaya çevir: iyi geceler", "elma İngilizce ne demek", "bunu Türkçeye çevir": the model on the
+        // device translates, told to give only the translation (the text itself is never obeyed).
+        io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.parse(clean)?.let { t ->
+            val text = t.text ?: _turns.value.lastOrNull { it.done && it.error == null && it.scenes.isNotEmpty() }
+                ?.let { answerText(it) }?.takeIf { it.isNotBlank() }?.take(TRANSLATE_MAX)
+            if (text == null) {
+                val id = nextId++
+                currentTurnId = id
+                _turns.value = _turns.value + Turn(id, clean, learnable = false)
+                finishWith(id, io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.NOTHING)
+            } else {
+                startAsk(clean, io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.instruction(text, t.to), timing = timing)
+            }
+            return
+        }
         // "… çizmek istiyorum ama nerede?": where in the app to do it (D62). Before drawing: the user asks
         // for the way, not for a drawing.
         io.github.ahmetdurmus1218.jarvis.core.router.Guide.suggest(clean)?.let { g -> showGuide(clean, g.place, g.more, g.said); return }
@@ -2157,6 +2264,21 @@ class JarvisController(
                     ev.command == QuickCommand.Sleep || ev.command == QuickCommand.Back || ev.command == QuickCommand.MainScreen || ev.command is QuickCommand.Page ||
                     ev.command == QuickCommand.Emergency
                 if (inApp) _appCommands.tryEmit(ev.command)
+                // "Önce sor" for this kind of task (Ayarlar): the question first, the action after "evet".
+                if (!inApp && io.github.ahmetdurmus1218.jarvis.core.assistant.AskFirst.asks(ev.command, settings.state.value.askFirst)) {
+                    val said = _turns.value.firstOrNull { it.id == id }?.user.orEmpty()
+                    val q = io.github.ahmetdurmus1218.jarvis.core.assistant.AskFirst.question(said)
+                    updateTurn(id) {
+                        it.copy(
+                            scenes = listOf(VerifiedScene(Sahne(q))), done = true,
+                            offer = io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.Action(withAnswer(ev.command, id)),
+                        )
+                    }
+                    say(q, timing)
+                    if (queued == 0 && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+                    maybeContinueConversation()
+                    return
+                }
                 val actionStart = kotlin.time.TimeSource.Monotonic.markNow()
                 val error = if (inApp) null else bridge.execute(withAnswer(ev.command, id))
                 val actionMs = actionStart.elapsedNow().inWholeMilliseconds
@@ -2692,6 +2814,8 @@ class JarvisController(
         const val CONTINUE_DELAY_MS = 350L
         /** How long a spoken question waits for the first words of the answer before Rick says "Bakıyorum.". */
         const val ACK_AFTER_MS = 900L
+        /** At most this much of the last answer is translated after "bunu İngilizceye çevir". */
+        const val TRANSLATE_MAX = 4_000
 
         /**
          * Hands-free: how long after Rick falls idle the standby microphone opens (long enough that it

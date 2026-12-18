@@ -129,6 +129,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override val pictures = AndroidPictures.model(app, models)
     /** Erase or redraw a painted part of a photo, on the phone. */
     override val photoFixer = AndroidPictures.fixer(models)
+    override val codeReader: io.github.ahmetdurmus1218.jarvis.ui.CodeReader = AndroidCodes
     /** Words → a short clip (D76), on the phone's CPU. */
     override val videos = AndroidPictures.videos(app, models)
     override suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =

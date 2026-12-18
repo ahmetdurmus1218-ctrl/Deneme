@@ -93,6 +93,7 @@ kotlin {
             implementation(libs.webview)
             // The Studio's picture model (D69) and voice cloning (D109).
             implementation(libs.onnxruntime.jvm)
+            implementation(libs.zxing.core)
             implementation(project(":voiceclone"))
             // D119: reading text in photos (Windows natives; the Linux ones only for the tests below).
             for ((name, version) in bytedecoLibs) {

@@ -47,6 +47,7 @@ guava = "33.7.2"
 # 1.28-1.31 take ~50 s to open the voice decoder (1395 external weights); 1.32 takes ~5 s. sherpa-onnx keeps
 # its own 1.28.2 copy: renamed on the phone (D69), and on the PC ONNX Runtime is loaded first so both work.
 onnxruntime = "1.32.0"
+zxing = "3.5.3"
 android-compileSdk = "37"
 android-targetSdk = "37"
 android-minSdk = "31"
@@ -92,6 +93,7 @@ camerax-core = { module = "androidx.camera:camera-core", version.ref = "camerax"
 camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camerax-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe-tasks" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 
