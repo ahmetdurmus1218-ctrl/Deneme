@@ -519,6 +519,150 @@
       }
     },
     {
+      "id": "kitap-sozluk-vikisozluk-tr",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Vikisözlük: Türkçe sözlük",
+      "group": "kitap-sozluk",
+      "license": "CC BY-SA 4.0",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/wiktionary/",
+        "prefixes": [
+          "wiktionary_tr_all_nopic_",
+          "wiktionary_tr_all_maxi_"
+        ]
+      },
+      "about": "Kelimelerin anlamı, kökeni ve çevirileri. Rick 'bu kelime ne demek' sorularını internetsiz, buradan kaynak göstererek cevaplar. Arama anında sonuç verir."
+    },
+    {
+      "id": "kitap-gezi-vikigezgin",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Vikigezgin: gezi rehberi",
+      "group": "kitap-gezi",
+      "license": "CC BY-SA 4.0",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/wikivoyage/",
+        "prefixes": [
+          "wikivoyage_tr_all_nopic_",
+          "wikivoyage_tr_all_maxi_",
+          "wikivoyage_en_all_nopic_"
+        ]
+      },
+      "about": "Şehirler, ulaşım, görülecek yerler. Türkçe baskı yoksa İngilizce resimsiz baskı iner. Arama anında sonuç verir."
+    },
+    {
+      "id": "kitap-kod-devdocs-js",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "DevDocs: JavaScript belgeleri (İngilizce)",
+      "group": "kitap-kod-devdocs-js",
+      "license": "MPL 2.0 / CC BY-SA (kaynağa göre)",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/devdocs/",
+        "prefixes": [
+          "devdocs_en_javascript_"
+        ]
+      },
+      "about": "Atölye kod yazarken JavaScript dilinin resmî belgelerine internetsiz bakar. Küçük bir kitap, arama anında."
+    },
+    {
+      "id": "kitap-kod-devdocs-html",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "DevDocs: HTML ve CSS belgeleri (İngilizce)",
+      "group": "kitap-kod-devdocs-html",
+      "license": "CC BY-SA 2.5 (MDN)",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/devdocs/",
+        "prefixes": [
+          "devdocs_en_html_",
+          "devdocs_en_css_"
+        ]
+      },
+      "about": "Atölye'nin web sayfası ve oyun yazarken baktığı HTML ve CSS belgeleri. Küçük bir kitap, arama anında."
+    },
+    {
+      "id": "kitap-kod-devdocs-python",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "DevDocs: Python belgeleri (İngilizce)",
+      "group": "kitap-kod-devdocs-python",
+      "license": "PSF",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/devdocs/",
+        "prefixes": [
+          "devdocs_en_python_"
+        ]
+      },
+      "about": "Atölye'nin Python programlarında baktığı resmî belgeler. Küçük bir kitap, arama anında."
+    },
+    {
+      "id": "kitap-kod-codereview",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Stack Exchange: Code Review soruları (İngilizce)",
+      "group": "kitap-kod-stack",
+      "license": "CC BY-SA 4.0",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/stack_exchange/",
+        "prefixes": [
+          "codereview.stackexchange.com_en_all_"
+        ]
+      },
+      "about": "Stack Overflow'un tamamı onlarca GB olduğu için yerine küçük bir parça: kod iyileştirme soruları ve cevapları. Arama anında."
+    },
+    {
+      "id": "kitap-gutenberg-tr",
+      "kind": "zim",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Gutenberg: Türkçe ücretsiz kitaplar",
+      "group": "kitap-gutenberg",
+      "license": "Kamu malı",
+      "optional": true,
+      "source": {
+        "type": "kiwix",
+        "dir": "zim/gutenberg/",
+        "prefixes": [
+          "gutenberg_tr_all_"
+        ]
+      },
+      "about": "Telif süresi dolmuş Türkçe kitaplar. Gutenberg'in tamamı çok büyük olduğu için yalnız Türkçe bölümü sunulur."
+    },
+    {
       "id": "bin-llama-server-vulkan",
       "kind": "binary",
       "platforms": [
