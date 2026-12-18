@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T16:52:25Z",
+  "generatedAt": "2026-12-18T17:11:50Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -982,6 +982,44 @@
       "origin": "hf:Green-Sky/SD-Turbo-GGUF@19a31586d02d64a73b4419bc193b3ecfaf38e1f0/sd_turbo-f16-q8_0.gguf",
       "host": "huggingface.co",
       "about": "Hızlı resim modeli SD-Turbo, 8 bit. Yarım dakika kadar sürer, ama ayrıntıları zayıftır (bacak sayısı, gözler)."
+    },
+    {
+      "id": "picture-sd-turbo-encoder",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resme ekleme: SD-Turbo okuyucu (VAE encoder)",
+      "group": "picture-sd-turbo-edit",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "about": "Deneme: fotoğrafta boyadığınız yere yazdığınız şeyi çizer ya da odayı yeniden düzenler. SD-Turbo resim eklentisi de gerekir. Yavaştır (tahmin: bir resim için yarım dakika ve fazlası, doğrulanmadı) ve sonuç her zaman gerçekçi olmaz. Varsayılan değildir.",
+      "url": "https://huggingface.co/schmuell/sd-turbo-ort-web/resolve/ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/vae_encoder/model.onnx",
+      "fileName": "sd-turbo-vae-encoder.onnx",
+      "size": 68430468,
+      "sha256": "cc36f24f9968e1a64a43fc4a4e6376e27ac0bb52babbd12590a784611f65c5e2",
+      "revision": "ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1",
+      "origin": "hf:schmuell/sd-turbo-ort-web@ace89b7d2cd849f9a73914cdbb8a3ea60c853dd1/vae_encoder/model.onnx",
+      "host": "huggingface.co"
+    },
+    {
+      "id": "photo-erase-migan",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resimden silme: MI-GAN",
+      "group": "photo-erase",
+      "license": "MIT (Picsart AI Research)",
+      "about": "Fotoğrafta parmağınızla boyadığınız şeyi siler ve yerini çevresine göre doldurur. Yaklaşık 30 MB. Tahmin: telefonda birkaç saniye (kaynakta telefon süresi yok, doğrulanmadı). İnternetsiz çalışır.",
+      "url": "https://huggingface.co/andraniksargsyan/migan/resolve/406830d0fa60666da0071c342ad2fbc8f30c5c64/migan.onnx",
+      "fileName": "migan-512.onnx",
+      "size": 29546882,
+      "sha256": "593eba0b7e04730f1b61c0a3cbca68d97d8d6a7ff5c6a44a7b9d7fcd880fc5ae",
+      "revision": "406830d0fa60666da0071c342ad2fbc8f30c5c64",
+      "origin": "hf:andraniksargsyan/migan@406830d0fa60666da0071c342ad2fbc8f30c5c64/migan.onnx",
+      "host": "huggingface.co"
     },
     {
       "id": "picture-taesd",
