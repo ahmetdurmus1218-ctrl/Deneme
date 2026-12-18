@@ -85,6 +85,13 @@ object DesktopPictures {
     private fun cliZip(storage: ModelStorage, registry: ModelRegistry): File? =
         registry.lock.items.firstOrNull { it.id == SdCli.LOCK_ID }?.takeIf { storage.isInstalled(it) }?.let { File(storage.pathOf(it)) }
 
+    /** Erasing (MI-GAN) and redrawing (SD-Turbo) a painted part of a photo. */
+    fun fixer(storage: ModelStorage, registry: ModelRegistry = ModelRegistry.bundled) = io.github.ahmetdurmus1218.jarvis.ui.studio.PhotoFixer(
+        storage, registry,
+        openNet = { OrtNet(it, Runtime.getRuntime().availableProcessors().coerceIn(1, 16)) },
+        readText = { File(it).readText() },
+    )
+
     private fun onnx(storage: ModelStorage, registry: ModelRegistry): LockedPictureModel = LockedPictureModel(
         storage, registry,
         openNet = { OrtNet(it, Runtime.getRuntime().availableProcessors().coerceIn(1, 16)) },

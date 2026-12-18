@@ -173,6 +173,7 @@ fun ChatScreen(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalFileActions provides FileActions(choose = { controller.setTyping(true); controller.send(it) }, show = controller::showMade),
     ) {
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().hudBackground(accent)) {
         StatusBar(
             // The sidebar already shows the menu on a wide window.
@@ -363,6 +364,13 @@ fun ChatScreen(
         )
         // Which brain answers and how much it thinks (D136).
         BrainBar(controller, accent)
+    }
+    // "Şunu sil" / "buraya … ekle": the photo over the chat, to paint the part with a finger.
+    val paintJob by controller.paint.collectAsState()
+    paintJob?.let { job ->
+        val pic = remember(job) { controller.bitmap(job.jpeg) }
+        if (pic != null) PhotoPainter(pic, job.hint, job.button, onDone = controller::paintDone, onCancel = controller::paintCancelled)
+    }
     }
     }
 }

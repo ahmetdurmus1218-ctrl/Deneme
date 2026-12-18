@@ -50,6 +50,7 @@ class LockedPictureModel(
                                     PicturePipeline.Part.TEXT -> TEXT
                                     PicturePipeline.Part.UNET -> UNET
                                     PicturePipeline.Part.VAE -> VAE
+                                    PicturePipeline.Part.ENCODER -> error("the encoder is not used to make a picture")
                                 },
                             ),
                         )

@@ -43,7 +43,7 @@ class PictureModelTest {
         val out = File(System.getenv("RICK_PICTURE_OUT") ?: "build/pictures").apply { mkdirs() }
         val threads = Runtime.getRuntime().availableProcessors()
         val pipeline = PicturePipeline(tokenizer(d)) { part ->
-            OrtNet(File(d, when (part) { PicturePipeline.Part.TEXT -> "text_encoder"; PicturePipeline.Part.UNET -> "unet"; PicturePipeline.Part.VAE -> "vae_decoder" } + "/model.onnx").path, threads)
+            OrtNet(File(d, when (part) { PicturePipeline.Part.TEXT -> "text_encoder"; PicturePipeline.Part.UNET -> "unet"; PicturePipeline.Part.VAE -> "vae_decoder"; PicturePipeline.Part.ENCODER -> "vae_encoder" } + "/model.onnx").path, threads)
         }
         val prompts = (System.getenv("RICK_PICTURE_PROMPTS")?.let { File(it).readLines() } ?: listOf("1\ta red apple on a wooden table, professional photograph, realistic"))
             .filter { it.contains('\t') }

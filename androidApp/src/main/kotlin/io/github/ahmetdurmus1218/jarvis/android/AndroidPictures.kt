@@ -66,6 +66,13 @@ object AndroidPictures {
         ),
     )
 
+    /** Erasing (MI-GAN) and redrawing (SD-Turbo) a painted part of a photo, on the CPU. */
+    fun fixer(storage: ModelStorage, registry: ModelRegistry = ModelRegistry.bundled) = io.github.ahmetdurmus1218.jarvis.ui.studio.PhotoFixer(
+        storage, registry,
+        openNet = { OrtNet(it, threads()) },
+        readText = { File(it).readText() },
+    )
+
     private fun onnx(storage: ModelStorage, registry: ModelRegistry): LockedPictureModel = LockedPictureModel(
         storage, registry,
         openNet = { OrtNet(it, threads()) },

@@ -628,6 +628,23 @@ class Assistant(
         emitScenes(vision.streamWithImage(messages, jpeg, GenerationConfig(maxTokens = 600)), listOfNotNull(text?.text))
     }
 
+    /** Lets go of the language model's memory before another big model (the picture model) runs. */
+    fun releaseModel() = engine.release()
+
+    /** True when a model that sees pictures is installed (Gemma on the phone). */
+    fun canSee(): Boolean = visionEngine() != null
+
+    private fun visionEngine() = (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector)?.vision
+        ?: (engine as? io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm)?.takeIf { it.canSee() }
+
+    /** One short look at a photo with a fixed [prompt] (no history, no scenes): the model's raw words, or null. */
+    suspend fun lookOnce(prompt: String, jpeg: ByteArray, maxTokens: Int = 80): String? {
+        val vision = visionEngine() ?: return null
+        val out = StringBuilder()
+        vision.streamWithImage(listOf(ChatMessage(Role.USER, prompt)), jpeg, GenerationConfig(maxTokens = maxTokens)).collect { out.append(it) }
+        return out.toString().trim().ifEmpty { null }
+    }
+
     /** The photo's text itself, shown whole and its start spoken; no model, nothing guessed. */
     private fun photoTextReply(text: String, note: String?): AssistantEvent.Completed {
         val spoken = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.spokenPart(text)

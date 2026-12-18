@@ -127,6 +127,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     /** Files the user gives: sound, MP3, MP4, subtitles, slides, dubs (D100). */
     override val fileWorks = AndroidFileWorks(app, media, { activity?.pickDocument() })
     override val pictures = AndroidPictures.model(app, models)
+    /** Erase or redraw a painted part of a photo, on the phone. */
+    override val photoFixer = AndroidPictures.fixer(models)
     /** Words → a short clip (D76), on the phone's CPU. */
     override val videos = AndroidPictures.videos(app, models)
     override suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? =

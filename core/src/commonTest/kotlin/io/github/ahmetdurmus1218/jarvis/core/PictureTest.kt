@@ -69,6 +69,7 @@ class PictureTest {
                 PicturePipeline.Part.TEXT -> listOf(Port("input_ids", Tensor.Kind.I32))
                 PicturePipeline.Part.UNET -> listOf(Port("sample", Tensor.Kind.F16), Port("timestep", Tensor.Kind.I64), Port("encoder_hidden_states", Tensor.Kind.F16))
                 PicturePipeline.Part.VAE -> listOf(Port("latent_sample", Tensor.Kind.F16))
+                PicturePipeline.Part.ENCODER -> listOf(Port("sample", Tensor.Kind.F32))
             }
             override suspend fun run(feed: Map<String, Tensor>): Map<String, Tensor> {
                 seen += "$part:" + feed.entries.joinToString { "${it.key}=${it.value.kind}${it.value.shape.toList()}" }
@@ -76,6 +77,7 @@ class PictureTest {
                     PicturePipeline.Part.TEXT -> mapOf("last_hidden_state" to Tensor(longArrayOf(1, 77, 4), Tensor.Kind.F32, FloatArray(77 * 4)))
                     PicturePipeline.Part.UNET -> mapOf("out_sample" to Tensor(feed.getValue("sample").shape, Tensor.Kind.F32, FloatArray(4 * 8 * 8)))
                     PicturePipeline.Part.VAE -> mapOf("sample" to Tensor(longArrayOf(1, 3, 64, 64), Tensor.Kind.F32, FloatArray(3 * 64 * 64) { 1f }))
+                    PicturePipeline.Part.ENCODER -> error("not used to make a picture")
                 }
             }
             override fun close() { seen += "close $part" }

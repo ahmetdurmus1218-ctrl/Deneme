@@ -978,6 +978,44 @@
       "about": "Hızlı resim modeli SD-Turbo, 8 bit. Yarım dakika kadar sürer, ama ayrıntıları zayıftır (bacak sayısı, gözler)."
     },
     {
+      "id": "picture-sd-turbo-encoder",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resme ekleme: SD-Turbo okuyucu (VAE encoder)",
+      "group": "picture-sd-turbo-edit",
+      "license": "Stability AI Community (kişisel kullanım)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "schmuell/sd-turbo-ort-web",
+        "file": "vae_encoder/model.onnx",
+        "saveAs": "sd-turbo-vae-encoder.onnx"
+      },
+      "about": "Deneme: fotoğrafta boyadığınız yere yazdığınız şeyi çizer ya da odayı yeniden düzenler. SD-Turbo resim eklentisi de gerekir. Yavaştır (tahmin: bir resim için yarım dakika ve fazlası, doğrulanmadı) ve sonuç her zaman gerçekçi olmaz. Varsayılan değildir."
+    },
+    {
+      "id": "photo-erase-migan",
+      "kind": "picture",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Resimden silme: MI-GAN",
+      "group": "photo-erase",
+      "license": "MIT (Picsart AI Research)",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "andraniksargsyan/migan",
+        "file": "migan.onnx",
+        "saveAs": "migan-512.onnx"
+      },
+      "about": "Fotoğrafta parmağınızla boyadığınız şeyi siler ve yerini çevresine göre doldurur. Yaklaşık 30 MB. Tahmin: telefonda birkaç saniye (kaynakta telefon süresi yok, doğrulanmadı). İnternetsiz çalışır."
+    },
+    {
       "id": "picture-taesd",
       "kind": "picture",
       "platforms": [

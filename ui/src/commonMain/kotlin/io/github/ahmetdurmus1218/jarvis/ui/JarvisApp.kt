@@ -821,6 +821,14 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                                 it, graph.installer, what = "Fotoğraf düzenleme modeli",
                                                 reason = "FLUX.2 klein 4B (Apache-2.0): fotoğrafı tarif ettiğiniz gibi değiştirir. Fotoğraflar bilgisayardan çıkmaz.",
                                                 button = "🎨 Fotoğraf düzenleme modelini indir",
+                                            ) else if (g == io.github.ahmetdurmus1218.jarvis.ui.studio.PhotoFixer.ERASE_GROUP) SpeechModelOffer(
+                                                it, graph.installer, what = "Resimden silme modeli",
+                                                reason = "MI-GAN (MIT, yaklaşık 30 MB): boyadığınız şeyi fotoğraftan siler. Fotoğraflar cihazdan çıkmaz.",
+                                                button = "🧽 Silme modelini indir",
+                                            ) else if (g == io.github.ahmetdurmus1218.jarvis.ui.studio.PhotoFixer.REDRAW_GROUP || g == "picture-sd-turbo") SpeechModelOffer(
+                                                it, graph.installer, what = "Resme ekleme modeli",
+                                                reason = "SD-Turbo ile boyadığınız yere çizim (deneme: yavaş, her zaman gerçekçi olmaz). Fotoğraflar cihazdan çıkmaz.",
+                                                button = "🖌 Ekleme modelini indir",
                                             ) else if (g == "lip-sync") SpeechModelOffer(
                                                 it, graph.installer, what = "Dudak senkronu modeli",
                                                 reason = "Wav2Lip + YuNet (yalnız kişisel, ticari olmayan kullanım). Videolar cihazdan çıkmaz.",

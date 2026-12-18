@@ -1460,13 +1460,171 @@ class JarvisController(
     private suspend fun lookAt(f: GivenFile, works: FileWorks, question: String) {
         when (f.kind) {
             io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.IMAGE -> {
-                askImage(question, "📎 ${f.name}: $question") { works.bytes(f, 32L shl 20) }
+                val shown = "📎 ${f.name}: $question"
+                val load: suspend () -> ByteArray? = { works.bytes(f, 32L shl 20) }
+                when (val kind = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.kind(question)) {
+                    io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.REPAIR -> repairFromPhoto(shown, load)
+                    io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.PLACE ->
+                        askImage(io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.placePrompt(question), shown, load)
+                    io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.ERASE,
+                    io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.ADD -> startPaint(f.name, shown, question, kind, load)
+                    null -> askImage(question, shown, load)
+                }
             }
             else -> {
                 _partial.value = "Dosya okunuyor…"
                 val clip = works.read(f, io.github.ahmetdurmus1218.jarvis.core.media.AudioChunks.maxSeconds(phone))
                 _partial.value = ""
                 if (clip == null) showNotice("Bu dosyayı okuyamadım.") else askAboutMedia(question, clip)
+            }
+        }
+    }
+
+    // ---- photo help: repair steps, erase, add (all on the device) ----
+
+    /** A photo waiting for the user to paint the part to erase or redraw; the chat shows the painter while set. */
+    class PaintJob(val name: String, val jpeg: ByteArray, val kind: io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind, val question: String) {
+        val hint: String get() = if (kind == io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.ERASE)
+            io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.PAINT_HINT_ERASE else io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.PAINT_HINT_ADD
+        val button: String get() = if (kind == io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.ERASE) "Sil" else "Çiz"
+    }
+
+    private val _paint = MutableStateFlow<PaintJob?>(null)
+    val paint: StateFlow<PaintJob?> = _paint.asStateFlow()
+
+    /** "Bu dolabın kapağı yerinden çıktı": the vision model names the thing, the iFixit book gives the steps. */
+    private fun repairFromPhoto(shown: String, load: suspend () -> ByteArray?) {
+        val help = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, shown, learnable = false)
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                val library = bridge.zim as? io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimLibrary
+                if (library == null || library.installed().none { it.id == help.REPAIR_GROUP }) { finishWith(id, help.NO_BOOK); return@launch }
+                if (!assistant.canSee()) { finishWith(id, help.NO_VISION); return@launch }
+                attachmentProgress(id, "Resim açılıyor…")
+                val jpeg = kotlinx.coroutines.withTimeoutOrNull(FileDesk.FILE_READ_MS) { load() }
+                if (jpeg == null || jpeg.isEmpty()) { failTurn(id, "resmi açamadım"); return@launch }
+                attachmentProgress(id, "Ne olduğuna bakıyorum…")
+                val seen = help.seen(kotlinx.coroutines.withTimeoutOrNull(FileDesk.ATTACHMENT_ANSWER_MS) { assistant.lookOnce(help.NAME_PROMPT, jpeg) })
+                if (seen == null) { finishWith(id, help.NOT_SEEN); return@launch }
+                attachmentProgress(id, "Tamir kitabında arıyorum…")
+                val hit = help.findGuide(library, seen)
+                val page = hit?.let { library.article(it.path) }
+                if (hit == null || page == null) { finishWith(id, help.noGuide(seen)); return@launch }
+                val (html, title) = page
+                val steps = help.steps(html)
+                val full = io.github.ahmetdurmus1218.jarvis.core.text.HtmlText.toText(html).take(8_000)
+                updateTurn(id) {
+                    it.copy(
+                        detay = "**$title** (Tamir: iFixit)\n\n$full",
+                        kaynaklar = listOf(Kaynak(title, "belge", hit.path)),
+                    )
+                }
+                finishWith(id, help.guideAnswer(seen, title, steps))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, "tamir rehberine bakamadım")
+            } finally {
+                attachmentProgress(id, null)
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+    }
+
+    /** "Şunu sil" / "buraya bir koltuk ekle": the model is checked first, then the photo opens for painting. */
+    private suspend fun startPaint(name: String, shown: String, question: String, kind: io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind, load: suspend () -> ByteArray?) {
+        val erase = kind == io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.ERASE
+        val fixer = bridge.photoFixer
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, shown, learnable = false)
+        val missing = when {
+            fixer == null -> null
+            erase && !fixer.eraseReady() -> io.github.ahmetdurmus1218.jarvis.ui.studio.PhotoFixer.ERASE_GROUP
+            !erase && !fixer.redrawReady() -> io.github.ahmetdurmus1218.jarvis.ui.studio.PhotoFixer.REDRAW_GROUP
+            else -> null
+        }
+        if (fixer == null) { finishWith(id, io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.Why.NOT_SUPPORTED)); return }
+        if (missing != null) {
+            // The picture model itself first, then its encoder (both are offered with the same bar).
+            _modelWanted.value = if (!erase && bridge.pictures?.ready() != true) "picture-sd-turbo" else missing
+            finishWith(id, if (erase) "Silmek için küçük bir model gerekiyor (MI-GAN, yaklaşık 30 MB). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden yapın."
+                else "Resme eklemek için resim modeli gerekiyor (SD-Turbo ve okuyucusu). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden yapın. Bu deneme özelliğidir: yavaştır, sonuç her zaman gerçekçi olmaz.")
+            return
+        }
+        val jpeg = kotlinx.coroutines.withTimeoutOrNull(FileDesk.FILE_READ_MS) { load() }
+        if (jpeg == null || jpeg.isEmpty()) { failTurn(id, "resmi açamadım"); return }
+        val job = PaintJob(name, jpeg, kind, question)
+        updateTurn(id) { it.copy(scenes = listOf(VerifiedScene(Sahne(job.hint))), done = true) }
+        _paint.value = job
+    }
+
+    fun paintCancelled() { _paint.value = null }
+
+    /** The user painted [hole] (the photo's own pixel grid, [width]×[height]) and pressed Sil / Çiz. */
+    fun paintDone(hole: BooleanArray, width: Int, height: Int) {
+        val job = _paint.value ?: return
+        _paint.value = null
+        val fixer = bridge.photoFixer ?: return
+        val erase = job.kind == io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.Kind.ERASE
+        stopSpeaking()
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, if (erase) "🧽 Boyadığım yeri sil" else "🖌 Boyadığım yere çiz", learnable = false)
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            val started = kotlin.time.TimeSource.Monotonic.markNow()
+            try {
+                val bitmap = bitmap(job.jpeg) ?: run { failTurn(id, "resmi açamadım"); return@launch }
+                val px = IntArray(bitmap.width * bitmap.height)
+                bitmap.readPixels(px)
+                val image = io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D.Pixels(bitmap.width, bitmap.height, px)
+                if (width != image.width || height != image.height) { failTurn(id, "boyanan yer resimle eşleşmedi"); return@launch }
+                val made = if (erase) {
+                    attachmentProgress(id, "Siliyorum…")
+                    fixer.erase(image, hole)
+                } else {
+                    val what = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoHelp.whatToAdd(job.question) ?: job.question
+                    // The chat's language model leaves the memory first: never two big models at once.
+                    assistant.releaseModel()
+                    val prompt = io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePrompt.make(what, null).english
+                    attachmentProgress(id, "Çiziyorum… (yavaş olabilir)")
+                    fixer.redraw(image, hole, prompt, seed = kotlin.random.Random.nextLong()) { st ->
+                        attachmentProgress(id, when (st) {
+                            io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline.Stage.READING -> "İsteği okuyorum…"
+                            io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline.Stage.DRAWING -> "Çiziyorum… (yavaş olabilir)"
+                            else -> "Bitiriyorum…"
+                        })
+                    }
+                }
+                val jpeg = bridge.media?.jpeg(made) ?: run { failTurn(id, "resmi kaydedemedim"); return@launch }
+                val file = bridge.fileWorks?.let { w ->
+                    runCatching { w.saveBytes(FileWorks.outName(job.name, if (erase) "silindi" else "eklendi", "jpg"), jpeg, "image/jpeg") }.getOrNull()
+                }
+                val secs = started.elapsedNow().inWholeMilliseconds / 1000.0
+                assistant.speed.record(RequestTiming().sample(if (erase) "Resimden silme" else "Resme ekleme", model = if (erase) "MI-GAN" else "SD-Turbo", action = started.elapsedNow().inWholeMilliseconds))
+                val scene = io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene(
+                    title = if (erase) "Silindi" else "Eklendi (deneme)",
+                    mode = io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE,
+                    image = kotlin.io.encoding.Base64.encode(jpeg),
+                )
+                updateTurn(id) { it.copy(drawing = scene, made = listOfNotNull(file)) }
+                val took = "${(secs * 10).toInt() / 10.0} saniyede"
+                finishWith(id, if (erase) "Sildim ($took). Asıl fotoğrafınıza dokunmadım." else "Çizdim ($took). Deneme özelliği: gerçekçi durmuyorsa başka bir yeri boyayıp yeniden deneyebilirsiniz.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, if (erase) "silme modeli çalışmadı" else "resim modeli çalışmadı")
+            } finally {
+                attachmentProgress(id, null)
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
             }
         }
     }

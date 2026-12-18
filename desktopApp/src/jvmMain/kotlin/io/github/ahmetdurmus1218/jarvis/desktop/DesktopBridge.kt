@@ -167,6 +167,8 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         photoEdit = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPhotoEdit(models, File(root, "bin")),
     )
     override val pictures = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.model(models, File(root, "bin"))
+    /** Erase or redraw a painted part of a photo. */
+    override val photoFixer = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.fixer(models)
     /** Words → a short clip (D76), on the graphics card. */
     override val videos = io.github.ahmetdurmus1218.jarvis.desktop.picture.DesktopPictures.videos(models, File(root, "bin"))
     override fun decodeBitmap(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? =

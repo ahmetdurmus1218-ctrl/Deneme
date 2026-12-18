@@ -46,6 +46,9 @@ interface PlatformBridge {
     /** The Studio's video model, words → a short clip (D76); null where there is none. */
     val videos: VideoModel? get() = null
 
+    /** Erasing or redrawing a painted part of a photo (MI-GAN, SD-Turbo); null where there is none. */
+    val photoFixer: io.github.ahmetdurmus1218.jarvis.ui.studio.PhotoFixer? get() = null
+
     /** Reads a video or sound file the user picks, for "what happens in this video?" (D81); null where there is none. */
     val media: MediaReader? get() = null
 
