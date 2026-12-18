@@ -7,7 +7,9 @@ import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
 
 /** Parsed locally. Missing fields stay empty until the phone asks for them. */
 sealed class PhoneTask(val kind: String) {
-    data class Draft(val mail: Boolean, val target: String?, val body: String) : PhoneTask(if (mail) "Gmail" else "SMS")
+    /** A message opened ready in the composer; [whatsApp] opens it in WhatsApp. The user presses send. */
+    data class Draft(val mail: Boolean, val target: String?, val body: String, val whatsApp: Boolean = false) :
+        PhoneTask(if (whatsApp) "WhatsApp" else if (mail) "Gmail" else "SMS")
     data class Alarm(val time: QuickCommand.SetAlarm?, val ambiguous: Boolean, val dayOffset: Int? = null) : PhoneTask("Alarm")
     data class Timer(val seconds: Int) : PhoneTask("Zamanlayıcı")
     data class Calendar(val request: String) : PhoneTask("Takvim")
@@ -21,6 +23,37 @@ sealed class PhoneTask(val kind: String) {
         private val direct = Regex("""^(?:(.+?)\s+)?(?:sms|mesaj|e[ -]?posta|mail|gmail)\s+(?:gönder|gonder|yolla|yaz|at|hazırla|hazirla|ilet)(?:[,: ]+(.+))?$""", RegexOption.IGNORE_CASE)
         private val quoted = Regex("""^(.+?(?:['’][ayen]+| kişisine| kisisine)|\S+)\s+(.+?)\s+diye\s+""", RegexOption.IGNORE_CASE)
 
+        /** "WhatsApp'tan Ahmet'e geliyorum diye yaz" → Draft(whatsApp, Ahmet'e, geliyorum). */
+        private fun whatsApp(raw: String): Draft {
+            val source = raw
+                .replace(Regex("""whats ?app\s+mesaj(?:ı|i)?""", RegexOption.IGNORE_CASE), "mesaj")
+                .replace(Regex("""whats ?app(?:['’]?(?:tan|dan|ten|den|ta|da)| üzerinden)?[ ,]*""", RegexOption.IGNORE_CASE), "")
+                .trim()
+            val directMatch = direct.matchEntire(source)
+            val parts = directMatch?.takeIf { it.groupValues[2].isNotBlank() } ?: quoted.find(source) ?: directMatch
+            if (parts != null) {
+                val who = parts.groupValues[1].replace(Regex("""\s+ki[şs]isine$""", RegexOption.IGNORE_CASE), "").trim()
+                return Draft(false, who.ifEmpty { null }, parts.groupValues[2].trim().trim('“', '”', '"'), whatsApp = true)
+            }
+            val bare = Regex("""^(\S+?['’][ayen]+|\S+\s+ki[şs]isine)\s+(?:mesaj\s+)?(?:yaz|at|gönder|gonder|yolla|hazırla|hazirla)\w*$""", RegexOption.IGNORE_CASE)
+                .matchEntire(source)
+            val who = bare?.groupValues?.get(1)?.replace(Regex("""\s+ki[şs]isine$""", RegexOption.IGNORE_CASE), "")?.trim()
+            return Draft(false, who, "", whatsApp = true)
+        }
+
+        /** WhatsApp wants the number with the country code and no "+": 0532… and 532… become 90532…. */
+        fun whatsAppNumber(raw: String): String? {
+            val digits = raw.filter { it.isDigit() }
+            val number = when {
+                raw.trim().startsWith("+") -> digits
+                digits.startsWith("00") -> digits.drop(2)
+                digits.length == 11 && digits.startsWith("0") -> "90" + digits.drop(1)
+                digits.length == 10 && digits.startsWith("5") -> "90$digits"
+                else -> digits
+            }
+            return number.takeIf { it.length in 8..15 }
+        }
+
         fun parse(text: String, quick: QuickCommand? = QuickCommandRouter.route(text)): PhoneTask? {
             val raw = text.trim().replaceFirst(prefix, "")
             val n = Turkish.normalize(raw).trimEnd('?', '!', '.')
@@ -31,7 +64,8 @@ sealed class PhoneTask(val kind: String) {
             if (n == "not al" || n == "bir not al") return Note(TodoAction.Add(""))
             if (Regex("""\b(?:alarm\w*|takvim\w*|mesaj\w*)\b""").containsMatchIn(n) &&
                 Regex("""\b(?:iptal et|sil|kaldir|ertelet?|degistir)$""").containsMatchIn(n)) return Unsupported
-            if (Regex("""\b(whatsapp|telegram|instagram|signal)(?:tan|dan|den|ten)?\b""").containsMatchIn(n) && verb.containsMatchIn(n)) return Unsupported
+            if (Regex("""\bwhatsapp\w*""").containsMatchIn(n) && verb.containsMatchIn(n)) return whatsApp(raw)
+            if (Regex("""\b(telegram|instagram|signal)(?:tan|dan|den|ten)?\b""").containsMatchIn(n) && verb.containsMatchIn(n)) return Unsupported
             val message = (quick as? QuickCommand.Device)?.action as? DeviceAction.Message
             val medium = channel.find(n)
             if (medium != null && (verb.containsMatchIn(n) || n == "sms")) {

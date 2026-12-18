@@ -55,6 +55,25 @@ class DesktopActions(
             is DeviceAction.Navigate -> "Bilgisayarda internetsiz harita yok; telefondaki Rick yol tarifini harita uygulamasında açabilir."
             // The default browser opens the search and goes online by itself; Rick's own traffic stays blocked.
             is DeviceAction.OpenIn -> runCatching { open(a.app.webUrl(a.query)) }.exceptionOrNull()?.let { "Tarayıcı açılamadı: ${it.message}" }
+            is DeviceAction.OpenSite -> runCatching { open(a.webUrl()) }.exceptionOrNull()?.let {
+                io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because("tarayıcı açılamadı")
+            }
+            // A PC has no share sheet: the answer goes to the clipboard for the user to paste.
+            is DeviceAction.Share -> {
+                val text = a.text?.takeIf { it.isNotBlank() }
+                if (text == null) {
+                    io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because("paylaşacak bir cevabım henüz yok")
+                } else {
+                    runCatching {
+                        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+                    }.fold({ "Cevabı panoya kopyaladım; istediğiniz yere yapıştırabilirsiniz." }) {
+                        io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because("panoya kopyalanamadı")
+                    }
+                }
+            }
+            is DeviceAction.ShowNumber -> io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(
+                "rehber telefonda; numarayı telefondaki Rick gösterebilir",
+            )
         }
     }
 

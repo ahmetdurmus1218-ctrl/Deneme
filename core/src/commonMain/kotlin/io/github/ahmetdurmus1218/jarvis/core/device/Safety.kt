@@ -34,7 +34,7 @@ object LockPolicy {
     fun allowedWhileLocked(a: DeviceAction): Boolean =
         a is DeviceAction.Torch || a is DeviceAction.Volume || a is DeviceAction.Media || a is DeviceAction.Battery
 
-    const val LOCKED = "Telefon kilitli. Bunu kilidi açtıktan sonra yapabilirim."
+    val LOCKED: String = io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.Why.LOCKED)
 }
 
 /**

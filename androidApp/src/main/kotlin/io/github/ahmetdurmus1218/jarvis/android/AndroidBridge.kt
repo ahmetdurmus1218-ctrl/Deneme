@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.android
 
+import io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot
 import io.github.ahmetdurmus1218.jarvis.core.device.PhoneTask
 import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
 
@@ -366,7 +367,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             is DeviceAction.Torch -> {
                 val cm = app.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
                 val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
-                if (id == null) "Bu telefonda fener yok." else { cm.setTorchMode(id, a.on); null }
+                if (id == null) io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because("bu telefonda fener yok") else { cm.setTorchMode(id, a.on); null }
             }
             is DeviceAction.Volume -> {
                 val s = android.media.AudioManager.STREAM_MUSIC
@@ -418,7 +419,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             DeviceAction.Battery -> batteryPercent()?.let { p ->
                 val charging = (app.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager)?.isCharging == true
                 "Pil yüzde $p" + if (charging) ", şarj oluyor." else "."
-            } ?: "Pil durumunu okuyamadım."
+            } ?: io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because("pil durumu okunamadı")
             is DeviceAction.Call -> call(a.target)
             is DeviceAction.Message -> draft(PhoneTask.Draft(false, a.target, a.text))
             is DeviceAction.Navigate -> start(
@@ -426,13 +427,40 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
                 "Harita uygulaması bulunamadı",
             )
             is DeviceAction.OpenIn -> openIn(a)
+            is DeviceAction.OpenSite -> openSite(a)
+            is DeviceAction.Share -> {
+                val text = a.text?.takeIf { it.isNotBlank() } ?: return Cannot.because("paylaşacak bir cevabım henüz yok")
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                start(Intent.createChooser(send, "Rick'in cevabını paylaş"), "paylaşma ekranı açılamadı")
+            }
+            is DeviceAction.ShowNumber -> showNumber(a)
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: SecurityException) {
-        "Telefon buna izin vermedi: ${e.message ?: "güvenlik"}"
+        io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.Why.NO_PERMISSION)
     } catch (e: Exception) {
-        "Yapamadım: ${e.message ?: e.javaClass.simpleName}"
+        io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(e)
+    }
+
+    /**
+     * A web site or a booking page: an installed app of that exact name first (Booking, Trendyol), else
+     * the browser with the address or a web search. The browser goes online by itself; Rick (no
+     * INTERNET permission) sends nothing, and the user books or buys there.
+     */
+    /** Reads the phone book on the phone only; the number is shown in the chat, nothing leaves the phone. */
+    private suspend fun showNumber(a: DeviceAction.ShowNumber): String {
+        val hits = (contactsFor(a.name, false) ?: return Cannot.because(Cannot.Why.NO_PERMISSION)) +
+            (a.alt?.let { contactsFor(it, false) }.orEmpty())
+        val found = hits.distinctBy { it.second.filter(Char::isDigit) }.take(5)
+        if (found.isEmpty()) return Cannot.because("rehberde ${a.name} adında bir kişi bulamadım")
+        return found.joinToString("\n") { (name, number) -> "$name: $number" }
+    }
+
+    private fun openSite(a: DeviceAction.OpenSite): String? {
+        if (a.domain == null) findLauncherApp(Turkish.normalize(a.site), exact = true)?.let { return start(it, "\"${a.site}\" açılamadı") }
+        val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(a.webUrl())).addCategory(Intent.CATEGORY_BROWSABLE)
+        return start(view, "tarayıcı uygulaması bulunamadı")
     }
 
     /**
@@ -549,11 +577,17 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             "Gönderen tercihi: $hint\nHesabı Gmail'de siz seçip doğrulayın.\n"
         } else ""
         if (!confirmTask(task.kind + " taslağı", "Alıcı: $name · $address\n$account\n$body\n\nGönder tuşuna siz basacaksınız.", "Taslağı aç")) return cancel
-        val intent = if (task.mail) {
+        val intent = if (task.whatsApp) {
+            // WhatsApp's own link opens the chat with the text typed in; nothing is sent until the user presses send.
+            val phone = PhoneTask.whatsAppNumber(address)
+                ?: return Cannot.because("WhatsApp'ın kabul edeceği bir numara $name için bulunamadı")
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("whatsapp://send?phone=$phone&text=" + android.net.Uri.encode(body)))
+        } else if (task.mail) {
             Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + android.net.Uri.encode(address) + "?body=" + android.net.Uri.encode(body)))
                 .setPackage("com.google.android.gm").putExtra(Intent.EXTRA_TEXT, body)
         } else Intent(Intent.ACTION_SENDTO, android.net.Uri.fromParts("smsto", address, null)).putExtra("sms_body", body)
-        return start(intent, "Taslak uygulaması açılamadı.") ?: "Taslak ekranını açtım. Gönderme işlemi sizde."
+        val notFound = if (task.whatsApp) "WhatsApp bu telefonda yüklü değil" else "taslak uygulaması açılamadı"
+        return start(intent, notFound) ?: "Taslak ekranını açtım. Gönderme işlemi sizde."
     }
 
     override suspend fun runPhoneTask(task: PhoneTask, applyNote: (TodoAction) -> String): String {
@@ -674,9 +708,9 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             ctx.startActivity(intent)
             null
         } catch (_: ActivityNotFoundException) {
-            notFound
+            io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(notFound)
         } catch (e: SecurityException) {
-            e.message ?: notFound
+            io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.Why.NO_PERMISSION)
         }
     }
 
@@ -695,7 +729,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         val risky = setOf("telefon", "arama", "rehber", "kisiler", "mesajlar", "mesaj", "sms")
         if (n in risky) {
             val ok = approver.confirm("$name açılsın mı?", "Arama/mesaj uygulamaları için onay gerekir")
-            if (ok !is ApprovalResult.Approved) return "Onay verilmedi"
+            if (ok !is ApprovalResult.Approved) return io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.Why.DECLINED)
         }
         val intent = when (n) {
             "kamera", "fotograf makinesi" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
@@ -712,11 +746,11 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             "rehber", "kisiler" -> categoryIntent(Intent.CATEGORY_APP_CONTACTS)
             "mesajlar", "mesaj", "sms" -> categoryIntent(Intent.CATEGORY_APP_MESSAGING)
             else -> findLauncherApp(n)
-        } ?: return "\"$name\" adında bir uygulama bulamadım"
+        } ?: return io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because("telefonda \"$name\" adında bir uygulama bulamadım")
         return start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "\"$name\" açılamadı")
     }
 
-    private fun findLauncherApp(normalizedName: String): Intent? {
+    private fun findLauncherApp(normalizedName: String, exact: Boolean = false): Intent? {
         val pm = app.packageManager
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = if (Build.VERSION.SDK_INT >= 33) {
@@ -726,7 +760,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             pm.queryIntentActivities(main, 0)
         }
         val match = apps.firstOrNull { Turkish.normalize(it.loadLabel(pm).toString()) == normalizedName }
-            ?: apps.firstOrNull { Turkish.normalize(it.loadLabel(pm).toString()).contains(normalizedName) }
+            ?: apps.takeUnless { exact }?.firstOrNull { Turkish.normalize(it.loadLabel(pm).toString()).contains(normalizedName) }
             ?: return null
         return pm.getLaunchIntentForPackage(match.activityInfo.packageName)
     }

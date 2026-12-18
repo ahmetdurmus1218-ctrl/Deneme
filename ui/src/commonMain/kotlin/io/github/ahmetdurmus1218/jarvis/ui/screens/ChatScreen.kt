@@ -727,7 +727,7 @@ private fun Stage(
             if (!last.done) last.working?.let {
                 Text(it, color = JarvisColors.TextDim, fontSize = 12.sp, textAlign = TextAlign.Center)
             }
-            last.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center) }
+            last.error?.let { Text(if (io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.isCannot(it)) it else "Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center) }
             // "Hangisini açayım?" is answered with a name, not with yes / no buttons.
             if (last.offer != null && last.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat && onOffer != null) {
                 OfferRow(last.offerAnswer) { yes -> onOffer(last.id, yes) }
@@ -1095,7 +1095,7 @@ private fun TurnView(
         SourceChips(turn.kaynaklar)
         FileRow(turn, latest)
         if (turn.interrupted) Text("yarıda kesildi", color = JarvisColors.TextDim, fontSize = 11.sp)
-        turn.error?.let { Text("Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
+        turn.error?.let { Text(if (io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.isCannot(it)) it else "Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
         if (latest) {
             if (turn.done && (turn.guide != null || turn.guideMore.isNotEmpty())) GuideCard(turn.guide, turn.guideMore, onGuide)
             if (turn.offer != null && turn.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat) {

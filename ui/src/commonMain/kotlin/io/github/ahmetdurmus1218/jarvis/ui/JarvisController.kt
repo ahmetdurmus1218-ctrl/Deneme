@@ -1127,7 +1127,7 @@ class JarvisController(
                     val note = "Resim incelemesi zamanında tamamlanmadı."
                     val previous = _turns.value.firstOrNull { it.id == id }
                     when {
-                        previous?.scenes?.isNotEmpty() == true -> updateTurn(id) { it.copy(done = true, error = note) }
+                        previous?.scenes?.isNotEmpty() == true -> failTurn(id, "resim incelemesi zamanında bitmedi")
                         text != null -> {
                             val outcome = FileDesk.documentFallback(text)
                             updateTurn(id) { it.copy(detay = outcome.detail) }
@@ -1139,7 +1139,7 @@ class JarvisController(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateTurn(id) { it.copy(done = true, error = "Resmi inceleyemedim. Başka bir JPG veya PNG deneyebilirsiniz.") }
+                failTurn(id, "resmi inceleyemedim; başka bir JPG veya PNG deneyebilirsiniz")
             } finally {
                 attachmentProgress(id, null)
                 if (currentTurnId == id) {
@@ -1170,7 +1170,7 @@ class JarvisController(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateTurn(id) { it.copy(done = true, error = e.message ?: "Beklenmeyen hata") }
+                failTurn(id, io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.reasonOf(e))
             } finally {
                 if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
             }
@@ -1280,7 +1280,7 @@ class JarvisController(
                 throw e
             } catch (e: Exception) {
                 _partial.value = ""
-                updateTurn(id) { it.copy(done = true, error = "Ses yapılamadı: ${e.message ?: e::class.simpleName}") }
+                failTurn(id, "ses yapılamadı: " + io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.reasonOf(e))
             } finally {
                 if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
             }
@@ -1334,7 +1334,7 @@ class JarvisController(
                 throw e
             } catch (e: Exception) {
                 _partial.value = ""
-                updateTurn(id) { it.copy(done = true, error = "Şarkı yapılamadı: ${e.message ?: e::class.simpleName}") }
+                failTurn(id, "şarkı yapılamadı: " + io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.reasonOf(e))
             } finally {
                 if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
             }
@@ -1423,7 +1423,7 @@ class JarvisController(
                 throw e
             } catch (e: Exception) {
                 _partial.value = ""
-                updateTurn(id) { it.copy(done = true, error = "Dosya işi yarıda kaldı: ${e.message ?: e::class.simpleName}") }
+                failTurn(id, "dosya işi yarıda kaldı: " + io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.reasonOf(e))
             } finally {
                 attachmentProgress(id, null)
                 if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
@@ -1810,7 +1810,7 @@ class JarvisController(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateTurn(id) { it.copy(done = true, error = e.message ?: "Beklenmeyen hata") }
+                failTurn(id, io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.reasonOf(e))
             } finally {
                 watch.cancel()
                 _preparing.value = null
@@ -1981,7 +1981,7 @@ class JarvisController(
                     ev.command == QuickCommand.Emergency
                 if (inApp) _appCommands.tryEmit(ev.command)
                 val actionStart = kotlin.time.TimeSource.Monotonic.markNow()
-                val error = if (inApp) null else bridge.execute(ev.command)
+                val error = if (inApp) null else bridge.execute(withAnswer(ev.command, id))
                 val actionMs = actionStart.elapsedNow().inWholeMilliseconds
                 timing?.let { assistant.speed.record(it.sample("Yerel komut", first = it.ms(), action = actionMs)) }
                 if (error == null) logHandoff(ev.command)
@@ -2000,7 +2000,7 @@ class JarvisController(
                 }
                 _turns.value.firstOrNull { it.id == id }?.let { learnFrom(it.user) }
             }
-            is AssistantEvent.Failed -> updateTurn(id) { it.copy(done = true, error = ev.message) }
+            is AssistantEvent.Failed -> failTurn(id, ev.message)
             is AssistantEvent.Offered -> {
                 updateTurn(id) { it.copy(scenes = listOf(ev.scene), offer = ev.offer, done = true) }
                 say(ev.scene.sahne.ses)
@@ -2064,6 +2064,17 @@ class JarvisController(
         }
     }
 
+    /** "Bu cevabı paylaş": the share command carries Rick's last finished answer before this turn. */
+    private fun withAnswer(cmd: QuickCommand, turnId: Long): QuickCommand {
+        val share = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.Share ?: return cmd
+        if (share.text != null) return cmd
+        val finished = _turns.value.filter { it.id != turnId && it.done && it.error == null && it.scenes.isNotEmpty() }
+        // The model's own answer first; a quick command's line ("Fener açıldı.") only when there is none.
+        val last = finished.lastOrNull { it.assistantText != null } ?: finished.lastOrNull()
+        val text = last?.let { t -> (t.scenes.joinToString(" ") { it.sahne.ses } + (t.detay?.let { "\n$it" } ?: "")).trim() }
+        return QuickCommand.Device(share.copy(text = text))
+    }
+
     /** The answer to "Hangisini açayım?": open [said] in the app the user named before. */
     private fun answerWhat(turnId: Long, offer: io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat, said: String) {
         noteActivity()
@@ -2094,8 +2105,13 @@ class JarvisController(
      * it is still written to the network log so the user sees what left with their command.
      */
     private fun logHandoff(cmd: QuickCommand) {
-        val a = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.OpenIn ?: return
         val now = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().epochMillis
+        val site = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.OpenSite
+        if (site != null) {
+            netLog?.record(io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent(now, site.host, 0, "Tarayıcıya aktarıldı: ${site.site}", "sizin komutunuz", "tarayıcıya aktarıldı"))
+            return
+        }
+        val a = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.OpenIn ?: return
         netLog?.record(io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent(now, a.app.host, 0, "${a.app.label} uygulamasına aktarıldı: \"${a.query}\"", "sizin komutunuz", "uygulamaya aktarıldı"))
     }
 
@@ -2110,6 +2126,17 @@ class JarvisController(
     }
 
     private fun finishWith(id: Long, text: String) = finishWith(id, Sahne(text))
+
+    /**
+     * The turn could not be done: "Şu an yapamıyorum, çünkü …" is shown AND spoken, so Rick never
+     * goes quiet after saying it would do something.
+     */
+    private fun failTurn(id: Long, reason: String) {
+        val said = io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(reason)
+        updateTurn(id) { it.copy(done = true, error = said) }
+        say(said)
+        if (queued == 0 && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+    }
 
     private fun finishWith(id: Long, scene: Sahne, timing: RequestTiming? = null) {
         updateTurn(id) { it.copy(scenes = listOf(VerifiedScene(scene)), done = true) }
@@ -2241,7 +2268,7 @@ class JarvisController(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            updateTurn(id) { it.copy(done = true, error = e.message ?: "Beklenmeyen hata") }
+            failTurn(id, io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.reasonOf(e))
         } finally {
             _partial.value = ""
             if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE

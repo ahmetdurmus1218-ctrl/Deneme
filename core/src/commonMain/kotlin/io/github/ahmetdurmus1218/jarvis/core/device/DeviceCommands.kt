@@ -26,6 +26,35 @@ sealed interface DeviceAction {
      * say what ("YouTube'dan bir şarkı aç"): Rick asks.
      */
     data class OpenIn(val app: OutsideApp, val query: String) : DeviceAction
+    /**
+     * Shares Rick's own answer through the phone's share sheet ("bu cevabı paylaş", "bunu
+     * WhatsApp'tan paylaş"). [text] is filled by the chat with the last answer; the user picks the
+     * app and presses send there, Rick sends nothing.
+     */
+    data class Share(val text: String? = null) : DeviceAction
+    /**
+     * Shows a contact's number from the phone book ("Ahmet'in numarasını göster", "annemin telefon
+     * numarası ne"). [name] is the person as said without the genitive; [alt] is the word as said,
+     * for names that only look like a genitive ("Metin").
+     */
+    data class ShowNumber(val name: String, val alt: String? = null) : DeviceAction
+    /**
+     * A web site or a booking page in the browser ("Trendyol sitesini aç", "booking.com'u aç",
+     * "rezervasyon için Nusr-Et'e bağlan"). Rick only opens the page; the browser goes online by
+     * itself and the user books or buys there. [site] is a domain ("booking.com") or a name as said
+     * ("Nusr-Et"); [purpose] is "rezervasyon" / "randevu" / "sipariş" when said.
+     */
+    data class OpenSite(val site: String, val purpose: String? = null) : DeviceAction {
+        /** "booking.com" → itself; a bare name has no address Rick could know offline. */
+        val domain: String? get() = DeviceCommands.domainOf(Turkish.normalize(site).replace(" ", ""))
+
+        /** The address handed to the browser: the domain itself, else a web search for the name (and purpose). */
+        fun webUrl(): String = domain?.let { "https://$it" }
+            ?: OutsideApp.GOOGLE.webUrl(listOfNotNull(site, purpose).joinToString(" "))
+
+        /** What the browser will reach (shown in the network log). */
+        val host: String get() = domain ?: OutsideApp.GOOGLE.host
+    }
 }
 
 /** Apps Rick can hand a search to. [host] is what the app will reach (shown in the network log). */
@@ -69,7 +98,7 @@ object DeviceCommands {
     private val PAUSE = Regex("^(?:muzi\\w*|sarki\\w*)\\s+(?:durdur|duraklat|dur|kes)\\w*$")
     private val NEXT = Regex("^(?:sonraki|siradaki|baska) sarki\\w*$|^sarkiyi (?:gec|degistir|atla)\\w*$|^(?:sonraki|ileri)$")
     private val PREVIOUS = Regex("^(?:onceki|bir onceki) sarki\\w*$|^(?:geri al sarkiyi|onceki)$")
-    private val PANEL = Regex("^(wi ?fi|wifi|kablosuz|bluetooth|mobil veri|internet|konum|gps|ucak modu|parlaklik|parlaklig|ekran parlakligi|pil tasarrufu|guc tasarrufu|rahatsiz etme\\w*|ses ayarlari)(?:i|ni|yi|u|nu|yu)?\\s+(ac|kapat|kapa|ayar\\w*|goster|duzenle)\\w*$")
+    private val PANEL = Regex("^(wi[ -]?fi|wifi|kablosuz|bluetooth|mobil veri|internet|konum|gps|ucak modu|parlaklik|parlaklig|ekran parlakligi|pil tasarrufu|guc tasarrufu|rahatsiz etme\\w*|ses ayarlari)(?:i|ni|yi|u|nu|yu)?\\s+(ac|kapat|kapa|ayar\\w*|goster|duzenle)\\w*$")
     private val BATTERY = Regex("^(?:pil|sarj|batarya)(?:im|in|imiz)?(?: durumu| seviyesi| yuzdesi)?(?: kac| ne kadar| ne durumda| yuzde kac| kac kaldi| bitti mi| ne)?$|^kac sarjim (?:var|kaldi)$|^(?:pil|sarj) yuzde kac$")
     private val CALL_NUMBER = Regex("^([+0-9][0-9 ]{1,16}[0-9])(?:'?(?:i|u|yi|yu|ı))?\\s+(?:numarasini\\s+)?(?:ara|arar misin|cevir)$")
     private val CALL_NAME = Regex(
@@ -139,10 +168,68 @@ object DeviceCommands {
         return null
     }
 
+    private const val OPEN_VERB = "(?:ac|acar misin|acabilir misin|acsana|ac bakalim|goster|git|gir|baglan)(?:in|abilir misin|ir misin|sana)?"
+    private val SITE_NAMED = Regex("^(.{2,40}?)\\s+(?:web\\s+)?(?:sitesi|sitesini|sitesine|web sitesini|internet sitesini|sayfasini|sayfasina)\\s+$OPEN_VERB$")
+    private val SITE_DOMAIN = Regex("^(\\S+\\.\\S+)\\s+(?:sitesini\\s+|sitesine\\s+|adresini\\s+|adresine\\s+)?$OPEN_VERB$")
+    private const val PURPOSE = "(rezervasyon|randevu|siparis|bilet)"
+    private val BOOK_VIA = Regex("^$PURPOSE\\s+(?:yapmak\\s+|almak\\s+|vermek\\s+)?icin\\s+(.{2,40}?)(?:e|a|ye|ya|ne|na)?\\s+(?:baglan|git|gir|ac)\\w*$")
+    private val BOOK_AT = Regex("^(.{2,40}?)(?:e|a|ye|ya|ne|na)\\s+$PURPOSE\\s+icin\\s+(?:baglan|git|gir)\\w*$")
+    private val BOOK_FROM = Regex("^(.{2,40}?)(?:dan|den|tan|ten)\\s+$PURPOSE\\s+(?:yap|al|ver)\\w*$")
+    /** Words that name a time or a device, not a place to book at ("yarından randevu al", "wifi'ye bağlan"). */
+    private val NOT_SITES = Regex("^(?:yarin|bugun|aksam|sabah|haftaya|saat|wifi|wi fi|bluetooth|internet|bilgisayar|pc|kulaklik|hoparlor|telefon|rick)\\b")
+    private val TLD = Regex("^([a-z0-9-]+(?:\\.[a-z0-9-]+)*?\\.(?:com\\.tr|gov\\.tr|edu\\.tr|org\\.tr|net\\.tr|bel\\.tr|com|net|org|io|app|dev|tr|co|me|info))(?:[a-z]{1,3})?$")
+
+    /** "booking.comu" (the apostrophe is gone after normalising) → "booking.com"; null if not a domain. */
+    fun domainOf(normalized: String): String? = TLD.matchEntire(normalized)?.groupValues?.get(1)?.takeIf { it.length in 4..80 }
+
+    private val SHARE = Regex(
+        "^(?:(?:bu|su|son|senin|verdigin|az onceki|onceki)\\s+)*(?:cevab\\w*|yanit\\w*|bunu|sunu|onu|metni|yaziyi)" +
+            "\\s+(?:\\S+\\s+)?paylas\\w*(?:\\s+(?:misin|musun|lutfen))?$",
+    )
+    private val SHOW_NUMBER = Regex(
+        "^(?:bana\\s+)?(.+?)\\s+(telefon\\s+numara\\w*|cep\\s+numara\\w*|numara\\w*|telefonu|tel(?:efon)? no\\w*)" +
+            "(?:\\s+(?:goster\\w*|ne|nedir|neydi|kac|kacti|soyle\\w*|ver\\w*|bul\\w*|getir\\w*|yaz\\w*|ac))?" +
+            "(?:\\s+(?:misin|musun|mi|lutfen))?$",
+    )
+    private val NOT_OWNERS = Regex(
+        "^(?:ben\\w*|sen\\w*|biz\\w*|rick\\w*|acil|polis\\w*|itfaiye\\w*|ambulans\\w*|ev\\w*|kapi\\w*|oda\\w*|siparis\\w*|kargo\\w*|" +
+            "takip|hesab\\w*|hesap\\w*|iban\\w*|tc|kimlik\\w*|plaka\\w*|ayakkabi\\w*|beden\\w*|otobus\\w*|ucus\\w*|koltug\\w*|masa\\w*|bu|su|o|kac)$",
+    )
+
+    /** "Ahmet'in numarasını göster" → ShowNumber("Ahmet"); a call ("… numarasını ara") stays a call. */
+    private fun showNumber(raw: String, n: String): DeviceAction.ShowNumber? {
+        val m = SHOW_NUMBER.matchEntire(n) ?: return null
+        val said = m.groupValues[1].trim()
+        if (said.isEmpty() || said.any { it.isDigit() } || said.split(' ').size > 3 || NOT_OWNERS.matches(said)) return null
+        val word = original(raw, said).trim()
+        val apostrophe = Regex("^(.+?)['’]\\S*$").matchEntire(word)
+        val keyword = m.groupValues[2].let { it.startsWith("telefon") || it.startsWith("cep") || it.startsWith("tel ") }
+        val stripped = apostrophe?.groupValues?.get(1)
+            ?: Regex("^(.{3,}?)(?:nin|nun|nın|nün|in|un|ın|ün)$").matchEntire(word)?.groupValues?.get(1)
+        if (stripped == null && !keyword) return null
+        val name = (stripped ?: word).trim()
+        return DeviceAction.ShowNumber(name, word.takeIf { apostrophe == null && it != name })
+    }
+
+    private fun openSite(raw: String, n: String): DeviceAction.OpenSite? {
+        SITE_DOMAIN.matchEntire(n)?.let { m -> domainOf(m.groupValues[1])?.let { return DeviceAction.OpenSite(it) } }
+        fun site(part: String): String? = part.trim().takeIf { it.length >= 2 && !NOT_SITES.containsMatchIn(it) }
+            ?.let { contactName(upToApostrophe(raw, it)).trim().trimEnd('\'', '’') }?.takeIf { it.isNotBlank() }
+        SITE_NAMED.matchEntire(n)?.let { m -> site(m.groupValues[1])?.let { return DeviceAction.OpenSite(it) } }
+        BOOK_VIA.matchEntire(n)?.let { m -> site(m.groupValues[2])?.let { return DeviceAction.OpenSite(it, purposeWord(m.groupValues[1])) } }
+        BOOK_AT.matchEntire(n)?.let { m -> site(m.groupValues[1])?.let { return DeviceAction.OpenSite(it, purposeWord(m.groupValues[2])) } }
+        BOOK_FROM.matchEntire(n)?.let { m -> site(m.groupValues[1])?.let { return DeviceAction.OpenSite(it, purposeWord(m.groupValues[2])) } }
+        return null
+    }
+
+    private fun purposeWord(w: String) = if (w == "siparis") "sipariş" else w
+
     /** [raw] keeps the user's own spelling for names, numbers and message text. */
     fun parse(raw: String, normalized: String = Turkish.normalize(raw).replace(Regex("[?.!]+$"), "").trim()): DeviceAction? {
         val n = normalized
         openIn(raw, n)?.let { return it }
+        openSite(raw, n)?.let { return it }
+        if (SHARE.matches(n)) return DeviceAction.Share()
         TORCH.matchEntire(n)?.let { return DeviceAction.Torch(on = Regex("^$ON").containsMatchIn(it.groupValues[1])) }
         if (SILENT.matches(n)) return DeviceAction.Volume(VolumeChange.SILENT_PHONE)
         VOLUME.matchEntire(n)?.let { m ->
@@ -195,8 +282,9 @@ object DeviceCommands {
                 return DeviceAction.Call(contactName(original(raw, who)))
             }
         }
+        showNumber(raw, n)?.let { return it }
         NAVIGATE.matchEntire(n)?.let { m ->
-            val place = m.groupValues[1].takeIf { it.isNotBlank() }?.let { original(raw, it).trim().trimEnd('\'', '’') }
+            val place = m.groupValues[1].takeIf { it.isNotBlank() }?.let { upToApostrophe(raw, it).trim().trimEnd('\'', '’') }
                 ?: contactName(original(raw, m.groupValues[2])) // "Kızılay'ı" → "Kızılay"
             if (place.isNotBlank()) return DeviceAction.Navigate(place)
         }
@@ -273,6 +361,18 @@ object DeviceCommands {
 
     private fun original(raw: String, normalizedPart: String): String = Turkish.cutOriginal(raw, normalizedPart)
 
+    /**
+     * [part] in the user's own spelling, up to their apostrophe: a case ending the pattern took off
+     * too much ("Kadıköy'e" → "kadiko" + "ye") is put back, because the apostrophe marks the name's end.
+     */
+    private fun upToApostrophe(raw: String, part: String): String {
+        val o = original(raw, part)
+        val at = raw.indexOf(o)
+        if (o.isEmpty() || at < 0) return o
+        val m = Regex("^(\\p{L}{0,3})['’]").find(raw.substring(at + o.length)) ?: return o
+        return o + m.groupValues[1]
+    }
+
     /** What Rick says while doing it. */
     fun describe(a: DeviceAction): String = when (a) {
         is DeviceAction.Torch -> if (a.on) "Fener açıldı." else "Fener kapatıldı."
@@ -304,6 +404,14 @@ object DeviceCommands {
             a.app == OutsideApp.MUSIC -> "\"${a.query}\" açılıyor."
             a.app == OutsideApp.YOUTUBE -> "YouTube'da \"${a.query}\" sonuçlarını açıyorum; istediğinize dokunun."
             else -> "${a.app.inIt} \"${a.query}\" açılıyor."
+        }
+        is DeviceAction.Share -> "Paylaşma ekranını açıyorum; uygulamayı ve kişiyi siz seçip gönderirsiniz."
+        is DeviceAction.ShowNumber -> "${a.name} rehberde aranıyor."
+        is DeviceAction.OpenSite -> when {
+            a.purpose != null && a.domain == null -> "${a.site} için ${a.purpose} sayfasını tarayıcıda arıyorum; ${a.purpose} işlemini orada siz yaparsınız."
+            a.purpose != null -> "${a.site} tarayıcıda açılıyor; ${a.purpose} işlemini orada siz yaparsınız."
+            a.domain == null -> "${a.site} sitesini tarayıcıda arıyorum."
+            else -> "${a.site} tarayıcıda açılıyor."
         }
     }
 }

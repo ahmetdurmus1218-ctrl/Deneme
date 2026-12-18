@@ -27,7 +27,9 @@ class PhoneTaskTest {
         assertNull(assertIs<PhoneTask.Alarm>(PhoneTask.parse("7 ya da 8 alarm kur")).time)
         assertIs<PhoneTask.Calendar>(PhoneTask.parse("takvime toplantı ekle"))
         assertIs<PhoneTask.Note>(PhoneTask.parse("not al: yoğurt"))
-        assertEquals(PhoneTask.Unsupported, PhoneTask.parse("WhatsApp'tan mesaj gönder"))
+        // WhatsApp now opens a draft (the user presses send); Telegram stays unsupported.
+        assertEquals(PhoneTask.Draft(false, null, "", whatsApp = true), PhoneTask.parse("WhatsApp'tan mesaj gönder"))
+        assertEquals(PhoneTask.Unsupported, PhoneTask.parse("Telegram'dan mesaj gönder"))
         assertEquals(PhoneTask.Unsupported, PhoneTask.parse("havale yap"))
     }
 }
