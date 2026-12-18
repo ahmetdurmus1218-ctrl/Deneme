@@ -149,9 +149,17 @@ class Probes : Instrumentation() {
             files = listOf(
                 io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("index.html", "<!doctype html><html><head><title>Test</title></head><body><h1 id=t>Rick APK testi</h1><p id=n>0</p><script src=\"app.js\"></script></body></html>"),
                 io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("app.js", "document.getElementById('n').textContent = 'Program çalışıyor: ' + (6 * 7);"),
-                io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("tests.js", ""),
+                io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile(
+                    "tests.js",
+                    "test('Program çalışıyor', () => { expect(text('#n')).toBe('Program çalışıyor: 42'); });",
+                ),
             ),
             stage = io.github.ahmetdurmus1218.jarvis.core.workshop.Stage.READY,
+            // Since 1.26.3 only a program whose tests passed becomes an app (WorkshopProject.playable). This probe checks
+            // packaging, signing and install, not the test box, so it carries the report such a run gives.
+            report = io.github.ahmetdurmus1218.jarvis.core.workshop.RunReport(
+                tests = listOf(io.github.ahmetdurmus1218.jarvis.core.workshop.TestResult("Program çalışıyor", passed = true)),
+            ),
         )
         val exporter = io.github.ahmetdurmus1218.jarvis.android.AppExporter(app)
         val t = System.nanoTime()

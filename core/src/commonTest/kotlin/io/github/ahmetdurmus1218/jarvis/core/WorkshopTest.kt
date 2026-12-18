@@ -15,6 +15,8 @@ import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopAgent
 import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -223,5 +225,53 @@ class WorkshopTest {
     fun titlesAreShort() {
         assertEquals("Bana bir yılan oyunu yap", WorkshopProject.titleOf("bana bir yılan oyunu yap"))
         assertEquals("Bir iki üç dört beş altı…", WorkshopProject.titleOf("bir iki üç dört beş altı yedi sekiz"))
+    }
+
+    // ---- a slow or silent model: finished files are kept (D: timeout scaled to the model) ----
+
+    /** Writes [chunks], then either falls silent or keeps trickling text forever. */
+    private class Slow(private val chunks: List<String>, private val trickle: Boolean = false) : LlmEngine {
+        override val id = "slow"
+        override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
+            for (c in chunks) { emit(c); delay(100) }
+            if (!trickle) awaitCancellation()
+            while (true) { delay(500); emit("// ...\n") }
+        }
+    }
+
+    private fun slowAgent(engine: LlmEngine) =
+        WorkshopAgent(engine, Runner(), { }, { 1000L }, stallTimeoutMs = 2_000, generationLimitMs = 10_000)
+
+    @Test
+    fun aStalledModelKeepsItsFinishedFiles() = runTest {
+        val a = slowAgent(Slow(listOf(page, "<<<FILE app.js>>>\nconst add = (a, b) =>")))
+        val done = a.run(a.start("s1", "hesap makinesi"))
+        assertEquals(setOf("index.html", "tests.js"), done.files.map { it.path }.toSet())
+        assertTrue(done.steps.any { "tamamlanan 2 dosya" in it.text }, done.steps.joinToString { it.text })
+        assertTrue(done.report != null, "the kept files were checked")
+    }
+
+    @Test
+    fun aSilentModelFailsWithAClearWord() = runTest {
+        val a = slowAgent(Slow(emptyList()))
+        val done = a.run(a.start("s2", "hesap makinesi"))
+        assertEquals(Stage.FAILED, done.stage)
+        assertTrue(done.steps.last().text.contains("zamanında bitiremedi"), done.steps.last().text)
+    }
+
+    @Test
+    fun theHardLimitStopsEndlessWriting() = runTest {
+        // Never silent for 2 s, so only the 10 s limit stops it; the finished files are still kept.
+        val a = slowAgent(Slow(listOf(page), trickle = true))
+        val done = a.run(a.start("s3", "hesap makinesi"))
+        assertEquals(setOf("index.html", "tests.js"), done.files.map { it.path }.toSet())
+        assertTrue(done.steps.any { "zamanında bitiremedi" in it.text })
+    }
+
+    @Test
+    fun theCodeBudgetLeavesRoomForTheAnswer() {
+        assertEquals(7788, WorkshopAgent.codeBudgetChars(8192))
+        assertEquals(4500, WorkshopAgent.codeBudgetChars(1000))
+        assertTrue(WorkshopAgent.codeBudgetChars(32768) > WorkshopAgent.codeBudgetChars(8192))
     }
 }

@@ -5,8 +5,11 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkStripper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -21,7 +24,13 @@ class WorkshopAgent(
     private val save: suspend (WorkshopProject) -> Unit,
     private val now: () -> Long,
     val maxRounds: Int = MAX_ROUNDS,
-    private val generationTimeoutMs: Long = GENERATION_TIMEOUT_MS,
+    /**
+     * How long the model may stay silent (no new text at all) before writing is given up. A slow phone keeps
+     * writing at a few tokens a second, so a whole program can take many minutes; only silence means trouble.
+     */
+    private val stallTimeoutMs: Long = STALL_TIMEOUT_MS,
+    /** The hard limit for one write or fix, however steadily the model writes. */
+    private val generationLimitMs: Long = GENERATION_LIMIT_MS,
     /** Called with every token count while the model writes (for "yazıyor… 1.2 bin karakter"). */
     private val onWriting: (WorkshopProject, Int) -> Unit = { _, _ -> },
 ) {
@@ -66,15 +75,19 @@ class WorkshopAgent(
         val messages = if (first) WorkshopPrompts.build(p) else WorkshopPrompts.change(p, budget())
         val writing = p.step(now(), if (first) "Program yazılıyor" else "Değişiklik yazılıyor")
         save(writing)
-        val files = withTimeoutOrNull(generationTimeoutMs) { generate(writing, messages, p.language) }
-            ?: return writing.copy(stage = if (p.files.isEmpty()) Stage.FAILED else Stage.NEEDS_WORK)
+        val written = generate(writing, messages, p.language)
+        val files = written.files
+        if (files.isEmpty() && !written.complete) {
+            return writing.copy(stage = if (p.files.isEmpty()) Stage.FAILED else Stage.NEEDS_WORK)
                 .step(now(), "Model kodu zamanında bitiremedi; eldeki dosyalar korundu.")
+        }
         if (files.isEmpty()) {
             return if (p.files.isEmpty()) writing.copy(stage = Stage.FAILED).step(now(), "Beyin dosya yazmadı; isteği biraz daha açık yazıp tekrar deneyin")
             else writing.copy(stage = Stage.NEEDS_WORK).step(now(), "Değişiklik yazılamadı; önceki hâli duruyor")
         }
+        val names = files.joinToString(", ") { it.path }
         return writing.copy(files = FileBlocks.merge(p.files, files), stage = Stage.CHECKING)
-            .step(now(), "${files.size} dosya yazıldı: " + files.joinToString(", ") { it.path })
+            .step(now(), if (written.complete) "${files.size} dosya yazıldı: $names" else "Model yazmayı zamanında bitiremedi; tamamlanan ${files.size} dosya denenecek: $names")
     }
 
     private suspend fun check(p: WorkshopProject): WorkshopProject {
@@ -117,9 +130,9 @@ class WorkshopAgent(
         val report = p.report ?: return p.copy(stage = Stage.CHECKING)
         val fixing = p.copy(round = p.round + 1).step(now(), "Düzeltiliyor (${p.round + 1}/$maxRounds): " + report.problems().take(2).joinToString("; "))
         save(fixing)
-        val files = withTimeoutOrNull(generationTimeoutMs) {
-            generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
-        } ?: return best(fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi."))
+        val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
+        val files = written.files
+        if (files.isEmpty() && !written.complete) return best(fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi."))
         val revised = FileBlocks.merge(p.files, files)
         if (revised == p.files) {
             return best(fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı."))
@@ -127,22 +140,68 @@ class WorkshopAgent(
         return fixing.copy(files = revised, stage = Stage.CHECKING)
     }
 
-    private suspend fun generate(p: WorkshopProject, messages: List<ChatMessage>, language: CodeLanguage): List<CodeFile> {
+    /** What one write or fix gave: the finished files, and whether the model reached its end. */
+    private class Written(val files: List<CodeFile>, val complete: Boolean)
+
+    // Not a CancellationException: a child failing with one would not stop the scope around it.
+    private class Stalled : Exception("the model stopped writing")
+
+    /**
+     * The model's files. When it falls silent for [stallTimeoutMs] or runs past [generationLimitMs], the files it
+     * had finished (each closed with its end marker) are kept and checked; only the one cut off is lost.
+     */
+    private suspend fun generate(p: WorkshopProject, messages: List<ChatMessage>, language: CodeLanguage): Written {
         val strip = ThinkStripper()
         val sb = StringBuilder()
         var last = 0
-        engine.stream(messages, GenerationConfig(maxTokens = MAX_TOKENS, thinking = false, temperature = 0.3f)).collect { chunk ->
-            sb.append(strip.feed(chunk))
-            if (sb.length - last > 200) { last = sb.length; onWriting(p, sb.length) }
+        var fresh = false
+        val complete = try {
+            withTimeoutOrNull(generationLimitMs) {
+                coroutineScope {
+                    val watchdog = launch {
+                        while (true) {
+                            delay(stallTimeoutMs)
+                            if (!fresh) throw Stalled()
+                            fresh = false
+                        }
+                    }
+                    try {
+                        engine.stream(messages, GenerationConfig(maxTokens = MAX_TOKENS, thinking = false, temperature = 0.3f)).collect { chunk ->
+                            fresh = true
+                            sb.append(strip.feed(chunk))
+                            if (sb.length - last > 200) { last = sb.length; onWriting(p, sb.length) }
+                        }
+                    } finally {
+                        watchdog.cancel()
+                    }
+                }
+                true
+            } ?: false
+        } catch (e: Stalled) {
+            currentCoroutineContext().ensureActive()
+            false
         }
-        return FileBlocks.parse(sb.toString(), language)
+        return Written(FileBlocks.parse(sb.toString(), language), complete)
     }
 
     /** Characters of code that fit next to the instructions and the answer. */
-    private fun budget(): Int = ((engine.contextTokens() - MAX_TOKENS - 1500).coerceAtLeast(1500) * 3)
+    private fun budget(): Int = codeBudgetChars(engine.contextTokens())
 
     companion object {
-        const val GENERATION_TIMEOUT_MS = 150_000L
+        /** Silence long enough for a cold model load on a phone (one run took 74 s to its first token). */
+        const val STALL_TIMEOUT_MS = 150_000L
+
+        /** 20 minutes: a 2,500-token program at 2 tokens a second still fits. */
+        const val GENERATION_LIMIT_MS = 1_200_000L
+
+        /**
+         * Characters of the current code shown to the model for a fix or change. The answer's room is at most half
+         * the window: [MAX_TOKENS] alone filled a whole 8k window and left the code only 4,500 characters.
+         */
+        fun codeBudgetChars(contextTokens: Int): Int {
+            val answerRoom = minOf(MAX_TOKENS, contextTokens / 2)
+            return (contextTokens - answerRoom - 1500).coerceAtLeast(1500) * 3
+        }
         const val MAX_ROUNDS = 6
         const val MAX_TOKENS = 8192
     }
