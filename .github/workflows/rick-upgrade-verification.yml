@@ -1,7 +1,7 @@
 name: Rick signed upgrade verification
 on:
   push:
-    branches: [rick/model-preserving-upgrade-12602, rick/chat-workflows-12603]
+    branches: [rick/model-preserving-upgrade-12602, rick/chat-workflows-12603, rick/mobile-speed-12604]
 permissions:
   contents: read
 concurrency:
@@ -21,7 +21,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Test chat and tool flows before signing
-        if: github.ref_name == 'rick/chat-workflows-12603'
+        if: github.ref_name == 'rick/chat-workflows-12603' || github.ref_name == 'rick/mobile-speed-12604'
         run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest
       - name: Build and verify a release APK, without publishing
         env:
@@ -42,6 +42,7 @@ jobs:
           case "$GITHUB_REF_NAME" in
             rick/model-preserving-upgrade-12602) version=1.26.2 ;;
             rick/chat-workflows-12603) version=1.26.3 ;;
+            rick/mobile-speed-12604) version=1.26.4 ;;
             *) exit 1 ;;
           esac
           ./gradlew --no-daemon -Pjarvis.version="$version" :androidApp:assembleRelease
@@ -69,7 +70,7 @@ jobs:
           (cd "$dir" && sha256sum rick.apk) > "$out/SHA256SUMS.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'rick/chat-workflows-12603' && 'rick-12603-encrypted-candidate' || 'rick-12602-encrypted-candidate' }}
+          name: ${{ github.ref_name == 'rick/mobile-speed-12604' && 'rick-12604-encrypted-candidate' || github.ref_name == 'rick/chat-workflows-12603' && 'rick-12603-encrypted-candidate' || 'rick-12602-encrypted-candidate' }}
           path: ${{ runner.temp }}/rick-encrypted/
           compression-level: 0
           retention-days: 3
