@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 
 /** One look of the HUD. "accent" plays the role of Rick's cyan in every screen. */
 data class Palette(
@@ -153,12 +154,21 @@ private fun scheme(p: Palette) = if (p.light) {
 }
 
 @Composable
-fun JarvisTheme(themeId: String = JarvisColors.palette.id, fontScale: Float = 1f, reduceMotion: Boolean = JarvisUi.reduceMotion, content: @Composable () -> Unit) {
+fun JarvisTheme(themeId: String = JarvisColors.palette.id, fontScale: Float = 1f, reduceMotion: Boolean = JarvisUi.reduceMotion, bigButtons: Boolean = false, content: @Composable () -> Unit) {
     val p = Themes.byId(themeId)
     if (JarvisColors.palette != p) JarvisColors.palette = p
     if (JarvisUi.reduceMotion != reduceMotion) JarvisUi.reduceMotion = reduceMotion
     val d = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * fontScale.coerceIn(0.8f, 1.5f))) {
+    // "Büyük düğmeler": the whole screen is drawn a sixth larger (buttons, icons, gaps and text alike), and no
+    // button is smaller than 56 dp to touch, so a finger finds it without aiming.
+    val grow = if (bigButtons) BIG_BUTTONS_SCALE else 1f
+    CompositionLocalProvider(
+        LocalDensity provides Density(d.density * grow, d.fontScale * fontScale.coerceIn(0.8f, 1.5f)),
+        androidx.compose.material3.LocalMinimumInteractiveComponentSize provides if (bigButtons) 56.dp else 48.dp,
+    ) {
         MaterialTheme(colorScheme = scheme(p), content = content)
     }
 }
+
+/** How much larger "Büyük düğmeler" draws everything. */
+const val BIG_BUTTONS_SCALE = 1.16f

@@ -75,6 +75,8 @@ data class Settings(
     val fontScale: Float = 1f,
     /** Calmer animations. */
     val reduceMotion: Boolean = false,
+    /** Simple view with big buttons: everything on screen a sixth larger, every button at least 56 dp. */
+    val bigButtons: Boolean = false,
     /** Rick shown as a living face (true) or as the HUD core. */
     val face: Boolean = true,
     /** Hand control of the whole app with the camera (☰ → El ile yönet): swipe pages, click in the air. */

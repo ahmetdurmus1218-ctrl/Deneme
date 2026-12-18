@@ -200,6 +200,10 @@ fun DisplaySettings(settings: SettingsStore) {
         Text("Yazı boyutu: %${(s.fontScale * 100).toInt()}", fontSize = 13.sp)
         Slider(value = s.fontScale, onValueChange = { v -> settings.update { it.copy(fontScale = (v * 20).toInt() / 20f) } }, valueRange = 0.85f..1.4f)
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Büyük düğmeler (sade görünüm: her şey biraz büyür, düğmelere kolay dokunulur)", fontSize = 13.sp, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = s.bigButtons, onCheckedChange = { v -> settings.update { it.copy(bigButtons = v) } })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Hareketi azalt (sakin çekirdek, sarsıntı ve ateş yok)", fontSize = 13.sp, modifier = Modifier.weight(1f))
             androidx.compose.material3.Switch(checked = s.reduceMotion, onCheckedChange = { v -> settings.update { it.copy(reduceMotion = v) } })
         }

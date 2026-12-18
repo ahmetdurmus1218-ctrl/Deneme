@@ -446,7 +446,7 @@ private fun Mark2(graph: AppGraph, city: String, content: @Composable () -> Unit
 @Composable
 fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
     val themeSettings by graph.settings.state.collectAsState()
-    JarvisTheme(themeSettings.theme, themeSettings.fontScale, themeSettings.reduceMotion) {
+    JarvisTheme(themeSettings.theme, themeSettings.fontScale, themeSettings.reduceMotion, themeSettings.bigButtons) {
         val scope = rememberCoroutineScope()
         val controller = graph.sharedController ?: remember { graph.newController(scope) }
         graph.shownController = controller
@@ -1049,8 +1049,11 @@ private fun RickShell(
 /** The Studio or Ayarlar with the way back to the chat on top. */
 @Composable
 private fun PageFrame(title: String, back: String, backLabel: String, onBack: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    // On a phone the keyboard takes half the screen: the "‹ Sohbet" row steps aside while it is open, so the
+    // page keeps its room instead of narrowing to a strip, and comes back with the keyboard down.
+    val typing = keyboardOpen() && !io.github.ahmetdurmus1218.jarvis.ui.components.LocalSidebar.current
     Column(modifier.fillMaxHeight()) {
-        Row(
+        if (!typing) Row(
             Modifier.fillMaxWidth().background(JarvisColors.Surface).padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

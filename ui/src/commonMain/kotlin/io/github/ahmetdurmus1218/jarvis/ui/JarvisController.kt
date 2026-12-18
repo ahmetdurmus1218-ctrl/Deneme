@@ -562,7 +562,11 @@ class JarvisController(
                 if (queued <= 0) {
                     queued = 0
                     _subtitle.value = ""
-                    if (_mode.value == CoreMode.SPEAKING) _mode.value = CoreMode.IDLE
+                    // After the quick "Bakıyorum." the answer is still being thought out: the core keeps thinking.
+                    val stillThinking = ackTurn != null && ackTurn == currentTurnId && askJob?.isActive == true &&
+                        _turns.value.firstOrNull { it.id == ackTurn }?.done == false
+                    if (!stillThinking) ackTurn = null
+                    if (_mode.value == CoreMode.SPEAKING) _mode.value = if (stillThinking) CoreMode.THINKING else CoreMode.IDLE
                     if (listenAfterSpeech) {
                         listenAfterSpeech = false
                         delay(CONTINUE_DELAY_MS)
@@ -860,6 +864,9 @@ class JarvisController(
             if (_mode.value == CoreMode.IDLE && currentTurnId == id) startListening(quiet = true)
         }
     }
+
+    /** The turn whose question got the quick "Bakıyorum." (null: none waiting). */
+    private var ackTurn: Long? = null
 
     private fun say(text: String, timing: RequestTiming? = null) {
         if (text.isBlank()) return
@@ -1800,9 +1807,20 @@ class JarvisController(
                     delay(PREPARING_POLL_MS)
                 }
             }
+            // A spoken question that the model has not started answering yet gets a quick "Bakıyorum." in
+            // Rick's voice, so a slow phone is not a silent phone. Typed questions and instant commands skip it.
+            val ack = launch {
+                if (localCommand || (timing.listening == null && timing.transcript == null)) return@launch
+                delay(ACK_AFTER_MS)
+                if (currentTurnId == id && queued == 0 && _mode.value == CoreMode.THINKING) {
+                    ackTurn = id
+                    say(io.github.ahmetdurmus1218.jarvis.core.assistant.AckWords.next())
+                }
+            }
             try {
                 assistant.ask(clean, history, recall, boost, timing = timing).collect { ev ->
                     watch.cancel()
+                    ack.cancel()
                     _preparing.value = null
                     handle(id, ev, timing)
                 }
@@ -1813,6 +1831,7 @@ class JarvisController(
                 failTurn(id, io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.reasonOf(e))
             } finally {
                 watch.cancel()
+                ack.cancel()
                 _preparing.value = null
                 // A cancelled older question must not reset the state of the newer one.
                 if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
@@ -2513,6 +2532,8 @@ class JarvisController(
 
         /** Pause between Rick finishing and listening again, so its own voice is not recorded. */
         const val CONTINUE_DELAY_MS = 350L
+        /** How long a spoken question waits for the first words of the answer before Rick says "Bakıyorum.". */
+        const val ACK_AFTER_MS = 900L
 
         /**
          * Hands-free: how long after Rick falls idle the standby microphone opens (long enough that it
