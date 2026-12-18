@@ -320,7 +320,11 @@ fun ChatScreen(
                 )
             }
         }
-        if (wantedModel != null && mode != CoreMode.LISTENING) {
+        // While the keyboard is open the download offers wait, so the messages keep their room (they come back when it closes).
+        val keyboard = io.github.ahmetdurmus1218.jarvis.ui.keyboardOpen()
+        if (keyboard) {
+            // nothing: the message list and the text box share the space above the keyboard
+        } else if (wantedModel != null && mode != CoreMode.LISTENING) {
             SpeechModelBar(wantedModel) { ok -> controller.modelOfferDone(ok) }
         } else if (voiceModel != null && voiceMissing != null && mode != CoreMode.LISTENING) {
             SpeechModelBar(voiceModel) { ok ->

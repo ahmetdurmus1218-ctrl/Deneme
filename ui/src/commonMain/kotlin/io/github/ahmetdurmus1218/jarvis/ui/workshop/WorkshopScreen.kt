@@ -196,13 +196,12 @@ private fun ProjectRow(s: WorkshopSummary, formatTime: (Long) -> String, onClick
 
 private enum class View(val title: String) { PROGRAM("Program"), DETAILS("Ayrıntılar") }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopBoxPlatform?, formatTime: (Long) -> String, onBack: () -> Unit) {
     // While the keyboard is up the whole window is shorter by its height. The status card, the app
     // button and the view chips step aside then, so the program keeps its room instead of being
     // squeezed to a strip (the "screen suddenly narrows" report); they come back with the keyboard down.
-    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val typing = io.github.ahmetdurmus1218.jarvis.ui.keyboardOpen()
     var view by remember(p.id) { mutableStateOf(View.PROGRAM) }
     var change by remember(p.id) { mutableStateOf("") }
     var reloads by remember(p.id) { mutableStateOf(0) }
