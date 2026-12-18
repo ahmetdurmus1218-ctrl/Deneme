@@ -196,8 +196,13 @@ private fun ProjectRow(s: WorkshopSummary, formatTime: (Long) -> String, onClick
 
 private enum class View(val title: String) { PROGRAM("Program"), DETAILS("Ayrıntılar") }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopBoxPlatform?, formatTime: (Long) -> String, onBack: () -> Unit) {
+    // While the keyboard is up the whole window is shorter by its height. The status card, the app
+    // button and the view chips step aside then, so the program keeps its room instead of being
+    // squeezed to a strip (the "screen suddenly narrows" report); they come back with the keyboard down.
+    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
     var view by remember(p.id) { mutableStateOf(View.PROGRAM) }
     var change by remember(p.id) { mutableStateOf("") }
     var reloads by remember(p.id) { mutableStateOf(0) }
@@ -208,10 +213,10 @@ private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopB
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Header(p.title, p.language.label, onBack)
-        StatusCard(model, p, if (active?.id == p.id) written else 0, active?.id != p.id && p.stage.working)
+        if (!typing) StatusCard(model, p, if (active?.id == p.id) written else 0, active?.id != p.id && p.stage.working)
         // v1.23: the finished program as an app of its own (APK on the phone, Windows app on the PC).
         val exportLabel = box?.exportLabel
-        if (exportLabel != null && p.playable) {
+        if (exportLabel != null && p.playable && !typing) {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip(if (exporting) "Uygulama yapılıyor…" else exportLabel, false) {
                     if (exporting) return@Chip
@@ -226,7 +231,7 @@ private fun ProjectPage(model: WorkshopModel, p: WorkshopProject, box: WorkshopB
             }
             exported?.let { Text(it, color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!typing) Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             View.entries.forEach { v -> Chip(v.title, view == v) { view = v } }
             Spacer(Modifier.weight(1f))
             if (view == View.PROGRAM && p.playable) Chip("↻ Yeniden başlat", false) { reloads++ }
