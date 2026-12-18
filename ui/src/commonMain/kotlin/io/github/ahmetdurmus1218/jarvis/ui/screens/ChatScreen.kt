@@ -881,7 +881,8 @@ private fun Conversation(
     workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel? = null,
     onSuggestion: (String) -> Unit,
 ) {
-    val scroll = rememberLazyListState()
+    // The list comes up already at the newest exchange, so nothing has to scroll while the screen is being laid out.
+    val scroll = rememberLazyListState(initialFirstVisibleItemIndex = turns.lastIndex.coerceAtLeast(0))
     // The watcher lives as long as the screen; it always calls the newest callbacks.
     val pullNow by androidx.compose.runtime.rememberUpdatedState(onPull)
     val releaseNow by androidx.compose.runtime.rememberUpdatedState(onRelease)
@@ -891,6 +892,9 @@ private fun Conversation(
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(last?.id, last?.scenes?.size, last?.done, last?.offer, last?.error, last?.drawing, last?.made?.size) {
         if (last == null) return@LaunchedEffect
+        // The chat can come back (from the Studio, the menu) inside a layout pass; scrolling there throws
+        // "performMeasureAndLayout called during measure layout". Waiting for the next frame puts it after the pass.
+        androidx.compose.runtime.withFrameNanos { }
         // The list just came up over a finished answer: its beginning is shown (D102), not the last lines of the details.
         if (!opened) {
             opened = true

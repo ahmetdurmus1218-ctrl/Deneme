@@ -94,6 +94,9 @@ class StudioGuideUiTest {
         rule.onNode(hasSetTextAction() and hasContentDescription("Stüdyo isteği")).performTextInput("Mars'ı mavi yap")
         rule.onNodeWithText("Çiz").performClick()
         rule.waitUntil(5_000) { graph.studio.scene.value?.objects?.firstOrNull { it.label == "Mars" }?.color == "#3D8BFF" }
+        // The Studio shows the new scene a moment before it writes the line into its history (the scene is saved in
+        // between), so the history is waited for, and then it must hold exactly the two requests.
+        rule.waitUntil(5_000) { graph.studio.history.value.size >= 2 }
         assertEquals(2, graph.studio.history.value.size)
         waitForText("hızlı düzenleme", substring = true)
 
