@@ -444,7 +444,10 @@ private fun Mark2(graph: AppGraph, city: String, content: @Composable () -> Unit
 }
 
 @Composable
-fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
+fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) = JarvisApp(graph, null, formatTime)
+
+@Composable
+fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) -> String) {
     val themeSettings by graph.settings.state.collectAsState()
     JarvisTheme(themeSettings.theme, themeSettings.fontScale, themeSettings.reduceMotion, themeSettings.bigButtons) {
         val scope = rememberCoroutineScope()
@@ -893,7 +896,7 @@ fun JarvisApp(graph: AppGraph, formatTime: (Long) -> String) {
                                         MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = section, study = if (controller.canStudy) ({ controller.studyNow() }) else null)
                                     }
                                 }
-                                else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page, ownerVoices = graph.ownerVoices) { wizard = true }
+                                else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page, ownerVoices = graph.ownerVoices, onBenchmark = onBenchmark) { wizard = true }
                             }
                         }
                     }

@@ -73,7 +73,7 @@ class JarvisApplication : Application() {
 
     val bridge: AndroidBridge by lazy { AndroidBridge(this) }
     private val llmLazy = lazy { AndroidLlm(this, bridge.models) }
-    private val llm: AndroidLlm by llmLazy
+    internal val llm: AndroidLlm by llmLazy
     private val graphLazy = lazy {
         AppGraph(bridge, realEngine = { g -> llm.pick(g.registry, g.brains.engineChoice(), g.settings.state.value.wideContext, g.brains.autoId()) }, appScope = kotlinx.coroutines.MainScope()).also { g ->
             // While a download runs, a picture is drawn (D92) or the workshop writes a program (D90), a

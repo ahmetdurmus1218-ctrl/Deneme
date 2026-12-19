@@ -440,6 +440,29 @@ class LiteRtLmEngine(
         }
     }.flowOn(Dispatchers.IO)
 
+    /** Fresh context, fixed sampler and thinking setting. Used only by the private benchmark engine. */
+    internal suspend fun benchmarkReady() = kotlinx.coroutines.withContext(Dispatchers.IO) { ensureLoaded(); Unit }
+
+    internal suspend fun benchmarkAnswer(prompt: String): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val e = ensureLoaded()
+        conversationLock.withLock {
+            checkSelected()
+            val config = GenerationConfig(maxTokens = 128, temperature = 0.05f)
+            val c = openLive(e, "", null, emptyList(), config, prefill = false)
+            val deltas = DeltaTracker()
+            val result = StringBuilder()
+            try {
+                c.sendMessageAsync(
+                    Message.user(prompt), maxOutputToken = config.maxTokens,
+                    thinkingConfig = ThinkingConfig(enableThinking = false),
+                ).collect { result.append(deltas.next(it.toString())) }
+                result.toString()
+            } finally {
+                closeLive()
+            }
+        }
+    }
+
     override fun canSee(): Boolean = !visionNotPossible
 
     override fun streamWithImage(messages: List<ChatMessage>, jpeg: ByteArray, config: GenerationConfig): Flow<String> = flow {
@@ -616,6 +639,8 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     }
     private var cached: LiteRtLmEngine? = null
     private var cachedWindow: Int? = null
+    private var benchmarkRunning = false
+    private var benchmarkClosing: kotlinx.coroutines.Job? = null
 
     private val ramGb: Double by lazy {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -625,6 +650,48 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     /** Frees the loaded model's memory if no question needs it now (D104). */
     @Synchronized
     fun release(idleMs: Long = 30_000): Boolean = cached?.releaseIfIdle(idleMs) ?: false
+
+    internal fun benchmarkInstalled(registry: ModelRegistry, id: String): Boolean =
+        registry.forPlatform(Platform.ANDROID).firstOrNull { it.id == id }?.let(storage::isInstalled) == true
+
+    internal suspend fun <T> benchmark(
+        registry: ModelRegistry, id: String, block: suspend (LiteRtLmEngine) -> T,
+    ): T {
+        require(id in RickBenchmark.models.map { it.first })
+        val item = registry.forPlatform(Platform.ANDROID).first { it.id == id }
+        check(storage.isInstalled(item)) { "Model kurulu değil; indirme yapılmadı." }
+        val am = checkNotNull(context.getSystemService(ActivityManager::class.java))
+        val memory = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        check(!memory.lowMemory && item.size < memory.totalMem * 0.65) { "Bellek sınırı nedeniyle model atlandı." }
+        val prefs = context.getSharedPreferences("private-link-benchmark", Context.MODE_PRIVATE)
+        check(!prefs.getBoolean("running-$id", false)) { "Önceki denemede Rick kapanmış; bu model atlandı." }
+        val before = synchronized(this) {
+            check(!benchmarkRunning) { "Başka bir ölçüm çalışıyor." }
+            benchmarkRunning = true
+            (cached?.close() ?: benchmarkClosing).also {
+                cached = null
+                cachedWindow = null
+                benchmarkClosing = null
+            }
+        }
+        var dedicated: LiteRtLmEngine? = null
+        try {
+            before?.join()
+            check(prefs.edit().putBoolean("running-$id", true).commit()) { "Ölçüm güvenlik kaydı yazılamadı." }
+            val guard = object : LiteRtLmEngine.LoadGuard by LiteRtLmEngine.LoadGuard.None {
+                override fun speedUpAllowed(item: LockedItem) = false
+            }
+            val engine = LiteRtLmEngine(context, item, storage.pathOf(item), { _, _ -> }, maxNumTokens = 8192, loadGuard = guard)
+            dedicated = engine
+            return block(engine)
+        } finally {
+            synchronized(this) {
+                benchmarkClosing = dedicated?.close() ?: before
+                benchmarkRunning = false
+            }
+            prefs.edit().remove("running-$id").apply()
+        }
+    }
 
     private var noticeGiven = false
 
@@ -649,6 +716,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
      * [autoId]: Rick's own choice in "Otomatik" (D136), used only among the brains that are not marked too big.
      */
     fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false, autoId: String? = null): LlmEngine? {
+        if (benchmarkRunning) return null
         noteChoice(chosenId)
         val usable = registry.forPlatform(Platform.ANDROID)
             .filter { it.kind == "llm" && it.id !in failed && storage.isInstalled(it) }
@@ -671,7 +739,8 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val big = choice.size > ramGb * GIB * SPEED_UP_MAX_SHARE
         val window = LiteRtLmEngine.windowFor(ramGb, wideContext && !big)
         if (cached?.item?.id != choice.id || cachedWindow != window) {
-            val previousClose = cached?.close()
+            val previousClose = cached?.close() ?: benchmarkClosing
+            benchmarkClosing = null
             cachedWindow = window
             lateinit var selected: LiteRtLmEngine
             selected = LiteRtLmEngine(context, choice, storage.pathOf(choice), onLoadFailed = { item, _ ->
