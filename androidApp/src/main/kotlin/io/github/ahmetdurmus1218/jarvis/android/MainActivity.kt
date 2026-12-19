@@ -73,6 +73,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         if (bridge.activity === this) bridge.activity = null
+        // Closed for good (swiped away or finished), not turned: the model leaves memory now.
+        if (isFinishing && !isChangingConfigurations) (application as JarvisApplication).releaseOnClose("window closed")
         super.onDestroy()
     }
 

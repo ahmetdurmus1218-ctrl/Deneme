@@ -92,12 +92,22 @@ class PocketService : Service() {
 
     private fun mic() = ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    override fun onCreate() {
+        super.onCreate()
+        active = true
+    }
+
     override fun onDestroy() {
+        active = false
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
+        /** Rick is in the notification bar (the conversation goes on without the window). */
+        @Volatile var active = false
+            private set
+
         private const val CHANNEL = "rick-pocket"
         private const val NOTIFICATION_ID = 44
         private const val ACTION_STOP = "io.github.ahmetdurmus1218.jarvis.POCKET_STOP"

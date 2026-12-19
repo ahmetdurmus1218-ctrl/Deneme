@@ -57,6 +57,24 @@ const expectations = {
     ok(r.blocked.some(b => b.includes('example.com')), 'blocked ' + JSON.stringify(r.blocked));
     ok(r.output.includes('rtc-blocked') && r.output.includes('iframe-true'), 'WebRTC and frame windows taken out: ' + r.output);
   },
+  'web-game': m => {
+    const r = report(m);
+    eq(r.tests.length, 4, 'tests'); eq(r.errors.length, 0, 'errors ' + JSON.stringify(r.errors));
+    ok(r.tests[0].passed, 'starts ' + JSON.stringify(r.tests[0]));
+    ok(!r.tests[1].passed, 'in one page the game is still running for the next test ' + JSON.stringify(r.tests[1]));
+    ok(r.tests[2].passed, 'clock moved by advance(): ' + JSON.stringify(r.tests[2]));
+    ok(r.tests[3].passed, 'clock runs while a test awaits: ' + JSON.stringify(r.tests[3]));
+  },
+  'web-game-only-1': m => {
+    const r = report(m);
+    eq(r.tests.length, 1, 'only one test'); eq(r.tests[0].name, 'Başlangıç durumu', 'name');
+    ok(r.tests[0].passed, 'alone on a fresh page it passes ' + JSON.stringify(r.tests[0]));
+  },
+  'web-own-expect': m => {
+    const r = report(m);
+    eq(r.tests.length, 0, 'no Rick tests');
+    ok(r.errors.some(e => /expect/.test(e)), 'own expect is refused: ' + JSON.stringify(r.errors));
+  },
   'web-use': m => { ok(m.some(x => x.type === 'ready'), 'ready'); ok(!m.some(x => x.type === 'report'), 'no report in use mode'); },
   'py-pass': m => {
     const r = report(m);

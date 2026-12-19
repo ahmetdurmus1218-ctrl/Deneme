@@ -30,6 +30,26 @@ class WorkshopBoxSamples {
         const s = "</script>"; console.log('başladı', s.length);
     """.trimIndent()
 
+    // A game with a timer, like the snake the phone wrote: its clock moves only when a test moves it.
+    private val gameHtml = """
+        <!doctype html><html lang="tr"><head><title>Oyun</title></head>
+        <body><p id="durum">Başlamak için butona basın.</p><p id="skor">0</p><button id="basla">Başla</button>
+        <script src="app.js"></script></body></html>
+    """.trimIndent()
+    private val gameJs = """
+        let skor = 0, dongu = null;
+        document.getElementById('basla').addEventListener('click', () => {
+          document.getElementById('durum').textContent = 'Oyun devam ediyor...';
+          if (!dongu) dongu = setInterval(() => { skor++; document.getElementById('skor').textContent = skor; }, 100);
+        });
+    """.trimIndent()
+    private val gameTests = """
+        test('Oyun başlar', () => { click('#basla'); expect(text('#durum')).toBe('Oyun devam ediyor...'); });
+        test('Başlangıç durumu', () => { expect(text('#durum')).toBe('Başlamak için butona basın.'); expect(text('#skor')).toBe('0'); });
+        test('Skor saatle artar', () => { click('#basla'); advance(1000); expect(Number(text('#skor'))).toBeGreaterThanOrEqual(10); expect(Number(text('#skor'))).not.toBeLessThan(10); });
+        test('Beklerken saat ilerler', async () => { click('#basla'); const once = Number(text('#skor')); await new Promise(r => setTimeout(r, 300)); expect(Number(text('#skor'))).toBeGreaterThan(once); });
+    """.trimIndent()
+
     @Test
     fun writeSamples() {
         val samples = listOf(
@@ -61,6 +81,14 @@ class WorkshopBoxSamples {
                     const f = document.createElement('iframe'); document.body.appendChild(f); console.log('iframe-' + (f.contentWindow === null));
                 </script></body></html>""".trimIndent(),
                 "tests.js" to "test('a', () => {});",
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-game", web("index.html" to gameHtml, "app.js" to gameJs, "tests.js" to gameTests), WorkshopBox.Mode.CHECK),
+            Triple("web-own-expect", web(
+                "index.html" to counterHtml, "app.js" to counterJs,
+                "tests.js" to """
+                    function expect(v) { return { toBe(x) { if (v !== x) console.error('❌ ' + v); } }; }
+                    expect(1).toBe(2);
+                """.trimIndent(),
             ), WorkshopBox.Mode.CHECK),
             Triple("web-use", web("index.html" to counterHtml, "style.css" to counterCss, "app.js" to counterJs), WorkshopBox.Mode.USE),
             Triple("py-pass", py(
@@ -97,6 +125,14 @@ class WorkshopBoxSamples {
                 put("nonce", "nonce-$name")
                 put("csp", WorkshopBox.csp(project.language))
                 put("html", WorkshopBox.page(project, mode, "nonce-$name"))
+            })
+            // The game's second test again, alone on a fresh page (what the runner does after a failure).
+            val game = samples.first { it.first == "web-game" }.second
+            add(buildJsonObject {
+                put("name", "web-game-only-1")
+                put("nonce", "nonce-web-game-only-1")
+                put("csp", WorkshopBox.csp(game.language))
+                put("html", WorkshopBox.page(game, WorkshopBox.Mode.CHECK, "nonce-web-game-only-1", only = 1))
             })
         }
         File("build/workshop-box").apply { mkdirs() }.resolve("samples.json").writeText(out.toString())

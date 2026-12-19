@@ -8,6 +8,12 @@ package io.github.ahmetdurmus1218.jarvis.core.workshop
  */
 object CodeSafety {
     const val NO_TESTS = "Test dosyası yok"
+    const val OWN_TOOLS = "Rick'in test araçlarını (test/expect) kendisi yeniden yazıyor; kendi test düzenini yazmayın, Rick'in test() ve expect() araçlarını kullanın"
+    const val NO_TEST_CALLS = "Rick'in test() aracını hiç kullanmıyor; her kontrol test('ad', () => { ... }) içinde olmalı, sonucu console ile yazmak sayılmaz"
+
+    /** A web program's own test(), expect(), it(), describe() or assert(): it would replace Rick's and hide its tests. */
+    private val ownTools = Regex("""(?m)(?:^|[\s;{}(])(?:function\s+(?:test|it|expect|describe|assert)\s*\(|(?:const|let|var)\s+(?:test|it|expect|describe|assert)\s*=|window\.(?:test|it|expect|describe|assert)\s*=)""")
+    private val testCall = Regex("""(?m)(?:^|[^\w.$])(?:test|it)\s*\(\s*["'`]""")
 
     private data class Rule(val pattern: Regex, val text: String)
 
@@ -61,6 +67,8 @@ object CodeSafety {
             for (r in rules) if (r.pattern.containsMatchIn(f.text)) add("${f.path}: ${r.text}")
         }
         if (project.language == CodeLanguage.WEB) {
+            for (f in files) if ((f.path.endsWith(".js") || f.path.endsWith(".html")) && ownTools.containsMatchIn(f.text)) add("${f.path}: $OWN_TOOLS")
+            project.file(project.testFile)?.text?.let { t -> if (t.isNotBlank() && !testCall.containsMatchIn(t)) add("${project.testFile}: $NO_TEST_CALLS") }
             val index = project.file("index.html")?.text
             if (index != null && !Regex("(?i)<html|<body|<!doctype").containsMatchIn(index)) add("index.html bir HTML sayfası değil")
         }

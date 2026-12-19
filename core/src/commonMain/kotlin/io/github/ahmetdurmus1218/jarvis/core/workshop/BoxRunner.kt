@@ -41,12 +41,17 @@ class BoxRunner(
 
     override suspend fun run(project: WorkshopProject): RunReport = lock.withLock {
         if (!available(project.language)) throw BoxUnavailable("Python çalışma ortamı bu kurulumda yok")
+        val all = runOnce(project, -1)
+        isolate(project, all) { i -> runOnce(project, i) }
+    }
+
+    private suspend fun runOnce(project: WorkshopProject, only: Int): RunReport {
         val nonce = newNonce()
         val result = CompletableDeferred<WorkshopBox.Message>()
         val pageReady = CompletableDeferred<Unit>()
         val checksStarted = CompletableDeferred<Unit>()
         try {
-            host.openForChecks(WorkshopBox.page(project, WorkshopBox.Mode.CHECK, nonce), WorkshopBox.csp(project.language), nonce) { text ->
+            host.openForChecks(WorkshopBox.page(project, WorkshopBox.Mode.CHECK, nonce, only), WorkshopBox.csp(project.language), nonce) { text ->
                 when (val m = WorkshopBox.parse(text, nonce)) {
                     is WorkshopBox.Message.Report, is WorkshopBox.Message.Unavailable -> result.complete(m)
                     WorkshopBox.Message.Ready -> pageReady.complete(Unit)
@@ -55,7 +60,7 @@ class BoxRunner(
                 }
             }
             val timeout = if (project.language == CodeLanguage.PYTHON) pythonTimeoutMs else webTimeoutMs
-            when (val m = withTimeoutOrNull(timeout) { result.await() }) {
+            return when (val m = withTimeoutOrNull(timeout) { result.await() }) {
                 is WorkshopBox.Message.Report -> m.report
                 is WorkshopBox.Message.Unavailable -> throw BoxUnavailable(m.text)
                 else -> RunReport(timedOut = true, testEnvironmentError = when {
@@ -70,6 +75,35 @@ class BoxRunner(
     }
 
     companion object {
+        /** At most this many failed tests are run again, each on a fresh page. */
+        const val MAX_ISOLATED = 10
+
+        /**
+         * Web tests run one after another in one page, so one that starts a game leaves the next one a running
+         * game. Each failed test is run again alone on a freshly loaded page: what it shows there is its result
+         * (the program always starts fresh for its user). The first run's errors are kept.
+         */
+        suspend fun isolate(project: WorkshopProject, all: RunReport, alone: suspend (Int) -> RunReport): RunReport {
+            if (project.language != CodeLanguage.WEB || all.timedOut || all.tests.size < 2 || all.failed == 0) return all
+            val tests = all.tests.toMutableList()
+            var tried = 0
+            for (i in tests.indices) {
+                if (tests[i].passed) continue
+                if (tried++ >= MAX_ISOLATED) break
+                val one = try {
+                    alone(i)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    continue
+                }
+                val t = one.tests.singleOrNull() ?: continue
+                if (one.timedOut || t.name != tests[i].name) continue
+                tests[i] = t
+            }
+            return all.copy(tests = tests)
+        }
+
         const val WEB_TIMEOUT_MS = 60_000L
         const val PYTHON_TIMEOUT_MS = 150_000L
 

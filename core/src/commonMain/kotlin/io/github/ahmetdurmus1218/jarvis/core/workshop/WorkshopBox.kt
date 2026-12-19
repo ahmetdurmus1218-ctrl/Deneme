@@ -53,8 +53,9 @@ object WorkshopBox {
 
     fun csp(language: CodeLanguage) = if (language == CodeLanguage.PYTHON) PYTHON_CSP else WEB_CSP
 
-    fun page(project: WorkshopProject, mode: Mode, nonce: String): String =
-        if (project.language == CodeLanguage.PYTHON) python(project, mode, nonce) else web(project, mode, nonce)
+    /** [only]: in a check, run just the test at this position (a fresh page for it); -1 runs them all. */
+    fun page(project: WorkshopProject, mode: Mode, nonce: String, only: Int = -1): String =
+        if (project.language == CodeLanguage.PYTHON) python(project, mode, nonce) else web(project, mode, nonce, only)
 
     // ---- web ----
 
@@ -93,12 +94,12 @@ object WorkshopBox {
     /** "</script" inside code would end the tag early; "<\/script" means the same to JavaScript. */
     fun scriptSafe(code: String): String = code.replace(Regex("(?i)</(script)")) { "<\\/" + it.groupValues[1] }.replace("<!--", "<\\!--")
 
-    private fun web(project: WorkshopProject, mode: Mode, nonce: String): String {
+    private fun web(project: WorkshopProject, mode: Mode, nonce: String, only: Int = -1): String {
         val index = project.file("index.html")?.text ?: "<!doctype html><html><head></head><body></body></html>"
         val head = "<meta charset=\"utf-8\">" +
             "<meta http-equiv=\"Content-Security-Policy\" content=\"$WEB_CSP\">" +
             (if (Regex("(?i)name\\s*=\\s*[\"']?viewport").containsMatchIn(index)) "" else "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">") +
-            "<script>" + harness(mode, nonce, project.id) + "</script>"
+            "<script>" + harness(mode, nonce, project.id, only = only, clock = mode == Mode.CHECK) + "</script>"
         var html = inline(project, index)
         fun after(m: MatchResult, add: String) = html.substring(0, m.range.last + 1) + add + html.substring(m.range.last + 1)
         html = headOpen.find(html)?.let { after(it, head) }
@@ -133,10 +134,12 @@ object WorkshopBox {
     private fun jsString(s: String) = JsonPrimitive(s).toString().replace("<", "\\u003c")
 
     /** The harness: errors, console, blocked requests, dialogs, test helpers and the test run. */
-    fun harness(mode: Mode, nonce: String, scope: String): String = HARNESS
+    fun harness(mode: Mode, nonce: String, scope: String, only: Int = -1, clock: Boolean = false): String = HARNESS
         .replace("__RICK_MODE__", jsString(mode.name.lowercase()))
         .replace("__RICK_NONCE__", jsString(nonce))
         .replace("__RICK_SCOPE__", jsString(scope))
+        .replace("__RICK_ONLY__", only.toString())
+        .replace("__RICK_CLOCK__", clock.toString())
 
     // ---- python ----
 
@@ -228,7 +231,42 @@ pre{margin:0;padding:14px 16px;white-space:pre-wrap;word-break:break-word}
     private val HARNESS = """
 (function(){
 "use strict";
-var MODE=__RICK_MODE__, NONCE=__RICK_NONCE__, SCOPE=__RICK_SCOPE__;
+var MODE=__RICK_MODE__, NONCE=__RICK_NONCE__, SCOPE=__RICK_SCOPE__, ONLY=__RICK_ONLY__, CLOCK=__RICK_CLOCK__;
+// The harness's own timers stay real; a web check gives the program a clock that only moves when the
+// tests move it (advance/wait), so a game's loop cannot race the tests.
+var RT=window.setTimeout.bind(window), RCT=window.clearTimeout.bind(window), realNow=Date.now.bind(Date);
+var vnow=0, vq=[], vid=0, rafq=[], vbase=realNow(), pbase=0, vdepth=0;
+function vset(fn,ms,args,rep){ var id=++vid, d=Math.max(0,+ms||0); vq.push({id:id,at:vnow+d,fn:fn,args:args,rep:rep?Math.max(1,d):0}); return id; }
+function vclear(id){ vq=vq.filter(function(t){ return t.id!==id; }); }
+function vcall(f,args){ if(typeof f!=="function") return; try{ f.apply(window,args); }catch(e){ addErr("Zamanlayıcıda hata: "+msg(e)); } }
+function advance(ms){
+  var end=vnow+Math.max(0,+ms||0), guard=0;
+  vdepth++;
+  try{
+    while(vnow<end&&guard<200000){
+      var frame=Math.min(end,(Math.floor(vnow/16)+1)*16);
+      for(;;){
+        var due=null; for(var i=0;i<vq.length;i++){ if(vq[i].at<=frame&&(!due||vq[i].at<due.at)) due=vq[i]; }
+        if(!due||++guard>200000) break;
+        if(due.at>vnow) vnow=due.at;
+        if(due.rep) due.at+=due.rep; else vclear(due.id);
+        vcall(due.fn,due.args);
+      }
+      vnow=frame;
+      if(vnow%16===0){ var fr=rafq; rafq=[]; fr.forEach(function(r){ vcall(r.fn,[pbase+vnow]); }); }
+    }
+  }finally{ vdepth--; }
+  vnow=end;
+}
+if(CLOCK){
+  try{ var P=window.performance; if(P&&P.now){ pbase=P.now(); P.now=function(){ return pbase+vnow; }; } }catch(e){}
+  window.setTimeout=function(f,ms){ return vset(f,ms,[].slice.call(arguments,2),false); };
+  window.setInterval=function(f,ms){ return vset(f,ms,[].slice.call(arguments,2),true); };
+  window.clearTimeout=vclear; window.clearInterval=vclear;
+  window.requestAnimationFrame=function(f){ var id=++vid; rafq.push({id:id,fn:f}); return id; };
+  window.cancelAnimationFrame=function(id){ rafq=rafq.filter(function(r){ return r.id!==id; }); };
+  Date.now=function(){ return vbase+vnow; };
+}
 var me=document.currentScript; if(me&&me.parentNode) me.parentNode.removeChild(me);
 // WebRTC is not covered by the CSP: it is taken out, here and in any frame's window.
 ["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate","RTCRtpSender","RTCRtpReceiver"].forEach(function(n){
@@ -299,7 +337,7 @@ function toast(s){
   if(MODE!=="use"||!document.body) return;
   var d=document.createElement("div"); d.textContent=String(s);
   d.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:86%;background:#202125;color:#F5F5F7;padding:12px 16px;border-radius:12px;font:15px system-ui,sans-serif;z-index:2147483647;box-shadow:0 8px 30px #0008";
-  document.body.appendChild(d); setTimeout(function(){ d.remove(); },3500);
+  document.body.appendChild(d); RT(function(){ d.remove(); },3500);
 }
 window.alert=function(m){ log("alert: "+str(m)); toast(m); };
 window.confirm=function(m){ log("confirm: "+str(m)); return true; };
@@ -330,9 +368,15 @@ function check(a,neg){
   return x;
 }
 function el(s){ var e=typeof s==="string"?document.querySelector(s):s; if(!e) fail("Öğe bulunamadı: "+s); return e; }
-function def(n,f){ window[n]=f; }
+// In a check, the test tools cannot be replaced by the program: a home-made expect() would hide Rick's
+// (and its matchers) and its "tests" would never be counted.
+var LOCKED=["test","it","describe","expect","assert"];
+function def(n,f){
+  if(MODE==="check"&&LOCKED.indexOf(n)>=0){ try{ Object.defineProperty(window,n,{value:f,writable:false,configurable:false,enumerable:true}); return; }catch(e){} }
+  window[n]=f;
+}
 def("test",function(n,f){ tests.push({name:String(n),fn:f}); });
-def("it",window.test);
+def("it",function(n,f){ tests.push({name:String(n),fn:f}); });
 def("describe",function(n,f){ try{ f(); }catch(e){ addErr("describe("+n+"): "+(e&&e.message)); } });
 def("expect",function(a){ return check(a,false); });
 def("assert",function(c,m){ if(!c) fail(m||"assert tutmadı"); });
@@ -346,21 +390,28 @@ def("type",function(s,v){
   e.dispatchEvent(new Event("input",{bubbles:true})); e.dispatchEvent(new Event("change",{bubbles:true}));
 });
 def("key",function(s,k){ var e=el(s); ["keydown","keypress","keyup"].forEach(function(t){ e.dispatchEvent(new KeyboardEvent(t,{key:k,code:k,bubbles:true,cancelable:true})); }); });
-def("wait",function(ms){ return new Promise(function(r){ setTimeout(r,ms||0); }); });
+def("wait",function(ms){ if(CLOCK) advance(ms||0); return new Promise(function(r){ RT(r,CLOCK?0:(ms||0)); }); });
+if(CLOCK) def("advance",function(ms){ advance(ms); });
 def("text",function(s){ var e=el(s); return String(e.innerText!==undefined?e.innerText:e.textContent).trim(); });
 def("val",function(s){ return el(s).value; });
 function msg(e){ return e&&e.message?String(e.message):str(e); }
 function run(){
   post({type:"check_started"});
-  var res=[], i=0, t0=Date.now();
+  var res=[], i=0, t0=realNow();
+  if(ONLY>=0){ var pick=tests[ONLY]; tests=pick?[pick]:[]; }
   function done(){ post({type:"report",errors:errors,tests:res,output:logs.join("\n").slice(-4000),blocked:blocked}); }
   function next(){
     if(i>=tests.length) return done();
-    if(Date.now()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
-    var t=tests[i++], fin=false, tm;
-    function end(ok,m){ if(fin) return; fin=true; clearTimeout(tm); res.push({name:t.name,passed:ok,message:m||""}); setTimeout(next,0); }
-    tm=setTimeout(function(){ end(false,"Süre doldu (5 sn)"); },5000);
-    try{ var r=typeof t.fn==="function"?t.fn():undefined; if(r&&typeof r.then==="function") r.then(function(){ end(true); },function(e){ end(false,msg(e)); }); else end(true); }
+    if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
+    var t=tests[i++], fin=false, tm, pump;
+    function end(ok,m){ if(fin) return; fin=true; RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||""}); RT(next,0); }
+    tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);
+    try{ var r=typeof t.fn==="function"?t.fn():undefined;
+      if(r&&typeof r.then==="function"){
+        // A test awaiting the program's own timers: its clock runs on (faster than real time) until the test ends.
+        if(CLOCK){ (function tick(){ if(fin) return; if(!vdepth) advance(25); pump=RT(tick,5); })(); }
+        r.then(function(){ end(true); },function(e){ end(false,msg(e)); });
+      } else end(true); }
     catch(e){ end(false,msg(e)); }
   }
   next();
@@ -373,7 +424,7 @@ Object.defineProperty(window,"__rickPython",{value:{
 if(MODE==="check") post({type:"ready"});
 window.addEventListener("load",function(){
   if(document.getElementById("rick-files")) return;
-  if(MODE==="check") setTimeout(run,300); else post({type:"ready"});
+  if(MODE==="check"){ if(CLOCK) advance(300); RT(run,CLOCK?0:300); } else post({type:"ready"});
 });
 })();
 """.trimIndent()

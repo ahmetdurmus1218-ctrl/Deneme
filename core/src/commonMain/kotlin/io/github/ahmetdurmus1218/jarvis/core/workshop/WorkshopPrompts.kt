@@ -26,9 +26,13 @@ object WorkshopPrompts {
         - All text the user sees is Turkish. Make it look clean and modern, readable on a phone and a PC
           (responsive layout, large touch targets, dark background #0E0F11, white text, accent #EF2D38).
         - Give important elements an id so tests can find them. Keep state in variables (localStorage is allowed).
-        - tests.js runs after the page has loaded, in the same page. It can use these helpers:
+        - tests.js runs after the page has loaded, in the same page. Rick runs it: use ONLY these helpers, never write
+          your own test runner, your own expect() or console "✓/❌" checks (they are not counted as tests).
           test(name, fn)            fn may be async; throw or fail an expect to fail the test
-          expect(v).toBe(x) .toEqual(x) .toBeTruthy() .toBeFalsy() .toContain(x) .toBeGreaterThan(n) .toBeLessThan(n)
+          expect(v).toBe(x) .toEqual(x) .toBeTruthy() .toBeFalsy() .toBeDefined() .toBeUndefined() .toBeNull()
+                   .toContain(x) .toHaveLength(n) .toMatch(regex) .toThrow() .toBeCloseTo(n)
+                   .toBeGreaterThan(n) .toBeGreaterThanOrEqual(n) .toBeLessThan(n) .toBeLessThanOrEqual(n)
+                   and every one of them with .not before it, e.g. expect(v).not.toBe(x)
           ${'$'}(selector)               document.querySelector
           click(selector)           clicks the element
           type(selector, text)      sets an input's value and fires input/change events
@@ -36,7 +40,12 @@ object WorkshopPrompts {
           text(selector)            the element's visible text, trimmed
           val(selector)             an input's value
           key(selector, "Enter")    sends a key press to the element
-        - Do not define your own global names test, expect, ${'$'}, click, type, wait, text, val or key.
+          advance(ms)               moves the program's clock: its setTimeout, setInterval and requestAnimationFrame
+                                    run only when a test calls advance(ms) or wait(ms), so a game moves exactly as far
+                                    as the test says (e.g. click('#basla'); advance(1000); then check the score)
+        - Do not define your own global names test, it, describe, expect, assert, ${'$'}, click, type, wait, text, val, key or advance.
+        - Every test must work on its own: a failed test is run again on a freshly loaded page, so never rely on
+          what an earlier test did. A game must not start by itself when the page loads; it starts with a button.
         - Avoid alert/confirm/prompt dialogs: show messages inside the page.
         - Write 4 to 10 tests that check what the user asked for actually works (click buttons, check results).
           Test names are short Turkish sentences.
@@ -90,6 +99,7 @@ object WorkshopPrompts {
                 (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
                 "\n\nFix the first syntax or load error before any failures it causes in later files. " +
                 "Use the reported file and line when present. Preserve the requested behavior and valid tests; " +
+                (if (project.language == CodeLanguage.WEB) "Tests must use only Rick's test()/expect() and the listed helpers, never their own runner or expect. " else "") +
                 "don't delete an assertion to hide a failure. If a test itself is wrong, fix it with an equivalent real assertion. " +
                 "Return each changed file in full in the required file-block format, not a diff.",
         ),

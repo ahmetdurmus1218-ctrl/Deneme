@@ -23,6 +23,11 @@ class DownloadKeeper : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_WORK) {
+            // "Durdur" on the notification: the program being written stops (it can go on later from Atölye).
+            runCatching { (application as JarvisApplication).graph.workshop.stopAll() }.onFailure { Log.w(TAG, "stop: ${it.message}") }
+            return START_NOT_STICKY
+        }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "İndirmeler ve programlar", NotificationManager.IMPORTANCE_LOW))
         val coding = intent?.getBooleanExtra(EXTRA_CODING, false) == true
@@ -44,11 +49,20 @@ class DownloadKeeper : Service() {
                 when {
                     downloading -> "Ekranı kapatabilir, başka uygulamaya geçebilirsiniz; kopan indirme kaldığı yerden sürer."
                     drawing -> "Ekranı kapatabilirsiniz; çizim sürer, bitince Stüdyo'da hazır olur."
-                    else -> "Başka uygulamaya geçebilirsiniz; program bitince Atölye'de hazır olur."
+                    else -> "Başka uygulamaya geçebilirsiniz; program bitince Atölye'de hazır olur. Rick'i son kullanılanlardan kapatırsanız durur."
                 },
             )
             .setContentIntent(open)
             .setOngoing(true)
+            .apply {
+                if (coding) {
+                    val stop = android.app.PendingIntent.getService(
+                        this@DownloadKeeper, 2, Intent(this@DownloadKeeper, DownloadKeeper::class.java).setAction(ACTION_STOP_WORK),
+                        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    addAction(0, "Durdur", stop)
+                }
+            }
             .build()
         val idle = !downloading && !coding && !drawing
         val type = (if (downloading) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) or
@@ -85,6 +99,18 @@ class DownloadKeeper : Service() {
         }.onFailure { Log.w(TAG, "wake lock: ${it.message}") }
     }
 
+    /**
+     * Rick was swiped away from recent apps: the user closed it. The program being written stops (saved as
+     * "Durduruldu", it goes on later with Devam), and the model leaves memory. A download goes on in Rick Kapı,
+     * and a picture being drawn is finished, so the service stays only for those.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val app = application as JarvisApplication
+        runCatching { app.graph.workshop.stopAll() }.onFailure { Log.w(TAG, "close: ${it.message}") }
+        app.releaseOnClose("closed from recent apps")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         holdCpu(false)
         super.onDestroy()
@@ -98,6 +124,7 @@ class DownloadKeeper : Service() {
         private const val EXTRA_DOWNLOADING = "downloading"
         private const val EXTRA_CODING = "coding"
         private const val EXTRA_DRAWING = "drawing"
+        private const val ACTION_STOP_WORK = "io.github.ahmetdurmus1218.jarvis.STOP_WORK"
         /** Longest a single picture or program may keep the CPU awake (renewed on every change). */
         private const val CPU_LIMIT_MS = 45 * 60 * 1000L
 

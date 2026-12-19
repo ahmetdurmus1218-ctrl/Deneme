@@ -62,6 +62,23 @@ class JarvisApplication : Application() {
         if (!BubbleService.appInFront.value) freeMemory("low")
     }
 
+    /**
+     * Rick was closed (swiped away from recent apps, or its window finished): the language model leaves memory now,
+     * not five minutes later, unless the floating Rick or Rick in the notification bar still talks. A job that was
+     * just stopped may hold the model for a moment, so it is asked again a few times.
+     */
+    fun releaseOnClose(why: String) {
+        if (!llmLazy.isInitialized() || BubbleService.running.value || PocketService.active) return
+        kotlin.concurrent.thread(name = "rick-close-release") {
+            repeat(CLOSE_RELEASE_TRIES) { n ->
+                if (BubbleService.appInFront.value) return@thread
+                if (llm.release(0)) { android.util.Log.i("RickMemory", "$why: language model released"); return@thread }
+                if (n < CLOSE_RELEASE_TRIES - 1) Thread.sleep(500)
+            }
+            android.util.Log.i("RickMemory", "$why: language model kept (in use or not loaded)")
+        }
+    }
+
     private fun freeMemory(why: String, idleMs: Long = 30_000) {
         if (!llmLazy.isInitialized()) return
         // Freeing native memory can take a moment: not on the main thread.
@@ -102,6 +119,9 @@ class JarvisApplication : Application() {
     }
     val graph: AppGraph by graphLazy
 }
+
+/** Tries (half a second apart) to release the model after Rick was closed. */
+private const val CLOSE_RELEASE_TRIES = 10
 
 /** How long Rick stays out of sight before its language model is released (D104). */
 private const val BACKGROUND_RELEASE_MS = 5 * 60_000L

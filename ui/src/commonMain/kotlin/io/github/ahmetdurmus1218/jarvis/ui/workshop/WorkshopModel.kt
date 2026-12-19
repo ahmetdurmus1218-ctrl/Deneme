@@ -112,6 +112,12 @@ class WorkshopModel(
         else store.load(id)?.takeIf { it.stage.working }?.let { persist(it.copy(stage = Stage.PAUSED).step(now(), "Durduruldu")) }
     }
 
+    /** Stops every job, the running one and the waiting ones (Rick was closed, or "Durdur" in the notification). */
+    fun stopAll() {
+        queue.toList().forEach { stop(it) }
+        jobId?.let { stop(it) }
+    }
+
     /** Continues a stopped or unfinished job, or tries again with fresh rounds ("Tekrar dene"). */
     fun resume(id: String) {
         val p = store.load(id) ?: return
