@@ -106,7 +106,7 @@ function ok(c, what) { if (!c) throw new Error(what); }
       while (Date.now() < until) {
         const got = await page.evaluate(() => window.__rickSent ? window.__rickSent() : []);
         messages.push(...got.map(x => JSON.parse(x)));
-        if (messages.some(x => ['report', 'unavailable', 'ready'].includes(x.type))) break;
+        if (messages.some(x => x.type === 'report' || x.type === 'unavailable' || (s.name.endsWith('-use') && x.type === 'ready'))) break;
         await page.waitForTimeout(200);
       }
       ok(messages.every(x => x.nonce === s.nonce), 'nonce');

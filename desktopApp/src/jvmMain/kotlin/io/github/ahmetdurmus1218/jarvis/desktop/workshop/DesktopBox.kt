@@ -22,6 +22,10 @@ import javax.swing.BorderFactory
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JWindow
+import javax.swing.Timer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The workshop's closed box on the PC (D90), in the system WebView (WebView2). The page comes from
@@ -41,6 +45,7 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         private var window: JWindow? = null
         private var view: WebViewComponent? = null
         private var id: String? = null
+        private var deliveryPoll: Timer? = null
 
         override fun pythonInstalled(): Boolean = BoxServer::class.java.getResource("/workshop/pyodide/pyodide.asm.wasm") != null
 
@@ -55,7 +60,6 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
                 view = v
                 val w = JWindow()
                 window = w
-                w.type = java.awt.Window.Type.UTILITY
                 w.focusableWindowState = false
                 w.isAutoRequestFocus = false
                 val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
@@ -66,13 +70,36 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
                 }, BorderLayout.NORTH)
                 w.contentPane.add(v, BorderLayout.CENTER)
                 w.setSize(width, height)
-                w.setLocation(bounds.x + (bounds.width - width - 20).coerceAtLeast(0), bounds.y + 20)
-                v.setUrl(url)
+                w.setLocation(bounds.x + 15, bounds.y + 15)
                 w.isVisible = true
+                v.setUrl(url)
+                // The page already buffers its messages when the native binding is not ready.
+                // Drain only that queue; the shared runner still verifies the run nonce.
+                var inFlight = false
+                deliveryPoll = Timer(250) {
+                    if (!inFlight && view === v) {
+                        inFlight = true
+                        v.evalAsync("return typeof window.__rickSent === 'function' ? window.__rickSent() : [];")
+                            .whenComplete { data, error ->
+                                javax.swing.SwingUtilities.invokeLater {
+                                    inFlight = false
+                                    if (view === v && error == null) {
+                                        val messages = runCatching { Json.parseToJsonElement(data) as? JsonArray }.getOrNull()
+                                        messages?.forEach { element ->
+                                            val msg = (element as? JsonPrimitive)?.content
+                                            if (msg != null && msg.length <= MAX_MESSAGE) onMessage(msg)
+                                        }
+                                    }
+                                }
+                            }
+                    }
+                }.apply { start() }
             }
         }
 
         override suspend fun close() = withContext(Dispatchers.Swing) {
+            deliveryPoll?.stop()
+            deliveryPoll = null
             runCatching { view?.dispose() }
             runCatching { window?.dispose() }
             id?.let(server::remove)

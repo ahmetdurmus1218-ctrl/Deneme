@@ -6,7 +6,10 @@ import re
 import subprocess
 
 PACKAGE = "io.github.ahmetdurmus1218.jarvis"
-BASE = "5bd12df66c6f2e8c2bb21619fe19bee4b05ee5890f56e7c9a48cd4240289b59c"
+BASELINES = {
+    12601: "5bd12df66c6f2e8c2bb21619fe19bee4b05ee5890f56e7c9a48cd4240289b59c",
+    12604: "d66ad74e920d6c8a3941df16186215126b542ed8e3dd3d31e564ce64610fa8de",
+}
 CERT = "165e449e230b221e3df1d93aa30f286ec6989b16f6a4e879c656510a0ca25deb"
 
 
@@ -36,11 +39,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("old")
     parser.add_argument("new")
+    parser.add_argument("--baseline-code", type=int, choices=BASELINES, default=12601)
     parser.add_argument("--emulator", help="Fresh AOSP emulator serial, omit for package checks only")
     args = parser.parse_args()
     old = inspect(args.old)
     new = inspect(args.new)
-    require(old[:2] == (BASE, 12601), "Expected published v1.26.1")
+    require(old[:2] == (BASELINES[args.baseline_code], args.baseline_code), "Expected exact published baseline")
     require(new[1] > old[1] and old[2:] == new[2:], "Version, ABI or permissions mismatch")
     if not args.emulator:
         print("Package checks passed. Emulator test not run.")
