@@ -1,7 +1,7 @@
 name: Rick signed upgrade verification
 on:
   push:
-    branches: [rick/model-preserving-upgrade-12602, rick/chat-workflows-12603, rick/mobile-speed-12604, rick/workshop-repair-12605]
+    branches: [rick/private-local-model-benchmark]
 permissions:
   contents: read
 concurrency:
@@ -21,7 +21,6 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Test chat and tool flows before signing
-        if: github.ref_name == 'rick/chat-workflows-12603' || github.ref_name == 'rick/mobile-speed-12604' || github.ref_name == 'rick/workshop-repair-12605'
         run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest
       - name: Build and verify a release APK, without publishing
         env:
@@ -39,26 +38,19 @@ jobs:
           unset ANDROID_KEYSTORE_BASE64
           export JARVIS_KEY_PASSWORD="${JARVIS_KEY_PASSWORD:-$JARVIS_KEYSTORE_PASSWORD}"
           sudo apt-get install -y patchelf
-          case "$GITHUB_REF_NAME" in
-            rick/model-preserving-upgrade-12602) version=1.26.2 ;;
-            rick/chat-workflows-12603) version=1.26.3 ;;
-            rick/mobile-speed-12604) version=1.26.4 ;;
-            rick/workshop-repair-12605) version=1.26.5 ;;
-            *) exit 1 ;;
-          esac
+          test "$GITHUB_REF_NAME" = rick/private-local-model-benchmark
+          version=1.26.6
           ./gradlew --no-daemon -Pjarvis.version="$version" :androidApp:assembleRelease
       - name: Check published baseline, package, signature, permissions and ABI
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/rick-upgrade"
           mkdir -p "$dir"
-          BASELINE=v1.26.1
-          if [ "$GITHUB_REF_NAME" = rick/workshop-repair-12605 ]; then BASELINE=v1.26.4; fi
+          BASELINE=v1.26.4
           curl -fLsS --retry 3 "https://github.com/ahmetdurmus1218-ctrl/Deneme/releases/download/$BASELINE/rick.apk" -o "$dir/old.apk"
           cp androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk "$dir/rick.apk"
           export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
-          BASE_CODE=12601
-          if [ "$GITHUB_REF_NAME" = rick/workshop-repair-12605 ]; then BASE_CODE=12604; fi
+          BASE_CODE=12604
           python3 tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" --baseline-code "$BASE_CODE" | tee "$GITHUB_STEP_SUMMARY"
       - name: Encrypt the candidate APK for private delivery
         run: |
@@ -75,7 +67,7 @@ jobs:
           (cd "$dir" && sha256sum rick.apk) > "$out/SHA256SUMS.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'rick/workshop-repair-12605' && 'rick-12605-encrypted-candidate' || github.ref_name == 'rick/mobile-speed-12604' && 'rick-12604-encrypted-candidate' || github.ref_name == 'rick/chat-workflows-12603' && 'rick-12603-encrypted-candidate' || 'rick-12602-encrypted-candidate' }}
+          name: rick-12606-encrypted-candidate
           path: ${{ runner.temp }}/rick-encrypted/
           compression-level: 0
           retention-days: 3
@@ -109,6 +101,5 @@ jobs:
             sleep 3
           done
           test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
-          BASE_CODE=12601
-          if [ "$GITHUB_REF_NAME" = rick/workshop-repair-12605 ]; then BASE_CODE=12604; fi
+          BASE_CODE=12604
           python3 tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" --baseline-code "$BASE_CODE" --emulator emulator-5554 | tee -a "$GITHUB_STEP_SUMMARY"
