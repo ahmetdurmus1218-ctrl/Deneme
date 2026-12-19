@@ -11,14 +11,14 @@ data class Budget(
     val thinking: Boolean,
     /** Ask the model to review its own answer once before finalizing. */
     val selfCheck: Boolean,
-    /** "naber", "nasılsın": a greeting gets no thinking, no inner council and short instructions on every level (D138). */
+    /** "naber", "nasılsın": a greeting gets no thinking, no inner council and short instructions on every level (D137). */
     val smallTalk: Boolean = false,
 )
 
 /**
  * A greeting or a few words of small talk ("naber", "selam Rick, nasılsın?", "iyi geceler"): every word is
  * one of these and at least one is a greeting. Anything else in the sentence ("selam, bana kod yaz") makes it
- * an ordinary question. The user (D138): a 12B "naber" on "Yüksek" thought for minutes and said nothing.
+ * an ordinary question. The user (D137): a 12B "naber" on "Yüksek" thought for minutes and said nothing.
  */
 object SmallTalk {
     const val MAX_WORDS = 8

@@ -361,7 +361,7 @@ class Assistant(
             try {
                 deliberate(turn, userText)
             } catch (e: io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled) {
-                // The model did not even load in time: the answer would wait for the same load (D138).
+                // The model did not even load in time: the answer would wait for the same load (D137).
                 emit(stalledReply(e, emptyList()))
                 return@flow
             }
@@ -566,7 +566,7 @@ class Assistant(
             status = SpeedOutcome.INTERRUPTED
             throw e
         } catch (e: io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled) {
-            // No answer in time (D138): say so honestly, keeping what was already said.
+            // No answer in time (D137): say so honestly, keeping what was already said.
             status = SpeedOutcome.TIMED_OUT
             emit(stalledReply(e, emittedScenes.toList()))
         } finally {
@@ -756,7 +756,7 @@ class Assistant(
         }
     }
 
-    /** The honest ending when the model gave no answer in time (D138); [shown]: scenes already on screen. */
+    /** The honest ending when the model gave no answer in time (D137); [shown]: scenes already on screen. */
     private fun stalledReply(e: io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled, shown: List<VerifiedScene>): AssistantEvent.Completed {
         val title = if (e.stage == io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled.Stage.LOAD) "Model açılamadı" else "Model yanıt vermedi"
         val scene = VerifiedScene(Sahne(AnswerClock.say(e), Gorsel(GorselTip.BASLIK, baslik = title)))

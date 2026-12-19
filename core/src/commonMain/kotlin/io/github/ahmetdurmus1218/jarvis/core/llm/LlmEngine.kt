@@ -38,7 +38,7 @@ interface LlmEngine {
     /** What the engine does before it can answer, in the user's words ([LOADING], "Talimatlarımı okuyorum…"); null: ready. */
     fun preparing(): String? = null
 
-    /** The model itself is being loaded into memory (not yet reading): this time does not count against the first word (D138). */
+    /** The model itself is being loaded into memory (not yet reading): this time does not count against the first word (D137). */
     fun loadingModel(): Boolean = preparing() == LOADING
 
     /**

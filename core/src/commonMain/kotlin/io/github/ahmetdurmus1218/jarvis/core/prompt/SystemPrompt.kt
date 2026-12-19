@@ -62,7 +62,7 @@ ${tools.describe()}
     ): String = buildString {
         appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
-        // A greeting (D138): only what it needs is read before the first word. The fixed instructions above the
+        // A greeting (D137): only what it needs is read before the first word. The fixed instructions above the
         // mark stay exactly the same, so what the brain already read of them is kept.
         if (budget.smallTalk && !knowledge) {
             appendLine(SMALL_TALK_RULE)

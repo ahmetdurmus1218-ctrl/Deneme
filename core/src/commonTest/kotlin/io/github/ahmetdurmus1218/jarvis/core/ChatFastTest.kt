@@ -29,7 +29,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** D138: a greeting is answered without thinking, and no answer waits in silence for ever. */
+/** D137: a greeting is answered without thinking, and no answer waits in silence for ever. */
 class ChatFastTest {
     private val now = NowProvider { Now(2026, 12, 19, 17, 20, 6, "Europe/Istanbul", 0L) }
     private val answer = "{\"sahneler\":[{\"ses\":\"İyiyim, sen nasılsın?\"}]}"

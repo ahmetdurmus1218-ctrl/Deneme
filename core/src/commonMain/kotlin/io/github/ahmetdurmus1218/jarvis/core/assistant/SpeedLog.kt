@@ -26,7 +26,7 @@ enum class SpeedOutcome(val label: String) {
     COMPLETE("tamamlandı"),
     INTERRUPTED("kesildi"),
     FAILED("hata"),
-    /** The model gave no answer within its time limit (D138). */
+    /** The model gave no answer within its time limit (D137). */
     TIMED_OUT("süre doldu"),
 }
 

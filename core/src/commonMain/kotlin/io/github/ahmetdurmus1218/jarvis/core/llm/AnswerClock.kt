@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
-/** The brain gave no sign of life in time (D138); [stage] says where it stopped, [limitMs] how long Rick waited. */
+/** The brain gave no sign of life in time (D137); [stage] says where it stopped, [limitMs] how long Rick waited. */
 class AnswerStalled(val stage: Stage, val limitMs: Long) : Exception("model ${stage.name.lowercase()} ${limitMs / 1000} sn") {
     enum class Stage {
         /** Loading the model into memory took longer than [AnswerClock.LOAD_MS]. */
@@ -25,7 +25,7 @@ class AnswerStalled(val stage: Stage, val limitMs: Long) : Exception("model ${st
 }
 
 /**
- * Watches one answer so Rick never waits in silence for ever (D138, the user: a 12B "naber" waited minutes
+ * Watches one answer so Rick never waits in silence for ever (D137, the user: a 12B "naber" waited minutes
  * with no answer). Three limits: loading the model may take [LOAD_MS] (12B alone took ~32 s on the user's
  * phone); after it is loaded the first word must come within [FIRST_MS], and once it writes, no pause may
  * be longer than [GAP_MS]. The load time does not count against the first word.
