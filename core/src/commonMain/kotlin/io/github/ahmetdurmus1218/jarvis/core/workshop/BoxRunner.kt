@@ -19,6 +19,9 @@ interface BoxHost {
      */
     suspend fun open(html: String, csp: String, onMessage: (String) -> Unit)
 
+    /** Platforms may also pull this run's pending reports when the native bridge drops an event. */
+    suspend fun openForChecks(html: String, csp: String, token: String, onMessage: (String) -> Unit) = open(html, csp, onMessage)
+
     /** Throws the view away: this also ends a program stuck in an endless loop. */
     suspend fun close()
 }
@@ -43,7 +46,7 @@ class BoxRunner(
         val pageReady = CompletableDeferred<Unit>()
         val checksStarted = CompletableDeferred<Unit>()
         try {
-            host.open(WorkshopBox.page(project, WorkshopBox.Mode.CHECK, nonce), WorkshopBox.csp(project.language)) { text ->
+            host.openForChecks(WorkshopBox.page(project, WorkshopBox.Mode.CHECK, nonce), WorkshopBox.csp(project.language), nonce) { text ->
                 when (val m = WorkshopBox.parse(text, nonce)) {
                     is WorkshopBox.Message.Report, is WorkshopBox.Message.Unavailable -> result.complete(m)
                     WorkshopBox.Message.Ready -> pageReady.complete(Unit)

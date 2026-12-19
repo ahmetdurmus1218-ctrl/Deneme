@@ -35,6 +35,8 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 class DesktopBox(private val server: BoxServer, private val supported: Boolean, private val apps: WindowsAppExporter? = null) : WorkshopBoxPlatform {
     override val host: BoxHost = Host()
+    @Volatile internal var checkDiagnostic: String = "not opened"
+        private set
 
     override val exportLabel: String? get() = apps?.let { "🪟 Windows uygulaması yap" }
 
@@ -49,19 +51,25 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
 
         override fun pythonInstalled(): Boolean = BoxServer::class.java.getResource("/workshop/pyodide/pyodide.asm.wasm") != null
 
-        override suspend fun open(html: String, csp: String, onMessage: (String) -> Unit) {
+        override suspend fun open(html: String, csp: String, onMessage: (String) -> Unit) =
+            openCheck(html, csp, null, onMessage)
+
+        override suspend fun openForChecks(html: String, csp: String, token: String, onMessage: (String) -> Unit) =
+            openCheck(html, csp, token, onMessage)
+
+        private suspend fun openCheck(html: String, csp: String, token: String?, onMessage: (String) -> Unit) {
             if (!supported) throw BoxUnavailable("Bu bilgisayarda WebView2 yok (Windows 10/11 güncellemeleriyle gelir)")
             close()
+            checkDiagnostic = "creating window"
             val pageId = "c" + BoxRunner.newNonce().take(12)
             val url = server.put(pageId, html, csp)
             id = pageId
             withContext(Dispatchers.Swing) {
-                val v = runCatching { create(onMessage) }.getOrElse { server.remove(pageId); throw BoxUnavailable("WebView açılamadı: ${it.message}") }
+                val v = runCatching { create { reply -> onMessage(reply) } }.getOrElse { server.remove(pageId); throw BoxUnavailable("WebView açılamadı: ${it.message}") }
                 view = v
                 val w = JWindow()
                 window = w
                 w.focusableWindowState = false
-                w.isAutoRequestFocus = false
                 val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.bounds
                 val width = minOf(680, (bounds.width - 40).coerceAtLeast(240))
                 val height = minOf(560, (bounds.height - 80).coerceAtLeast(200))
@@ -73,18 +81,24 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
                 w.setLocation(bounds.x + 15, bounds.y + 15)
                 w.isVisible = true
                 v.setUrl(url)
-                // The page already buffers its messages when the native binding is not ready.
-                // Drain only that queue; the shared runner still verifies the run nonce.
+                // Pull the same messages through the native evaluator as well as through push.
+                // The one-run token and the runner's nonce check still protect the result.
+                val tokenJs = JsonPrimitive(token ?: "").toString()
+                val pageJs = JsonPrimitive(url).toString()
+                val js = "return [location.href === $pageJs, document.readyState, typeof window.rickPost, typeof window.__rickDrain, typeof window.__rickDrain === 'function' ? window.__rickDrain($tokenJs) : []];"
                 var inFlight = false
                 deliveryPoll = Timer(250) {
                     if (!inFlight && view === v) {
                         inFlight = true
-                        v.evalAsync("return typeof window.__rickSent === 'function' ? window.__rickSent() : [];")
+                        v.evalAsync(js)
                             .whenComplete { data, error ->
                                 javax.swing.SwingUtilities.invokeLater {
                                     inFlight = false
-                                    if (view === v && error == null) {
-                                        val messages = runCatching { Json.parseToJsonElement(data) as? JsonArray }.getOrNull()
+                                    if (view === v) {
+                                        val state = if (error == null && data != null) runCatching { Json.parseToJsonElement(data) as? JsonArray }.getOrNull() else null
+                                        val messages = state?.getOrNull(4) as? JsonArray
+                                        checkDiagnostic = if (state != null) "page=${state.getOrNull(0)}; dom=${state.getOrNull(1)}; push=${state.getOrNull(2)}; pull=${state.getOrNull(3)}; reports=${messages?.size ?: 0}"
+                                            else "native eval: ${error?.cause?.javaClass?.simpleName ?: error?.javaClass?.simpleName ?: "no result"}"
                                         messages?.forEach { element ->
                                             val msg = (element as? JsonPrimitive)?.content
                                             if (msg != null && msg.length <= MAX_MESSAGE) onMessage(msg)

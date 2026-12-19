@@ -16,13 +16,14 @@ class WindowsWorkshopSnakeProbeTest {
         if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return
         runBlocking {
             BoxServer(preferredPort = 0).use { server ->
-                val runner = BoxRunner(DesktopBox(server, supported = true).host, webTimeoutMs = 30_000L)
+                val desktop = DesktopBox(server, supported = true)
+                val runner = BoxRunner(desktop.host, webTimeoutMs = 30_000L)
                 val smoke = WorkshopProject("probe", "Probe", "Probe", CodeLanguage.WEB, listOf(
                     CodeFile("index.html", "<!doctype html><html><body><p id='probe'>ready</p></body></html>"),
                     CodeFile("tests.js", "test('page started',()=>expect(text('#probe')).toBe('ready'));"),
                 ))
                 val first = withTimeout(45_000L) { runner.run(smoke) }
-                assertTrue(first.ok, "WebView smoke/bridge: " + first.problems().joinToString("; "))
+                assertTrue(first.ok, "WebView smoke/bridge (${desktop.checkDiagnostic}): " + first.problems().joinToString("; "))
                 assertEquals(1, first.tests.size)
                 val snake = smoke.copy(id = "snake", title = "Yılan", files = listOf(
                     CodeFile("index.html", """<!doctype html><html><body><button id="start">Başla</button><p id="score">0</p><p id="status">Bekliyor</p><script src="app.js"></script></body></html>"""),
@@ -55,7 +56,7 @@ class WindowsWorkshopSnakeProbeTest {
                     """.trimIndent()),
                 ))
                 val result = withTimeout(45_000L) { runner.run(snake) }
-                assertTrue(result.ok, "Snake in WebView: " + result.problems().joinToString("; "))
+                assertTrue(result.ok, "Snake in WebView (${desktop.checkDiagnostic}): " + result.problems().joinToString("; "))
                 assertEquals(4, result.tests.size)
             }
         }

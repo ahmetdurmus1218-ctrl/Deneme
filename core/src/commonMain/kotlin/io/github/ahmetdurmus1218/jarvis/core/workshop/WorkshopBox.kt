@@ -235,11 +235,19 @@ var me=document.currentScript; if(me&&me.parentNode) me.parentNode.removeChild(m
   try{ Object.defineProperty(window,n,{value:undefined,configurable:false,writable:false}); }catch(e){} });
 try{ ["contentWindow","contentDocument"].forEach(function(p){ Object.defineProperty(HTMLIFrameElement.prototype,p,{get:function(){ return null; },configurable:false}); }); }catch(e){}
 try{ HTMLIFrameElement.prototype.getSVGDocument=function(){ return null; }; }catch(e){}
-var A=window.RickWorkshop, B=window.rickPost, sent=[];
+var A=window.RickWorkshop, B=window.rickPost, sent=[], pending=[];
 function post(o){ o.nonce=NONCE; var s=JSON.stringify(o);
   var a=A||window.RickWorkshop, b=B||window.rickPost;
-  try{ if(a&&a.post) a.post(s); else if(typeof b==="function") b(s); else sent.push(s); }catch(e){} }
+  if(MODE==="check" && pending.length<64) pending.push(s);
+  try {
+    if(a&&a.post) a.post(s);
+    else if(typeof b==="function") b(s);
+    else if(sent.length<64) sent.push(s);
+  } catch(e){ if(sent.length<64 && !a && typeof b!=="function") sent.push(s); }
+}
 Object.defineProperty(window,"__rickSent",{value:function(){ return sent.splice(0); }});
+// The platform gets the fresh run token out of band; generated files cannot pull a live run's results.
+Object.defineProperty(window,"__rickDrain",{value:function(token){ return token===NONCE ? pending.splice(0) : []; }});
 // Storage: a check gets an empty one of its own (tests never touch the user's data); a program in use
 // gets its own corner of the real one (programs do not see each other's data).
 (function(){
