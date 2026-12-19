@@ -70,10 +70,35 @@ const expectations = {
     eq(r.tests.length, 1, 'only one test'); eq(r.tests[0].name, 'Başlangıç durumu', 'name');
     ok(r.tests[0].passed, 'alone on a fresh page it passes ' + JSON.stringify(r.tests[0]));
   },
+  'web-inactive-game': m => {
+    const r = report(m);
+    eq(r.tests.length, 1, 'one negative fixture');
+    ok(!r.tests[0].passed && !r.tests[0].incompatible && r.tests[0].message.includes('0 > 0'), 'unchanged score really fails ' + JSON.stringify(r.tests[0]));
+  },
+  'web-notes-form': m => {
+    const r = report(m);
+    eq(r.tests.length, 2, 'two form tests');
+    ok(r.tests.every(t => t.passed) && !r.errors.length && !r.blocked.length, 'actual form/notepad behavior ' + JSON.stringify(r));
+  },
+  'web-bad-contract': m => {
+    const r = report(m);
+    eq(r.tests.length, 9, 'nine fixtures');
+    eq(r.tests.filter(t => !t.passed && t.incompatible).length, 8, 'bad contracts are inconclusive ' + JSON.stringify(r.tests));
+    ok(r.tests[0].message.includes('NaN') && !r.tests[0].message.includes('null'), 'incorrect NaN diagnostic: ' + r.tests[0].message);
+    ok(r.tests[1].message.includes('null') && r.tests[2].message.includes('undefined') && r.tests[4].message.includes('Infinity'), 'distinct number diagnostics');
+    ok(r.tests[5].message.includes('toBeAnUnlistedMatcher'), 'names the unknown helper');
+    ok(r.tests[8].passed && !r.errors.length && !r.testIssues.length, 'valid counter still passes');
+  },
+  'web-test-syntax': m => {
+    const r = report(m);
+    eq(r.tests.length, 0, 'no test registered after its syntax error');
+    eq(r.errors.length, 0, 'syntax error belongs to tests, not the app');
+    ok(r.testIssues.some(e => e.startsWith('tests.js:')), 'test source shown ' + JSON.stringify(r.testIssues));
+  },
   'web-own-expect': m => {
     const r = report(m);
     eq(r.tests.length, 0, 'no Rick tests');
-    ok(r.errors.some(e => /expect/.test(e)), 'own expect is refused: ' + JSON.stringify(r.errors));
+    ok([...r.testIssues, ...r.errors].some(e => /expect/.test(e)), 'own expect is refused: ' + JSON.stringify(r));
   },
   'web-use': m => { ok(m.some(x => x.type === 'ready'), 'ready'); ok(!m.some(x => x.type === 'report'), 'no report in use mode'); },
   'py-pass': m => {

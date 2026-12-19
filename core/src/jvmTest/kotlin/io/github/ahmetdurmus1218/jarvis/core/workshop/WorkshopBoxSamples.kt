@@ -46,7 +46,7 @@ class WorkshopBoxSamples {
     private val gameTests = """
         test('Oyun başlar', () => { click('#basla'); expect(text('#durum')).toBe('Oyun devam ediyor...'); });
         test('Başlangıç durumu', () => { expect(text('#durum')).toBe('Başlamak için butona basın.'); expect(text('#skor')).toBe('0'); });
-        test('Skor saatle artar', () => { click('#basla'); advance(1000); expect(Number(text('#skor'))).toBeGreaterThanOrEqual(10); expect(Number(text('#skor'))).not.toBeLessThan(10); });
+        test('Skor saatle artar', () => { const once = Number(text('#skor')); click('#basla'); advance(1000); expect(Number(text('#skor'))).toBeFinite(); expect(Number(text('#skor'))).toBeGreaterThan(once); expect(Number(text('#skor')) - once).toBe(10); });
         test('Beklerken saat ilerler', async () => { click('#basla'); const once = Number(text('#skor')); await new Promise(r => setTimeout(r, 300)); expect(Number(text('#skor'))).toBeGreaterThan(once); });
     """.trimIndent()
 
@@ -83,6 +83,65 @@ class WorkshopBoxSamples {
                 "tests.js" to "test('a', () => {});",
             ), WorkshopBox.Mode.CHECK),
             Triple("web-game", web("index.html" to gameHtml, "app.js" to gameJs, "tests.js" to gameTests), WorkshopBox.Mode.CHECK),
+            Triple("web-inactive-game", web(
+                "index.html" to gameHtml, "app.js" to "document.getElementById('basla').onclick = () => {};",
+                "tests.js" to """
+                    test('Skor gerçekten artar', () => {
+                        const before = Number(text('#skor')); click('#basla'); advance(1000);
+                        const after = Number(text('#skor'));
+                        expect(before).toBeFinite(); expect(after).toBeFinite(); expect(after).toBeGreaterThan(before);
+                    });
+                """.trimIndent(),
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-notes-form", web(
+                "index.html" to """
+                    <!doctype html><html><head><title>Notlar</title></head><body>
+                    <form id="f"><input id="entry"><button id="add">Ekle</button></form><ul id="notes"></ul>
+                    <script src="app.js"></script></body></html>
+                """.trimIndent(),
+                "app.js" to """
+                    document.querySelector('#f').addEventListener('submit', e => {
+                      e.preventDefault();
+                      const input = document.querySelector('#entry');
+                      if (!input.value.trim()) { input.classList.add('invalid'); return; }
+                      input.classList.remove('invalid');
+                      const li = document.createElement('li');
+                      li.className = 'note saved';
+                      li.textContent = input.value;
+                      document.querySelector('#notes').appendChild(li); input.value = '';
+                    });
+                """.trimIndent(),
+                "tests.js" to """
+                    test('Boş form kayıt yapmaz', () => {
+                      click('#add'); expect(${'$'}('#entry')).toHaveClass('invalid');
+                      expect(document.querySelectorAll('#notes li')).toHaveLength(0);
+                    });
+                    test('Not eklenir ve form temizlenir', () => {
+                      type('#entry', 'Alışveriş'); click('#add'); expect(val('#entry')).toBe('');
+                      expect(document.querySelectorAll('#notes li')).toHaveLength(1);
+                      expect(${'$'}('#notes li')).toHaveClass('note saved'); expect(text('#notes li')).toBe('Alışveriş');
+                      expect(${'$'}('#entry')).not.toHaveClass('invalid');
+                    });
+                """.trimIndent(),
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-bad-contract", web(
+                "index.html" to counterHtml, "app.js" to counterJs,
+                "tests.js" to """
+                    test('NaN', () => expect(Number('Skor: ?')).toBeGreaterThanOrEqual(0));
+                    test('null', () => expect(null).toBeGreaterThanOrEqual(0));
+                    test('tanımsız', () => expect(undefined).not.toBeLessThan(1));
+                    test('sayı dizesi', () => expect('10').toBeGreaterThan(9));
+                    test('sonsuz', () => expect(Infinity).toBeCloseTo(0));
+                    test('desteklenmeyen', async () => { await wait(5); expect(1).toBeAnUnlistedMatcher(); });
+                    test('geçersiz fonksiyon', expect(1).toBe(1));
+                    test('atılmayan hata', () => expect(undefined).toThrow());
+                    test('geçerli', () => { click('#up'); expect(Number(text('#n'))).toBe(1); });
+                """.trimIndent(),
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-test-syntax", web(
+                "index.html" to counterHtml, "app.js" to counterJs,
+                "tests.js" to "test('Yarım', () => {",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-own-expect", web(
                 "index.html" to counterHtml, "app.js" to counterJs,
                 "tests.js" to """

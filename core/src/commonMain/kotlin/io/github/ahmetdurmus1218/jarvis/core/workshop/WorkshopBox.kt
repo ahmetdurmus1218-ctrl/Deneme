@@ -203,12 +203,14 @@ pre{margin:0;padding:14px 16px;white-space:pre-wrap;word-break:break-word}
             "report" -> Message.Report(
                 RunReport(
                     errors = o.list("errors").take(MAX_ITEMS).map { it.take(MAX_LINE) },
+                    testIssues = o.list("testIssues").take(MAX_ITEMS).map { it.take(MAX_LINE) },
                     tests = (o["tests"] as? JsonArray).orEmpty().take(MAX_TESTS).mapNotNull { t ->
                         val to = t as? JsonObject ?: return@mapNotNull null
                         TestResult(
                             to.str("name").orEmpty().take(200).ifBlank { "Adsız test" },
                             (to["passed"] as? JsonPrimitive)?.booleanOrNull == true,
                             to.str("message").orEmpty().take(MAX_LINE),
+                            incompatible = to["incompatible"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == true,
                         )
                     },
                     output = o.str("output").orEmpty().takeLast(MAX_OUTPUT),
@@ -309,9 +311,10 @@ Object.defineProperty(window,"__rickDrain",{value:function(token){ return token=
   try{ Object.defineProperty(window,"sessionStorage",{value:make(null,""),configurable:false}); }catch(e){}
 })();
 var RICK_LINES=[];
-var errors=[], logs=[], blocked=[], outLen=0, tests=[];
-function str(v){ if(typeof v==="string") return v; try{ var j=JSON.stringify(v); return j===undefined?String(v):j; }catch(e){ return String(v); } }
+var errors=[], testIssues=[], logs=[], blocked=[], outLen=0, tests=[];
+function str(v){ if(typeof v==="string"||typeof v==="number") return String(v); try{ var j=JSON.stringify(v); return j===undefined?String(v):j; }catch(e){ return String(v); } }
 function addErr(m){ m=String(m).slice(0,800); if(errors.indexOf(m)<0&&errors.length<30){ errors.push(m); if(MODE==="use") post({type:"error",message:m}); } }
+function addTestIssue(m){ m=String(m).slice(0,800); if(testIssues.indexOf(m)<0&&testIssues.length<30) testIssues.push(m); }
 function log(s){ if(outLen>8000) return; s=String(s); outLen+=s.length+1; logs.push(s); }
 window.addEventListener("error",function(e){
   var t=e.target;
@@ -321,6 +324,7 @@ window.addEventListener("error",function(e){
   if(line){
     var item=RICK_LINES.find(function(r){ return line>=r[1]&&line<=r[2]; });
     m=(item?item[0]+":"+(line-item[1]+1):"run.html:"+line)+(col?":"+col:"")+": "+m;
+    if(MODE==="check"&&item&&item[0]==="tests.js"){ addTestIssue(m); return; }
   }
   addErr(m);
 },true);
@@ -344,28 +348,43 @@ window.confirm=function(m){ log("confirm: "+str(m)); return true; };
 window.prompt=function(m,d){ log("prompt: "+str(m)); return d===undefined?"":String(d); };
 function fail(m){ var e=new Error(m); e.rick=true; throw e; }
 function show(v){ return str(v); }
+var contractErrors=new WeakSet();
+function incompatible(m){ var e=new Error(m); contractErrors.add(e); throw e; }
+function isIncompatible(e){ return !!e&&(typeof e==="object"||typeof e==="function")&&contractErrors.has(e); }
+function finitePair(a,b){ if(!Number.isFinite(a)||!Number.isFinite(b)) incompatible("Sayı karşılaştırması iki sonlu sayı ister; gelen "+show(a)+" ("+typeof a+"), beklenen "+show(b)+" ("+typeof b+")."); }
 function check(a,neg){
   function t(ok,m){ if(ok===!!neg) fail((neg?"değil bekleniyordu: ":"")+m); }
   var x={
     toBe:function(b){ t(Object.is(a,b),"beklenen "+show(b)+", gelen "+show(a)); },
-    toEqual:function(b){ t(show(a)===show(b),"beklenen "+show(b)+", gelen "+show(a)); },
+    toEqual:function(b){ t(Object.is(a,b)||(a!=null&&b!=null&&typeof a==="object"&&typeof b==="object"&&show(a)===show(b)),"beklenen "+show(b)+", gelen "+show(a)); },
     toBeTruthy:function(){ t(!!a,"doğru değer bekleniyordu, gelen "+show(a)); },
     toBeFalsy:function(){ t(!a,"yanlış değer bekleniyordu, gelen "+show(a)); },
     toBeDefined:function(){ t(a!==undefined,"tanımlı değil"); },
     toBeUndefined:function(){ t(a===undefined,"tanımsız bekleniyordu, gelen "+show(a)); },
     toBeNull:function(){ t(a===null,"null bekleniyordu, gelen "+show(a)); },
     toContain:function(b){ t(a!=null&&a.indexOf(b)>=0,show(a)+" içinde "+show(b)+" yok"); },
+    toHaveClass:function(n){
+      if(typeof n!=="string"||!n.trim()) incompatible("toHaveClass boş olmayan sınıf adı ister; örnek: expect($('#oyun')).toHaveClass('hazir').");
+      if(a==null) fail("Sınıf kontrolünde öğe bulunamadı");
+      if(!a.classList||typeof a.classList.contains!=="function") incompatible("toHaveClass bir HTML öğesi ister; öğeyi seçmek için Rick’in $() aracı kullanılabilir.");
+      t(n.trim().split(/\s+/).every(function(word){return a.classList.contains(word);}),"öğede sınıf bulunamadı: "+show(n));
+    },
+    toBeFinite:function(){ t(Number.isFinite(a),"sonlu sayı bekleniyordu, gelen "+show(a)+" ("+typeof a+")"); },
     toHaveLength:function(n){ t(a!=null&&a.length===n,"uzunluk "+n+" bekleniyordu, gelen "+(a&&a.length)); },
-    toBeGreaterThan:function(n){ t(a>n,show(a)+" > "+n+" değil"); },
-    toBeGreaterThanOrEqual:function(n){ t(a>=n,show(a)+" >= "+n+" değil"); },
-    toBeLessThan:function(n){ t(a<n,show(a)+" < "+n+" değil"); },
-    toBeLessThanOrEqual:function(n){ t(a<=n,show(a)+" <= "+n+" değil"); },
-    toBeCloseTo:function(n,d){ var p=Math.pow(10,-(d===undefined?2:d))/2; t(Math.abs(a-n)<p,show(a)+" ≈ "+n+" değil"); },
+    toBeGreaterThan:function(n){ finitePair(a,n); t(a>n,show(a)+" > "+n+" değil"); },
+    toBeGreaterThanOrEqual:function(n){ finitePair(a,n); t(a>=n,show(a)+" >= "+n+" değil"); },
+    toBeLessThan:function(n){ finitePair(a,n); t(a<n,show(a)+" < "+n+" değil"); },
+    toBeLessThanOrEqual:function(n){ finitePair(a,n); t(a<=n,show(a)+" <= "+n+" değil"); },
+    toBeCloseTo:function(n,d){ finitePair(a,n); if(d!==undefined&&(!Number.isInteger(d)||d<0||d>15)) incompatible("toBeCloseTo hassasiyeti 0 ile 15 arasında bir tamsayı olmalı."); var p=Math.pow(10,-(d===undefined?2:d))/2; t(Math.abs(a-n)<p,show(a)+" ≈ "+n+" değil"); },
     toMatch:function(r){ t(new RegExp(r).test(String(a)),show(a)+" "+r+" ile eşleşmiyor"); },
-    toThrow:function(){ var th=false; try{ a(); }catch(e){ th=true; } t(th,"hata fırlatmadı"); }
+    toThrow:function(){ if(typeof a!=="function") incompatible("toThrow bir fonksiyon ister: expect(() => islem()).toThrow()."); var th=false; try{ a(); }catch(e){ th=true; } t(th,"hata fırlatmadı"); }
   };
   if(!neg) x.not=check(a,true);
-  return x;
+  return new Proxy(x,{get:function(o,k){
+    if(k in o) return o[k];
+    if(typeof k!=="string"||k==="then") return undefined;
+    return function(){ incompatible("Rick bu test aracını desteklemiyor: "+k+". Listelenen expect() araçlarından biriyle aynı davranışı kontrol edin."); };
+  }});
 }
 function el(s){ var e=typeof s==="string"?document.querySelector(s):s; if(!e) fail("Öğe bulunamadı: "+s); return e; }
 // In a check, the test tools cannot be replaced by the program: a home-made expect() would hide Rick's
@@ -375,9 +394,13 @@ function def(n,f){
   if(MODE==="check"&&LOCKED.indexOf(n)>=0){ try{ Object.defineProperty(window,n,{value:f,writable:false,configurable:false,enumerable:true}); return; }catch(e){} }
   window[n]=f;
 }
-def("test",function(n,f){ tests.push({name:String(n),fn:f}); });
-def("it",function(n,f){ tests.push({name:String(n),fn:f}); });
-def("describe",function(n,f){ try{ f(); }catch(e){ addErr("describe("+n+"): "+(e&&e.message)); } });
+function register(n,f){
+  if(typeof n!=="string"||!n.trim()){ addTestIssue("test(ad, fonksiyon) boş olmayan bir ad ister."); return; }
+  tests.push({name:n,fn:f});
+}
+def("test",register);
+def("it",register);
+def("describe",function(n,f){ try{ if(typeof f!=="function") incompatible("describe(ad, fonksiyon) bir fonksiyon ister."); f(); }catch(e){ addTestIssue("describe("+n+"): "+msg(e)); } });
 def("expect",function(a){ return check(a,false); });
 def("assert",function(c,m){ if(!c) fail(m||"assert tutmadı"); });
 def("$",function(s){ return document.querySelector(s); });
@@ -399,20 +422,20 @@ function run(){
   post({type:"check_started"});
   var res=[], i=0, t0=realNow();
   if(ONLY>=0){ var pick=tests[ONLY]; tests=pick?[pick]:[]; }
-  function done(){ post({type:"report",errors:errors,tests:res,output:logs.join("\n").slice(-4000),blocked:blocked}); }
+  function done(){ post({type:"report",errors:errors,testIssues:testIssues,tests:res,output:logs.join("\n").slice(-4000),blocked:blocked}); }
   function next(){
     if(i>=tests.length) return done();
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
     var t=tests[i++], fin=false, tm, pump;
-    function end(ok,m){ if(fin) return; fin=true; RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||""}); RT(next,0); }
+    function end(ok,m,c){ if(fin) return; fin=true; RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); RT(next,0); }
     tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);
-    try{ var r=typeof t.fn==="function"?t.fn():undefined;
+    try{ if(typeof t.fn!=="function") incompatible("test(ad, fonksiyon) bir fonksiyon ister; örnek: test('Başlar', () => { ... })."); var r=t.fn();
       if(r&&typeof r.then==="function"){
         // A test awaiting the program's own timers: its clock runs on (faster than real time) until the test ends.
         if(CLOCK){ (function tick(){ if(fin) return; if(!vdepth) advance(25); pump=RT(tick,5); })(); }
-        r.then(function(){ end(true); },function(e){ end(false,msg(e)); });
+        r.then(function(){ end(true); },function(e){ end(false,msg(e),isIncompatible(e)); });
       } else end(true); }
-    catch(e){ end(false,msg(e)); }
+    catch(e){ end(false,msg(e),isIncompatible(e)); }
   }
   next();
 }

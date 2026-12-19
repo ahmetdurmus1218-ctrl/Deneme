@@ -38,7 +38,13 @@ enum class CodeLanguage(val label: String) {
 data class CodeFile(val path: String, val text: String)
 
 @Serializable
-data class TestResult(val name: String, val passed: Boolean, val message: String = "")
+data class TestResult(
+    val name: String,
+    val passed: Boolean,
+    val message: String = "",
+    /** The test did not make a valid observation (e.g. a matcher or operand was unsupported). */
+    val incompatible: Boolean = false,
+)
 
 /** What one run in the closed box showed. */
 @Serializable
@@ -54,25 +60,38 @@ data class RunReport(
     /** What the box stopped while the program ran (an outside address, with the rule that stopped it). */
     val blocked: List<String> = emptyList(),
     val testEnvironmentError: String? = null,
+    /** Failures confined to loading or registering tests, not errors reported by the app. */
+    val testIssues: List<String> = emptyList(),
 ) {
-    val passed: Int get() = tests.count { it.passed }
-    val failed: Int get() = tests.count { !it.passed }
+    val passed: Int get() = tests.count { it.passed && !it.incompatible }
+    val failed: Int get() = tests.size - passed
+    val inconclusive: Int get() = testIssues.size + tests.count { it.incompatible }
+
+    /** Prefer a test-file-only repair unless there is independent evidence of an app or sandbox problem. */
+    fun repairTestsFirst(testFile: String): Boolean =
+        errors.isEmpty() && blocked.isEmpty() && !timedOut && testEnvironmentError == null &&
+            checks.all { it.startsWith("$testFile: ") || it.startsWith(CodeSafety.NO_TESTS) } &&
+            (inconclusive > 0 || tests.isEmpty() || checks.isNotEmpty())
 
     /** Everything is fine: no error, no failed check, and at least one test, all passed. */
-    val ok: Boolean get() = errors.isEmpty() && checks.isEmpty() && blocked.isEmpty() && !timedOut && testEnvironmentError == null && tests.isNotEmpty() && failed == 0
+    val ok: Boolean get() = errors.isEmpty() && checks.isEmpty() && blocked.isEmpty() && !timedOut && testEnvironmentError == null && inconclusive == 0 && tests.isNotEmpty() && failed == 0
 
     /** The program tried to reach outside the box: it is never opened for the user (D90). */
     val leaves: Boolean get() = CodeSafety.leaves(checks) || blocked.any { "http:" in it || "https:" in it || "ws:" in it || "wss:" in it }
 
     /** Lower is better: used to keep the best version when the rounds run out. */
-    val badness: Int get() = checks.size * 3 + blocked.size * 3 + errors.size * 2 + failed + (if (timedOut) 3 else 0) + (if (tests.isEmpty()) 2 else 0)
+    val badness: Int get() = checks.size * 3 + blocked.size * 3 + errors.size * 2 + failed + inconclusive * 2 + (if (timedOut) 3 else 0) + (if (tests.isEmpty()) 2 else 0)
 
     /** The problems in words, for the fix prompt and the screen. */
     fun problems(): List<String> = buildList {
         checks.forEach { add("Kontrol: $it") }
         errors.forEach { add("Hata: $it") }
         blocked.forEach { add("Kapalı kutu engelledi: $it (internete ya da dışarıdaki bir dosyaya erişmeye çalıştı)") }
-        tests.filter { !it.passed }.forEach { add("Test kaldı: ${it.name}" + if (it.message.isNotBlank()) " — ${it.message}" else "") }
+        testIssues.forEach { add("Test doğrulanamadı: $it") }
+        tests.filter { !it.passed || it.incompatible }.forEach {
+            add((if (it.incompatible) "Test doğrulanamadı: " else "Test kaldı: ") + it.name +
+                if (it.message.isNotBlank()) " — ${it.message}" else "")
+        }
         if (testEnvironmentError != null) add(testEnvironmentError)
         else if (timedOut) add("Test sonucu süre içinde gelmedi")
         if (!timedOut && testEnvironmentError == null && tests.isEmpty() && checks.none { it.startsWith(CodeSafety.NO_TESTS) }) add("Hiç test çalışmadı")
@@ -81,6 +100,7 @@ data class RunReport(
     /** One short line for the screen: "12/12 test geçti" or what went wrong. */
     fun summary(): String = when {
         testEnvironmentError != null -> testEnvironmentError
+        inconclusive > 0 -> "$inconclusive test sorunu nedeniyle sonuç doğrulanamadı"
         ok -> "$passed/${tests.size} test geçti"
         tests.isNotEmpty() -> "$passed/${tests.size} test geçti" + (if (errors.isNotEmpty()) ", ${errors.size} hata" else "")
         errors.isNotEmpty() -> "${errors.size} hata"

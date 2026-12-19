@@ -30,9 +30,10 @@ object WorkshopPrompts {
           your own test runner, your own expect() or console "✓/❌" checks (they are not counted as tests).
           test(name, fn)            fn may be async; throw or fail an expect to fail the test
           expect(v).toBe(x) .toEqual(x) .toBeTruthy() .toBeFalsy() .toBeDefined() .toBeUndefined() .toBeNull()
-                   .toContain(x) .toHaveLength(n) .toMatch(regex) .toThrow() .toBeCloseTo(n)
+                   .toContain(x) .toHaveLength(n) .toHaveClass(name) .toBeFinite() .toMatch(regex) .toThrow() .toBeCloseTo(n)
                    .toBeGreaterThan(n) .toBeGreaterThanOrEqual(n) .toBeLessThan(n) .toBeLessThanOrEqual(n)
                    and every one of them with .not before it, e.g. expect(v).not.toBe(x)
+          assert(condition, message) checks a condition with your clear message
           ${'$'}(selector)               document.querySelector
           click(selector)           clicks the element
           type(selector, text)      sets an input's value and fires input/change events
@@ -43,6 +44,11 @@ object WorkshopPrompts {
           advance(ms)               moves the program's clock: its setTimeout, setInterval and requestAnimationFrame
                                     run only when a test calls advance(ms) or wait(ms), so a game moves exactly as far
                                     as the test says (e.g. click('#basla'); advance(1000); then check the score)
+        - Class check: expect(${'$'}('#panel')).toHaveClass('open') checks an exact class token.
+        - Numeric matchers require numbers, not strings, null, undefined, NaN or infinity, even with .not.
+          Read the element with the actual id, verify its text is nonempty before Number(...), and use expect(value).toBeFinite().
+          To check progress, capture the value BEFORE the action and compare the value AFTER against it using
+          .toBeGreaterThan(before), or check an exact new value. A comparison such as 0 >= 0 proves nothing changed.
         - Do not define your own global names test, it, describe, expect, assert, ${'$'}, click, type, wait, text, val, key or advance.
         - Every test must work on its own: a failed test is run again on a freshly loaded page, so never rely on
           what an earlier test did. A game must not start by itself when the page loads; it starts with a button.
@@ -89,21 +95,41 @@ object WorkshopPrompts {
         ),
     )
 
-    /** A fix after a failed check. */
-    fun fix(project: WorkshopProject, report: RunReport, budgetChars: Int): List<ChatMessage> = listOf(
-        ChatMessage(Role.SYSTEM, system(project.language)),
-        ChatMessage(
-            Role.USER,
-            "Request: \"${project.change ?: project.request}\"\nCurrent files:\n" + filesWithin(project.files, budgetChars) +
-                "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
-                (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
-                "\n\nFix the first syntax or load error before any failures it causes in later files. " +
-                "Use the reported file and line when present. Preserve the requested behavior and valid tests; " +
-                (if (project.language == CodeLanguage.WEB) "Tests must use only Rick's test()/expect() and the listed helpers, never their own runner or expect. " else "") +
-                "don't delete an assertion to hide a failure. If a test itself is wrong, fix it with an equivalent real assertion. " +
-                "Return each changed file in full in the required file-block format, not a diff.",
-        ),
-    )
+    /** A fix after a failed check. Broken test contracts do not justify rewriting the app. */
+    fun fix(project: WorkshopProject, report: RunReport, budgetChars: Int): List<ChatMessage> {
+        val testOnly = report.repairTestsFirst(project.testFile)
+        val current = if (testOnly) testContext(project, budgetChars) else filesWithin(project.files, budgetChars)
+        val direction = if (testOnly) {
+            "TEST CONTRACT PROBLEM: a broken test does not establish that the app is broken. " +
+                "Fix only ${project.testFile} first. Use the app files below as read-only evidence for selectors and behavior. " +
+                "Keep the test names and every behavioral check. Replace unsupported syntax with an equivalent real assertion. " +
+                "Do not add a null/NaN fallback, change strict comparisons to non-strict comparisons, " +
+                "delete cases, lower expected values, or assert only that the initial value is legal. " +
+                "If you cannot make an equivalent valid check, do not output a weaker replacement."
+        } else {
+            "Fix the first syntax or load error before any failures it causes in later files. " +
+                "Use the reported file and line when present. Preserve the requested behavior and valid tests. " +
+                "Do not delete, weaken, or rewrite assertions to hide an app failure."
+        }
+        return listOf(
+            ChatMessage(Role.SYSTEM, system(project.language)),
+            ChatMessage(
+                Role.USER,
+                "Request: \"${project.change ?: project.request}\"\nCurrent files:\n" + current +
+                    "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
+                    (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
+                    "\n\n" + direction + " Return each changed file in full in the required file-block format, not a diff.",
+            ),
+        )
+    }
+
+    /** Show the failing test suite first; when possible, reserve its full text before clipping app context. */
+    private fun testContext(project: WorkshopProject, budget: Int): String {
+        val suite = project.file(project.testFile) ?: return filesWithin(project.files, budget)
+        val rendered = FileBlocks.render(listOf(suite))
+        if (rendered.length >= budget) return filesWithin(listOf(suite) + project.programFiles, budget)
+        return rendered + "\n" + filesWithin(project.programFiles, budget - rendered.length)
+    }
 
     /** The files, shortened from the end when they do not fit the model's window. */
     fun filesWithin(files: List<CodeFile>, budgetChars: Int): String {

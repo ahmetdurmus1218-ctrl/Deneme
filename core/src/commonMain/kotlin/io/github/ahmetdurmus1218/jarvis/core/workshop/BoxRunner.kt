@@ -84,11 +84,11 @@ class BoxRunner(
          * (the program always starts fresh for its user). The first run's errors are kept.
          */
         suspend fun isolate(project: WorkshopProject, all: RunReport, alone: suspend (Int) -> RunReport): RunReport {
-            if (project.language != CodeLanguage.WEB || all.timedOut || all.tests.size < 2 || all.failed == 0) return all
+            if (project.language != CodeLanguage.WEB || all.timedOut || all.testIssues.isNotEmpty() || all.tests.size < 2 || all.failed == 0) return all
             val tests = all.tests.toMutableList()
             var tried = 0
             for (i in tests.indices) {
-                if (tests[i].passed) continue
+                if (tests[i].passed || tests[i].incompatible) continue
                 if (tried++ >= MAX_ISOLATED) break
                 val one = try {
                     alone(i)

@@ -1,0 +1,34 @@
+name: Rick Atelier harness verification
+on:
+  push:
+    branches: [rick/atelier-test-contract-12610]
+permissions:
+  contents: read
+concurrency:
+  group: atelier-test-contract-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Shared core and UI regression tests
+        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest
+      - name: Install the same Chromium test driver as normal CI
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run the compiled workshop box in real Chromium
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          ./gradlew --no-daemon :fetchPyodide :core:jvmTest --tests '*WorkshopBoxSamples*'
+          node tools/workshop-box-check.cjs core/build/workshop-box/samples.json build/generated/pyodide/workshop/pyodide

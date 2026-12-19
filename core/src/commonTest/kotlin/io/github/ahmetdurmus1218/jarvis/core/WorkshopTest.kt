@@ -161,6 +161,77 @@ class WorkshopTest {
     }
 
     @Test
+    fun anIncompatibleTestIsFixedFirstWithoutApplyingAppEdits() = runTest {
+        val p = web(
+            "index.html" to "<html><body></body></html>",
+            "app.js" to "const count = 1;",
+            "tests.js" to "test('artan', () => expect(count).toBecome(1));",
+        ).copy(stage = Stage.CHECKING)
+        val repair = "<<<FILE tests.js>>>\ntest('artan', () => expect(count).toBe(1));\n<<<END>>>\n" +
+            "<<<FILE app.js>>>\nconst count = 999;\n<<<END>>>"
+        val engine = Scripted(repair)
+        val runner = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject): RunReport {
+                assertEquals("const count = 1;", project.file("app.js")?.text)
+                val incompatible = "toBecome" in project.file("tests.js")!!.text
+                return RunReport(tests = listOf(TestResult("artan", !incompatible, incompatible = incompatible)))
+            }
+        }
+        val done = agent(engine, runner).run(p)
+        assertEquals(Stage.READY, done.stage)
+        assertEquals(1, engine.asked.size)
+        assertTrue("TEST CONTRACT PROBLEM" in engine.asked.single().last().content)
+        assertTrue(done.steps.any { "Test dışındaki dosya" in it.text })
+    }
+
+    @Test
+    fun aRepairCannotPassByDeletingAnExistingTest() = runTest {
+        val p = web(
+            "index.html" to "<html><body></body></html>",
+            "tests.js" to "test('a', () => expect(1).toBecome(1)); test('b', () => expect(2).toBe(2));",
+        ).copy(stage = Stage.CHECKING)
+        val repair = "<<<FILE tests.js>>>\ntest('b', () => expect(2).toBe(2));\n<<<END>>>"
+        val engine = Scripted(repair)
+        val runner = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject): RunReport = RunReport(tests =
+                if ("toBecome" in project.file("tests.js")!!.text) listOf(
+                    TestResult("a", false, incompatible = true), TestResult("b", true),
+                ) else listOf(TestResult("b", true)),
+            )
+        }
+        val done = agent(engine, runner, rounds = 1).run(p)
+        assertEquals(Stage.NEEDS_WORK, done.stage)
+        assertTrue(done.versions.any { v -> v.report?.checks.orEmpty().any { "Önceki kontroller kayboldu" in it } })
+    }
+
+    @Test
+    fun aRepeatedPreviouslyTestedRevisionIsNotRunAgain() = runTest {
+        val p = web(
+            "index.html" to "<html><body></body></html>",
+            "app.js" to "const count = 1;",
+            "tests.js" to "test('artan', () => expect(count).toBe(3));",
+        ).copy(stage = Stage.CHECKING)
+        val engine = Scripted(
+            "<<<FILE app.js>>>\nconst count = 2;\n<<<END>>>",
+            "<<<FILE app.js>>>\nconst count = 1;\n<<<END>>>",
+        )
+        var runs = 0
+        val runner = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject): RunReport {
+                runs++
+                return RunReport(tests = listOf(TestResult("artan", false, "3 bekleniyordu")))
+            }
+        }
+        val done = agent(engine, runner).run(p)
+        assertEquals(2, runs)
+        assertEquals(Stage.NEEDS_WORK, done.stage)
+        assertTrue(done.steps.any { "tekrar çalıştırılmadı" in it.text })
+    }
+
+    @Test
     fun aMissingTestReportDoesNotRewriteTheProgram() = runTest {
         val engine = Scripted(buggy, fixed)
         val noReport = object : CodeRunner {

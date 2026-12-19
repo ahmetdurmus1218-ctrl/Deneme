@@ -57,6 +57,36 @@ class WorkshopTestToolsTest {
     }
 
     @Test
+    fun incompatibleTestsAreNotRerunButBehaviorFailuresStillAre() = runTest {
+        val p = web("test('x', () => {});")
+        val all = RunReport(tests = listOf(
+            TestResult("bilinmeyen araç", false, incompatible = true),
+            TestResult("gerçek fark", false),
+        ))
+        val replayed = mutableListOf<Int>()
+        val out = BoxRunner.isolate(p, all) { index ->
+            replayed += index
+            RunReport(tests = listOf(TestResult("gerçek fark", true)))
+        }
+        assertEquals(listOf(1), replayed)
+        assertEquals(1, out.inconclusive)
+        assertFalse(out.ok)
+        assertTrue(out.repairTestsFirst(p.testFile))
+    }
+
+    @Test
+    fun parserSeparatesBadTestContractFromAppErrors() {
+        val raw = """{"nonce":"n","type":"report","errors":[],"testIssues":["tests.js:1: Sözdizimi"],"tests":[{"name":"x","passed":false,"incompatible":true,"message":"NaN"}]}"""
+        val report = (WorkshopBox.parse(raw, "n") as WorkshopBox.Message.Report).report
+        assertEquals(listOf("tests.js:1: Sözdizimi"), report.testIssues)
+        assertEquals(2, report.inconclusive)
+        assertTrue(report.problems().any { "Test doğrulanamadı" in it && "NaN" in it })
+        assertTrue(report.repairTestsFirst("tests.js"))
+        assertFalse(report.copy(errors = listOf("app.js:1: hata")).repairTestsFirst("tests.js"))
+        assertFalse(report.ok)
+    }
+
+    @Test
     fun nothingIsRunAgainWhenAllPassedOrForPython() = runTest {
         val ok = RunReport(tests = listOf(TestResult("a", true), TestResult("b", true)))
         assertEquals(ok, BoxRunner.isolate(web(""), ok) { error("not needed") })

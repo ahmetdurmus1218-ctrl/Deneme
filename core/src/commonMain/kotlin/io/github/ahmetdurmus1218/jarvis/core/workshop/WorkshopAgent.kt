@@ -97,7 +97,16 @@ class WorkshopAgent(
         } catch (e: BoxUnavailable) {
             RunReport(testEnvironmentError = "Test penceresi açılamadı: ${e.message ?: "bilinmeyen hata"}")
         }
-        val report = ran.copy(checks = checks + ran.checks)
+        val previous = p.versions.lastOrNull()
+        val keepTests = previous != null && previous.report?.repairTestsFirst(p.testFile) == true &&
+            previous.files.filter { it.path != p.testFile } == p.programFiles && previous.files != p.files &&
+            p.round > 0 && !ran.timedOut && ran.testEnvironmentError == null
+        val names = if (keepTests) previous?.report?.tests.orEmpty().groupingBy { it.name }.eachCount() else emptyMap()
+        val namesNow = ran.tests.groupingBy { it.name }.eachCount()
+        val removed = names.filter { (name, count) -> namesNow.getOrElse(name) { 0 } < count }.keys
+        val retained = if (removed.isEmpty()) emptyList() else
+            listOf("${p.testFile}: Önceki kontroller kayboldu: ${removed.joinToString(", ")}. Aynı adlarla gerçek doğrulamayı koruyun.")
+        val report = ran.copy(checks = checks + ran.checks + retained)
         val version = Version(p.versions.size + 1, p.change ?: "İlk sürüm", p.files, report)
         val checked = p.copy(report = report, versions = (p.versions + version).takeLast(WorkshopProject.MAX_VERSIONS))
             .step(now(), "Denendi: ${report.summary()}")
@@ -130,13 +139,18 @@ class WorkshopAgent(
 
     private suspend fun fix(p: WorkshopProject): WorkshopProject {
         val report = p.report ?: return p.copy(stage = Stage.CHECKING)
-        val fixing = p.copy(round = p.round + 1).step(now(), "Düzeltiliyor (${p.round + 1}/$maxRounds): " + report.problems().take(2).joinToString("; "))
+        val testOnly = report.repairTestsFirst(p.testFile)
+        var fixing = p.copy(round = p.round + 1).step(now(), (if (testOnly) "Önce test düzeltiliyor" else "Düzeltiliyor") + " (${p.round + 1}/$maxRounds): " + report.problems().take(2).joinToString("; "))
         save(fixing)
         val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
         val files = written.files
         if (files.isEmpty() && !written.complete) return best(fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi."))
-        val revised = FileBlocks.merge(p.files, files)
-        if (revised == p.files) {
+        if (testOnly && files.any { it.path != p.testFile }) {
+            // A broken test contract is not authorization to change unrelated behavior.
+            fixing = fixing.step(now(), "Test dışındaki dosya değişiklikleri uygulanmadı.")
+        }
+        val revised = FileBlocks.merge(p.files, if (testOnly) files.filter { it.path == p.testFile } else files)
+        if (revised == p.files || p.versions.takeLast(p.round + 1).any { it.files == revised }) {
             return best(fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı."))
         }
         return fixing.copy(files = revised, stage = Stage.CHECKING)
