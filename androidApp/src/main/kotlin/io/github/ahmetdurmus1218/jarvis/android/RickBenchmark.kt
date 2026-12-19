@@ -10,8 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
+import io.github.ahmetdurmus1218.jarvis.core.notes.NoteBench
 import kotlinx.coroutines.*
 
+/**
+ * Private measurement (not part of the chat): three jobs (small exact, large exact, needs understanding),
+ * each done three ways (the model reads every note / the scanner alone / the scanner, then the model),
+ * three times in alternating order, for each installed Gemma model in its own fresh engine. Notes are made up;
+ * nothing is downloaded, copied or sent anywhere.
+ */
 internal object RickBenchmark {
     val models = listOf(
         "llm-gemma4-e2b-litertlm" to "Gemma 4 E2B",
@@ -19,31 +26,16 @@ internal object RickBenchmark {
         "llm-gemma4-12b-litertlm" to "Gemma 4 12B",
     )
 
-    private val docs = (1..32).associate { i ->
-        "not-$i.md" to "# Deneme dosyası $i\nYerel test için sabit örnek dosya.\n" +
-            "Bu metin bir bağlantı değil; örnek not olarak arşivde tutuluyor.\n" +
-            "L%02d: [ilgili not](%s)".format(java.util.Locale.ROOT, i,
-                if (i in setOf(3, 14, 22, 30)) "eksik-$i.md" else "not-${(i % 32) + 1}.md")
-    }
-    private val link = Regex("""(L\d{2}): \[[^\]]+]\(([^)]+)\)""")
-    private const val rule = "Listede olmayan dosyalara giden kırık bağlantıların satır kimliklerini yaz. Yalnız kimlikleri yaz; örnek biçim: L01, L02. Başka metin yazma.\n"
-    private val inventory = "Var olan dosyalar: ${docs.keys.joinToString()}\n"
-    val expected = setOf("L03", "L14", "L22", "L30")
-    val normal = rule + inventory + docs.entries.joinToString("\n\n") { "${it.key}\n${it.value}" }
+    enum class Way(val label: String) { ALL("Model hepsini okur"), SCAN("Yalnız tarayıcı"), SCAN_MODEL("Tarayıcı + model") }
 
-    /** CPU work included in batch wall time; never inspects real files. */
-    fun batch(): String {
-        val candidates = docs.values.flatMap { link.findAll(it).toList() }
-            .filter { it.groupValues[2] !in docs }
-        return rule + inventory + candidates.joinToString("\n") { it.value }
-    }
+    const val REPEATS = 3
+    const val ARM_TIMEOUT_MS = 180_000L
+    const val ANSWER_TOKENS = 400
 
-    data class Score(val found: Set<String>, val missed: Set<String>, val falsePositives: Set<String>)
-    fun score(answer: String): Score {
-        val ids = Regex("""\bL\d{2}\b""", RegexOption.IGNORE_CASE)
-            .findAll(answer).map { it.value.uppercase(java.util.Locale.ROOT) }.toSet()
-        return Score(ids intersect expected, expected - ids, ids - expected)
-    }
+    /** Rep 1 and 3 in one order, rep 2 in the other, so warmth and heat do not favour one way. */
+    fun order(rep: Int): List<Way> = if (rep % 2 == 0) Way.entries else Way.entries.reversed()
+
+    fun median(xs: List<Long>): Long = xs.sorted().let { it[it.size / 2] }
 }
 
 @Composable
@@ -51,6 +43,7 @@ internal fun RickBenchmarkScreen(llm: AndroidLlm, registry: ModelRegistry, close
     val scope = rememberCoroutineScope()
     var work by remember { mutableStateOf<Job?>(null) }
     var active by remember { mutableStateOf<String?>(null) }
+    var step by remember { mutableStateOf("") }
     val installed = remember { RickBenchmark.models.associate { it.first to llm.benchmarkInstalled(registry, it.first) } }
     val results = remember { mutableStateMapOf<String, String>() }
     BackHandler { if (active == null) close() else work?.cancel() }
@@ -58,56 +51,86 @@ internal fun RickBenchmarkScreen(llm: AndroidLlm, registry: ModelRegistry, close
         Surface {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Normal / Toplu kontrol testi", style = MaterialTheme.typography.titleLarge)
-                Text("32 yapay Markdown notu. Kurulu model okunur; indirme, kopyalama veya ağ yok. Her modelin iki yanıtı aynı motorda, yeni oturumda ölçülür. Bu test Rick’in sohbet süresini değil iki yöntemi ölçer.")
+                Text("Not tarama ölçümü", style = MaterialTheme.typography.titleLarge)
+                Text("3 iş (küçük kesin, büyük kesin, anlam gerektiren) × 3 yol (model hepsini okur, yalnız tarayıcı, tarayıcı + model). " +
+                    "Her yol 3 kez, sıra değişerek; süre orta değerdir. Notlar uydurmadır; indirme, kopyalama veya ağ yok. " +
+                    "Isınma sayılmaz. Telefon prizde ve ekran açık olsun.")
                 for ((id, name) in RickBenchmark.models) {
                     if (installed[id] != true) {
                         Text("$name: Kurulu değil, atlandı.")
-                    } else {
-                        Button(enabled = active == null, onClick = {
-                            active = id
-                            work = scope.launch {
-                                try {
-                                    results[id] = withTimeout(360_000L) {
-                                        llm.benchmark(registry, id) { engine ->
-                                            val warmStart = SystemClock.elapsedRealtime()
-                                            engine.benchmarkReady()
-                                            engine.benchmarkAnswer("Yalnızca OK yaz.")
-                                            val warm = SystemClock.elapsedRealtime() - warmStart
-                                            val backend = engine.backend ?: "bilinmiyor"
-                                            suspend fun arm(name: String, prompt: () -> String): String {
-                                                val start = SystemClock.elapsedRealtime()
-                                                val body = prompt()
-                                                val answer = engine.benchmarkAnswer(body)
-                                                val elapsed = SystemClock.elapsedRealtime() - start
-                                                val score = RickBenchmark.score(answer)
-                                                fun Set<String>.list() = sorted().joinToString().ifEmpty { "yok" }
-                                                return "$name: $elapsed ms · ${body.encodeToByteArray().size} bayt\n" +
-                                                    "Buldu: ${score.found.list()} · Kaçırdı: ${score.missed.list()} · Yanlış: ${score.falsePositives.list()}"
-                                            }
-                                            val raw = arm("Normal") { RickBenchmark.normal }
-                                            val batch = arm("Toplu kontrol", RickBenchmark::batch)
-                                            "$backend · model yükleme ve ısınma: $warm ms\n$raw\n$batch"
-                                        }
-                                    }
-                                } catch (_: TimeoutCancellationException) {
-                                    results[id] = "Süre doldu; ölçüm tamamlanmadı."
-                                } catch (e: CancellationException) {
-                                    results[id] = "İptal edildi."
-                                    throw e
-                                } catch (e: Exception) {
-                                    results[id] = "Ölçülmedi: ${e.message?.take(120) ?: "model yanıt veremedi"}"
-                                } finally {
-                                    active = null
-                                }
-                            }
-                        }) { Text(if (active == id) "$name ölçülüyor…" else "$name ölç") }
-                        results[id]?.let { Text(it) }
+                        continue
                     }
+                    Button(enabled = active == null, onClick = {
+                        active = id
+                        results.remove(id)
+                        work = scope.launch {
+                            try {
+                                results[id] = llm.benchmark(registry, id) { engine -> measure(engine) { step = it } }
+                            } catch (e: CancellationException) {
+                                results[id] = "İptal edildi."
+                                throw e
+                            } catch (e: Exception) {
+                                results[id] = "Ölçülmedi: ${e.message?.take(120) ?: "model yanıt veremedi"}"
+                            } finally {
+                                active = null
+                                step = ""
+                            }
+                        }
+                    }) { Text(if (active == id) "$name ölçülüyor…" else "$name ölç") }
+                    if (active == id && step.isNotEmpty()) Text(step)
+                    results[id]?.let { Text(it) }
                 }
                 if (active != null) OutlinedButton(onClick = { work?.cancel() }) { Text("İptal et") }
                 else OutlinedButton(onClick = close) { Text("Rick’e dön") }
             }
         }
     }
+}
+
+private suspend fun measure(engine: LiteRtLmEngine, progress: (String) -> Unit): String {
+    val out = StringBuilder()
+    progress("Model yükleniyor ve ısınıyor…")
+    val warmStart = SystemClock.elapsedRealtime()
+    engine.benchmarkReady()
+    engine.benchmarkAnswer("Yalnızca OK yaz.")
+    out.append("${engine.backend ?: "arka uç bilinmiyor"} · yükleme ve ısınma: ${SystemClock.elapsedRealtime() - warmStart} ms (sayılmadı)\n")
+    for (job in NoteBench.jobs) {
+        val times = RickBenchmark.Way.entries.associateWith { ArrayList<Long>() }
+        val scores = RickBenchmark.Way.entries.associateWith { ArrayList<String>() }
+        val bytes = HashMap<RickBenchmark.Way, Int>()
+        val notes = HashMap<RickBenchmark.Way, String>()
+        for (rep in 0 until RickBenchmark.REPEATS) {
+            for (way in RickBenchmark.order(rep)) {
+                if (notes[way] != null) continue
+                progress("${job.name} · ${way.label} · ${rep + 1}/${RickBenchmark.REPEATS}")
+                val start = SystemClock.elapsedRealtime()
+                val answer: String = when (way) {
+                    RickBenchmark.Way.SCAN -> withContext(Dispatchers.Default) { NoteBench.scannerAnswer(job) }.also { bytes[way] = 0 }
+                    else -> {
+                        val prompt = withContext(Dispatchers.Default) {
+                            if (way == RickBenchmark.Way.ALL) NoteBench.allNotesPrompt(job) else NoteBench.scannerPrompt(job)
+                        }
+                        val size = prompt.encodeToByteArray().size
+                        bytes[way] = size
+                        if (size > NoteBench.FITS_BYTES) { notes[way] = "sığmadı (${size / 1024} KB, pencere 8192 token)"; continue }
+                        withTimeoutOrNull(RickBenchmark.ARM_TIMEOUT_MS) { engine.benchmarkAnswer(prompt, RickBenchmark.ANSWER_TOKENS) }
+                            ?: run { notes[way] = "süre doldu (${RickBenchmark.ARM_TIMEOUT_MS / 1000} sn)"; continue }
+                    }
+                }
+                times.getValue(way) += SystemClock.elapsedRealtime() - start
+                val s = NoteBench.score(job, answer)
+                scores.getValue(way) += "${s.found}/${s.missed}/${s.wrong}"
+            }
+        }
+        out.append("\n${job.name} · doğru cevap ${job.truth.size}\n")
+        for (way in RickBenchmark.Way.entries) {
+            val line = notes[way] ?: run {
+                val t = times.getValue(way)
+                val sent = bytes[way]?.let { if (it == 0) "modele 0 bayt" else "modele ${it} bayt" } ?: ""
+                "${RickBenchmark.median(t)} ms · $sent · buldu/kaçırdı/yanlış: ${scores.getValue(way).joinToString(", ")}"
+            }
+            out.append("  ${way.label}: $line\n")
+        }
+    }
+    return out.toString().trimEnd()
 }

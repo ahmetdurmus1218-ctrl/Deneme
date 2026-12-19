@@ -9,6 +9,13 @@ class GivenFile(val name: String, val mime: String?, val ref: String, val size: 
     val kind: FileTasks.Kind = FileTasks.kindOf(name, mime)
 }
 
+/**
+ * A folder of notes the user picked, read once and read-only: each note's text (.md, .markdown, .txt) by its
+ * path inside the folder ("is/plan.md"), and every file's path, so links to pictures can be checked too.
+ * [skipped]: notes left unread because they or the folder were too large.
+ */
+class NoteFolder(val name: String, val notes: Map<String, String>, val all: Set<String>, val skipped: Int = 0)
+
 /** A file Rick made, and where the user finds it ("İndirilenler/Rick/ses.mp3"). */
 class MadeFile(val name: String, val where: String)
 
@@ -30,6 +37,9 @@ interface FileWorks {
 
     /** The system file picker, any file. */
     suspend fun pick(): GivenFile?
+
+    /** The system folder picker, for a folder of notes; read-only. Null: cancelled or not on this device. */
+    suspend fun pickNotes(): NoteFolder? = null
 
     /** What the device can make now. A job it cannot make is explained, never silently dropped. */
     fun can(job: FileTasks.Job): Boolean
@@ -97,4 +107,12 @@ interface FileWorks {
             return if (suffix.isEmpty()) "$base.$ext" else "$base-$suffix.$ext"
         }
     }
+}
+
+/** Limits for reading a folder of notes, the same on every device. */
+object NoteFolderLimits {
+    const val MAX_ENTRIES = 5_000
+    const val MAX_DEPTH = 8
+    const val MAX_NOTE_BYTES = 1L shl 20
+    const val MAX_TOTAL_CHARS = 30_000_000L
 }

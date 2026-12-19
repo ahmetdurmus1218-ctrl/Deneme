@@ -51,8 +51,68 @@ class AndroidFileWorks(
     private val pickUri: suspend () -> Uri?,
     /** Where finished files go; tests give a folder of their own. Null: İndirilenler/Rick. */
     private val outDir: File? = null,
+    /** The system folder picker (a folder of notes, read-only); null: not available. */
+    private val pickTree: suspend () -> Uri? = { null },
 ) : FileWorks {
     private val made = HashMap<String, Uri>()
+
+    override suspend fun pickNotes(): io.github.ahmetdurmus1218.jarvis.ui.NoteFolder? {
+        val tree = pickTree() ?: return null
+        return withContext(Dispatchers.IO) { runCatching { readNotes(tree) }.onFailure { Log.w(TAG, "notes folder", it) }.getOrNull() }
+    }
+
+    /** Walks the picked folder with the system's document API: lists names and opens notes for reading only. */
+    private fun readNotes(tree: Uri): io.github.ahmetdurmus1218.jarvis.ui.NoteFolder {
+        val limits = io.github.ahmetdurmus1218.jarvis.ui.NoteFolderLimits
+        val cr = context.contentResolver
+        val rootId = android.provider.DocumentsContract.getTreeDocumentId(tree)
+        val rootName = cr.query(
+            android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, rootId),
+            arrayOf(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null,
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "Klasör"
+        val notes = LinkedHashMap<String, String>()
+        val all = HashSet<String>()
+        var skipped = 0
+        var total = 0L
+        var seen = 0
+        val queue = ArrayDeque<Pair<String, String>>()
+        queue.add(rootId to "")
+        val columns = arrayOf(
+            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            android.provider.DocumentsContract.Document.COLUMN_SIZE,
+        )
+        while (queue.isNotEmpty() && seen < limits.MAX_ENTRIES) {
+            val (id, prefix) = queue.removeFirst()
+            cr.query(android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), columns, null, null, null)?.use { c ->
+                while (c.moveToNext() && seen < limits.MAX_ENTRIES) {
+                    seen++
+                    val childId = c.getString(0) ?: continue
+                    val name = c.getString(1) ?: continue
+                    val mime = c.getString(2)
+                    val size = if (c.isNull(3)) -1L else c.getLong(3)
+                    val rel = prefix + name
+                    if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
+                        // Hidden folders (.obsidian, .git) hold settings, not notes.
+                        if (!name.startsWith(".") && prefix.count { it == '/' } < limits.MAX_DEPTH) queue.add(childId to "$rel/")
+                        continue
+                    }
+                    all += rel
+                    if (!io.github.ahmetdurmus1218.jarvis.core.notes.NoteScan.isNote(rel)) continue
+                    if (size > limits.MAX_NOTE_BYTES || total > limits.MAX_TOTAL_CHARS) { skipped++; continue }
+                    val text = cr.openInputStream(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, childId))?.use { input ->
+                        val bytes = input.readBytes()
+                        if (bytes.size > limits.MAX_NOTE_BYTES) null else bytes.decodeToString()
+                    }
+                    if (text == null) { skipped++; continue }
+                    total += text.length
+                    notes[rel] = text
+                }
+            }
+        }
+        return io.github.ahmetdurmus1218.jarvis.ui.NoteFolder(rootName, notes, all, skipped)
+    }
 
     override suspend fun pick(): GivenFile? {
         val uri = pickUri() ?: return null

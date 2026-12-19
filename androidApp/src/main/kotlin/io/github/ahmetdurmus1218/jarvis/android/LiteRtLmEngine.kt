@@ -443,11 +443,11 @@ class LiteRtLmEngine(
     /** Fresh context, fixed sampler and thinking setting. Used only by the private benchmark engine. */
     internal suspend fun benchmarkReady() = kotlinx.coroutines.withContext(Dispatchers.IO) { ensureLoaded(); Unit }
 
-    internal suspend fun benchmarkAnswer(prompt: String): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+    internal suspend fun benchmarkAnswer(prompt: String, maxTokens: Int = 128): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val e = ensureLoaded()
         conversationLock.withLock {
             checkSelected()
-            val config = GenerationConfig(maxTokens = 128, temperature = 0.05f)
+            val config = GenerationConfig(maxTokens = maxTokens, temperature = 0.05f)
             val c = openLive(e, "", null, emptyList(), config, prefill = false)
             val deltas = DeltaTracker()
             val result = StringBuilder()
