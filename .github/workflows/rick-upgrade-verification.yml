@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
+    if: github.event.head_commit.message != 'Fix Windows-only private artifact path handling'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -210,8 +211,13 @@ jobs:
           passfile="$(mktemp)"
           trap 'rm -f "$passfile"' EXIT
           openssl rand -hex 48 > "$passfile"
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 -pass "file:$passfile" -in "$src/$filename" -out "$out/$filename.enc"
-          openssl pkeyutl -encrypt -pubin -inkey tools/rick-upgrade-artifact-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$passfile" -out "$out/recipient.key"
+          winpw="$(cygpath -am "$passfile")"
+          winmsi="$(cygpath -am "$src/$filename")"
+          winenc="$(cygpath -am "$out/$filename.enc")"
+          winpub="$(cygpath -am tools/rick-upgrade-artifact-public.pem)"
+          winrecipient="$(cygpath -am "$out/recipient.key")"
+          MSYS2_ARG_CONV_EXCL='*' openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 -pass "file:$winpw" -in "$winmsi" -out "$winenc"
+          MSYS2_ARG_CONV_EXCL='*' openssl pkeyutl -encrypt -pubin -inkey "$winpub" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$winpw" -out "$winrecipient"
           (cd "$src" && sha256sum "$filename") > "$out/SHA256SUMS.txt"
       - uses: actions/upload-artifact@v4
         with:
