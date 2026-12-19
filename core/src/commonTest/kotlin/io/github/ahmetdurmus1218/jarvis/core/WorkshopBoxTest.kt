@@ -47,7 +47,9 @@ class WorkshopBoxTest {
         assertFalse("src=\"app.js\"" in html)
         assertTrue("<script data-file=\"tests.js\">" in html, "tests are added when checking")
         assertTrue(html.indexOf("data-file=\"tests.js\"") < html.lastIndexOf("</body>"))
-        assertFalse("tests.js" in WorkshopBox.page(p, WorkshopBox.Mode.USE, "n1"), "no tests in the program the user uses")
+        val use = WorkshopBox.page(p, WorkshopBox.Mode.USE, "n1")
+        assertFalse("data-file=\"tests.js\"" in use, "the user page does not load the test file")
+        assertFalse("test('a', () => {});" in use, "the user page also omits the test body")
     }
 
     @Test
