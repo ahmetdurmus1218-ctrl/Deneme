@@ -125,7 +125,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     /** Words → a picture (D69), on the phone's CPU. */
     override val media = AndroidMedia(app) { activity?.pickMedia() }
     /** Files the user gives: sound, MP3, MP4, subtitles, slides, dubs (D100). */
-    override val fileWorks = AndroidFileWorks(app, media, { activity?.pickDocument() })
+    override val fileWorks = AndroidFileWorks(app, media, { activity?.pickDocument() }, pickTree = { activity?.pickFolder() })
     override val pictures = AndroidPictures.model(app, models)
     /** Erase or redraw a painted part of a photo, on the phone. */
     override val photoFixer = AndroidPictures.fixer(models)

@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -34,7 +35,11 @@ class MainActivity : FragmentActivity() {
         bridge.activity = this
         val graph = (application as JarvisApplication).graph
         val fmt = SimpleDateFormat("d MMM yyyy HH:mm:ss", Locale.forLanguageTag("tr-TR"))
-        setContent { JarvisApp(graph) { fmt.format(Date(it)) } }
+        setContent {
+            var benchmark by remember { mutableStateOf(false) }
+            if (benchmark) RickBenchmarkScreen((application as JarvisApplication).llm, graph.registry) { benchmark = false }
+            else JarvisApp(graph, onBenchmark = { benchmark = true }) { fmt.format(Date(it)) }
+        }
         // Tapjacking guard: a touch that passes through another app's window drawn over Rick (an
         // invisible overlay tricking the user into "Onayla") is ignored. Rick's own floating face is
         // the same app and does not count.

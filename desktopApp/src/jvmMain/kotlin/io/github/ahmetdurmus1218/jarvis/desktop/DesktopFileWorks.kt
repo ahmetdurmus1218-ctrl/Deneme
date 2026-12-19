@@ -53,6 +53,19 @@ class DesktopFileWorks(
         return given(file)
     }
 
+    override suspend fun pickNotes(): io.github.ahmetdurmus1218.jarvis.ui.NoteFolder? {
+        val dir = suspendCancellableCoroutine<File?> { cont ->
+            javax.swing.SwingUtilities.invokeLater {
+                val chooser = javax.swing.JFileChooser().apply {
+                    dialogTitle = "Rick'e bir not klasörü verin"
+                    fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
+                }
+                cont.resume(if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) chooser.selectedFile else null)
+            }
+        } ?: return null
+        return withContext(Dispatchers.IO) { DesktopNotes.read(dir) }
+    }
+
     override fun can(job: Job): Boolean = when (job) {
         Job.ToPdf -> false
         Job.ReadImageText -> true
@@ -268,5 +281,30 @@ class DesktopFileWorks(
             if (line.isNotEmpty()) out += line
             return out
         }
+    }
+}
+
+internal object DesktopNotes {
+    /** Walks [dir] read-only: notes' text and every file's path ("is/plan.md"); hidden folders are skipped. */
+    fun read(dir: File): io.github.ahmetdurmus1218.jarvis.ui.NoteFolder {
+        val limits = io.github.ahmetdurmus1218.jarvis.ui.NoteFolderLimits
+        val notes = LinkedHashMap<String, String>()
+        val all = HashSet<String>()
+        var skipped = 0
+        var total = 0L
+        dir.walkTopDown().maxDepth(limits.MAX_DEPTH + 1)
+            .onEnter { it == dir || !it.name.startsWith(".") }
+            .filter { it.isFile }
+            .take(limits.MAX_ENTRIES)
+            .forEach { f ->
+                val rel = f.relativeTo(dir).invariantSeparatorsPath
+                all += rel
+                if (!io.github.ahmetdurmus1218.jarvis.core.notes.NoteScan.isNote(rel)) return@forEach
+                if (f.length() > limits.MAX_NOTE_BYTES || total > limits.MAX_TOTAL_CHARS) { skipped++; return@forEach }
+                val text = runCatching { f.readText() }.getOrNull() ?: run { skipped++; return@forEach }
+                total += text.length
+                notes[rel] = text
+            }
+        return io.github.ahmetdurmus1218.jarvis.ui.NoteFolder(dir.name, notes, all, skipped)
     }
 }

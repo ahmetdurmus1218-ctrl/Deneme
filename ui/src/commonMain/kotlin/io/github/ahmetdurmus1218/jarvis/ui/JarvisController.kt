@@ -1553,6 +1553,60 @@ class JarvisController(
     val paint: StateFlow<PaintJob?> = _paint.asStateFlow()
 
     /** "Bu dolabın kapağı yerinden çıktı": the vision model names the thing, the iFixit book gives the steps. */
+    /**
+     * A folder of notes the user picks (read-only). Broken links: the scan is the answer, the model is not called.
+     * A question about the notes' content: they are narrowed by word roots first, the model reads only those,
+     * and the question's line says how many notes were left out.
+     */
+    private fun notesTask(clean: String, kind: io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.Kind, timing: RequestTiming) {
+        val notesAsk = io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, clean, learnable = false)
+        val works = bridge.fileWorks
+        if (works == null) { finishWith(id, io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.Why.NOT_SUPPORTED)); return }
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                attachmentProgress(id, "Not klasörünü seçin…")
+                val folder = works.pickNotes()
+                if (folder == null) { finishWith(id, notesAsk.NO_FOLDER); return@launch }
+                if (folder.notes.isEmpty()) { finishWith(id, notesAsk.NO_NOTES); return@launch }
+                val unread = if (folder.skipped > 0) "\n(${folder.skipped} not çok büyük olduğu için okunmadı.)" else ""
+                when (kind) {
+                    io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.Kind.BROKEN_LINKS -> {
+                        attachmentProgress(id, "${folder.notes.size} notu tarıyorum…")
+                        val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            io.github.ahmetdurmus1218.jarvis.core.notes.NoteScan.brokenLinks(folder.notes, folder.all)
+                        }
+                        val text = io.github.ahmetdurmus1218.jarvis.core.notes.NoteScan.answer(found, folder.notes.size)
+                        updateTurn(id) { it.copy(detay = text + unread) }
+                        finishWith(id, text.lineSequence().first().removeSuffix(":").let { if (found.isEmpty()) it else "$it. Liste ayrıntıda." } + unread.replace("\n", " "))
+                    }
+                    io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.Kind.CONTENT -> {
+                        val filter = io.github.ahmetdurmus1218.jarvis.core.notes.NoteFilter
+                        val pick = filter.pick(clean, folder.notes, budget = if (phone) NOTES_BUDGET_PHONE else NOTES_BUDGET_PC)
+                        val shown = clean + "\n" + filter.summary(folder.name, folder.notes.size, pick) + unread
+                        // The placeholder turn makes way for the model's answer under the same question.
+                        _turns.value = _turns.value.filter { it.id != id }
+                        currentTurnId = null
+                        startAsk(shown, filter.prompt(clean, folder.notes, pick), timing = timing)
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, "notlara bakamadım")
+            } finally {
+                attachmentProgress(id, null)
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+    }
+
     /** "Bu QR kodda ne yazıyor", "barkodu oku": read on the device, no model and no internet needed. */
     private fun readCodes(shown: String, load: suspend () -> ByteArray?) {
         val code = io.github.ahmetdurmus1218.jarvis.core.vision.CodeAsk
@@ -1956,6 +2010,9 @@ class JarvisController(
                 else -> {}
             }
         }
+        // "Notlarımdaki kırık bağlantıları bul": a folder of notes, scanned on the device (no model for exact jobs);
+        // "notlarımda taşınmayla ilgili neler var": narrowed first, then the model reads only those notes.
+        io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.parse(clean)?.let { kind -> notesTask(clean, kind, timing); return }
         // "Almancaya çevir: iyi geceler", "elma İngilizce ne demek", "bunu Türkçeye çevir": the model on the
         // device translates, told to give only the translation (the text itself is never obeyed).
         io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.parse(clean)?.let { t ->
@@ -2816,6 +2873,9 @@ class JarvisController(
         const val ACK_AFTER_MS = 900L
         /** At most this much of the last answer is translated after "bunu İngilizceye çevir". */
         const val TRANSLATE_MAX = 4_000
+        /** How much of a folder of notes the model reads for one question (characters). */
+        const val NOTES_BUDGET_PHONE = 12_000
+        const val NOTES_BUDGET_PC = 24_000
 
         /**
          * Hands-free: how long after Rick falls idle the standby microphone opens (long enough that it

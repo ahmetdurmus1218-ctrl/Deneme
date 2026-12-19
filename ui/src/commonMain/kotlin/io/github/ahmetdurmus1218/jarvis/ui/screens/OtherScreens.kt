@@ -314,6 +314,7 @@ fun SettingsScreen(
     page: SettingsPage? = null,
     /** The owner's learned voice (D118); null: the "only my voice" switch is not shown. */
     ownerVoices: io.github.ahmetdurmus1218.jarvis.ui.OwnerVoiceStore? = null,
+    onBenchmark: (() -> Unit)? = null,
     onRunWizard: () -> Unit,
 ) {
     val s by settings.state.collectAsState()
@@ -391,6 +392,7 @@ fun SettingsScreen(
         if (page.shows(SettingsPage.PRIVACY)) FirewallSettings(bridge)
         if (page.shows(SettingsPage.ABOUT)) {
             speed?.let { SpeedHistory(it) }
+            onBenchmark?.let { open -> OutlinedButton(onClick = open) { Text("Not tarama ölçümü") } }
             ExitHistory(bridge)
             Button(onClick = onRunWizard) { Text("Kurulum sihirbazını aç") }
             Text("Rick ${bridge.appVersion}", color = JarvisColors.TextDim, fontSize = 12.sp)
