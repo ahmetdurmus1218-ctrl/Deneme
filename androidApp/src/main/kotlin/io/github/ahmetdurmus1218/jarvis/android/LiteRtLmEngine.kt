@@ -338,8 +338,10 @@ class LiteRtLmEngine(
     @Volatile private var loading = false
     @Volatile private var priming = false
 
+    override fun loadingModel(): Boolean = loading
+
     override fun preparing(): String? = when {
-        loading -> "Beyin belleğe yükleniyor…"
+        loading -> io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine.LOADING
         priming -> "Talimatlarımı okuyorum…"
         else -> null
     }

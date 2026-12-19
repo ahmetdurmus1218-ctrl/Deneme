@@ -35,8 +35,11 @@ interface LlmEngine {
      */
     fun prime(system: String, history: List<ChatMessage>, config: GenerationConfig = GenerationConfig()) = warmUp()
 
-    /** What the engine does before it can answer, in the user's words ("Beyin belleğe yükleniyor…"); null: ready. */
+    /** What the engine does before it can answer, in the user's words ([LOADING], "Talimatlarımı okuyorum…"); null: ready. */
     fun preparing(): String? = null
+
+    /** The model itself is being loaded into memory (not yet reading): this time does not count against the first word (D138). */
+    fun loadingModel(): Boolean = preparing() == LOADING
 
     /**
      * How many tokens the engine holds at once (prompt plus answer). Long documents are read in windows
@@ -58,6 +61,11 @@ interface LlmEngine {
 
     /** Lets go of the model's memory now (the brain was put aside, D136); the next question loads it again. */
     fun release() {}
+
+    companion object {
+        /** What [preparing] says while the model is loaded into memory. */
+        const val LOADING = "Beyin belleğe yükleniyor…"
+    }
 }
 
 /** Removes a leading <think>…</think> block from a token stream (models that inline reasoning). */

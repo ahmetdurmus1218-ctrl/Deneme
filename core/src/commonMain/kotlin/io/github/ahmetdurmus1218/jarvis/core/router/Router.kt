@@ -11,7 +11,36 @@ data class Budget(
     val thinking: Boolean,
     /** Ask the model to review its own answer once before finalizing. */
     val selfCheck: Boolean,
+    /** "naber", "nasılsın": a greeting gets no thinking, no inner council and short instructions on every level (D138). */
+    val smallTalk: Boolean = false,
 )
+
+/**
+ * A greeting or a few words of small talk ("naber", "selam Rick, nasılsın?", "iyi geceler"): every word is
+ * one of these and at least one is a greeting. Anything else in the sentence ("selam, bana kod yaz") makes it
+ * an ordinary question. The user (D138): a 12B "naber" on "Yüksek" thought for minutes and said nothing.
+ */
+object SmallTalk {
+    const val MAX_WORDS = 8
+    private val GREETING = setOf(
+        "merhaba", "merhabalar", "mrb", "selam", "selamlar", "slm", "naber", "nbr", "napiyorsun", "napiyon", "naptin",
+        "napiyosun", "nasilsin", "nasilsiniz", "nasilsn", "gunaydin", "tunaydin", "aksamlar", "geceler", "gunler",
+        "tesekkurler", "tesekkur", "tesekkurederim", "sagol", "sagolun", "sagolasin", "eyvallah", "gorusuruz",
+        "hosca", "haber", "gidiyor", "yapiyorsun", "yapiyorsunuz", "aleykum", "selamun", "aleykumselam", "iyiyim",
+    )
+    private val ALSO = setOf(
+        "rick", "hey", "ya", "abi", "abla", "kanka", "dostum", "canim", "sen", "siz", "ben", "bende", "de", "da",
+        "iyi", "misin", "misiniz", "nasil", "ne", "kal", "kalin", "ederim", "cok",
+        "sana", "size", "hos", "geldin", "buldum", "bugun", "peki", "o", "zaman", "her", "sey", "yolunda", "mi",
+        "tamam", "ok", "neler", "var", "yok", "nasilsin",
+    )
+
+    fun matches(text: String): Boolean {
+        val words = Turkish.normalize(text).replace(Regex("[^a-z ]"), " ").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty() || words.size > MAX_WORDS) return false
+        return words.all { it in GREETING || it in ALSO } && words.any { it in GREETING }
+    }
+}
 
 /**
  * Heuristic complexity score (idea from OpenJarvis complexity.py): looks for code, math and
@@ -83,6 +112,7 @@ object Router {
         QuickCommandRouter.route(text)?.let { return Route.Quick(it) }
         val n = Turkish.normalize(text)
         val budget = ComplexityScorer.budget(text)
+        if (SmallTalk.matches(text)) return Route.Chat(budget.copy(smallTalk = true))
         if (CHITCHAT.containsMatchIn(n)) return Route.Chat(budget)
         // "Zencefilin faydası ne?", "ilacımın yan etkileri": a health question is answered from the books,
         // even when it is about the user's own medicine (D101).

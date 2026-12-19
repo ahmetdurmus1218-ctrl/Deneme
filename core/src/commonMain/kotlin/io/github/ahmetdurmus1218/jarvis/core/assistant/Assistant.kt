@@ -4,6 +4,7 @@ import io.github.ahmetdurmus1218.jarvis.core.todo.TodoAction
 
 import io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer
 
+import io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
@@ -356,7 +357,15 @@ class Assistant(
             }
         }
         // A hard question: the inner council talks it over first, and the answer weighs both.
-        if (budget.selfCheck && engine.id != "mock" && (council() || boost)) deliberate(turn, userText)
+        if (budget.selfCheck && engine.id != "mock" && (council() || boost)) {
+            try {
+                deliberate(turn, userText)
+            } catch (e: io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled) {
+                // The model did not even load in time: the answer would wait for the same load (D138).
+                emit(stalledReply(e, emptyList()))
+                return@flow
+            }
+        }
         generate(turn, config, knowledge, preparedBy, timing)
     }
 
@@ -371,10 +380,15 @@ class Assistant(
         suspend fun speak(text: String): String? = runCatching {
             val out = StringBuilder()
             val stripper = ThinkStripper()
-            engine.stream(base + ChatMessage(Role.USER, text), GenerationConfig(maxTokens = COUNCIL_MAX_TOKENS, thinking = false))
+            AnswerClock.watch(engine.stream(base + ChatMessage(Role.USER, text), GenerationConfig(maxTokens = COUNCIL_MAX_TOKENS, thinking = false)), engine::loadingModel)
                 .collect { out.append(stripper.feed(it)) }
             out.toString().trim().take(1_200).ifBlank { null }
-        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+        }.getOrElse {
+            // A council step that stalls is skipped like any failing step; a model that did not load stops the answer.
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            if (it is io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled && it.stage == io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled.Stage.LOAD) throw it
+            null
+        }
 
         emit(AssistantEvent.Deliberating("iç meclis: öneri"))
         val proposal = speak("$question\n\n$COUNCIL_PROPOSE") ?: return
@@ -481,14 +495,15 @@ class Assistant(
         var status = SpeedOutcome.FAILED
         var chars = 0
         var calls = 0
+        val emittedScenes = mutableListOf<VerifiedScene>()
         try {
         while (true) {
             val pending = mutableListOf<Sahne>()
-            val emittedScenes = mutableListOf<VerifiedScene>()
+            emittedScenes.clear()
             val parser = SceneStreamParser { pending += it }
             val stripper = ThinkStripper()
             calls++
-            engine.stream(messages, config).collect { token ->
+            AnswerClock.watch(engine.stream(messages, config), engine::loadingModel, firstMs = AnswerClock.firstLimit(config)).collect { token ->
                 if (firstToken == null && token.isNotEmpty()) firstToken = timing.ms()
                 chars += token.length
                 val filtered = stripper.feed(token)
@@ -524,13 +539,13 @@ class Assistant(
                         if (firstScene == null) firstScene = timing.ms()
                         emit(AssistantEvent.SceneReady(emittedScenes.size - 1, v))
                     }
-                    emit(AssistantEvent.Completed(VerifiedReply(emittedScenes, reply.detay, (reply.kaynaklar + extraSources).distinctBy { it.baslik }), raw))
+                    emit(AssistantEvent.Completed(VerifiedReply(emittedScenes.toList(), reply.detay, (reply.kaynaklar + extraSources).distinctBy { it.baslik }), raw))
                     status = SpeedOutcome.COMPLETE
                     return
                 }
                 is SceneStreamParser.Outcome.Broken -> {
                     if (emittedScenes.isNotEmpty()) {
-                        emit(AssistantEvent.Completed(VerifiedReply(emittedScenes, null, emptyList()), raw))
+                        emit(AssistantEvent.Completed(VerifiedReply(emittedScenes.toList(), null, emptyList()), raw))
                         status = SpeedOutcome.COMPLETE
                         return
                     }
@@ -550,6 +565,10 @@ class Assistant(
         } catch (e: kotlinx.coroutines.CancellationException) {
             status = SpeedOutcome.INTERRUPTED
             throw e
+        } catch (e: io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled) {
+            // No answer in time (D138): say so honestly, keeping what was already said.
+            status = SpeedOutcome.TIMED_OUT
+            emit(stalledReply(e, emittedScenes.toList()))
         } finally {
             if (calls > 0) speed.record(timing.sample(
                 "Sohbet", engine.brainId ?: if (engine.id == "mock") "mock" else "Yerel model",
@@ -735,6 +754,13 @@ class Assistant(
                     emit(finish(listOf(SceneStreamParser.plainTextScene(parser.text)), null, emptyList(), emptyList(), false, parser.text))
                 }
         }
+    }
+
+    /** The honest ending when the model gave no answer in time (D138); [shown]: scenes already on screen. */
+    private fun stalledReply(e: io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled, shown: List<VerifiedScene>): AssistantEvent.Completed {
+        val title = if (e.stage == io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled.Stage.LOAD) "Model açılamadı" else "Model yanıt vermedi"
+        val scene = VerifiedScene(Sahne(AnswerClock.say(e), Gorsel(GorselTip.BASLIK, baslik = title)))
+        return AssistantEvent.Completed(VerifiedReply(shown + scene, null, emptyList()), "")
     }
 
     private fun finish(

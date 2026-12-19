@@ -359,7 +359,7 @@ class LlamaServerEngine(
     }
 
     override fun preparing(): String? =
-        if (!closed && (client == null || process?.isAlive != true)) "Beyin belleğe yükleniyor…" else null
+        if (!closed && (client == null || process?.isAlive != true)) io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine.LOADING else null
 
     /** The saved copy's name: this brain, this window and cache type, these instructions. */
     private fun slotFile(kv: Kv, system: String): String =

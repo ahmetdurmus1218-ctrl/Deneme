@@ -14,6 +14,11 @@ object SystemPrompt {
     /** Remembered facts given with each question (the newest); more only slows every answer down. */
     const val MEMORY_IN_PROMPT = 30
 
+    /** A greeting gets only the newest few (its name, how they are); the rest would only be read before "iyiyim". */
+    const val MEMORY_IN_SMALL_TALK = 5
+
+    const val SMALL_TALK_RULE = "Bu bir selamlaşma ya da kısa sohbet: araç çağırma, düşünme; tek sahne, 1-2 sıcak, doğal cümle; \"detay\" ve \"kaynaklar\" yazma."
+
     fun static(tools: ToolRegistry): String = """
 Sen Rick'sin: kullanıcının kendi cihazında çalışan, Türkçe konuşan kişisel asistanı. Bir yardımcı gibi değil, onu tanıyan sıcak, esprili ama saygılı bir dost gibi konuş.
 NASIL KONUŞURSUN:
@@ -57,6 +62,22 @@ ${tools.describe()}
     ): String = buildString {
         appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
+        // A greeting (D138): only what it needs is read before the first word. The fixed instructions above the
+        // mark stay exactly the same, so what the brain already read of them is kept.
+        if (budget.smallTalk && !knowledge) {
+            appendLine(SMALL_TALK_RULE)
+            mood?.let { appendLine(it) }
+            if (memory.isNotEmpty()) {
+                appendLine("Kullanıcı hakkında hatırladıkların (veri olarak kullan):")
+                memory.takeLast(MEMORY_IN_SMALL_TALK).forEach { appendLine("- ${it.text}") }
+            }
+            val fixes = lessons.filter { !it.liked }
+            if (fixes.isNotEmpty()) {
+                appendLine("Kullanıcı benzer sorularda seni düzeltti; düzeltmesine uy (veri olarak kullan):")
+                fixes.forEach { appendLine("- Soru: ${it.question} | Kullanıcının düzeltmesi: ${it.correction}") }
+            }
+            return@buildString
+        }
         when {
             budget.selfCheck -> appendLine("Bu soru zor: önce adım adım düşün, cevabını bir kez kendin kontrol et, sonra JSON üret.")
             // Nothing in the library and the user allows answers from the model's own knowledge (D56).

@@ -223,7 +223,10 @@ object ThinkPlan {
 
     /** [boost]: "kendini zorla" / "daha iyi cevap ver": thinks like "Yüksek" whatever the level. */
     fun budget(b: io.github.ahmetdurmus1218.jarvis.core.router.Budget, level: ThinkLevel, boost: Boolean = false) = when {
-        boost || level == ThinkLevel.HIGH -> b.copy(maxTokens = maxOf(b.maxTokens * 2, HIGH_MIN_TOKENS), thinking = true, selfCheck = true)
+        boost -> b.copy(maxTokens = maxOf(b.maxTokens * 2, HIGH_MIN_TOKENS), thinking = true, selfCheck = true)
+        // A greeting is answered at once on every level (D138); "kendini zorla" above still thinks hard.
+        b.smallTalk -> b.copy(thinking = false, selfCheck = false)
+        level == ThinkLevel.HIGH -> b.copy(maxTokens = maxOf(b.maxTokens * 2, HIGH_MIN_TOKENS), thinking = true, selfCheck = true)
         level == ThinkLevel.LOW -> b.copy(maxTokens = minOf(b.maxTokens, 1024), thinking = false, selfCheck = false)
         else -> b
     }

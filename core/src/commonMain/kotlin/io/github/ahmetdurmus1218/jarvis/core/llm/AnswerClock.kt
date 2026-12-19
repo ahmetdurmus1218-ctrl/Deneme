@@ -1,0 +1,114 @@
+package io.github.ahmetdurmus1218.jarvis.core.llm
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+
+/** The brain gave no sign of life in time (D138); [stage] says where it stopped, [limitMs] how long Rick waited. */
+class AnswerStalled(val stage: Stage, val limitMs: Long) : Exception("model ${stage.name.lowercase()} ${limitMs / 1000} sn") {
+    enum class Stage {
+        /** Loading the model into memory took longer than [AnswerClock.LOAD_MS]. */
+        LOAD,
+        /** Loaded, but no first word within the limit. */
+        FIRST,
+        /** It started writing, then stopped. */
+        GAP,
+    }
+}
+
+/**
+ * Watches one answer so Rick never waits in silence for ever (D138, the user: a 12B "naber" waited minutes
+ * with no answer). Three limits: loading the model may take [LOAD_MS] (12B alone took ~32 s on the user's
+ * phone); after it is loaded the first word must come within [FIRST_MS], and once it writes, no pause may
+ * be longer than [GAP_MS]. The load time does not count against the first word.
+ *
+ * With thinking on, a phone engine says nothing at all while the brain thinks, so the first word gets
+ * [THINKING_FIRST_MS] there: 40 s would cut off every hard question on "Yüksek".
+ *
+ * The answer is read in a scope of its own: a native load that cannot be interrupted does not keep Rick
+ * waiting after the limit; it finishes in the background and the next question uses it.
+ */
+object AnswerClock {
+    const val LOAD_MS = 60_000L
+    const val FIRST_MS = 40_000L
+    const val THINKING_FIRST_MS = 180_000L
+    const val GAP_MS = 40_000L
+    const val TICK_MS = 250L
+
+    fun firstLimit(config: GenerationConfig): Long = if (config.thinking) THINKING_FIRST_MS else FIRST_MS
+
+    private sealed interface Event {
+        class Piece(val text: String) : Event
+        data object Tick : Event
+        class Done(val error: Throwable?) : Event
+    }
+
+    fun watch(
+        source: Flow<String>,
+        loading: () -> Boolean,
+        firstMs: Long = FIRST_MS,
+        loadMs: Long = LOAD_MS,
+        gapMs: Long = GAP_MS,
+        tickMs: Long = TICK_MS,
+    ): Flow<String> = flow {
+        val events = Channel<Event>(Channel.UNLIMITED)
+        val scope = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob())
+        scope.launch {
+            try {
+                source.collect { events.send(Event.Piece(it)) }
+                events.send(Event.Done(null))
+            } catch (t: Throwable) {
+                if (t !is CancellationException) events.send(Event.Done(t))
+            }
+        }
+        scope.launch { while (true) { delay(tickMs); events.send(Event.Tick) } }
+        var loadWaited = 0L
+        var waited = 0L
+        var seen = false
+        try {
+            while (true) {
+                when (val e = events.receive()) {
+                    is Event.Piece -> {
+                        waited = 0
+                        if (e.text.isNotEmpty()) seen = true
+                        emit(e.text)
+                    }
+                    is Event.Done -> { e.error?.let { throw it }; return@flow }
+                    Event.Tick -> when {
+                        !seen && loading() -> {
+                            loadWaited += tickMs
+                            if (loadWaited >= loadMs) throw AnswerStalled(AnswerStalled.Stage.LOAD, loadMs)
+                        }
+                        else -> {
+                            waited += tickMs
+                            val limit = if (seen) gapMs else firstMs
+                            if (waited >= limit) throw AnswerStalled(if (seen) AnswerStalled.Stage.GAP else AnswerStalled.Stage.FIRST, limit)
+                        }
+                    }
+                }
+            }
+        } finally {
+            scope.cancel()
+            events.close()
+        }
+    }
+
+    /** What Rick says when [e] stopped the answer: honest, and how to go on. */
+    fun say(e: AnswerStalled): String {
+        val wait = if (e.limitMs >= 120_000) "${e.limitMs / 60_000} dakikadır" else "${e.limitMs / 1000} saniyedir"
+        val smaller = "\"Küçük beyne geç\" derseniz daha hafif bir beyinle daha hızlı cevap veririm."
+        return when (e.stage) {
+            AnswerStalled.Stage.LOAD -> "Model bir dakikada açılamadı, bu yüzden şu an cevap veremiyorum. $smaller"
+            AnswerStalled.Stage.FIRST -> "Model $wait cevap vermiyor, şu an bu beyinle cevap veremiyorum. $smaller"
+            AnswerStalled.Stage.GAP -> "Model cevabı yazarken ${e.limitMs / 1000} saniye durdu, cevabı tamamlayamadım. $smaller"
+        }
+    }
+}
