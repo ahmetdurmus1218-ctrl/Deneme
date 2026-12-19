@@ -125,7 +125,7 @@ class WorkshopBoxSamples {
                 """.trimIndent(),
             ), WorkshopBox.Mode.CHECK),
             Triple("web-bad-contract", web(
-                "index.html" to counterHtml, "app.js" to counterJs,
+                "index.html" to counterHtml, "style.css" to counterCss, "app.js" to counterJs,
                 "tests.js" to """
                     test('NaN', () => expect(Number('Skor: ?')).toBeGreaterThanOrEqual(0));
                     test('null', () => expect(null).toBeGreaterThanOrEqual(0));
@@ -139,7 +139,7 @@ class WorkshopBoxSamples {
                 """.trimIndent(),
             ), WorkshopBox.Mode.CHECK),
             Triple("web-test-syntax", web(
-                "index.html" to counterHtml, "app.js" to counterJs,
+                "index.html" to counterHtml, "style.css" to counterCss, "app.js" to counterJs,
                 "tests.js" to "test('Yarım', () => {",
             ), WorkshopBox.Mode.CHECK),
             Triple("web-own-expect", web(
