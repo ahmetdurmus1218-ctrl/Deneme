@@ -2898,7 +2898,7 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   düşünür. İlk kelimeden önce okunan değişken kısım kısalır (saat, selamlaşma kuralı, en yeni 5 hafıza, kullanıcının
   düzeltmeleri). Sabit talimatlar aynen kalır: önceden okunmuş kısmı (D129) bozulmasın.
 - Süre sınırı (`AnswerClock`): yükleme 60 sn'yi geçerse "Model bir dakikada açılamadı" ve "Küçük beyne geç" önerisi.
-  Yükleme bitince ilk kelime 40 sn içinde gelmeli; düşünme açıksa 180 sn (telefon motoru düşünürken hiçbir şey
+  Yükleme bitince ilk kelime 40 sn içinde gelmeli; düşünme açıksa 120 sn, kullanıcının isteğiyle (telefon motoru düşünürken hiçbir şey
   vermez, 40 sn Yüksek'teki her zor soruyu keserdi). Yazarken 40 sn duraklama da sınır. Söylenen sahneler korunur, hız
   geçmişinde "süre doldu" yazar. Bekleme ayrı bir kapsamda okunur: kesilemeyen bir yükleme arkada biter, sonraki soru
   onu kullanır. Takılan bir iç meclis adımı atlanır; yüklenemeyen model cevabı hemen bitirir.

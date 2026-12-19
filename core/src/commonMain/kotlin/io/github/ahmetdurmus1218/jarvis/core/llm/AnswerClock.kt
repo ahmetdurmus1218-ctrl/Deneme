@@ -39,7 +39,7 @@ class AnswerStalled(val stage: Stage, val limitMs: Long) : Exception("model ${st
 object AnswerClock {
     const val LOAD_MS = 60_000L
     const val FIRST_MS = 40_000L
-    const val THINKING_FIRST_MS = 180_000L
+    const val THINKING_FIRST_MS = 120_000L
     const val GAP_MS = 40_000L
     const val TICK_MS = 250L
 

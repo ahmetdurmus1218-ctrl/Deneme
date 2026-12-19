@@ -178,6 +178,11 @@ class ChatFastTest {
         assertEquals(listOf("tamam"), AnswerClock.watch(slow, { false }, firstMs = AnswerClock.THINKING_FIRST_MS).toList())
         val e = assertFailsWith<AnswerStalled> { AnswerClock.watch(flow { delay(100_000); emit("x") }, { false }).toList() }
         assertEquals(AnswerStalled.Stage.FIRST, e.stage)
+        assertEquals(120_000, AnswerClock.THINKING_FIRST_MS, "at most 2 minutes, the user asked")
+        val long = assertFailsWith<AnswerStalled> {
+            AnswerClock.watch(flow { delay(125_000); emit("x") }, { false }, firstMs = AnswerClock.THINKING_FIRST_MS).toList()
+        }
+        assertTrue(AnswerClock.say(long).contains("2 dakikadır cevap vermiyor"), AnswerClock.say(long))
     }
 
     @Test
