@@ -1,7 +1,7 @@
-name: Rick signed upgrade verification
+name: Rick 1.26.7 private delivery verification
 on:
   push:
-    branches: [rick/local-scan-12607]
+    branches: [rick/test-delivery-12607]
 permissions:
   contents: read
 concurrency:
@@ -38,7 +38,7 @@ jobs:
           unset ANDROID_KEYSTORE_BASE64
           export JARVIS_KEY_PASSWORD="${JARVIS_KEY_PASSWORD:-$JARVIS_KEYSTORE_PASSWORD}"
           sudo apt-get install -y patchelf
-          test "$GITHUB_REF_NAME" = rick/local-scan-12607
+          test "$GITHUB_REF_NAME" = rick/test-delivery-12607
           version=1.26.7
           ./gradlew --no-daemon -Pjarvis.version="$version" :androidApp:assembleRelease
       - name: Check published baseline, package, signature, permissions and ABI
@@ -50,27 +50,11 @@ jobs:
           curl -fLsS --retry 3 "https://github.com/ahmetdurmus1218-ctrl/Deneme/releases/download/$BASELINE/rick.apk" -o "$dir/old.apk"
           cp androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk "$dir/rick.apk"
           export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          readarray -t metadata < <(aapt dump badging "$dir/rick.apk")
+          first="${metadata[0]}"
+          [[ "$first" == "package: name='io.github.ahmetdurmus1218.jarvis' versionCode='12607' versionName='1.26.7'"* ]]
           BASE_CODE=12604
           python3 tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" --baseline-code "$BASE_CODE" | tee "$GITHUB_STEP_SUMMARY"
-      - name: Encrypt the candidate APK for private delivery
-        run: |
-          set -euo pipefail
-          umask 077
-          dir="$RUNNER_TEMP/rick-upgrade"
-          out="$RUNNER_TEMP/rick-encrypted"
-          mkdir -p "$out"
-          passfile="$(mktemp)"
-          trap 'rm -f "$passfile"' EXIT
-          openssl rand -hex 48 > "$passfile"
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 -pass "file:$passfile" -in "$dir/rick.apk" -out "$out/rick.apk.enc"
-          openssl pkeyutl -encrypt -pubin -inkey tools/rick-upgrade-artifact-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$passfile" -out "$out/recipient.key"
-          (cd "$dir" && sha256sum rick.apk) > "$out/SHA256SUMS.txt"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rick-12607-encrypted-candidate
-          path: ${{ runner.temp }}/rick-encrypted/
-          compression-level: 0
-          retention-days: 3
       - name: Configure Android emulator
         run: |
           set -euo pipefail
@@ -103,3 +87,135 @@ jobs:
           test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
           BASE_CODE=12604
           python3 tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" --baseline-code "$BASE_CODE" --emulator emulator-5554 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Encrypt the candidate APK for private delivery
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/rick-upgrade"
+          out="$RUNNER_TEMP/rick-encrypted"
+          mkdir -p "$out"
+          passfile="$(mktemp)"
+          trap 'rm -f "$passfile"' EXIT
+          openssl rand -hex 48 > "$passfile"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 -pass "file:$passfile" -in "$dir/rick.apk" -out "$out/rick.apk.enc"
+          openssl pkeyutl -encrypt -pubin -inkey tools/rick-upgrade-artifact-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$passfile" -out "$out/recipient.key"
+          (cd "$dir" && sha256sum rick.apk) > "$out/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rick-12607-android-encrypted
+          path: ${{ runner.temp }}/rick-encrypted/
+          compression-level: 0
+          retention-days: 3
+
+  windows:
+    name: Rick 1.26.7 Windows MSI verification
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Whisper files for the PC microphone test
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/whisper
+          key: voice-files-${{ hashFiles('models.lock.json') }}
+      - shell: bash
+        run: python tools/fetch-models.py "$RUNNER_TEMP/whisper" stt-whisper-small tts-piper-tr
+      - name: kiwix-tools (locked Windows build) and a small real Wikipedia ZIM for the kiwix-serve test
+        shell: bash
+        run: |
+          python tools/fetch-models.py "$RUNNER_TEMP/kiwix" bin-kiwix
+          python tools/fetch-test-zim.py "$RUNNER_TEMP/kiwix/test.zim"
+          echo "JARVIS_KIWIX_ZIP=$(ls "$RUNNER_TEMP"/kiwix/kiwix-tools_*.zip)" >> "$GITHUB_ENV"
+          echo "JARVIS_TEST_ZIM=$RUNNER_TEMP/kiwix/test.zim" >> "$GITHUB_ENV"
+      - name: Music engine cache (acestep.cpp at a pinned commit, D111)
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/acestep-out
+          key: acestep-${{ runner.os }}-${{ hashFiles('tools/build-acestep.sh') }}
+      - name: Music engine (built from source; CPU, static)
+        shell: bash
+        run: |
+          [ -f "$RUNNER_TEMP/acestep-out/ace-lm.exe" ] || tools/build-acestep.sh "$RUNNER_TEMP/acestep-out"
+          "$RUNNER_TEMP/acestep-out/ace-lm.exe" --help 2>&1 | tee ace-help.txt | head -5 || true
+          grep -q -- "--models" ace-help.txt
+          echo "RICK_ACESTEP_BUILD=$RUNNER_TEMP/acestep-out" >> "$GITHUB_ENV"
+      - name: Desktop tests on Windows (Whisper with the Windows DLLs, real kiwix-serve) and MSI
+        shell: bash
+        env:
+          JARVIS_WHISPER_DIR: ${{ runner.temp }}/whisper
+          JARVIS_PIPER_ARCHIVE: ${{ runner.temp }}/whisper/vits-piper-tr_TR-dfki-medium.tar.bz2
+          JARVIS_FIREWALL_TEST: "1"
+        run: ./gradlew --no-daemon -Pjarvis.version=1.26.7 :desktopApp:jvmTest :desktopApp:packageMsi
+      - name: rick-kapi.exe from the app image downloads a locked file by itself; the MSI contains it
+        shell: bash
+        run: |
+          app=desktopApp/build/compose/binaries/main/app/Rick
+          ls "$app" "$app/app" | head -40
+          "$app/rick-kapi.exe" --item stt-whisper-small-tokens --partial "$RUNNER_TEMP/kapi" | tee kapi.out | tail -3
+          grep -q "^DONE " kapi.out
+          # Refusing is an error exit by design; only its message is checked.
+          refused=$("$app/rick-kapi.exe" --item not-in-the-lock --partial "$RUNNER_TEMP/kapi" || true)
+          echo "$refused"
+          echo "$refused" | grep -q "kilit dosyasında olmayan"
+          msi=$(ls desktopApp/build/compose/binaries/main/msi/*.msi)
+          msiexec //a "$(cygpath -w "$msi")" //qn TARGETDIR="$(cygpath -w "$RUNNER_TEMP/msi-x")"
+          sleep 5
+          find "$RUNNER_TEMP/msi-x" -iname "rick-kapi*" | tee found.txt
+          grep -qi "rick-kapi.exe" found.txt && grep -qi "rick-kapi.cfg" found.txt
+          # D111: the music engine is in the MSI, next to the launchers.
+          find "$RUNNER_TEMP/msi-x" -ipath "*acestep*" -iname "ace-*.exe" | tee ace.txt
+          grep -qi "ace-lm.exe" ace.txt && grep -qi "ace-synth.exe" ace.txt
+      - name: Desktop test output (Windows)
+        if: always()
+        shell: bash
+        run: grep -h "Whisper (PC path)\|kiwix-serve\|Piper:\|Whisper heard\|firewall\|DPAPI" desktopApp/build/test-results/jvmTest/*.xml || true
+      - name: jpackage logs
+        if: failure()
+        shell: bash
+        run: |
+          for f in desktopApp/build/compose/logs/*/*.txt; do echo "=== $f"; tail -n 80 "$f"; done || true
+      - name: Verify real MSI ProductVersion and record signing status
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem -LiteralPath "desktopApp/build/compose/binaries/main/msi" -Filter "*.msi" -File)
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'Rick-1.26.7.msi') { throw 'Expected exactly Rick-1.26.7.msi' }
+          $msi = $files[0]
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.GetType().InvokeMember('OpenDatabase',[Reflection.BindingFlags]::InvokeMethod,$null,$installer,@($msi.FullName,0))
+          $query = 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion'''
+          $view = $db.GetType().InvokeMember('OpenView',[Reflection.BindingFlags]::InvokeMethod,$null,$db,@($query))
+          $null = $view.GetType().InvokeMember('Execute',[Reflection.BindingFlags]::InvokeMethod,$null,$view,$null)
+          $record = $view.GetType().InvokeMember('Fetch',[Reflection.BindingFlags]::InvokeMethod,$null,$view,$null)
+          $version = $record.GetType().InvokeMember('StringData',[Reflection.BindingFlags]::GetProperty,$null,$record,@(1))
+          if ($version -ne '1.26.7') { throw "MSI ProductVersion was $version" }
+          Write-Output "MSI ProductVersion=$version"
+          Write-Output "MSI Authenticode=$((Get-AuthenticodeSignature -LiteralPath $msi.FullName).Status)"
+          Write-Output "MSI SHA256=$((Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256).Hash)"
+      - name: Encrypt the verified MSI for private delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          filename=Rick-1.26.7.msi
+          src=desktopApp/build/compose/binaries/main/msi
+          out="$RUNNER_TEMP/rick-windows-encrypted"
+          mkdir -p "$out"
+          passfile="$(mktemp)"
+          trap 'rm -f "$passfile"' EXIT
+          openssl rand -hex 48 > "$passfile"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 250000 -pass "file:$passfile" -in "$src/$filename" -out "$out/$filename.enc"
+          openssl pkeyutl -encrypt -pubin -inkey tools/rick-upgrade-artifact-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$passfile" -out "$out/recipient.key"
+          (cd "$src" && sha256sum "$filename") > "$out/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rick-12607-windows-encrypted
+          path: ${{ runner.temp }}/rick-windows-encrypted/
+          compression-level: 0
+          retention-days: 3

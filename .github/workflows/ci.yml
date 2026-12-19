@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: ['**']
+    branches: ['**', '!rick/test-delivery-12607']
   pull_request:
   workflow_dispatch:
 permissions:
