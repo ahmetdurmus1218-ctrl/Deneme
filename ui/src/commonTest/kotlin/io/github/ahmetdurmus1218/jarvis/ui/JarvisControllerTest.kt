@@ -829,7 +829,8 @@ class JarvisControllerTest {
         val scope = controllerScope()
         val stuck = object : LlmEngine {
             override val id = "stuck"
-            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow { delay(10 * 60_000L); emit("{}") }
+            // A trickle that never ends: the model's own 40 s limits (D137) never fire, so the controller's last stop is tested.
+            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow { while (true) { delay(20_000L); emit(" ") } }
         }
         val (c, _, _) = setup(engine = stuck, scope = scope)
         val commands = mutableListOf<QuickCommand>()
@@ -851,6 +852,28 @@ class JarvisControllerTest {
         collector.cancel()
         scope.cancel()
     }
+    @Test
+    fun aSilentModelIsAnsweredHonestlyAfter40Seconds() = runTest {
+        val scope = controllerScope()
+        val silent = object : LlmEngine {
+            override val id = "silent"
+            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow { delay(10 * 60_000L); emit("{}") }
+        }
+        val (c, _, _) = setup(engine = silent, scope = scope)
+        try {
+            c.send("naber")
+            advanceTimeBy(30_000)
+            assertEquals(CoreMode.THINKING, c.mode.value, "still waiting at 30 s")
+            advanceTimeBy(12_000)
+            runCurrent()
+            val turn = c.turns.value.last()
+            assertTrue(turn.done, turn.toString())
+            assertTrue(turn.scenes.any { "40 saniyedir cevap vermiyor" in it.sahne.ses }, turn.toString())
+        } finally {
+            scope.cancel()
+        }
+    }
+
     // ---- hands-free standby ----
 
     /** Long enough for standby to open the microphone after Rick fell idle. */
