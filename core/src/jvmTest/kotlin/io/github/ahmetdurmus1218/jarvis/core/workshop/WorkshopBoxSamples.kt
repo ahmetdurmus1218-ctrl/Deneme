@@ -102,7 +102,7 @@ class WorkshopBoxSamples {
             ), WorkshopBox.Mode.CHECK),
             Triple("web-no-expect", web(
                 "index.html" to "<!doctype html><html><body><p id=\"p\" class=\"a\">x</p></body></html>",
-                "tests.js" to "test('Sınıf', () => { ${'$'}('#p').toHaveClass('a'); });",
+                "tests.js" to "test('Sınıf', () => { ${'$'}('#p').toHaveClass('a'); ${'$'}('#p').toBeVisible(); });",
             ), WorkshopBox.Mode.CHECK),
             Triple("web-missing-method", web(
                 "index.html" to "<!doctype html><html><body><p id=\"s\">0</p><script src=\"app.js\"></script></body></html>",

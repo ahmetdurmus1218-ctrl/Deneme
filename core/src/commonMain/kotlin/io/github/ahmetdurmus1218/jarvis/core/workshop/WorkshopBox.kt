@@ -468,6 +468,9 @@ def("expect",function(a){ return check(a,false); });
 def("assert",function(c,m){ checksDone++; if(!c) fail(m||"assert tutmadı"); });
 // A model often writes $(document.body).querySelectorAll(...): an element passes through instead of throwing.
 def("$",function(s){ return find(s); });
+// $('#panel').toHaveClass('open') without expect(): Gemma 4 12B wrote it in three suites and lost every repair round to
+// it. In a check it means exactly expect($('#panel')).toHaveClass('open').
+if(MODE==="check"){ try{ Object.defineProperty(Element.prototype,"toHaveClass",{configurable:true,writable:true,enumerable:false,value:function(n){ return check(this).toHaveClass(n); }}); }catch(e){} }
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 def("click",function(s){ el(s).click(); });
 def("type",function(s,v){
