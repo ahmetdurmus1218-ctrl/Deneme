@@ -62,6 +62,10 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'setChecked sets a checkbox and fires change ' + JSON.stringify(r.tests));
   },
+  'web-bare-id': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'a bare id is looked up as an id ' + JSON.stringify(r.tests));
+  },
   'web-copy': m => {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'copying works in a check ' + JSON.stringify(r.tests));

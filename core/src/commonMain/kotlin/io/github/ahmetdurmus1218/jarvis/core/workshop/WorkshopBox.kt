@@ -444,7 +444,9 @@ function check(a,neg){
     return function(){ incompatible("Rick bu test aracını desteklemiyor: "+k+". Listelenen expect() araçlarından biriyle aynı davranışı kontrol edin."); };
   }});
 }
-function el(s){ var e=typeof s==="string"?document.querySelector(s):s; if(!e) fail("Öğe bulunamadı: "+s); return e; }
+// A bare id ("player-score" for "#player-score") is a common slip; it is looked up as an id when no tag of that name exists.
+function find(s){ if(typeof s!=="string") return s&&s.nodeType===1?s:null; var e=null; try{ e=document.querySelector(s); }catch(x){} if(!e&&/^[A-Za-z][\w-]*$/.test(s)) e=document.getElementById(s); return e; }
+function el(s){ var e=find(s); if(!e) fail("Öğe bulunamadı: "+s); return e; }
 // In a check, the test tools cannot be replaced by the program: a home-made expect() would hide Rick's
 // (and its matchers) and its "tests" would never be counted.
 var LOCKED=["test","it","describe","expect","assert"];
@@ -462,7 +464,7 @@ def("describe",function(n,f){ try{ if(typeof f!=="function") incompatible("descr
 def("expect",function(a){ return check(a,false); });
 def("assert",function(c,m){ checksDone++; if(!c) fail(m||"assert tutmadı"); });
 // A model often writes $(document.body).querySelectorAll(...): an element passes through instead of throwing.
-def("$",function(s){ return typeof s==="string"?document.querySelector(s):(s&&s.nodeType===1?s:null); });
+def("$",function(s){ return find(s); });
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 def("click",function(s){ el(s).click(); });
 def("type",function(s,v){
