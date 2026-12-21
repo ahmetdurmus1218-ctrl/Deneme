@@ -58,6 +58,9 @@ object WorkshopPrompts {
           it far enough for the event (a snake 10 cells from the wall at 150 ms a step needs more than 1500 ms), or set
           the situation up yourself through window.app / window.game (e.g. put the snake next to the wall and turn it
           towards it, or press an arrow with key('body', 'ArrowLeft')), then advance and check.
+        - When a test places things on a grid, work out the next step exactly before expecting a result: a head at
+          x=10 moving left goes to x=9, so it only hits its body if a body part is at x=9 (a snake needs at least 5
+          parts to turn into itself).
         - On text, toContain ignores upper/lower case and extra spaces; toBe compares exactly.
         - Class check: expect(${'$'}('#panel')).toHaveClass('open') checks an exact class token.
         - Numeric matchers require numbers, not strings, null, undefined, NaN or infinity, even with .not.
