@@ -79,6 +79,12 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('window.app.update()'), 'a bare call names window.app.update() ' + JSON.stringify(r.tests));
   },
+  'web-reload-button': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'the program\'s own test passes ' + JSON.stringify(r.tests));
+    ok(r.smoke && r.smoke.passed, 'buttons that reload the page are left out of the smoke check ' + JSON.stringify(r.smoke));
+    ok(r.output.includes('yeniden yükleyen düğme denenmedi (tekrar)') && r.output.includes('(yeni)'), 'the skipped buttons are named ' + r.output);
+  },
   'web-copy': m => {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'copying works in a check ' + JSON.stringify(r.tests));

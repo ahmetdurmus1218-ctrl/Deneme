@@ -491,13 +491,23 @@ function msg(e){ var m=e&&e.message?String(e.message):str(e); var k=/\.(to[A-Z]\
 // Rick's own check (not the model's): press every button and the usual game keys, let the clock run, and see
 // that nothing breaks. It runs last, so the program's own tests see a fresh page.
 var SMOKE="Rick: düğmeler ve tuşlar hatasız çalışıyor";
+// A button that reloads or leaves the page (a "play again" that calls location.reload()) works for its user, but
+// pressed in a check it throws the check away. Such buttons are left out of the smoke check.
+var clicks=new WeakMap();
+if(MODE==="check"){ try{ var AEL=EventTarget.prototype.addEventListener; EventTarget.prototype.addEventListener=function(ty,fn){
+  try{ if(/^(click|mousedown|mouseup|pointerdown|pointerup|touchstart|touchend)$/.test(ty)&&fn){ var l=clicks.get(this)||[]; l.push(fn); clicks.set(this,l); } }catch(e){}
+  return AEL.apply(this,arguments); }; }catch(e){} }
+function leaves(b){ var fs=(clicks.get(b)||[]).concat([b.onclick,b.onmousedown,b.onmouseup,b.onpointerdown,b.onpointerup,b.ontouchstart,b.ontouchend]);
+  return fs.some(function(f){ try{ return !!f&&/location\s*(\.\s*(reload|assign|replace|href)\b|=[^=])|history\s*\.\s*(go|back)\b/.test(String(typeof f==="function"?f:f.handleEvent)); }catch(e){ return false; } }); }
 function smoke(){
   var before=errors.length, n=0;
   var stop=function(e){ e.preventDefault(); };
   window.addEventListener("submit",stop);
   try{
     [].slice.call(document.querySelectorAll("button,input[type=button],input[type=submit],[role=button]")).forEach(function(b){
-      if(n>=25||b.disabled) return; n++;
+      if(n>=25||b.disabled) return;
+      if(leaves(b)){ log("Rick: sayfayı yeniden yükleyen düğme denenmedi ("+String(b.id||b.textContent||"").trim().slice(0,30)+")"); return; }
+      n++;
       try{ b.click(); }catch(e){ addErr("Düğmeye basınca hata ("+String(b.id||b.textContent||"").trim().slice(0,30)+"): "+msg(e)); }
       if(CLOCK) advance(120);
     });
@@ -514,14 +524,21 @@ function run(){
   post({type:"check_started"});
   var res=[], i=0, t0=realNow();
   if(ONLY>=0){ var pick=tests[ONLY]; tests=pick?[pick]:[]; }
-  function done(){ post({type:"report",errors:errors,testIssues:testIssues,tests:res,output:logs.join("\n").slice(-4000),blocked:blocked}); }
+  var sentReport=false, cur=null;
+  function done(){ if(sentReport) return; sentReport=true; post({type:"report",errors:errors,testIssues:testIssues,tests:res,output:logs.join("\n").slice(-4000),blocked:blocked}); }
+  // A test that reloads the page or leaves it would end the check with no report: say what happened instead.
+  window.addEventListener("pagehide",leave); window.addEventListener("beforeunload",leave);
+  function leave(){ if(sentReport) return;
+    if(cur) res.push({name:cur.name,passed:false,message:"Sayfa bu test sırasında yeniden yüklendi ya da başka sayfaya gitti (location.reload/href). Oyunu ya da formu baştan başlatmak için sayfayı yenileme; durumu sıfırlayan bir fonksiyon yaz ve onu çağır."});
+    for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (sayfa yeniden yüklendi)"});
+    done(); }
   function next(){
     if(i>=tests.length) return done();
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
-    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null;
+    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; cur=t;
     function end(ok,m,c){ if(fin) return; fin=true;
       // A test that checks nothing proves nothing: an emptied test must not count as passed.
-      if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; } RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); RT(next,0); }
+      if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; } RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); cur=null; RT(next,0); }
     tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);
     try{ if(typeof t.fn!=="function") incompatible("test(ad, fonksiyon) bir fonksiyon ister; örnek: test('Başlar', () => { ... })."); var r=t.fn();
       if(r&&typeof r.then==="function"){

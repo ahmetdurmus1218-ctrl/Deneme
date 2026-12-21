@@ -171,7 +171,8 @@ class WorkshopBoxTest {
         }
         val r = BoxRunner(host, webTimeoutMs = 1_000).run(web("index.html" to "<html></html>"))
         assertTrue(r.timedOut)
-        assertEquals("Test başladı ama süre içinde rapor dönmedi", r.summary())
+        assertEquals(BoxRunner.HUNG, r.summary())
+        assertNull(r.testEnvironmentError)
         assertEquals(1, host.closed)
     }
 

@@ -122,7 +122,7 @@ class WorkshopAgent(
             .step(now(), "Denendi: ${report.summary()}")
         return when {
             report.ok -> checked.copy(stage = Stage.READY).step(now(), "Hazır")
-            report.timedOut || report.testEnvironmentError != null -> checked.copy(stage = Stage.NEEDS_WORK)
+            report.testEnvironmentError != null || (report.timedOut && report.errors.isEmpty()) -> checked.copy(stage = Stage.NEEDS_WORK)
                 .step(now(), "Dosyalar saklandı. Test sonucu alınamadığı için kod yeniden yazdırılmadı.")
             p.round >= limit(p) -> escalate(checked, "Düzeltme turları bitti")?.copy(stage = Stage.FIXING) ?: best(checked)
             noProgress(checked) -> escalate(checked, "Aynı sorunlar iki kez tekrarlandı")?.copy(stage = Stage.FIXING) ?: checked.copy(stage = Stage.FIXING)

@@ -114,6 +114,13 @@ class WorkshopBoxSamples {
                 "app.js" to "document.addEventListener('DOMContentLoaded', () => { function update() {} window.app = { update }; });",
                 "tests.js" to "test('Adım', () => { update(); expect(1).toBe(1); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-reload-button", web(
+                "index.html" to "<!doctype html><html><body><p id=\"s\">0</p><button id=\"art\">Artır</button><button id=\"tekrar\">Tekrar</button><button id=\"yeni\">Yeni</button><script src=\"app.js\"></script></body></html>",
+                "app.js" to "let n = 0; document.getElementById('art').onclick = () => { n++; document.getElementById('s').textContent = n; };\n" +
+                    "document.getElementById('tekrar').onclick = () => { location.reload(); };\n" +
+                    "document.getElementById('yeni').addEventListener('click', function () { window.location.href = window.location.href; });",
+                "tests.js" to "test('Artır', () => { click('#art'); expect(text('#s')).toBe('1'); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-copy", web(
                 "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",

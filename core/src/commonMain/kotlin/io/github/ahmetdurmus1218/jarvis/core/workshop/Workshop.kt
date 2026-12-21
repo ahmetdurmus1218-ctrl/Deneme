@@ -100,6 +100,7 @@ data class RunReport(
     /** One short line for the screen: "12/12 test geçti" or what went wrong. */
     fun summary(): String = when {
         testEnvironmentError != null -> testEnvironmentError
+        timedOut && tests.isEmpty() && errors.isNotEmpty() -> errors.first()
         inconclusive > 0 -> "$inconclusive test sorunu nedeniyle sonuç doğrulanamadı"
         ok -> "$passed/${tests.size} test geçti"
         tests.isNotEmpty() -> "$passed/${tests.size} test geçti" + (if (errors.isNotEmpty()) ", ${errors.size} hata" else "")

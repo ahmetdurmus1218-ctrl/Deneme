@@ -2947,6 +2947,9 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   alır. Bellekte tek beyin durduğu için küçük beyin bırakılır, büyük yüklenir; iş bitince seçim Otomatik'e döner.
   Zaten en üstteyse iş eskisi gibi biter.
 - Hazır şablonlar (10 başlangıç programı) kullanıcı istemediği için eklenmedi.
+- Sayfayı yenileyen düğme (ör. "Tekrar oyna" içinde `location.reload()`) Rick'in düğme kontrolünde basılmaz, çıktıda
+  adı yazılır; basılınca kontrol yarıda kalıp rapor gelmiyordu. Testler başlayıp hiç bitmezse bu artık programın sorunu
+  sayılır ve düzeltme turuna gider ("Testler başladı ama bitmedi…"); yalnız test penceresi hiç açılamazsa iş durur.
 - Testler: `WorkshopChangeSafetyTest` (değişiklik güvenliği, sarmalayıcılar, FILE'sız dosyalar, satır alıntıları, boş öğe,
   yalnız program düzeltmesi, güçlü beyne geçiş), `WorkshopTestToolsTest`, kutu örnekleri (web-linked-tests, web-smoke,
   web-missing-file, web-empty-text, web-copy) gerçek Chromium'da.

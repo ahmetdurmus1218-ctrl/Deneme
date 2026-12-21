@@ -63,8 +63,9 @@ class BoxRunner(
             return when (val m = withTimeoutOrNull(timeout) { result.await() }) {
                 is WorkshopBox.Message.Report -> m.report
                 is WorkshopBox.Message.Unavailable -> throw BoxUnavailable(m.text)
-                else -> RunReport(timedOut = true, testEnvironmentError = when {
-                    checksStarted.isCompleted -> "Test başladı ama süre içinde rapor dönmedi"
+                // Checks that started and never ended mean the program (or a test) hangs the page: that is the
+                // program's problem, for the fix round, not a broken test window.
+                else -> if (checksStarted.isCompleted) RunReport(timedOut = true, errors = listOf(HUNG)) else RunReport(timedOut = true, testEnvironmentError = when {
                     pageReady.isCompleted -> "Test sayfası açıldı ama test raporu gelmedi"
                     else -> "Test penceresinden açılış yanıtı alınamadı"
                 })
@@ -103,6 +104,8 @@ class BoxRunner(
             }
             return all.copy(tests = tests)
         }
+
+        const val HUNG = "Testler başladı ama bitmedi: program ya da bir test sayfayı donduruyor (bitmeyen döngü ya da bekleme) ya da sayfayı yeniden yüklüyor"
 
         const val WEB_TIMEOUT_MS = 60_000L
         const val PYTHON_TIMEOUT_MS = 150_000L

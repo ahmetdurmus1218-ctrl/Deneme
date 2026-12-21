@@ -3,6 +3,7 @@ package io.github.ahmetdurmus1218.jarvis.core
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
+import io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner
 import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile
 import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeLanguage
 import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeRunner
@@ -246,6 +247,22 @@ class WorkshopTest {
         assertEquals(1, engine.asked.size)
         assertFalse(done.playable)
         assertTrue(done.file("app.js")!!.text.contains("BUG"))
+    }
+
+    @Test
+    fun aProgramThatHangsTheChecksIsSentToTheFixRound() = runTest {
+        val engine = Scripted(buggy, fixed)
+        var runs = 0
+        val hangsOnce = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject) =
+                if (runs++ == 0) RunReport(timedOut = true, errors = listOf(BoxRunner.HUNG)) else Runner().run(project)
+        }
+        val a = agent(engine, hangsOnce)
+        val done = a.run(a.start("p-hang", "yılan oyunu"))
+        assertEquals(2, engine.asked.size)
+        assertTrue(engine.asked[1].any { "sayfayı donduruyor" in it.content })
+        assertEquals(1, done.round)
     }
 
     @Test
