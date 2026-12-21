@@ -74,6 +74,10 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('render() tanımlamıyor') && r.tests[0].message.includes('draw'), 'a missing method names what the program has ' + JSON.stringify(r.tests));
   },
+  'web-bare-call': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('window.app.update()'), 'a bare call names window.app.update() ' + JSON.stringify(r.tests));
+  },
   'web-copy': m => {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'copying works in a check ' + JSON.stringify(r.tests));

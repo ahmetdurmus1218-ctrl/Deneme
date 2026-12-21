@@ -109,6 +109,11 @@ class WorkshopBoxSamples {
                 "app.js" to "window.app = { score: 0, draw() {} };",
                 "tests.js" to "test('Çizim', () => { window.app.render(); expect(window.app.score).toBe(0); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-bare-call", web(
+                "index.html" to "<!doctype html><html><body><script src=\"app.js\"></script></body></html>",
+                "app.js" to "document.addEventListener('DOMContentLoaded', () => { function update() {} window.app = { update }; });",
+                "tests.js" to "test('Adım', () => { update(); expect(1).toBe(1); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-copy", web(
                 "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",
