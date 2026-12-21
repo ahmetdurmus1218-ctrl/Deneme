@@ -476,6 +476,8 @@ def("wait",function(ms){ if(CLOCK) advance(ms||0); return new Promise(function(r
 if(CLOCK) def("advance",function(ms){ advance(ms); });
 def("text",function(s){ var e=el(s); var v=String(e.innerText!==undefined?e.innerText:e.textContent).trim(); lastText={s:String(s),v:v}; return v; });
 def("val",function(s){ return el(s).value; });
+// Checkboxes: a click toggles, so a test that does not know the start state got the opposite (password generator).
+def("setChecked",function(s,on){ var e=el(s); if(!!e.checked!==!!on){ e.checked=!!on; e.dispatchEvent(new Event("input",{bubbles:true})); e.dispatchEvent(new Event("change",{bubbles:true})); } });
 function msg(e){ return e&&e.message?String(e.message):str(e); }
 // Rick's own check (not the model's): press every button and the usual game keys, let the clock run, and see
 // that nothing breaks. It runs last, so the program's own tests see a fresh page.

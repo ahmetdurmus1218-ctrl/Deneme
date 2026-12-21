@@ -48,6 +48,7 @@ object WorkshopPrompts {
           wait(ms)                  await wait(100)
           text('#id')               the element's visible text, trimmed
           val('#id')                an input's value
+          setChecked('#id', false)  ticks or unticks a checkbox (a click only toggles it) and fires its events
           key('#id', 'Enter')       sends a key press to the element (key('body', 'ArrowUp') for the page)
           advance(ms)               moves the program's clock: its setTimeout, setInterval and requestAnimationFrame
                                     run only when a test calls advance(ms) or wait(ms), so a game moves exactly as far
@@ -68,7 +69,7 @@ object WorkshopPrompts {
           Read the element with the actual id, verify its text is nonempty before Number(...), and use expect(value).toBeFinite().
           To check progress, capture the value BEFORE the action and compare the value AFTER against it using
           .toBeGreaterThan(before), or check an exact new value. A comparison such as 0 >= 0 proves nothing changed.
-        - Do not define your own global names test, it, describe, expect, assert, ${'$'}, click, type, wait, text, val, key or advance.
+        - Do not define your own global names test, it, describe, expect, assert, ${'$'}, click, type, wait, text, val, key, setChecked or advance.
         - Every test must work on its own: a failed test is run again on a freshly loaded page, so never rely on
           what an earlier test did. A game must not start by itself when the page loads; it starts with a button.
         - Avoid alert/confirm/prompt dialogs: show messages inside the page.
