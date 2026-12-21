@@ -73,6 +73,11 @@ class WorkshopBoxSamples {
                 "app.js" to "document.getElementById('m').textContent = 'Hazır';",
                 "tests.js" to "test('Açılır', () => { expect(text('#m')).toBe('Hazır'); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-empty-text", web(
+                "index.html" to "<!doctype html><html><body><p id=\"mesaj\"></p><script src=\"app.js\"></script></body></html>",
+                "app.js" to "window.app = { mesaj: 'Başla' };",
+                "tests.js" to "test('Mesaj görünür', () => { expect(text('#mesaj')).toContain('Başla'); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-copy", web(
                 "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",

@@ -373,14 +373,18 @@ window.alert=function(m){ log("alert: "+str(m)); toast(m); };
 window.confirm=function(m){ log("confirm: "+str(m)); return true; };
 window.prompt=function(m,d){ log("prompt: "+str(m)); return d===undefined?"":String(d); };
 function fail(m){ var e=new Error(m); e.rick=true; throw e; }
-function show(v){ return str(v); }
+function show(v){ return v===""?"\"\"":str(v); }
+var lastText=null;
 var contractErrors=new WeakSet();
 function incompatible(m){ var e=new Error(m); contractErrors.add(e); throw e; }
 function isIncompatible(e){ return !!e&&(typeof e==="object"||typeof e==="function")&&contractErrors.has(e); }
 function finitePair(a,b){ if(!Number.isFinite(a)||!Number.isFinite(b)) incompatible("Sayı karşılaştırması iki sonlu sayı ister; gelen "+show(a)+" ("+typeof a+"), beklenen "+show(b)+" ("+typeof b+")."); }
 function fold(s){ return String(s).toLocaleLowerCase("tr").replace(/\s+/g," ").trim(); }
 function check(a,neg){
-  function t(ok,m){ checksDone++; if(ok===!!neg) fail((neg?"değil bekleniyordu: ":"")+m); }
+  // An empty text read from the page usually means the app never writes to that element; say which one, so the fix
+  // looks at the code that should fill it instead of rewriting the test.
+  var hint=(a===""&&lastText&&lastText.v==="")?" — \""+lastText.s+"\" öğesinin metni boş; uygulama bu öğeye hiç yazmıyor olabilir":"";
+  function t(ok,m){ checksDone++; if(ok===!!neg) fail((neg?"değil bekleniyordu: ":"")+m+hint); }
   var x={
     toBe:function(b){ t(Object.is(a,b),"beklenen "+show(b)+", gelen "+show(a)); },
     toEqual:function(b){ t(Object.is(a,b)||(a!=null&&b!=null&&typeof a==="object"&&typeof b==="object"&&show(a)===show(b)),"beklenen "+show(b)+", gelen "+show(a)); },
@@ -444,7 +448,7 @@ def("type",function(s,v){
 def("key",function(s,k){ var e=el(s); ["keydown","keypress","keyup"].forEach(function(t){ e.dispatchEvent(new KeyboardEvent(t,{key:k,code:k,bubbles:true,cancelable:true})); }); });
 def("wait",function(ms){ if(CLOCK) advance(ms||0); return new Promise(function(r){ RT(r,CLOCK?0:(ms||0)); }); });
 if(CLOCK) def("advance",function(ms){ advance(ms); });
-def("text",function(s){ var e=el(s); return String(e.innerText!==undefined?e.innerText:e.textContent).trim(); });
+def("text",function(s){ var e=el(s); var v=String(e.innerText!==undefined?e.innerText:e.textContent).trim(); lastText={s:String(s),v:v}; return v; });
 def("val",function(s){ return el(s).value; });
 function msg(e){ return e&&e.message?String(e.message):str(e); }
 // Rick's own check (not the model's): press every button and the usual game keys, let the clock run, and see
@@ -477,7 +481,7 @@ function run(){
   function next(){
     if(i>=tests.length) return done();
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
-    var t=tests[i++], fin=false, tm, pump, c0=checksDone;
+    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null;
     function end(ok,m,c){ if(fin) return; fin=true;
       // A test that checks nothing proves nothing: an emptied test must not count as passed.
       if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; } RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); RT(next,0); }

@@ -42,6 +42,10 @@ const expectations = {
     eq(r.blocked.length, 0, 'a missing file of its own is not the program going online ' + JSON.stringify(r.blocked));
     ok(r.errors.some(e => e.includes('Dosya yüklenemedi: yardimci.js')), 'it is reported as a missing file ' + JSON.stringify(r.errors));
   },
+  'web-empty-text': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('"#mesaj" öğesinin metni boş'), 'an empty element is named ' + JSON.stringify(r.tests));
+  },
   'web-copy': m => {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'copying works in a check ' + JSON.stringify(r.tests));

@@ -247,9 +247,33 @@ class AppGraph(
         io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel(
             appScope ?: kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
             io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopStore(textStore),
-            engine = { engine.current.takeIf { it.id != "mock" } },
+            // The selector itself, not the brain loaded now: when a stuck job is handed to a stronger brain (D138), the
+            // job's next answers come from that brain.
+            engine = { engine.takeIf { it.current.id != "mock" } },
             runner = { boxRunner },
-        ) { NowProvider.System.now().epochMillis }
+            now = { NowProvider.System.now().epochMillis },
+            stronger = { workshopHelper() },
+            afterJob = {
+                if (brains.forced != null) {
+                    brains.forced = null
+                    engine.current.release()
+                }
+            },
+        )
+    }
+
+    /**
+     * The strongest installed brain that fits this device, if it is stronger than the one in use: the one in use lets
+     * its memory go (only one brain is ever loaded) and the job continues with the strong one (D138).
+     */
+    private fun workshopHelper(): String? {
+        val rungs = brains.rungs()
+        val top = io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.top(rungs) ?: return null
+        val now = rungs.firstOrNull { it.id == engine.current.brainId }
+        if (now != null && io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.tier(top) <= io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.tier(now)) return null
+        engine.current.release()
+        brains.forced = top.id
+        return io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(top)
     }
 
     /** The user's books (kitaplık), sealed like the rest of the app's data. */

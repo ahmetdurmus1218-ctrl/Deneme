@@ -85,6 +85,49 @@ class WorkshopChangeSafetyTest {
         assertTrue(files.first { it.path == "index.html" }.text.contains("<script>let b = 2;</script>"), "an HTML page keeps its tags")
     }
 
+    /** What the platform does for a stuck job: the strong brain replaces the usual one behind the same engine. */
+    private class Switch(var current: LlmEngine) : LlmEngine {
+        override val id get() = current.id
+        override fun stream(messages: List<ChatMessage>, config: GenerationConfig) = current.stream(messages, config)
+    }
+
+    @Test
+    fun aStuckJobIsHandedToTheStrongerBrain() = runTest {
+        val broken = "<<<FILE app.js>>>\n// BROKEN\n<<<END>>>"
+        val small = Scripted(working.replace("let skor = 0;", "// BROKEN"), broken, broken)
+        val strong = Scripted("<<<FILE app.js>>>\nlet skor = 1;\n<<<END>>>")
+        val engine = Switch(small)
+        var asked = 0
+        var t = 0L
+        val a = WorkshopAgent(engine, Runner(), { }, { t++ }, maxRounds = 6, stronger = { asked++; engine.current = strong; "Gemma 4 12B" })
+        val done = a.run(a.start("p", "Yılan oyunu yap"))
+        assertEquals(Stage.READY, done.stage, done.steps.joinToString { it.text })
+        assertEquals(1, asked)
+        assertEquals(1, strong.asked.size, "the strong brain wrote the fix")
+        assertTrue(done.escalated)
+        assertTrue(done.steps.any { "Gemma 4 12B" in it.text })
+        assertTrue(small.asked.size <= 3, "the small brain was not kept going in circles: ${small.asked.size}")
+    }
+
+    @Test
+    fun withNoStrongerBrainTheJobEndsAsBefore() = runTest {
+        val broken = "<<<FILE app.js>>>\n// BROKEN\n<<<END>>>"
+        var t = 0L
+        val a = WorkshopAgent(Scripted(working.replace("let skor = 0;", "// BROKEN"), broken, broken), Runner(), { }, { t++ }, maxRounds = 2, stronger = { null })
+        val done = a.run(a.start("p", "Yılan oyunu yap"))
+        assertEquals(Stage.NEEDS_WORK, done.stage)
+        assertTrue(!done.escalated)
+    }
+
+    @Test
+    fun nothingWrittenIsTriedAgainByTheStrongerBrain() = runTest {
+        val engine = Switch(Scripted(""))
+        var t = 0L
+        val a = WorkshopAgent(engine, Runner(), { }, { t++ }, stronger = { engine.current = Scripted(working); "Qwen 3.5 9B" })
+        val done = a.run(a.start("p", "Not defteri yap"))
+        assertEquals(Stage.READY, done.stage, done.steps.joinToString { it.text })
+    }
+
     @Test
     fun filesMarkedWithoutTheWordFileAreRead() {
         val files = FileBlocks.parse(
@@ -106,6 +149,22 @@ class WorkshopChangeSafetyTest {
         assertTrue(shown.contains(">6| satir6();"), shown)
         assertTrue(shown.contains(" 3| satir3();") && shown.contains(" 9| satir9();"), shown)
         assertTrue(WorkshopPrompts.fix(p, report, 10_000).last().content.contains(">6| satir6();"))
+    }
+
+    @Test
+    fun anEmptyElementPointsTheFixAtTheCodeThatShouldFillIt() {
+        // Su takibi: the app computed its message but never wrote it to #mesaj; three repair rounds missed it.
+        val app = "window.app = { render() {\n  const m = document.getElementById('mesaj');\n  this.mesaj = 'Başla';\n} };"
+        val p = WorkshopProject(
+            "p", "Su", "su", CodeLanguage.WEB,
+            listOf(CodeFile("app.js", app), CodeFile("tests.js", "test('a', () => expect(text('#mesaj')).toContain('Başla'));")),
+        )
+        val report = RunReport(tests = listOf(TestResult("a", false, "\"\" içinde Başla yok — \"#mesaj\" öğesinin metni boş; uygulama bu öğeye hiç yazmıyor olabilir")))
+        val shown = WorkshopPrompts.excerpts(p, report)
+        assertTrue(shown.contains("app.js:2| const m = document.getElementById('mesaj');"), shown)
+        assertTrue(shown.contains("app.js:3| this.mesaj = 'Başla';"), shown)
+        val none = WorkshopPrompts.excerpts(p, report.copy(tests = listOf(TestResult("a", false, "\"\" içinde x yok — \"#skor\" öğesinin metni boş; uygulama bu öğeye hiç yazmıyor olabilir"))))
+        assertTrue(none.contains("hiçbiri"), none)
     }
 
     @Test

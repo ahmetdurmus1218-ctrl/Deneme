@@ -134,7 +134,7 @@ object WorkshopPrompts {
                 "Request: \"${project.change ?: project.request}\"\nCurrent files:\n" + current +
                     "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
                     (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
-                    excerpts(project, report).let { if (it.isEmpty()) "" else "\nThe code at the reported lines (> marks the line):\n$it" } +
+                    excerpts(project, report).let { if (it.isEmpty()) "" else "\nThe code these problems point to (> marks a reported line):\n$it" } +
                     "\n\n" + direction + " Return each changed file in full in the required file-block format, not a diff.",
             ),
         )
@@ -146,6 +146,8 @@ object WorkshopPrompts {
      * The lines an error names, with a few around them. "app.js:157: SyntaxError" alone did not help: in a real run
      * Gemma 4 E4B rewrote app.js three times and kept the stray "</script>" on line 157 every time.
      */
+    private val emptyTarget = Regex("""\"([^"\n]{1,60})\" öğesinin metni boş""")
+
     fun excerpts(project: WorkshopProject, report: RunReport, around: Int = 3, most: Int = 4): String {
         val seen = mutableSetOf<Pair<String, Int>>()
         val out = StringBuilder()
@@ -160,6 +162,17 @@ object WorkshopPrompts {
             val to = minOf(lines.size, line + around)
             out.append("--- $path lines $from-$to ---\n")
             for (i in from..to) out.append(if (i == line) ">" else " ").append(i).append("| ").append(lines[i - 1].take(200)).append('\n')
+        }
+        // A test that read an empty element names it; show where the app's code touches that element (or that it never
+        // does), since the bug is in the code that should fill it.
+        for (m in emptyTarget.findAll(report.problems().joinToString("\n")).map { it.groupValues[1] }.distinct().take(2)) {
+            val id = Regex("""^[#.]?([\w-]+)$""").find(m.trim())?.groupValues?.get(1) ?: continue
+            val hits = project.programFiles.filter { it.path.endsWith(".js") }.flatMap { f ->
+                f.text.split('\n').mapIndexedNotNull { i, l -> if (l.contains(id)) "${f.path}:${i + 1}| ${l.trim().take(200)}" else null }
+            }
+            out.append("--- \"$m\" öğesine dokunan kod satırları ---\n")
+            if (hits.isEmpty()) out.append("(hiçbiri: kod bu öğeyi hiç seçmiyor ve doldurmuyor)\n")
+            else hits.take(6).forEach { out.append(it).append('\n') }
         }
         return out.toString()
     }

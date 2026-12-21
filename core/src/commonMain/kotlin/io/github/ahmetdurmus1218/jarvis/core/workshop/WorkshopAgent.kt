@@ -33,6 +33,12 @@ class WorkshopAgent(
     private val generationLimitMs: Long = GENERATION_LIMIT_MS,
     /** Called with every token count while the model writes (for "yazıyor… 1.2 bin karakter"). */
     private val onWriting: (WorkshopProject, Int) -> Unit = { _, _ -> },
+    /**
+     * Hands the job to the strongest brain installed (D138): called when the usual brain is stuck (the same problems
+     * twice, no different fix, nothing written, or its rounds are used up). The platform loads that brain for [engine]
+     * and returns its name, or null when there is no stronger one. Asked once per job.
+     */
+    private val stronger: (suspend () -> String?)? = null,
 ) {
     /** A new project for [request]. */
     fun start(id: String, request: String, language: CodeLanguage = CodeLanguage.guess(request)): WorkshopProject {
@@ -43,7 +49,7 @@ class WorkshopAgent(
 
     /** The same project with a change to make; [run] then makes it. */
     fun change(project: WorkshopProject, text: String): WorkshopProject =
-        project.copy(stage = Stage.WRITING, round = 0, change = text.trim(), changes = project.changes + text.trim())
+        project.copy(stage = Stage.WRITING, round = 0, escalated = false, change = text.trim(), changes = project.changes + text.trim())
             .step(now(), "Değişiklik istendi: ${text.trim()}")
 
     /** Runs until the job is done (READY / NEEDS_WORK / FAILED), saving after every step. */
@@ -77,6 +83,7 @@ class WorkshopAgent(
         save(writing)
         val written = generate(writing, messages, p.language)
         val files = written.files
+        if (files.isEmpty()) escalate(writing, "Beyin dosya yazamadı")?.let { return it.copy(stage = Stage.WRITING) }
         // A change that could not be written leaves a working program working (it was READY before), not "needs work".
         val keptStage = if (p.report?.ok == true && p.files.isNotEmpty()) Stage.READY else Stage.NEEDS_WORK
         if (files.isEmpty() && !written.complete) {
@@ -116,7 +123,8 @@ class WorkshopAgent(
             report.ok -> checked.copy(stage = Stage.READY).step(now(), "Hazır")
             report.timedOut || report.testEnvironmentError != null -> checked.copy(stage = Stage.NEEDS_WORK)
                 .step(now(), "Dosyalar saklandı. Test sonucu alınamadığı için kod yeniden yazdırılmadı.")
-            p.round >= maxRounds -> best(checked)
+            p.round >= limit(p) -> escalate(checked, "Düzeltme turları bitti")?.copy(stage = Stage.FIXING) ?: best(checked)
+            noProgress(checked) -> escalate(checked, "Aynı sorunlar iki kez tekrarlandı")?.copy(stage = Stage.FIXING) ?: checked.copy(stage = Stage.FIXING)
             else -> checked.copy(stage = Stage.FIXING)
         }
     }
@@ -155,7 +163,10 @@ class WorkshopAgent(
         save(fixing)
         val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
         val files = written.files
-        if (files.isEmpty() && !written.complete) return best(fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi."))
+        if (files.isEmpty() && !written.complete) {
+            val late = fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi.")
+            return escalate(late, "Düzeltme yazılamadı")?.copy(stage = Stage.FIXING) ?: best(late)
+        }
         // A broken test contract is not authorization to change unrelated behavior: the test file goes first. But a
         // model that changed only the program says the program was wrong (a test calling a function the program
         // never wrote looks like a test problem too); that answer is used rather than giving up the round.
@@ -166,9 +177,30 @@ class WorkshopAgent(
         }
         val revised = FileBlocks.merge(p.files, if (useOnlyTests) files.filter { it.path == p.testFile } else files)
         if (revised == p.files || p.versions.takeLast(p.round + 1).any { it.files == revised }) {
-            return best(fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı."))
+            val same = fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı.")
+            return escalate(same, "Farklı bir düzeltme bulunamadı")?.copy(stage = Stage.FIXING) ?: best(same)
         }
         return fixing.copy(files = revised, stage = Stage.CHECKING)
+    }
+
+    /** Rounds this job may use: a stronger brain that took over gets [ESCALATED_ROUNDS] more. */
+    private fun limit(p: WorkshopProject): Int = maxRounds + if (p.escalated) ESCALATED_ROUNDS else 0
+
+    /** The last two checks of this job showed exactly the same problems: the usual brain is going round in circles. */
+    private fun noProgress(p: WorkshopProject): Boolean {
+        if (p.escalated || stronger == null || p.round < 1) return false
+        val job = p.versions.takeLast(p.round + 1)
+        if (job.size < 2) return false
+        val (a, b) = job.takeLast(2).map { v -> v.report?.problems()?.toSet() }
+        return a != null && a.isNotEmpty() && a == b
+    }
+
+    /** The job goes to a stronger brain if there is one and it was not asked yet; null otherwise. */
+    private suspend fun escalate(p: WorkshopProject, why: String): WorkshopProject? {
+        if (p.escalated) return null
+        val helper = stronger ?: return null
+        val name = try { helper() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return null
+        return p.copy(escalated = true).step(now(), "$why; işi daha güçlü beyin devraldı: $name")
     }
 
     /** What one write or fix gave: the finished files, and whether the model reached its end. */
@@ -234,6 +266,9 @@ class WorkshopAgent(
             return (contextTokens - answerRoom - 1500).coerceAtLeast(1500) * 3
         }
         const val MAX_ROUNDS = 6
+
+        /** Extra repair rounds for the stronger brain after it takes a job over. */
+        const val ESCALATED_ROUNDS = 3
         const val MAX_TOKENS = 8192
     }
 }

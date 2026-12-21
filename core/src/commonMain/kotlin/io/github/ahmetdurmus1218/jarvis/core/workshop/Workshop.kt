@@ -152,6 +152,8 @@ data class WorkshopProject(
     val change: String? = null,
     /** Every change asked so far, oldest first. */
     val changes: List<String> = emptyList(),
+    /** A stronger brain took this job over when the usual one got stuck (D138); it is asked only once per job. */
+    val escalated: Boolean = false,
     val steps: List<Step> = emptyList(),
     val versions: List<Version> = emptyList(),
     val createdAt: Long = 0,

@@ -53,6 +53,10 @@ class WorkshopModel(
     private val engine: () -> LlmEngine?,
     private val runner: () -> CodeRunner?,
     private val now: () -> Long,
+    /** Loads the strongest installed brain for a job that got stuck (D138); its name, or null when none is stronger. */
+    private val stronger: (suspend () -> String?)? = null,
+    /** After every job: a brain loaded only for a stuck job is let go again. */
+    private val afterJob: () -> Unit = {},
 ) {
     private val _projects = MutableStateFlow(store.list())
     val projects: StateFlow<List<WorkshopSummary>> = _projects
@@ -158,6 +162,7 @@ class WorkshopModel(
         save = { p -> withContext(Dispatchers.Default) { persist(p) } },
         now = now,
         onWriting = { _, n -> _written.value = n },
+        stronger = if (e == null) null else stronger,
     )
 
     private fun pump() {
@@ -186,6 +191,7 @@ class WorkshopModel(
             } catch (t: Throwable) {
                 store.load(id)?.let { persist(it.copy(stage = Stage.FAILED).step(now(), "Beklenmeyen hata: ${t.message ?: t::class.simpleName}")) }
             } finally {
+                runCatching { afterJob() }
                 jobId = null
                 job = null
                 _working.value = null
