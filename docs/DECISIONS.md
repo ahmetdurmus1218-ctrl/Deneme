@@ -2976,3 +2976,19 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   web-missing-file, web-empty-text, web-copy) gerçek Chromium'da.
 - Riskler: ui/androidApp derlemesi burada denenmedi (Google Maven kapalı), CI denetler. Gerçek telefonda denenmedi.
   Güçlü beyne geçiş telefonda 12B'nin yüklenme süresi kadar (~30 sn) ve yavaş yazması kadar bekletir.
+
+## D139 — Telefonda 12B'ye de hızlandırıcı, yalnız gerçek boş bellek varken (kullanıcı 2026-12-21)
+
+- Kullanıcı: hızlandırıcı (çoklu kelime tahmini, D120) tüm modellerde kullanılsın; "çökmeyecek şekilde yapsın";
+  "işleri ben istemeden kapatmasın, bana seçenek sunabilir ama". D128'de 16 GB'lık telefonunda 12B + hızlandırıcıyla
+  Android Rick'i aynı gün dört kez kapatmıştı; o yüzden %30 sınırı konmuştu.
+- Değişiklik: %30'un üstündeki bir model (16 GB'ta 12B) için hızlandırıcı, sohbet her açıldığında şu koşulla açılır:
+  Android "bellek az" demiyor ve gerçek boş bellek (`availMem`) Android'in kendi alt sınırının en az 3 GB üstünde.
+  Depolamadan verilen "genişletilmiş RAM" sayılmaz: GPU'daki model onu kullanamaz. Koşul tutmazsa cevap normal hızda yazılır.
+- Bellek uyarısında (`onTrimMemory` RUNNING_LOW ve üstü) 10 dakika yeni hızlandırılmış sohbet açılmaz; açık olan, yazılan
+  cevap bitince bırakılır, sonraki soru normal yoldan gider. Çalışan hiçbir iş (cevap, ses, resim, Atölye) durdurulmaz.
+- Hızlandırıcı açıkken Android Rick'i bellek yüzünden kapatırsa, o telefonda o modelin hızlandırıcısı kalıcı kapanır;
+  bu kapanma modelin "fazla büyük" sayılmasına (D128, 12B → E4B'ye inme) eklenmez, kullanıcının seçtiği beyin kalır.
+- Riskler: burada derlenmedi ve telefonda denenmedi (Google Maven bu ortamda kapalı); CI derler. 3 GB payın 12B'nin
+  tahmincisine yetip yetmediği ancak telefonda görülür. Bellek yetmediğinde kullanıcıya seçenek sunan ekran yapılmadı;
+  şimdilik hiçbir şeyi kapatmadan normal hızda devam eder.
