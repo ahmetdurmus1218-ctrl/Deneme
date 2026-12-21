@@ -76,6 +76,10 @@ const expectations = {
     ok(!r.tests[1].passed && r.tests[1].message.includes('sınıf bulunamadı'), 'a bare toHaveClass still checks ' + JSON.stringify(r.tests[1]));
     ok(r.tests[2].passed, 'a bare toHaveClass that holds passes ' + JSON.stringify(r.tests[2]));
   },
+  'web-val-text': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'val() reads an element with no value as its text ' + JSON.stringify(r.tests));
+  },
   'web-missing-method': m => {
     const r = report(m);
     ok(r.tests.length === 2 && !r.tests[0].passed && r.tests[0].message.includes('render() tanımlamıyor') && r.tests[0].message.includes('draw'), 'a missing method names what the program has ' + JSON.stringify(r.tests));

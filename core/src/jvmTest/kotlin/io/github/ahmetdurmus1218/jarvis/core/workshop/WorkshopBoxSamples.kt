@@ -110,6 +110,10 @@ class WorkshopBoxSamples {
                     "test('Sınıfı yok', () => { ${'$'}('#over').toHaveClass('hidden'); });\n" +
                     "test('Sınıfı var', () => { ${'$'}('#over').toHaveClass('shown'); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-val-text", web(
+                "index.html" to "<!doctype html><html><body><span id=\"score\">50</span><input id=\"ad\" value=\"Ali\"></body></html>",
+                "tests.js" to "test('Değerler', () => { expect(val('#score')).toBe('50'); expect(val('#ad')).toBe('Ali'); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-missing-method", web(
                 "index.html" to "<!doctype html><html><body><p id=\"s\">0</p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "window.app = { score: 0, draw() {} };\nfunction step() {}",

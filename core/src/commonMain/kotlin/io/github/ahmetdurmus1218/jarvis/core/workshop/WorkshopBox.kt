@@ -488,7 +488,8 @@ def("key",function(s,k){ var e=el(s); ["keydown","keypress","keyup"].forEach(fun
 def("wait",function(ms){ if(CLOCK) advance(ms||0); return new Promise(function(r){ RT(r,CLOCK?0:(ms||0)); }); });
 if(CLOCK) def("advance",function(ms){ advance(ms); });
 def("text",function(s){ var e=el(s); var v=String(e.innerText!==undefined?e.innerText:e.textContent).trim(); lastText={s:String(s),v:v}; return v; });
-def("val",function(s){ return el(s).value; });
+// val() on an element with no value (12B read a snake's score from a <span> with it, three rounds): its text.
+def("val",function(s){ var e=el(s); return e.value!==undefined?e.value:String(e.innerText!==undefined?e.innerText:e.textContent).trim(); });
 // Checkboxes: a click toggles, so a test that does not know the start state got the opposite (password generator).
 def("setChecked",function(s,on){ var e=el(s); if(!!e.checked!==!!on){ e.checked=!!on; e.dispatchEvent(new Event("input",{bubbles:true})); e.dispatchEvent(new Event("change",{bubbles:true})); } });
 // "$(...).toHaveClass is not a function": a matcher called on the value itself, without expect() (12B, twice).
