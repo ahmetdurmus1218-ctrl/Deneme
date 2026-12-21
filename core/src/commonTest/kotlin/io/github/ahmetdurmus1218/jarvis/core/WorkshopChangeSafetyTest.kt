@@ -192,6 +192,16 @@ class WorkshopChangeSafetyTest {
     }
 
     @Test
+    fun theCodeAFailingTestCallsIsShown() {
+        val app = "window.app = {\n  dx: 1, nextDx: 1,\n  update() {\n    this.dx = this.nextDx;\n    move(this.dx);\n  },\n};"
+        val tests = "test('Duvara çarpınca biter', () => {\n  window.app.dx = -1;\n  window.app.update();\n  expect(window.app.over).toBeTruthy();\n});\ntest('Başka', () => expect(1).toBe(1));"
+        val p = WorkshopProject("p", "Yılan", "yılan", CodeLanguage.WEB, listOf(CodeFile("app.js", app), CodeFile("tests.js", tests)))
+        val report = RunReport(tests = listOf(TestResult("Duvara çarpınca biter", false, "doğru değer bekleniyordu, gelen false"), TestResult("Başka", true)))
+        val shown = WorkshopPrompts.excerpts(p, report)
+        assertTrue(shown.contains("update(), which a failing test calls") && shown.contains("4|     this.dx = this.nextDx;"), shown)
+    }
+
+    @Test
     fun aFunctionThatIsNeverCalledIsPointedOut() {
         // Yılan: handleInput applied the arrow keys but nothing called it, so the arrows did nothing.
         val app = "function update() { move(); }\nfunction move() {}\nfunction handleInput() { app.dx = app.nextDx; }\nsetInterval(update, 150);"

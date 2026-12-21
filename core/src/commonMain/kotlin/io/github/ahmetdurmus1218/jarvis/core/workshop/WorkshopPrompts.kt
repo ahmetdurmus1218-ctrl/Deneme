@@ -189,6 +189,25 @@ object WorkshopPrompts {
             if (hits.isEmpty()) out.append("(hiçbiri: kod bu öğeyi hiç seçmiyor ve doldurmuyor)\n")
             else hits.take(6).forEach { out.append(it).append('\n') }
         }
+        // The program code a failing test calls directly. A snake test set app.dx and called app.update(), which
+        // first copies app.nextDx into dx; three repair rounds kept the test because the model never looked there.
+        val suite = project.file(project.testFile)?.text.orEmpty()
+        val called = report.tests.filter { !it.passed }.flatMap { t ->
+            val at = suite.indexOf(t.name).takeIf { it >= 0 } ?: return@flatMap emptyList()
+            val body = suite.substring(at, minOf(suite.length, suite.indexOf("\ntest(", at + 1).let { if (it < 0) suite.length else it }))
+            Regex("""window\.(?:app|game)\.(\w+)\s*\(""").findAll(body).map { it.groupValues[1] }.toList()
+        }.distinct().filter { it !in setOf("render", "init", "reset") }.take(2)
+        for (name in called) {
+            val def = Regex("""(?m)^\s*(?:async\s+)?(?:function\s+$name\s*\(|$name\s*\([^)]*\)\s*\{|$name\s*:\s*(?:async\s+)?function|$name\s*[:=]\s*(?:async\s*)?\([^)]*\)\s*=>)""")
+            for (f in project.programFiles.filter { it.path.endsWith(".js") }) {
+                val lines = f.text.split('\n')
+                val i = lines.indexOfFirst { def.containsMatchIn(it) }.takeIf { it >= 0 } ?: continue
+                val to = minOf(lines.size, i + 14)
+                out.append("--- ${f.path}: $name(), which a failing test calls ---\n")
+                for (j in i until to) out.append(j + 1).append("| ").append(lines[j].take(200)).append('\n')
+                break
+            }
+        }
         // A function the program defines but never calls is a common reason a feature does nothing (the snake's
         // handleInput, which applied the arrow keys, was written and never called).
         if (report.tests.any { !it.passed }) {
