@@ -403,6 +403,7 @@ class DesktopModelPairsTest {
         val plain = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null)
         assertFalse("--spec-type" in plain)
         assertFalse("--slot-save-path" in plain)
+        assertEquals("1024", plain[plain.indexOf("--cache-ram") + 1], "earlier conversations take at most 1 GiB of RAM")
         val ngram = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null, speedup = LlamaServerEngine.Speedup.Ngram, slotDir = "/s")
         assertEquals("ngram-mod", ngram[ngram.indexOf("--spec-type") + 1])
         assertEquals("/s", ngram[ngram.indexOf("--slot-save-path") + 1])

@@ -542,6 +542,10 @@ class LlamaServerEngine(
             "--host", "127.0.0.1", "--port", port.toString(),
             "-c", kv.context.toString(), "--jinja",
             "--fit-target", marginMiB.toString(),
+            // llama-server keeps copies of earlier conversations in system RAM, 8 GiB by default; in a 16 GB
+            // test with Gemma 4 12B that grew the server past the memory limit twice (D140). Rick's own saved copy
+            // of its instructions (--slot-save-path) is on disk and does not count.
+            "--cache-ram", CACHE_RAM_MIB.toString(),
         ) + (if (kv.quantized) listOf("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0") else emptyList()) +
             (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList()) +
             speedupArgs(speedup) +
@@ -551,6 +555,9 @@ class LlamaServerEngine(
         data class Kv(val context: Int, val quantized: Boolean)
 
         const val FALLBACK_CTX = 8192
+
+        /** RAM llama-server may keep for earlier conversations (its default is 8,192 MiB; D140). */
+        const val CACHE_RAM_MIB = 1024
 
         const val ENGINE_CLOSED = "Beyin değiştirildi ya da Rick kapanıyor; bu eski beyin yeniden başlatılmaz."
 
