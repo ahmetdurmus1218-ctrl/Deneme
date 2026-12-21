@@ -158,6 +158,8 @@ class WorkshopChangeSafetyTest {
         val out = FileBlocks.tidy("tests.js", js)
         assertEquals("test('a', () => expect(1).toBe(1));\nfunction helper() { return 1; }\n", out)
         assertEquals(js, FileBlocks.tidy("app.js", js), "only the tests file")
+        val copied = "function ${'$'}('#id') { return document.querySelector('#id'); }\nfunction click('#id') { ${'$'}('#id').click(); }\ntest('b', () => expect(text('#n')).toBe('0'));\n"
+        assertEquals("test('b', () => expect(text('#n')).toBe('0'));\n", FileBlocks.tidy("tests.js", copied))
     }
 
     @Test

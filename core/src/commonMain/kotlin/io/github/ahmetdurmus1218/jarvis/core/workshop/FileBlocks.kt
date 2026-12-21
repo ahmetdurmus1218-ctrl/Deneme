@@ -96,7 +96,9 @@ object FileBlocks {
         return if (text.endsWith("\n") && out.isNotEmpty()) out + "\n" else out
     }
 
-    private val ownRunner = Regex("""(?m)^function\s+(test|it|describe|expect|assert)\s*\(""")
+    // Rick's helpers too: Gemma 4 12B copied the helper list into tests.js as `function click('#id') { ... }`, which is
+    // not even valid JavaScript, and no test ran.
+    private val ownRunner = Regex("""(?m)^function\s+(test|it|describe|expect|assert|\$|click|type|wait|text|val|key|setChecked|advance)\s*\(""")
 
     /**
      * Gemma 4 12B began a tests.js with its own `function test(...)`, `function expect(...)` and `function assert(...)`
