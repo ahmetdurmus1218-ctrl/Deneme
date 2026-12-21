@@ -42,13 +42,13 @@ object WorkshopPrompts {
                    .toBeGreaterThan(n) .toBeGreaterThanOrEqual(n) .toBeLessThan(n) .toBeLessThanOrEqual(n)
                    and every one of them with .not before it, e.g. expect(v).not.toBe(x)
           assert(condition, message) checks a condition with your clear message
-          ${'$'}(selector)               document.querySelector
-          click(selector)           clicks the element
-          type(selector, text)      sets an input's value and fires input/change events
+          ${'$'}('#id')                 the element (document.querySelector('#id'))
+          click('#id')              clicks the element
+          type('#id', '12')         sets an input's value and fires input/change events
           wait(ms)                  await wait(100)
-          text(selector)            the element's visible text, trimmed
-          val(selector)             an input's value
-          key(selector, "Enter")    sends a key press to the element
+          text('#id')               the element's visible text, trimmed
+          val('#id')                an input's value
+          key('#id', 'Enter')       sends a key press to the element (key('body', 'ArrowUp') for the page)
           advance(ms)               moves the program's clock: its setTimeout, setInterval and requestAnimationFrame
                                     run only when a test calls advance(ms) or wait(ms), so a game moves exactly as far
                                     as the test says (e.g. click('#basla'); advance(1000); then check the score)
