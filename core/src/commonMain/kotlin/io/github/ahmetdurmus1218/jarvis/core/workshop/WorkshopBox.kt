@@ -43,6 +43,9 @@ object WorkshopBox {
     }
 
     /** Also sent as a real header by the platforms (a header cannot be removed by the page). */
+    /** The check Rick adds after the program's own tests in a web check: every button and the usual keys (D138). */
+    const val SMOKE_TEST = "Rick: düğmeler ve tuşlar hatasız çalışıyor"
+
     const val WEB_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; " +
         "img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; child-src blob:; " +
         "connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; manifest-src 'none'"

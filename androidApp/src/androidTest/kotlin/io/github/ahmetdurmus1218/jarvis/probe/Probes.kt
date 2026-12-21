@@ -166,7 +166,10 @@ class Probes : Instrumentation() {
         )
         val actual = runner.run(project)
         out.putString("workshop_report", actual.summary())
-        check(actual.ok && actual.passed == 1) { "Android Atölye: " + actual.problems().joinToString("; ") }
+        // Rick's own button-and-key check (D138) runs after the program's tests and is not counted here.
+        fun own(r: io.github.ahmetdurmus1218.jarvis.core.workshop.RunReport) =
+            r.tests.count { it.passed && !it.incompatible && it.name != io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopBox.SMOKE_TEST }
+        check(actual.ok && own(actual) == 1) { "Android Atölye: " + actual.problems().joinToString("; ") }
         val snake = project.copy(id = "probe-snake", title = "Yılan", files = listOf(
                     io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("index.html", """<!doctype html><html><body><button id="start">Başla</button><p id="score">0</p><p id="status">Bekliyor</p><script src="app.js"></script></body></html>"""),
                     io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile("app.js", """
@@ -199,7 +202,7 @@ class Probes : Instrumentation() {
         ))
         val game = runner.run(snake)
         out.putString("workshop_snake", game.summary())
-        check(game.ok && game.passed == 4) { "Android yılan oyunu: " + game.problems().joinToString("; ") }
+        check(game.ok && own(game) == 4) { "Android yılan oyunu: " + game.problems().joinToString("; ") }
         val exporter = io.github.ahmetdurmus1218.jarvis.android.AppExporter(app)
         val t = System.nanoTime()
         val first = exporter.export(project.copy(report = actual))

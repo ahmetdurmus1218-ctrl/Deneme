@@ -3,6 +3,7 @@ package io.github.ahmetdurmus1218.jarvis.desktop.workshop
 import io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner
 import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile
 import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeLanguage
+import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopBox
 import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -24,7 +25,8 @@ class WindowsWorkshopSnakeProbeTest {
                 ))
                 val first = withTimeout(45_000L) { runner.run(smoke) }
                 assertTrue(first.ok, "WebView smoke/bridge (${desktop.checkDiagnostic}): " + first.problems().joinToString("; "))
-                assertEquals(1, first.tests.size)
+                // Rick's own button-and-key check (D138) runs after the program's tests.
+                assertEquals(1, first.tests.count { it.name != WorkshopBox.SMOKE_TEST })
                 val snake = smoke.copy(id = "snake", title = "Yılan", files = listOf(
                     CodeFile("index.html", """<!doctype html><html><body><button id="start">Başla</button><p id="score">0</p><p id="status">Bekliyor</p><script src="app.js"></script></body></html>"""),
                     CodeFile("app.js", """
@@ -57,7 +59,7 @@ class WindowsWorkshopSnakeProbeTest {
                 ))
                 val result = withTimeout(45_000L) { runner.run(snake) }
                 assertTrue(result.ok, "Snake in WebView (${desktop.checkDiagnostic}): " + result.problems().joinToString("; "))
-                assertEquals(4, result.tests.size)
+                assertEquals(4, result.tests.count { it.name != WorkshopBox.SMOKE_TEST })
             }
         }
     }
