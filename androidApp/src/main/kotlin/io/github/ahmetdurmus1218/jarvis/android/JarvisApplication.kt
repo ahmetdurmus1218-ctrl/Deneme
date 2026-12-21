@@ -42,7 +42,7 @@ class JarvisApplication : Application() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Memory is getting short: the big model's speed-up is not started again for a while (D139). Nothing running
+        // Memory is getting short: the big model's speed-up is not started again for a while (D140). Nothing running
         // is stopped; the next question is answered the normal way.
         if (llmLazy.isInitialized() && level >= TRIM_MEMORY_RUNNING_LOW) llm.memoryShort()
         if (BubbleService.appInFront.value) {

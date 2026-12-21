@@ -2907,30 +2907,6 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - Riskler: gerçek telefonda denenmedi. Söz kesmenin kısa "Bakıyorum"u yanlış duyması (kullanıcıya anlatıldı) onaylanmadı,
   değişmedi.
 
-## D139 — Rick yazılı sohbetle açılır; ses yalnız mikrofon düğmesiyle (kullanıcı 2026-12-21)
-
-- Kullanıcı: "Hep sesli konuşmalı olmasın, normal yazmalı başlasın, yazmalı cevap versin; konuşmak istersem alttaki
-  konuşma düğmesine basarsam açılsın, ChatGPT ve Claude gibi."
-- Varsayılanlar: "Sürekli dinleme" (`handsFree`) ve "Açılınca hemen dinle" (`listenOnOpen`) kapalı. Sohbet ekranı mesaj
-  listesi ve yazı kutusuyla açılır (`JarvisController.typing` başta açık); boş ekranda selam, "Size nasıl yardımcı
-  olabilirim?" ve örnekler. Mikrofon düğmesi (ya da küçük küreye dokunmak) büyük küreyi ve dinlemeyi açar.
-- Sesli cevap: yalnız mikrofonla (düğme, "Rick, …", alkış) sorulan soruya. Yazılan soruya yazılı cevap; Ayarlar → Ses ve
-  dinleme → "Yazdığım sorulara da sesli cevap ver" (`speakTyped`, varsayılan kapalı) ile yazılana da sesli. "Sesli yanıt"
-  (`voiceEnabled`) sesi tümden kapatan ana anahtar olarak kaldı. Hatırlatıcı/alarm, ses testi ve PC bağlantısının kendi
-  sesi her zaman söylenir (cevap değiller).
-- Mevcut kurulumlar: eski ayar dosyasında bu ikisi açık kayıtlıydı. `textFirst` bir kez 1'e çekilirken sürekli dinleme,
-  açılınca dinleme ve "küre büyük kalsın" (`coreBig`) kapatılır ve dosya hemen yazılır; kullanıcı sonra açarsa açık kalır.
-- Testler: `JarvisControllerTest.aNewInstallStartsAsAWrittenChat`, `olderSettingsMoveToTheWrittenStartOnce`,
-  `typedQuestionsAreWrittenAndSpokenOnesAreSpoken`, `theMicrophoneOpensOnlyWithTheButtonByDefault`; eski dinleme/ses
-  testleri kurulumda bu iki anahtarı açarak sürüyor. `HandsFreeButtonUiTest` artık KAPALI ile başlar.
-- Yazıyla da her şey (kullanıcı 2026-12-21: "Yazıyla da her şey"): sohbette yazılan ve söylenen istek zaten aynı
-  yoldan (`dispatch`) geçiyor; tek fark Stüdyo'daydı: Stüdyo'nun kutusuna yazılan her şey çizime gidiyordu, mikrofona
-  söylenen ise komut olarak da çalışıyordu ("saat kaç", "WhatsApp'tan … yaz", "alarm kur", çeviri). Artık Stüdyo'ya
-  yazılan komut sohbetteki gibi yapılır ve cevabı Stüdyo'da görünür (`studioTyped`, `studioCommand`); gerisi çizilir.
-  Çizim sürerken de komut yazılabilir. Test: `commandsTypedInTheStudioWorkAsWhenSaid`. Efektler (kamera) ekranında
-  ve yüzen Rick'te yazı kutusu yok; oradaki istekler sohbet kutusuna yazılabilir.
-- Riskler: gerçek telefonda denenmedi.
-
 ## D138 — Atölye küçük modelle gerçekten çalışsın; takılınca en güçlü kurulu beyin devralsın (kullanıcı 2026-12-21)
 
 - Kullanıcı: "En basit programı, APK'yı bile yapamıyor, yılan oyununu bile yazamıyor; kesin çöz." Sonra: hazır şablon
@@ -2977,7 +2953,31 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - Riskler: ui/androidApp derlemesi burada denenmedi (Google Maven kapalı), CI denetler. Gerçek telefonda denenmedi.
   Güçlü beyne geçiş telefonda 12B'nin yüklenme süresi kadar (~30 sn) ve yavaş yazması kadar bekletir.
 
-## D139 — Telefonda 12B'ye de hızlandırıcı, yalnız gerçek boş bellek varken (kullanıcı 2026-12-21)
+## D139 — Rick yazılı sohbetle açılır; ses yalnız mikrofon düğmesiyle (kullanıcı 2026-12-21)
+
+- Kullanıcı: "Hep sesli konuşmalı olmasın, normal yazmalı başlasın, yazmalı cevap versin; konuşmak istersem alttaki
+  konuşma düğmesine basarsam açılsın, ChatGPT ve Claude gibi."
+- Varsayılanlar: "Sürekli dinleme" (`handsFree`) ve "Açılınca hemen dinle" (`listenOnOpen`) kapalı. Sohbet ekranı mesaj
+  listesi ve yazı kutusuyla açılır (`JarvisController.typing` başta açık); boş ekranda selam, "Size nasıl yardımcı
+  olabilirim?" ve örnekler. Mikrofon düğmesi (ya da küçük küreye dokunmak) büyük küreyi ve dinlemeyi açar.
+- Sesli cevap: yalnız mikrofonla (düğme, "Rick, …", alkış) sorulan soruya. Yazılan soruya yazılı cevap; Ayarlar → Ses ve
+  dinleme → "Yazdığım sorulara da sesli cevap ver" (`speakTyped`, varsayılan kapalı) ile yazılana da sesli. "Sesli yanıt"
+  (`voiceEnabled`) sesi tümden kapatan ana anahtar olarak kaldı. Hatırlatıcı/alarm, ses testi ve PC bağlantısının kendi
+  sesi her zaman söylenir (cevap değiller).
+- Mevcut kurulumlar: eski ayar dosyasında bu ikisi açık kayıtlıydı. `textFirst` bir kez 1'e çekilirken sürekli dinleme,
+  açılınca dinleme ve "küre büyük kalsın" (`coreBig`) kapatılır ve dosya hemen yazılır; kullanıcı sonra açarsa açık kalır.
+- Testler: `JarvisControllerTest.aNewInstallStartsAsAWrittenChat`, `olderSettingsMoveToTheWrittenStartOnce`,
+  `typedQuestionsAreWrittenAndSpokenOnesAreSpoken`, `theMicrophoneOpensOnlyWithTheButtonByDefault`; eski dinleme/ses
+  testleri kurulumda bu iki anahtarı açarak sürüyor. `HandsFreeButtonUiTest` artık KAPALI ile başlar.
+- Yazıyla da her şey (kullanıcı 2026-12-21: "Yazıyla da her şey"): sohbette yazılan ve söylenen istek zaten aynı
+  yoldan (`dispatch`) geçiyor; tek fark Stüdyo'daydı: Stüdyo'nun kutusuna yazılan her şey çizime gidiyordu, mikrofona
+  söylenen ise komut olarak da çalışıyordu ("saat kaç", "WhatsApp'tan … yaz", "alarm kur", çeviri). Artık Stüdyo'ya
+  yazılan komut sohbetteki gibi yapılır ve cevabı Stüdyo'da görünür (`studioTyped`, `studioCommand`); gerisi çizilir.
+  Çizim sürerken de komut yazılabilir. Test: `commandsTypedInTheStudioWorkAsWhenSaid`. Efektler (kamera) ekranında
+  ve yüzen Rick'te yazı kutusu yok; oradaki istekler sohbet kutusuna yazılabilir.
+- Riskler: gerçek telefonda denenmedi.
+
+## D140 — Telefonda 12B'ye de hızlandırıcı, yalnız gerçek boş bellek varken (kullanıcı 2026-12-21)
 
 - Kullanıcı: hızlandırıcı (çoklu kelime tahmini, D120) tüm modellerde kullanılsın; "çökmeyecek şekilde yapsın";
   "işleri ben istemeden kapatmasın, bana seçenek sunabilir ama". D128'de 16 GB'lık telefonunda 12B + hızlandırıcıyla
@@ -2992,3 +2992,13 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - Riskler: burada derlenmedi ve telefonda denenmedi (Google Maven bu ortamda kapalı); CI derler. 3 GB payın 12B'nin
   tahmincisine yetip yetmediği ancak telefonda görülür. Bellek yetmediğinde kullanıcıya seçenek sunan ekran yapılmadı;
   şimdilik hiçbir şeyi kapatmadan normal hızda devam eder.
+
+## D141 — PC: model sunucusu eski konuşmaları RAM'de en çok 1 GB tutar (kullanıcı 2026-12-21)
+
+- llama-server eski konuşmaların kopyasını sistem belleğinde varsayılan olarak 8 GB'a kadar tutuyor. 16 GB'lık bir
+  deneme bilgisayarında Gemma 4 12B ile Atölye çalışırken sunucu bu yüzden büyüyüp iki kez bellek sınırını aştı ve kapandı.
+  16 GB'lık bir PC'de 35B ile de aynı risk var.
+- `--cache-ram 1024`: en çok 1 GB. Rick'in kendi talimatlarının hazır okunmuş kopyası (`--slot-save-path`, D136) diskte
+  durur, bundan etkilenmez.
+- Test: `LlamaServerTest.speedUpsAndTheSavedCopyGoOnTheCommandLine` (komut satırında 1024).
+- Risk: Windows'ta denenmedi; bellek kazancı ölçülecek.

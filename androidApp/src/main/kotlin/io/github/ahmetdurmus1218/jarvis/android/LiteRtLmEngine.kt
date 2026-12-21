@@ -64,10 +64,10 @@ class LiteRtLmEngine(
         /** The model is in memory now ([inMemory] true) or was given back (D128). */
         fun resident(item: LockedItem, inMemory: Boolean) {}
 
-        /** A conversation with multi-token prediction is open ([on] true) or was closed (D139). */
+        /** A conversation with multi-token prediction is open ([on] true) or was closed (D140). */
         fun speedingLive(item: LockedItem, on: Boolean) {}
 
-        /** Memory got short a moment ago: a sped-up conversation is not kept for the next question (D139). */
+        /** Memory got short a moment ago: a sped-up conversation is not kept for the next question (D140). */
         fun speedUpPaused(): Boolean = false
 
         object None : LoadGuard {
@@ -407,7 +407,7 @@ class LiteRtLmEngine(
                         }
                     }
                 }
-                // A conversation opened with the speed-up is not kept once memory got short (D139): the next question
+                // A conversation opened with the speed-up is not kept once memory got short (D140): the next question
                 // opens a plain one. Nothing that is being written is stopped; this happens between questions only.
                 val kept = live?.takeIf { it.isAlive && tracker.canContinue(key, turn.history) && !(liveMtp && (mtpBroken || loadGuard.speedUpPaused())) }
                 val thinking = ThinkingConfig(enableThinking = config.thinking)
@@ -627,7 +627,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val speeding = guardPrefs.getString("speeding-live", null)
         val edit = guardPrefs.edit().remove("resident").remove("resident-at").remove("speeding-live")
         if (id != null && speeding == id && killedForMemorySince(at)) {
-            // Android closed Rick while this model ran with the speed-up beside it (D139): the speed-up goes for good
+            // Android closed Rick while this model ran with the speed-up beside it (D140): the speed-up goes for good
             // on this phone, the model the user picked stays; the kill is not counted against the model.
             val off = guardPrefs.getStringSet("no-speed-up", emptySet()).orEmpty() + id
             edit.putStringSet("no-speed-up", off)
@@ -672,7 +672,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     }
 
     /**
-     * Multi-token prediction for a model above [SPEED_UP_MAX_SHARE] (Gemma 4 12B on a 16 GB phone, D139): only while
+     * Multi-token prediction for a model above [SPEED_UP_MAX_SHARE] (Gemma 4 12B on a 16 GB phone, D140): only while
      * the phone has real free memory well above Android's own low-memory line right now, and memory has not been short
      * for the last minutes. availMem is real RAM; "extended RAM" on storage is not counted, since a model on the GPU
      * cannot use it. Checked each time a conversation opens; when it says no, the answer is written the normal way.
@@ -745,10 +745,10 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         /** Multi-token prediction for any model up to this share of the phone's RAM (D128); above it, see [BIG_SPEED_UP_FREE_BYTES]. */
         const val SPEED_UP_MAX_SHARE = 0.3
 
-        /** Real free memory above Android's low-memory line needed to speed up a big model (D139). */
+        /** Real free memory above Android's low-memory line needed to speed up a big model (D140). */
         const val BIG_SPEED_UP_FREE_BYTES = 3L * 1_073_741_824L
 
-        /** After a memory warning, no new sped-up conversation for this long (D139). */
+        /** After a memory warning, no new sped-up conversation for this long (D140). */
         const val SPEED_UP_PAUSE_MS = 10 * 60_000L
 
         private const val GIB = 1_073_741_824.0
