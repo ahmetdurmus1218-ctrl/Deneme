@@ -349,6 +349,19 @@ class WorkshopTest {
     }
 
     @Test
+    fun aLongReadBeforeTheFirstWordIsNotSilence() = runTest {
+        // A 12B model read a fix prompt for 191 s before writing; that is not a stalled model.
+        val late = object : LlmEngine {
+            override val id = "late"
+            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow { delay(5_000); emit(page) }
+        }
+        val a = WorkshopAgent(late, Runner(), { }, { 1000L }, stallTimeoutMs = 2_000, generationLimitMs = 60_000)
+        val done = a.run(a.start("s4", "hesap makinesi"))
+        assertEquals(setOf("index.html", "tests.js"), done.files.map { it.path }.toSet())
+        assertTrue(done.steps.none { "zamanında bitiremedi" in it.text }, done.steps.joinToString { it.text })
+    }
+
+    @Test
     fun theHardLimitStopsEndlessWriting() = runTest {
         // Never silent for 2 s, so only the 10 s limit stops it; the finished files are still kept.
         val a = slowAgent(Slow(listOf(page), trickle = true))

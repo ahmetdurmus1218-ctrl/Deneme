@@ -29,6 +29,7 @@ class WorkshopAgent(
      * writing at a few tokens a second, so a whole program can take many minutes; only silence means trouble.
      */
     private val stallTimeoutMs: Long = STALL_TIMEOUT_MS,
+    private val firstWordLimitMs: Long = FIRST_WORD_LIMIT_MS,
     /** The hard limit for one write or fix, however steadily the model writes. */
     private val generationLimitMs: Long = GENERATION_LIMIT_MS,
     /** Called with every token count while the model writes (for "yazıyor… 1.2 bin karakter"). */
@@ -221,11 +222,18 @@ class WorkshopAgent(
         val complete = try {
             withTimeoutOrNull(generationLimitMs) {
                 coroutineScope {
+                    // Before its first word the model reads the whole prompt. A fix prompt holds the program and its
+                    // tests; read by a 12B model on a CPU at ~24 tokens a second it took 191 s, so a fix was cut off as
+                    // "silent" before it began. Silence after the first word is still stopped at stallTimeoutMs.
                     val watchdog = launch {
+                        val tick = minOf(stallTimeoutMs, 5_000L).coerceAtLeast(1L)
+                        var started = false
+                        var silent = 0L
                         while (true) {
-                            delay(stallTimeoutMs)
-                            if (!fresh) throw Stalled()
-                            fresh = false
+                            delay(tick)
+                            if (fresh) { fresh = false; started = true; silent = 0L; continue }
+                            silent += tick
+                            if (silent >= if (started) stallTimeoutMs else maxOf(stallTimeoutMs, firstWordLimitMs)) throw Stalled()
                         }
                     }
                     try {
@@ -253,6 +261,9 @@ class WorkshopAgent(
     companion object {
         /** Silence long enough for a cold model load on a phone (one run took 74 s to its first token). */
         const val STALL_TIMEOUT_MS = 150_000L
+
+        /** Before the first word: reading a long fix prompt on a phone's CPU can take minutes. */
+        const val FIRST_WORD_LIMIT_MS = 600_000L
 
         /** 20 minutes: a 2,500-token program at 2 tokens a second still fits. */
         const val GENERATION_LIMIT_MS = 1_200_000L
