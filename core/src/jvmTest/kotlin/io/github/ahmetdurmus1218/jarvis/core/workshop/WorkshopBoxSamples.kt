@@ -106,8 +106,8 @@ class WorkshopBoxSamples {
             ), WorkshopBox.Mode.CHECK),
             Triple("web-missing-method", web(
                 "index.html" to "<!doctype html><html><body><p id=\"s\">0</p><script src=\"app.js\"></script></body></html>",
-                "app.js" to "window.app = { score: 0, draw() {} };",
-                "tests.js" to "test('Çizim', () => { window.app.render(); expect(window.app.score).toBe(0); });",
+                "app.js" to "window.app = { score: 0, draw() {} };\nfunction step() {}",
+                "tests.js" to "test('Çizim', () => { window.app.render(); expect(window.app.score).toBe(0); });\ntest('Adım', () => { window.app.step(); expect(1).toBe(1); });",
             ), WorkshopBox.Mode.CHECK),
             Triple("web-bare-call", web(
                 "index.html" to "<!doctype html><html><body><script src=\"app.js\"></script></body></html>",

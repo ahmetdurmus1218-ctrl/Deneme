@@ -72,7 +72,8 @@ const expectations = {
   },
   'web-missing-method': m => {
     const r = report(m);
-    ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('render() tanımlamıyor') && r.tests[0].message.includes('draw'), 'a missing method names what the program has ' + JSON.stringify(r.tests));
+    ok(r.tests.length === 2 && !r.tests[0].passed && r.tests[0].message.includes('render() tanımlamıyor') && r.tests[0].message.includes('draw'), 'a missing method names what the program has ' + JSON.stringify(r.tests));
+    ok(!r.tests[1].passed && r.tests[1].message.includes('tek başına tanımlıyor'), 'a global function is pointed out ' + JSON.stringify(r.tests[1]));
   },
   'web-bare-call': m => {
     const r = report(m);
