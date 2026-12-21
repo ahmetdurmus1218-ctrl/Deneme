@@ -1579,7 +1579,6 @@ class JarvisControllerTest {
         val memory = InMemoryMemoryStore()
         val assistant = Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, now), memory, now)
         val c = JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files))
-        c.setAppAwake(true)
         c.setAppVisible(true)
         advanceTimeBy(60_000)
         assertFalse(mic.open, "no continuous listening")
@@ -1588,7 +1587,8 @@ class JarvisControllerTest {
         assertEquals(0, stt.decoded, "nothing heard is turned into text")
         assertTrue(c.typing.value, "the written chat")
         c.startListening()
-        advanceUntilIdle()
+        // Not advanceUntilIdle: while Rick is on screen the standby watcher looks every couple of seconds forever.
+        advanceTimeBy(5_000)
         assertEquals(1, stt.starts)
         assertEquals(listOf("Saat 14:05."), tts.spoken)
         c.setAppVisible(false)
