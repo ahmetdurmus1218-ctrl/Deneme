@@ -244,6 +244,8 @@ class JarvisControllerTest {
         val navs = mutableListOf<GuideNav>()
         val job = launch { c.guideNav.collect { navs += it } }
         runCurrent()
+        // Asked aloud: the big core is up (Rick itself opens as the written chat since 1.26.11).
+        c.setTyping(false)
         c.send("bir kedi resmi çiz")
         advanceTimeBy(5_000)
         runCurrent()
@@ -315,6 +317,34 @@ class JarvisControllerTest {
         assertEquals(2, c.studio!!.history.value.size)
         assertEquals(1, navs.size) // already in the Studio: nothing to open
         job.cancel()
+        scope.cancel()
+    }
+
+    /**
+     * 1.26.11: whatever can be said into the Studio's microphone can be typed into its box. A command is done
+     * as from the chat and its answer comes back; anything else is drawn, as before.
+     */
+    @Test
+    fun commandsTypedInTheStudioWorkAsWhenSaid() = runTest {
+        val scope = controllerScope()
+        val c = studioSetup(scope)
+        c.studioFocus = true
+        assertFalse(c.studioCommand("Güneş sistemini çiz"))
+        assertTrue(c.studioCommand("Saat kaç?"))
+        assertTrue(c.studioCommand("Almancaya çevir: iyi geceler"))
+        assertEquals(null, c.studioTyped("Güneş sistemini çiz"), "drawn, not sent to the chat")
+        advanceUntilIdle()
+        val drawn = c.turns.value.last().drawing
+        assertEquals("Güneş sistemi", drawn?.title)
+        assertEquals(1, c.studio!!.history.value.size)
+        c.openDrawing(drawn)
+        runCurrent()
+        assertFalse(c.studioCommand("Mars'ı mavi yap"), "an edit of the drawing on the canvas")
+        val id = c.studioTyped("Saat kaç?")
+        advanceUntilIdle()
+        assertTrue(id != null)
+        assertEquals("Saat 14:05.", c.answerOf(id!!))
+        assertEquals(1, c.studio!!.history.value.size, "the drawing was not touched")
         scope.cancel()
     }
 

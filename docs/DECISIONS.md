@@ -2923,4 +2923,10 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - Testler: `JarvisControllerTest.aNewInstallStartsAsAWrittenChat`, `olderSettingsMoveToTheWrittenStartOnce`,
   `typedQuestionsAreWrittenAndSpokenOnesAreSpoken`, `theMicrophoneOpensOnlyWithTheButtonByDefault`; eski dinleme/ses
   testleri kurulumda bu iki anahtarı açarak sürüyor. `HandsFreeButtonUiTest` artık KAPALI ile başlar.
+- Yazıyla da her şey (kullanıcı 2026-12-21: "Yazıyla da her şey"): sohbette yazılan ve söylenen istek zaten aynı
+  yoldan (`dispatch`) geçiyor; tek fark Stüdyo'daydı: Stüdyo'nun kutusuna yazılan her şey çizime gidiyordu, mikrofona
+  söylenen ise komut olarak da çalışıyordu ("saat kaç", "WhatsApp'tan … yaz", "alarm kur", çeviri). Artık Stüdyo'ya
+  yazılan komut sohbetteki gibi yapılır ve cevabı Stüdyo'da görünür (`studioTyped`, `studioCommand`); gerisi çizilir.
+  Çizim sürerken de komut yazılabilir. Test: `commandsTypedInTheStudioWorkAsWhenSaid`. Efektler (kamera) ekranında
+  ve yüzen Rick'te yazı kutusu yok; oradaki istekler sohbet kutusuna yazılabilir.
 - Riskler: gerçek telefonda denenmedi.

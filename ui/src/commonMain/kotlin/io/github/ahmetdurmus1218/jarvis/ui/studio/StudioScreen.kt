@@ -178,10 +178,21 @@ fun StudioScreen(
     }
     LaunchedEffect(message) { if (message != null) { delay(6_000); message = null } }
 
+    // A command typed here (1.26.11): done as from the chat; its answer is shown here once it is ready.
+    var asked by remember { mutableStateOf<Long?>(null) }
+    val turns by controller.turns.collectAsState()
+    LaunchedEffect(asked, turns) {
+        val id = asked ?: return@LaunchedEffect
+        controller.answerOf(id)?.let { message = it; asked = null }
+    }
+
     fun send(text: String) {
         val t = text.trim()
-        if (t.isEmpty() || busy) return
-        controller.studioDraw(t, openStudio = false)
+        if (t.isEmpty()) return
+        // While a drawing is made only commands go through ("saat kaç"), as they would by voice.
+        if (busy && !controller.studioCommand(t)) return
+        asked = controller.studioTyped(t)
+        if (asked != null) message = "Komut: sohbette yapıyorum…"
         input = ""
         focus.clearFocus()
     }

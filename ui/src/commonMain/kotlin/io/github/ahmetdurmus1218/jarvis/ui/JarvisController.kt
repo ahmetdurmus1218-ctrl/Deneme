@@ -283,6 +283,46 @@ class JarvisController(
         _guideNav.tryEmit(GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.STUDIO_3D))
     }
 
+    /**
+     * Typed into the Studio's own box (1.26.11, the user asked that everything said can also be typed): a
+     * drawing or an edit of the one on the canvas, as before, unless it is one of Rick's commands ("saat kaç",
+     * "WhatsApp'tan Ali'ye yaz …", "alarm kur", "Almancaya çevir …"), which is done exactly as when it is said
+     * into the Studio's microphone. Returns the chat turn the command started (null: it was drawn).
+     */
+    fun studioTyped(text: String): Long? {
+        val clean = text.trim()
+        if (clean.isEmpty()) return null
+        voiceTalk = false
+        if (!studioCommand(clean)) {
+            studioDraw(clean, openStudio = false)
+            return null
+        }
+        val id = nextId
+        send(clean)
+        return id
+    }
+
+    /**
+     * Whether [text] typed in the Studio is a command rather than something to draw: what the spoken request
+     * would do before the drawing is reached, or a quick command that is not for the drawing. Changes nothing.
+     */
+    fun studioCommand(text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isEmpty()) return false
+        if (phone && (PhoneTask.parse(clean) != null || assistant.noteCommand(clean) != null)) return true
+        if (pendingOffer() != null && io.github.ahmetdurmus1218.jarvis.core.assistant.OfferReply.parse(clean) != null) return true
+        val quick = QuickCommandRouter.route(clean)
+        if (quick == QuickCommand.Back || quick == QuickCommand.MainScreen || quick is QuickCommand.Page) return true
+        if (io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.parse(clean) != null) return true
+        if (io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.parse(clean) != null) return true
+        if (io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.parse(clean) != null) return true
+        if (io.github.ahmetdurmus1218.jarvis.core.router.Guide.suggest(clean) != null) return true
+        return !forStudio(clean) && quick != null
+    }
+
+    /** The words of turn [id]'s answer once it is done (for the Studio, which shows it outside the chat). */
+    fun answerOf(id: Long): String? = _turns.value.firstOrNull { it.id == id && it.done }?.let { t -> t.error ?: answerText(t) }
+
     /** Is [text] for the drawing, given that the Studio is on screen? */
     private fun forStudio(text: String): Boolean {
         val st = studio ?: return false
