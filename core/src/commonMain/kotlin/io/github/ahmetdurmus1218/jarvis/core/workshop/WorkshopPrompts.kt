@@ -139,7 +139,9 @@ object WorkshopPrompts {
                     "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
                     (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
                     excerpts(project, report).let { if (it.isEmpty()) "" else "\nThe code these problems point to (> marks a reported line):\n$it" } +
-                    "\n\n" + direction + " Return each changed file in full in the required file-block format, not a diff.",
+                    "\n\n" + direction + " Return each changed file in full in the required file-block format, not a diff. " +
+                    "Return only the files you change: leave out every file that stays the same (usually index.html and " +
+                    "style.css), because a phone writes every character slowly.",
             ),
         )
     }
