@@ -472,10 +472,15 @@ def("$",function(s){ return find(s); });
 // it. Alone it means expect($('#panel')).toHaveClass('open'); but 12B also wrote
 // expect($('#over').toHaveClass('hidden')).toBeFalsy(), reading it as "has the class?". So it answers true/false, and
 // an answer that no expect() took is checked when the test ends.
+// $('#over').not.toHaveClass('hidden') the same way, the other way round.
 var pend=null;
-if(MODE==="check"){ try{ Object.defineProperty(Element.prototype,"toHaveClass",{configurable:true,writable:true,enumerable:false,value:function(n){
-  var has=typeof n==="string"&&!!n.trim()&&n.trim().split(/\s+/).every(function(w){ return this.classList.contains(w); },this);
-  pend={n:n,has:has}; return has; }}); }catch(e){} }
+function hasClass(e,n){ return typeof n==="string"&&!!n.trim()&&n.trim().split(/\s+/).every(function(w){ return e.classList.contains(w); }); }
+if(MODE==="check"){ try{
+  Object.defineProperty(Element.prototype,"toHaveClass",{configurable:true,writable:true,enumerable:false,value:function(n){
+    var has=hasClass(this,n); pend={n:n,has:has,neg:false}; return has; }});
+  Object.defineProperty(Element.prototype,"not",{configurable:true,enumerable:false,get:function(){ var e=this; return {toHaveClass:function(n){
+    var r=!hasClass(e,n); pend={n:n,has:r,neg:true}; return r; }}; }});
+}catch(e){} }
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 def("click",function(s){ el(s).click(); });
 def("type",function(s,v){
@@ -543,7 +548,7 @@ function run(){
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
     var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; cur=t; pend=null;
     function end(ok,m,c){ if(fin) return; fin=true;
-      if(pend){ var pd=pend; pend=null; checksDone++; if(ok&&!pd.has){ ok=false; m="öğede sınıf bulunamadı: "+show(pd.n); } }
+      if(pend){ var pd=pend; pend=null; checksDone++; if(ok&&!pd.has){ ok=false; m=pd.neg?"değil bekleniyordu: öğede sınıf var: "+show(pd.n):"öğede sınıf bulunamadı: "+show(pd.n); } }
       // A test that checks nothing proves nothing: an emptied test must not count as passed.
       if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; } RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); cur=null; RT(next,0); }
     tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);

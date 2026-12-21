@@ -72,9 +72,11 @@ const expectations = {
   },
   'web-class-answer': m => {
     const r = report(m);
-    ok(r.tests.length === 3 && r.tests[0].passed, 'expect($(x).toHaveClass(c)).toBeFalsy() reads the class as true/false ' + JSON.stringify(r.tests));
+    ok(r.tests.length === 5 && r.tests[0].passed, 'expect($(x).toHaveClass(c)).toBeFalsy() reads the class as true/false ' + JSON.stringify(r.tests));
     ok(!r.tests[1].passed && r.tests[1].message.includes('sınıf bulunamadı'), 'a bare toHaveClass still checks ' + JSON.stringify(r.tests[1]));
     ok(r.tests[2].passed, 'a bare toHaveClass that holds passes ' + JSON.stringify(r.tests[2]));
+    ok(r.tests.length === 5 && r.tests[3].passed, '$(x).not.toHaveClass(c) answers true/false ' + JSON.stringify(r.tests[3]));
+    ok(!r.tests[4].passed && r.tests[4].message.includes('sınıf var'), 'a bare not.toHaveClass checks ' + JSON.stringify(r.tests[4]));
   },
   'web-val-text': m => {
     const r = report(m);
