@@ -483,7 +483,8 @@ def("text",function(s){ var e=el(s); var v=String(e.innerText!==undefined?e.inne
 def("val",function(s){ return el(s).value; });
 // Checkboxes: a click toggles, so a test that does not know the start state got the opposite (password generator).
 def("setChecked",function(s,on){ var e=el(s); if(!!e.checked!==!!on){ e.checked=!!on; e.dispatchEvent(new Event("input",{bubbles:true})); e.dispatchEvent(new Event("change",{bubbles:true})); } });
-function msg(e){ return e&&e.message?String(e.message):str(e); }
+// "$(...).toHaveClass is not a function": a matcher called on the value itself, without expect() (12B, twice).
+function msg(e){ var m=e&&e.message?String(e.message):str(e); var k=/\.(to[A-Z]\w*) is not a function/.exec(m); return k?m+" — expect() eksik: expect(değer)."+k[1]+"(...) biçiminde yazılmalı":m; }
 // Rick's own check (not the model's): press every button and the usual game keys, let the clock run, and see
 // that nothing breaks. It runs last, so the program's own tests see a fresh page.
 var SMOKE="Rick: düğmeler ve tuşlar hatasız çalışıyor";

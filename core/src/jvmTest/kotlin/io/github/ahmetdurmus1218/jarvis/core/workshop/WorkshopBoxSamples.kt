@@ -100,6 +100,10 @@ class WorkshopBoxSamples {
                 "index.html" to "<!doctype html><html><body><span id=\"player-score\">0</span></body></html>",
                 "tests.js" to "test('Skor sıfır', () => { expect(text('player-score')).toBe('0'); expect(${'$'}('player-score')).toBeTruthy(); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-no-expect", web(
+                "index.html" to "<!doctype html><html><body><p id=\"p\" class=\"a\">x</p></body></html>",
+                "tests.js" to "test('Sınıf', () => { ${'$'}('#p').toHaveClass('a'); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-copy", web(
                 "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",
