@@ -17,7 +17,8 @@ object FileBlocks {
 
     // "FILE" is optional: Gemma 4 E4B wrote "<<<index.html>>>" for every file in two of seven real runs, and the
     // whole program was thrown away as "the model wrote no files". The name must still be a path with an extension.
-    private val marker = Regex("""<<<\s*(?:FILE\s+)?([^<>\n]+?\.[A-Za-z0-9]{1,5})\s*>>>[ \t]*\r?\n(.*?)\r?\n?<<<\s*END\s*>>>""", RegexOption.DOT_MATCHES_ALL)
+    private val opening = Regex("""<<<\s*(?:FILE\s+)?([^<>\n]+?\.[A-Za-z0-9]{1,5})\s*>>>[ \t]*\r?\n""")
+    private val ending = Regex("""\r?\n?<<<\s*END\s*>>>""")
     private val fence = Regex("""```[ \t]*([A-Za-z0-9+#-]*)[ \t]*([^\n`]*)\r?\n(.*?)\r?\n```""", RegexOption.DOT_MATCHES_ALL)
     private val pathOk = Regex("""^[A-Za-z0-9_][A-Za-z0-9_\-]*(/[A-Za-z0-9_][A-Za-z0-9_.\-]*)*\.[A-Za-z0-9]{1,5}$""")
 
@@ -37,9 +38,21 @@ object FileBlocks {
 
     fun parse(answer: String, language: CodeLanguage): List<CodeFile> {
         val out = LinkedHashMap<String, String>()
-        for (m in marker.findAll(answer)) {
+        // A block ends at its END marker or where the next file starts: Gemma 4 12B wrote four files with a single
+        // END after the last one, and the whole program landed in index.html. A last block with no END was cut off
+        // (the answer ran out) and is left out rather than written over a good file.
+        val opens = opening.findAll(answer).toList()
+        for ((i, m) in opens.withIndex()) {
+            val start = m.range.last + 1
+            val next = opens.getOrNull(i + 1)?.range?.first ?: answer.length
+            val end = ending.find(answer, start)?.takeIf { it.range.first < next }
+            val body = when {
+                end != null -> answer.substring(start, end.range.first)
+                i + 1 < opens.size -> answer.substring(start, next)
+                else -> continue
+            }
             val path = cleanPath(m.groupValues[1], language) ?: continue
-            out[path] = m.groupValues[2]
+            out[path] = body.trimEnd('\r', '\n')
         }
         if (out.isEmpty()) {
             // Markdown fences: the name on the fence line, or on the line right before it.

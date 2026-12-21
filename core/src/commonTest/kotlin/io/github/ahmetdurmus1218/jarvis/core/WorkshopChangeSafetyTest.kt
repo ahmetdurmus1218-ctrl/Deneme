@@ -139,6 +139,19 @@ class WorkshopChangeSafetyTest {
     }
 
     @Test
+    fun filesWithOneEndAtTheBottomAreEachRead() {
+        // Gemma 4 12B: four files, one END after the last; everything used to land in index.html.
+        val files = FileBlocks.parse(
+            "<<<FILE index.html>>>\n<!doctype html><html><body></body></html>\n<<<FILE app.js>>>\nlet a = 1;\n\n<<<FILE tests.js>>>\ntest('a', () => expect(1).toBe(1));\n<<<END>>>",
+            CodeLanguage.WEB,
+        )
+        assertEquals(listOf("index.html", "app.js", "tests.js"), files.map { it.path })
+        assertEquals("let a = 1;", files[1].text)
+        // A last file with no END was cut off and is not used.
+        assertEquals(listOf("app.js"), FileBlocks.parse("<<<FILE app.js>>>\nlet a = 1;\n<<<END>>>\n<<<FILE b.js>>>\nlet b =", CodeLanguage.WEB).map { it.path })
+    }
+
+    @Test
     fun theFixShowsTheLinesAnErrorPointsTo() {
         val p = WorkshopProject(
             "p", "Yılan", "yılan", CodeLanguage.WEB,
