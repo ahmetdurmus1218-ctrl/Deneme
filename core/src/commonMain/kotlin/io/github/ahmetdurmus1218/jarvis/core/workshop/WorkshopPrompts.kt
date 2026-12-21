@@ -62,7 +62,8 @@ object WorkshopPrompts {
           towards it, or press an arrow with key('body', 'ArrowLeft')), then advance and check.
         - When a test places things on a grid, work out the next step exactly before expecting a result: a head at
           x=10 moving left goes to x=9, so it only hits its body if a body part is at x=9 (a snake needs at least 5
-          parts to turn into itself).
+          parts to turn into itself). A direction test turns 90 degrees (moving right, press up): a snake may not turn
+          straight back.
         - On text, toContain ignores upper/lower case and extra spaces; toBe compares exactly.
         - Class check: expect(${'$'}('#panel')).toHaveClass('open') checks an exact class token.
         - Numeric matchers require numbers, not strings, null, undefined, NaN or infinity, even with .not.
