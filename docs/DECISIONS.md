@@ -2906,3 +2906,21 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   sayılmaması, yazarken durma, yavaş ama süren cevabın kesilmemesi, motor hatasının geçmesi).
 - Riskler: gerçek telefonda denenmedi. Söz kesmenin kısa "Bakıyorum"u yanlış duyması (kullanıcıya anlatıldı) onaylanmadı,
   değişmedi.
+
+## D139 — Rick yazılı sohbetle açılır; ses yalnız mikrofon düğmesiyle (kullanıcı 2026-12-21)
+
+- Kullanıcı: "Hep sesli konuşmalı olmasın, normal yazmalı başlasın, yazmalı cevap versin; konuşmak istersem alttaki
+  konuşma düğmesine basarsam açılsın, ChatGPT ve Claude gibi."
+- Varsayılanlar: "Sürekli dinleme" (`handsFree`) ve "Açılınca hemen dinle" (`listenOnOpen`) kapalı. Sohbet ekranı mesaj
+  listesi ve yazı kutusuyla açılır (`JarvisController.typing` başta açık); boş ekranda selam, "Size nasıl yardımcı
+  olabilirim?" ve örnekler. Mikrofon düğmesi (ya da küçük küreye dokunmak) büyük küreyi ve dinlemeyi açar.
+- Sesli cevap: yalnız mikrofonla (düğme, "Rick, …", alkış) sorulan soruya. Yazılan soruya yazılı cevap; Ayarlar → Ses ve
+  dinleme → "Yazdığım sorulara da sesli cevap ver" (`speakTyped`, varsayılan kapalı) ile yazılana da sesli. "Sesli yanıt"
+  (`voiceEnabled`) sesi tümden kapatan ana anahtar olarak kaldı. Hatırlatıcı/alarm, ses testi ve PC bağlantısının kendi
+  sesi her zaman söylenir (cevap değiller).
+- Mevcut kurulumlar: eski ayar dosyasında bu ikisi açık kayıtlıydı. `textFirst` bir kez 1'e çekilirken sürekli dinleme,
+  açılınca dinleme ve "küre büyük kalsın" (`coreBig`) kapatılır ve dosya hemen yazılır; kullanıcı sonra açarsa açık kalır.
+- Testler: `JarvisControllerTest.aNewInstallStartsAsAWrittenChat`, `olderSettingsMoveToTheWrittenStartOnce`,
+  `typedQuestionsAreWrittenAndSpokenOnesAreSpoken`, `theMicrophoneOpensOnlyWithTheButtonByDefault`; eski dinleme/ses
+  testleri kurulumda bu iki anahtarı açarak sürüyor. `HandsFreeButtonUiTest` artık KAPALI ile başlar.
+- Riskler: gerçek telefonda denenmedi.

@@ -777,19 +777,25 @@ internal fun hasMore(t: Turn): Boolean =
 
 @Composable
 private fun Greeting() {
-    val hour = remember { NowProvider.System.now().hour }
-    val hello = when (hour) {
-        in 5..10 -> "Günaydın efendim."
-        in 11..16 -> "İyi günler efendim."
-        in 17..21 -> "İyi akşamlar efendim."
-        else -> "İyi geceler efendim."
-    }
+    val hello = rememberHello()
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Typewriter(hello, Modifier.fillMaxWidth())
         Text(
             "Mikrofona dokunup konuşun ya da yazın.",
             color = JarvisColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** "Günaydın efendim." and the like, by the hour the screen opened. */
+@Composable
+private fun rememberHello(): String {
+    val hour = remember { NowProvider.System.now().hour }
+    return when (hour) {
+        in 5..10 -> "Günaydın efendim."
+        in 11..16 -> "İyi günler efendim."
+        in 17..21 -> "İyi akşamlar efendim."
+        else -> "İyi geceler efendim."
     }
 }
 
@@ -926,9 +932,15 @@ private fun Conversation(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        // The written chat is where Rick opens (1.26.11): the greeting is here too.
+                        Text(rememberHello(), color = JarvisColors.TextDim, fontSize = 15.sp, textAlign = TextAlign.Center)
                         Text("Size nasıl yardımcı olabilirim?", color = JarvisColors.Text,
                             fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                        Text("Bir örnek seçip düzenleyebilirsiniz.", color = JarvisColors.TextDim, fontSize = 13.sp)
+                        Text(
+                            if (listens) "Yazın ya da konuşmak için mikrofon düğmesine basın. Bir örnek seçip düzenleyebilirsiniz."
+                            else "Bir örnek seçip düzenleyebilirsiniz.",
+                            color = JarvisColors.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center,
+                        )
                         listOf("Bugün hangi gün?", "5 kilometre kaç mil?", "Güneş sistemini çiz").forEach { suggestion ->
                             Row(
                                 Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))

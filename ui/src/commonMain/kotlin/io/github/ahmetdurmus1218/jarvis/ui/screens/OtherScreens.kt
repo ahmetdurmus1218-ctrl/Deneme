@@ -348,7 +348,8 @@ fun SettingsScreen(
             Toggle("Uzun belgeler için geniş bağlam (bir kitabın büyük kısmını aynı anda okur; daha çok bellek kullanır, model yeniden yüklenir)", s.wideContext) { v -> settings.update { it.copy(wideContext = v) } }
         }
         if (page.shows(SettingsPage.VOICE)) {
-            Toggle("Sesli yanıt", s.voiceEnabled) { v -> settings.update { it.copy(voiceEnabled = v) } }
+            Toggle("Sesli yanıt (mikrofonla sorduğunuz sorulara sesli cevap)", s.voiceEnabled) { v -> settings.update { it.copy(voiceEnabled = v) } }
+            Toggle("Yazdığım sorulara da sesli cevap ver (kapalıyken yazılı soruya yalnız yazılı cevap gelir)", s.speakTyped) { v -> settings.update { it.copy(speakTyped = v) } }
             Toggle("Sürekli dinleme: “Rick, saat kaç” deyince ya da iki alkışla dinler (mikrofon yalnızca cihazda dinler, kayıt tutulmaz)", s.handsFree) { v -> settings.update { it.copy(handsFree = v) } }
             Toggle("Açılınca hemen dinle (uygulama açılınca ya da Rick ekranda belirince söylemeye başlayabilirsiniz)", s.listenOnOpen) { v -> settings.update { it.copy(listenOnOpen = v) } }
             Toggle("Sohbet modu (cevaptan sonra adını söylemeden yeniden dinler)", s.conversationMode) { v -> settings.update { it.copy(conversationMode = v) } }

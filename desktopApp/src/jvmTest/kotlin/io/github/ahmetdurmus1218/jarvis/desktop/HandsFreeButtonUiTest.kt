@@ -50,7 +50,7 @@ class HandsFreeButtonUiTest {
     }
 
     @Test
-    fun oneTapTurnsContinuousListeningOffAndOnAgain() {
+    fun oneTapTurnsContinuousListeningOnAndOffAgain() {
         val graph = AppGraph(AppUiTest.UiTestBridge(Mic()), MockLlmEngine(tokenDelayMs = 0))
         graph.settings.update { it.copy(wizardDone = true) }
         rule.setContent {
@@ -58,15 +58,17 @@ class HandsFreeButtonUiTest {
                 JarvisApp(graph) { "12 Kas 2026 18:30" }
             }
         }
-        // The top bar's button (short labels on a phone): on, one tap off, one tap on again.
-        waitForText("AÇIK")
-        shot("31-surekli-dinleme-acik")
-        rule.onNodeWithText("AÇIK").performClick()
+        // The top bar's button (short labels on a phone): off at first (1.26.11, the written start), one tap on,
+        // one tap off again.
         waitForText("KAPALI")
         assertTrue(!graph.settings.state.value.handsFree)
         shot("32-surekli-dinleme-kapali")
         rule.onNodeWithText("KAPALI").performClick()
         waitForText("AÇIK")
         assertTrue(graph.settings.state.value.handsFree)
+        shot("31-surekli-dinleme-acik")
+        rule.onNodeWithText("AÇIK").performClick()
+        waitForText("KAPALI")
+        assertTrue(!graph.settings.state.value.handsFree)
     }
 }

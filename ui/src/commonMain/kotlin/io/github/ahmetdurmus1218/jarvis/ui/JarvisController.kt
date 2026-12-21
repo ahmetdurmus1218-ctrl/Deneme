@@ -120,15 +120,29 @@ class JarvisController(
         if (nav is GuideNav.Show) say(nav.place.steps().joinToString(" "))
     }
 
-    private val _typing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /**
+     * Starts true: Rick opens as a written chat, the message list with the text box (1.26.11, the user asked for
+     * it); the microphone button turns it into the big core.
+     */
+    private val _typing = kotlinx.coroutines.flow.MutableStateFlow(true)
     /**
      * The conversation is typed or drawn (D94): the core sits small at the bottom and the chat reads like a
      * message list. Spoken, it is the big core again. Set by what the user does, never by an answer.
      */
     val typing: StateFlow<Boolean> = _typing
 
+    /**
+     * The last request came through the microphone (the button, the name, claps): answers are spoken. A typed
+     * request makes it false, and then answers are only written unless Settings → "Yazdığım sorulara da sesli
+     * cevap ver" is on (1.26.11).
+     */
+    private var voiceTalk = false
+
     /** The chat's text box was used, or the view switched by hand. */
-    fun setTyping(on: Boolean) { _typing.value = on; if (!on) _reveal.value = false }
+    fun setTyping(on: Boolean) {
+        _typing.value = on
+        if (on) voiceTalk = false else _reveal.value = false
+    }
 
     private val _reveal = kotlinx.coroutines.flow.MutableStateFlow(false)
     /**
@@ -186,6 +200,7 @@ class JarvisController(
     fun sendTyped(text: String) {
         if (text.isBlank()) return
         _typing.value = true
+        voiceTalk = false
         send(text)
     }
 
@@ -535,7 +550,8 @@ class JarvisController(
         scope.launch {
             bridge.reminders.collect { text ->
                 _partial.value = "⏰ $text"
-                say(text)
+                // A reminder is an alarm, not an answer: it is said aloud however the last question was asked.
+                say(text, always = true)
             }
         }
         scope.launch {
@@ -851,6 +867,7 @@ class JarvisController(
                         continueAfter = nextId
                         _typing.value = false
                         _reveal.value = false
+                        voiceTalk = true
                         send(heard.text)
                     }
                 }
@@ -891,6 +908,7 @@ class JarvisController(
     /** Only the name was said: "Efendim?", then the microphone opens for the request itself. */
     private fun answerCall() {
         noteActivity()
+        voiceTalk = true
         if (bridge.speechOutput != null && settings.state.value.voiceEnabled) {
             listenAfterSpeech = true
             say(CALL_ANSWER)
@@ -924,8 +942,14 @@ class JarvisController(
     /** The turn whose question got the quick "Bakıyorum." (null: none waiting). */
     private var ackTurn: Long? = null
 
-    private fun say(text: String, timing: RequestTiming? = null) {
+    /**
+     * Queues [text] for Rick's voice. Answers are spoken only when the request came by voice, or when typed
+     * answers are to be spoken too ([Settings.speakTyped]); [always] is for what is not an answer to a typed
+     * request (a reminder, the voice test, the link talking aloud).
+     */
+    private fun say(text: String, timing: RequestTiming? = null, always: Boolean = false) {
         if (text.isBlank()) return
+        if (!always && !voiceTalk && !settings.state.value.speakTyped) return
         // The user talked over this answer: the rest of it is shown, not spoken over their voice.
         if (hushedTurn != null && hushedTurn == currentTurnId) return
         queued++
@@ -938,7 +962,7 @@ class JarvisController(
      */
     suspend fun sayAndWait(text: String) {
         if (text.isBlank() || bridge.speechOutput == null || !settings.state.value.voiceEnabled) return
-        say(text)
+        say(text, always = true)
         kotlinx.coroutines.withTimeoutOrNull(60_000) { while (queued > 0) delay(100) }
     }
 
@@ -2554,6 +2578,8 @@ class JarvisController(
         val id = nextId++
         currentTurnId = id
         if (listen) { continueAfter = id; listenOnce = id }
+        // Woken by claps: the talk is by voice.
+        voiceTalk = true
         val scene = VerifiedScene(Sahne("$greeting Günün haberlerini okuyayım mı?"))
         _turns.value = _turns.value + Turn(id, "👏 Uyandırdınız", scenes = listOf(scene), done = true, offer = io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.News)
         say(scene.sahne.ses)
@@ -2671,12 +2697,14 @@ class JarvisController(
                 // Rick opened the microphone itself: with "only my voice", someone else is not answered.
                 if (quiet && voiceLockOn()) {
                     scope.launch {
-                        if (isOwnersVoice(heard)) { continueAfter = nextId; dispatch(text, timing) }
+                        if (isOwnersVoice(heard)) { continueAfter = nextId; voiceTalk = true; dispatch(text, timing) }
                     }
                     return
                 }
                 // Set before send(): a quick command can finish synchronously inside it.
                 continueAfter = nextId
+                // Asked by voice: answered by voice.
+                voiceTalk = true
                 dispatch(text, timing)
             }
             override fun onError(message: String) {
@@ -2697,13 +2725,15 @@ class JarvisController(
         if (_mode.value == CoreMode.LISTENING) stopListening() else startListening()
     }
 
-    fun speakTest(text: String) = say(text)
+    fun speakTest(text: String) = say(text, always = true)
 
     /** Rick woken up (two claps at the floating Rick): says [text], then listens once. */
     fun greet(text: String, listen: Boolean) {
         val id = nextId++
         currentTurnId = id
         if (listen) { continueAfter = id; listenOnce = id }
+        // Woken by claps: the talk is by voice.
+        voiceTalk = true
         _turns.value = _turns.value + Turn(id, "👏 Uyandırdınız", scenes = listOf(VerifiedScene(Sahne(text))), done = true)
         say(text)
         maybeContinueConversation()

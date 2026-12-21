@@ -184,13 +184,19 @@ class JarvisControllerTest {
         stt: SpeechInput? = null,
         mic: MicStream? = null,
         listenOnOpen: Boolean = false,
+        handsFree: Boolean = true,
+        speakTyped: Boolean = true,
     ): Triple<JarvisController, Bridge, Tts> {
         val tts = Tts()
         val bridge = Bridge(tts, stt, mic)
         val memory = InMemoryMemoryStore()
         val assistant = Assistant(engine, DefaultTools.create(memory, now), memory, now)
         // Listening at once when the app opens is tested on its own; the other tests start from a quiet app.
-        val settings = SettingsStore(bridge.files).also { st -> st.update { it.copy(listenOnOpen = listenOnOpen) } }
+        // Continuous listening and spoken typed answers are switched on here (they were the defaults before
+        // 1.26.11), so these tests keep checking the listening and the voice; the written start is tested on its own.
+        val settings = SettingsStore(bridge.files).also { st ->
+            st.update { it.copy(listenOnOpen = listenOnOpen, handsFree = handsFree, speakTyped = speakTyped) }
+        }
         return Triple(JarvisController(scope, bridge, assistant, memory, settings), bridge, tts)
     }
 
@@ -415,7 +421,7 @@ class JarvisControllerTest {
         val scope = controllerScope()
         val stt = ScriptedStt("bugün ayın kaçı")
         val (c, _, _) = setup(scope = scope, stt = stt)
-        assertEquals(false, c.typing.value)
+        assertEquals(true, c.typing.value, "Rick opens as the written chat (1.26.11)")
         c.sendTyped("saat kaç")
         advanceUntilIdle()
         assertEquals(true, c.typing.value, "typed: the message list")
@@ -1463,7 +1469,7 @@ class JarvisControllerTest {
         val tts = Tts()
         val bridge = Bridge(tts)
         val memory = InMemoryMemoryStore()
-        val settings = SettingsStore(bridge.files).also { st -> st.update { it.copy(listenOnOpen = false) } }
+        val settings = SettingsStore(bridge.files).also { st -> st.update { it.copy(listenOnOpen = false, speakTyped = true) } }
         val installed = setOf("llm-gemma4-e2b-litertlm", "llm-gemma4-e4b-litertlm", "llm-gemma4-12b-litertlm")
         val brains = BrainChoice(
             io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled, Platform.ANDROID, { it.id in installed }, { 15.6 }, settings, bridge.files,
@@ -1501,6 +1507,91 @@ class JarvisControllerTest {
         assertTrue(c.turns.value.last().done)
         // A brain stepped up to by Rick goes back after 3 quiet minutes (the clock here is the test's own).
         assertEquals(null, brains.raisedId.value)
+        scope.cancel()
+    }
+
+    // ---- the written start (1.26.11, the user asked for it) ----
+
+    /** A new install starts as a written chat: no continuous listening, no listening on open, no spoken typed answers. */
+    @Test
+    fun aNewInstallStartsAsAWrittenChat() {
+        val s = SettingsStore(Files()).state.value
+        assertFalse(s.handsFree)
+        assertFalse(s.listenOnOpen)
+        assertFalse(s.speakTyped)
+        assertTrue(s.voiceEnabled, "spoken questions are still answered aloud")
+    }
+
+    /** Settings saved before 1.26.11 had listening on: moved to the written start once, and later choices stay. */
+    @Test
+    fun olderSettingsMoveToTheWrittenStartOnce() {
+        val files = Files()
+        files.write(
+            "settings.json",
+            """{"voiceEnabled":true,"handsFree":true,"listenOnOpen":true,"coreBig":true,"userName":"Ahmet","design":5}""",
+        )
+        val first = SettingsStore(files)
+        val s = first.state.value
+        assertFalse(s.handsFree)
+        assertFalse(s.listenOnOpen)
+        assertFalse(s.coreBig)
+        assertEquals("Ahmet", s.userName, "the rest is kept")
+        assertTrue(files.read("settings.json")!!.contains("\"textFirst\":1"), "written at once")
+        // Switched back on by the user: it stays on after the next start.
+        first.update { it.copy(handsFree = true) }
+        assertTrue(SettingsStore(files).state.value.handsFree)
+    }
+
+    /** A typed question gets a written answer only; the same question asked through the microphone is spoken. */
+    @Test
+    fun typedQuestionsAreWrittenAndSpokenOnesAreSpoken() = runTest {
+        val scope = controllerScope()
+        val stt = ScriptedStt("Saat kaç?")
+        val (c, _, tts) = setup(scope = scope, stt = stt, handsFree = false, speakTyped = false)
+        c.sendTyped("Saat kaç?")
+        advanceUntilIdle()
+        assertEquals("Saat 14:05.", c.turns.value.last().scenes.single().sahne.ses, "the answer is written")
+        assertTrue(tts.spoken.isEmpty(), "typed: nothing is said aloud")
+        c.startListening()
+        advanceUntilIdle()
+        assertEquals(listOf("Saat 14:05."), tts.spoken, "asked by voice: answered aloud")
+        assertFalse(c.typing.value, "talking brings the big core")
+        // Back to the text box: written answers again.
+        c.sendTyped("Saat kaç?")
+        advanceUntilIdle()
+        assertEquals(1, tts.spoken.size)
+        // Settings → "Yazdığım sorulara da sesli cevap ver".
+        c.settings.update { it.copy(speakTyped = true) }
+        c.sendTyped("Saat kaç?")
+        advanceUntilIdle()
+        assertEquals(2, tts.spoken.size)
+        scope.cancel()
+    }
+
+    /** With the default settings the microphone stays closed until the button is pressed. */
+    @Test
+    fun theMicrophoneOpensOnlyWithTheButtonByDefault() = runTest {
+        val scope = controllerScope()
+        val mic = FakeMic()
+        val stt = OwnStt(ArrayDeque(listOf("Rick, saat kaç")), "Saat kaç?")
+        val tts = Tts()
+        val bridge = Bridge(tts, stt, mic)
+        val memory = InMemoryMemoryStore()
+        val assistant = Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, now), memory, now)
+        val c = JarvisController(scope, bridge, assistant, memory, SettingsStore(bridge.files))
+        c.setAppAwake(true)
+        c.setAppVisible(true)
+        advanceTimeBy(60_000)
+        assertFalse(mic.open, "no continuous listening")
+        assertFalse(c.standby.value)
+        assertEquals(0, stt.starts, "no listening on open")
+        assertEquals(0, stt.decoded, "nothing heard is turned into text")
+        assertTrue(c.typing.value, "the written chat")
+        c.startListening()
+        advanceUntilIdle()
+        assertEquals(1, stt.starts)
+        assertEquals(listOf("Saat 14:05."), tts.spoken)
+        c.setAppVisible(false)
         scope.cancel()
     }
 }

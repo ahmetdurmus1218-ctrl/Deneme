@@ -20,7 +20,13 @@ data class Settings(
     val thinkLevel: String = "MEDIUM",
     /** Phone, "Otomatik": at home, with the hotspot link up, the PC's brain answers (D136). */
     val usePcBrain: Boolean = true,
+    /** Rick may speak at all. Typed questions still get written answers unless [speakTyped] is on. */
     val voiceEnabled: Boolean = true,
+    /**
+     * Typed questions are answered aloud too (off: a typed question gets a written answer only, and only a
+     * question asked through the microphone is answered aloud, as in other chat apps; the user asked for this).
+     */
+    val speakTyped: Boolean = false,
     /** Hands-free: after answering a spoken question, Rick listens again by itself. */
     val conversationMode: Boolean = false,
     val speechRate: Float = 1.0f,
@@ -93,6 +99,11 @@ data class Settings(
     val look: String = "particles",
     /** Which design generation these settings have seen; older ones are moved to the new default look once. */
     val design: Int = 0,
+    /**
+     * Whether these settings were already moved to the written-chat start once (1.26.11, the user asked for it):
+     * older settings had continuous listening and listening on open switched on by default.
+     */
+    val textFirst: Int = 0,
     /** The floating Rick also watches the hands: swipe for the next song, ✋ to pause, 🤏 turn for volume. */
     val bubbleHands: Boolean = false,
     /** The floating Rick over other apps (Android), started from Settings. */
@@ -108,15 +119,16 @@ data class Settings(
      * Hands-free: while Rick is on screen (or floating) and idle, the microphone listens on the device
      * and Rick answers when its name is said ("Rick, saat kaç") or after two claps; after an answer it
      * listens once more by itself. Nothing is recorded or kept; talk without the name is dropped.
+     * Off by default: Rick starts as a written chat and listens only when the microphone button is pressed.
      */
-    val handsFree: Boolean = true,
+    val handsFree: Boolean = false,
     /**
      * Only my voice (D118): hands-free listening answers only the owner's voice (a TV or a guest saying
      * "Rick" is ignored). Learned from the owner's first requests through the microphone button.
      */
     val onlyMyVoice: Boolean = false,
-    /** Rick starts listening by itself as soon as the app opens or the floating Rick appears (phone). */
-    val listenOnOpen: Boolean = true,
+    /** Rick starts listening by itself as soon as the app opens or the floating Rick appears (phone). Off by default. */
+    val listenOnOpen: Boolean = false,
     /** Learning from corrections / likes and reading while idle (all on the device). */
     val selfLearning: Boolean = true,
     /** Night study (D112, PC): an exam on the user's corrections between 02:00 and 06:00; off until turned on. */
@@ -134,10 +146,19 @@ class SettingsStore(private val files: AppFiles) {
     val state: StateFlow<Settings> = _state.asStateFlow()
 
     private fun load(): Settings {
-        val saved = files.read(FILE)?.let { runCatching { json.decodeFromString(Settings.serializer(), it) }.getOrNull() } ?: Settings()
+        val read = files.read(FILE)?.let { runCatching { json.decodeFromString(Settings.serializer(), it) }.getOrNull() }
+        var saved = read ?: Settings()
         // 1.16: the particle core that shows feelings is the new look (the user asked for it). Everybody starts
         // on it once; the other looks stay selectable.
-        return if (saved.design < DESIGN) saved.copy(look = "particles", design = DESIGN) else saved
+        if (saved.design < DESIGN) saved = saved.copy(look = "particles", design = DESIGN)
+        // 1.26.11: Rick starts as a written chat (the user asked for it, like other chat apps). Settings saved
+        // before had continuous listening, listening on open and the big core on by default: switched off once,
+        // and the change is written at once so a later choice of the user's is never undone. Each stays a switch.
+        if (saved.textFirst < TEXT_FIRST) {
+            saved = saved.copy(handsFree = false, listenOnOpen = false, coreBig = false, textFirst = TEXT_FIRST)
+            if (read != null) files.write(FILE, json.encodeToString(Settings.serializer(), saved))
+        }
+        return saved
     }
 
     fun update(transform: (Settings) -> Settings) {
@@ -149,6 +170,7 @@ class SettingsStore(private val files: AppFiles) {
     private companion object {
         const val FILE = "settings.json"
         const val DESIGN = 5
+        const val TEXT_FIRST = 1
     }
 }
 
