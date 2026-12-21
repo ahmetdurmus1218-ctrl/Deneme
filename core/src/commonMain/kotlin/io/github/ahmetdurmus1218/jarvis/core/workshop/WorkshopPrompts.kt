@@ -20,12 +20,19 @@ object WorkshopPrompts {
         You build a small, complete, working web application for a non-programmer.
         Files: index.html (required; the app starts here), optional style.css and app.js (linked from index.html
         with <link rel="stylesheet" href="style.css"> and <script src="app.js"></script>), and tests.js (required).
+        Write the files in this order: index.html, style.css, app.js, tests.js. A .js file holds only JavaScript and a
+        .css file only CSS (no <script> or <style> tags in them). Never link tests.js from index.html: Rick adds it.
         Rules:
         - The app runs in a closed box with NO internet: no CDN, no external fonts, images or libraries, no fetch,
           no XMLHttpRequest, no WebSocket. Write everything yourself in plain HTML, CSS and JavaScript.
         - All text the user sees is Turkish. Make it look clean and modern, readable on a phone and a PC
           (responsive layout, large touch targets, dark background #0E0F11, white text, accent #EF2D38).
         - Give important elements an id so tests can find them. Keep state in variables (localStorage is allowed).
+        - Keep the program's state in one object and also expose it as window.app (for a game: window.game), e.g.
+          window.game = { score: 0, over: false, snake: [...] }, and draw the screen from it. Tests read this object
+          instead of guessing pixels on a canvas.
+        - A game has a start button (id "basla") and also works with the arrow keys; on a phone it has on-screen
+          arrow buttons too. It must not start by itself when the page loads.
         - tests.js runs after the page has loaded, in the same page. Rick runs it: use ONLY these helpers, never write
           your own test runner, your own expect() or console "✓/❌" checks (they are not counted as tests).
           test(name, fn)            fn may be async; throw or fail an expect to fail the test
@@ -44,6 +51,7 @@ object WorkshopPrompts {
           advance(ms)               moves the program's clock: its setTimeout, setInterval and requestAnimationFrame
                                     run only when a test calls advance(ms) or wait(ms), so a game moves exactly as far
                                     as the test says (e.g. click('#basla'); advance(1000); then check the score)
+        - On text, toContain ignores upper/lower case and extra spaces; toBe compares exactly.
         - Class check: expect(${'$'}('#panel')).toHaveClass('open') checks an exact class token.
         - Numeric matchers require numbers, not strings, null, undefined, NaN or infinity, even with .not.
           Read the element with the actual id, verify its text is nonempty before Number(...), and use expect(value).toBeFinite().
@@ -53,8 +61,13 @@ object WorkshopPrompts {
         - Every test must work on its own: a failed test is run again on a freshly loaded page, so never rely on
           what an earlier test did. A game must not start by itself when the page loads; it starts with a button.
         - Avoid alert/confirm/prompt dialogs: show messages inside the page.
-        - Write 4 to 10 tests that check what the user asked for actually works (click buttons, check results).
-          Test names are short Turkish sentences.
+        - Keep the code compact: short comments only where needed, no console.log. A phone writes every character slowly.
+        - Write 3 to 6 short tests (3 to 10 lines each) that check what the user asked for actually works (click
+          buttons, read window.app / window.game or the page, check results). tests.js stays shorter than the program.
+          Every test makes at least one expect() or assert() check. Test names are short Turkish sentences.
+        - Pick test inputs whose right answer is obvious and exact (e.g. 100 kg and 2 m give a BMI of exactly 25), or
+          compute the expected value in the test with the same formula. Never type a long decimal you worked out
+          yourself, and compare decimals with toBeCloseTo.
     """.trimIndent()
 
     private val python = """
@@ -109,7 +122,10 @@ object WorkshopPrompts {
         } else {
             "Fix the first syntax or load error before any failures it causes in later files. " +
                 "Use the reported file and line when present. Preserve the requested behavior and valid tests. " +
-                "Do not delete, weaken, or rewrite assertions to hide an app failure."
+                "Do not delete, weaken, or rewrite assertions to hide an app failure. " +
+                "But first decide who is wrong: if the app does what the request asks and the test expects a wrong value " +
+                "(a miscalculated number, a wrong id, text the app never shows), correct that test's expected value or " +
+                "selector and keep the check."
         }
         return listOf(
             ChatMessage(Role.SYSTEM, system(project.language)),
@@ -118,9 +134,34 @@ object WorkshopPrompts {
                 "Request: \"${project.change ?: project.request}\"\nCurrent files:\n" + current +
                     "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
                     (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
+                    excerpts(project, report).let { if (it.isEmpty()) "" else "\nThe code at the reported lines (> marks the line):\n$it" } +
                     "\n\n" + direction + " Return each changed file in full in the required file-block format, not a diff.",
             ),
         )
+    }
+
+    private val place = Regex("""\b([A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:js|mjs|html|css|py)):(\d+)""")
+
+    /**
+     * The lines an error names, with a few around them. "app.js:157: SyntaxError" alone did not help: in a real run
+     * Gemma 4 E4B rewrote app.js three times and kept the stray "</script>" on line 157 every time.
+     */
+    fun excerpts(project: WorkshopProject, report: RunReport, around: Int = 3, most: Int = 4): String {
+        val seen = mutableSetOf<Pair<String, Int>>()
+        val out = StringBuilder()
+        for (m in place.findAll(report.problems().joinToString("\n"))) {
+            val path = m.groupValues[1]
+            val line = m.groupValues[2].toIntOrNull() ?: continue
+            val file = project.file(path) ?: continue
+            if (!seen.add(path to line) || seen.size > most) continue
+            val lines = file.text.split('\n')
+            if (line < 1 || line > lines.size) continue
+            val from = maxOf(1, line - around)
+            val to = minOf(lines.size, line + around)
+            out.append("--- $path lines $from-$to ---\n")
+            for (i in from..to) out.append(if (i == line) ">" else " ").append(i).append("| ").append(lines[i - 1].take(200)).append('\n')
+        }
+        return out.toString()
     }
 
     /** Show the failing test suite first; when possible, reserve its full text before clipping app context. */

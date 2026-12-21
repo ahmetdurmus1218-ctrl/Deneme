@@ -77,13 +77,15 @@ class WorkshopAgent(
         save(writing)
         val written = generate(writing, messages, p.language)
         val files = written.files
+        // A change that could not be written leaves a working program working (it was READY before), not "needs work".
+        val keptStage = if (p.report?.ok == true && p.files.isNotEmpty()) Stage.READY else Stage.NEEDS_WORK
         if (files.isEmpty() && !written.complete) {
-            return writing.copy(stage = if (p.files.isEmpty()) Stage.FAILED else Stage.NEEDS_WORK)
+            return writing.copy(stage = if (p.files.isEmpty()) Stage.FAILED else keptStage)
                 .step(now(), "Model kodu zamanında bitiremedi; eldeki dosyalar korundu.")
         }
         if (files.isEmpty()) {
             return if (p.files.isEmpty()) writing.copy(stage = Stage.FAILED).step(now(), "Beyin dosya yazmadı; isteği biraz daha açık yazıp tekrar deneyin")
-            else writing.copy(stage = Stage.NEEDS_WORK).step(now(), "Değişiklik yazılamadı; önceki hâli duruyor")
+            else writing.copy(stage = keptStage).step(now(), "Değişiklik yazılamadı; önceki hâli duruyor")
         }
         val names = files.joinToString(", ") { it.path }
         return writing.copy(files = FileBlocks.merge(p.files, files), stage = Stage.CHECKING)
@@ -129,9 +131,18 @@ class WorkshopAgent(
         RunReport(testEnvironmentError = "Test penceresi çalıştırılamadı: ${e.message ?: e::class.simpleName}")
     }
 
-    /** The rounds ran out: back to the version with the fewest problems of this job. */
+    /**
+     * The rounds ran out: back to the version with the fewest problems of this job. For a change, the working
+     * program from before the change counts too: a change that never passed must not leave a broken program where
+     * a working one was (the user asked for a small change, not for losing the program).
+     */
     private fun best(p: WorkshopProject): WorkshopProject {
         val job = p.versions.takeLast(p.round + 1)
+        val before = if (p.change != null) p.versions.dropLast(job.size).lastOrNull { it.report?.ok == true } else null
+        if (before != null && job.none { it.report?.ok == true }) {
+            return p.copy(files = before.files, report = before.report, stage = Stage.READY)
+                .step(now(), "İstenen değişiklik testlerden geçemedi; çalışan önceki hâli (sürüm ${before.number}) geri kondu. Değişikliği başka sözlerle tekrar isteyebilirsin.")
+        }
         val b = job.minByOrNull { it.report?.badness ?: Int.MAX_VALUE } ?: return p.copy(stage = Stage.NEEDS_WORK)
         return p.copy(files = b.files, report = b.report, stage = Stage.NEEDS_WORK)
             .step(now(), "En iyi hâli tutuldu (${b.report?.summary() ?: "denenmedi"}); kalan sorunlar Ayrıntılar'da")
@@ -145,11 +156,15 @@ class WorkshopAgent(
         val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
         val files = written.files
         if (files.isEmpty() && !written.complete) return best(fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi."))
-        if (testOnly && files.any { it.path != p.testFile }) {
-            // A broken test contract is not authorization to change unrelated behavior.
+        // A broken test contract is not authorization to change unrelated behavior: the test file goes first. But a
+        // model that changed only the program says the program was wrong (a test calling a function the program
+        // never wrote looks like a test problem too); that answer is used rather than giving up the round.
+        val testsWritten = files.any { it.path == p.testFile }
+        val useOnlyTests = testOnly && testsWritten
+        if (useOnlyTests && files.any { it.path != p.testFile }) {
             fixing = fixing.step(now(), "Test dışındaki dosya değişiklikleri uygulanmadı.")
         }
-        val revised = FileBlocks.merge(p.files, if (testOnly) files.filter { it.path == p.testFile } else files)
+        val revised = FileBlocks.merge(p.files, if (useOnlyTests) files.filter { it.path == p.testFile } else files)
         if (revised == p.files || p.versions.takeLast(p.round + 1).any { it.files == revised }) {
             return best(fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı."))
         }

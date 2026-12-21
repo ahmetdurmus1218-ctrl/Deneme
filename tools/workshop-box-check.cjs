@@ -37,6 +37,27 @@ const server = http.createServer((req, res) => {
 });
 
 const expectations = {
+  'web-missing-file': m => {
+    const r = report(m);
+    eq(r.blocked.length, 0, 'a missing file of its own is not the program going online ' + JSON.stringify(r.blocked));
+    ok(r.errors.some(e => e.includes('Dosya yüklenemedi: yardimci.js')), 'it is reported as a missing file ' + JSON.stringify(r.errors));
+  },
+  'web-copy': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'copying works in a check ' + JSON.stringify(r.tests));
+  },
+  'web-linked-tests': m => {
+    const r = report(m);
+    eq(r.tests.length, 2, 'each test once although index.html links tests.js ' + JSON.stringify(r.tests));
+    ok(r.tests[0].passed, 'the real test passes ' + JSON.stringify(r.tests[0]));
+    ok(!r.tests[1].passed && r.tests[1].incompatible && r.tests[1].message.includes('kontrol etmedi'), 'an empty test proves nothing ' + JSON.stringify(r.tests[1]));
+  },
+  'web-smoke': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'the program\'s own test passes ' + JSON.stringify(r.tests));
+    ok(r.smoke && !r.smoke.passed && r.smoke.message.includes('olmayanFonksiyon'), 'Rick\'s button check finds the broken button ' + JSON.stringify(r.smoke));
+    ok(r.errors.some(e => e.includes('olmayanFonksiyon')), 'and the error is reported ' + JSON.stringify(r.errors));
+  },
   'web-pass': m => {
     const r = report(m);
     eq(r.tests.length, 5, 'tests'); eq(r.tests.filter(t => t.passed).length, 5, 'passed ' + JSON.stringify(r.tests));
@@ -123,7 +144,12 @@ const expectations = {
   'py-use': (m, text) => { ok(m.some(x => x.type === 'ready'), 'ready'); ok(text.includes('Satır 2'), 'printed ' + text); },
 };
 
-function report(m) { const r = m.find(x => x.type === 'report'); if (!r) throw new Error('no report: ' + JSON.stringify(m)); return r; }
+// Rick's own button-and-key check runs after the program's tests; the fixtures below count only their own tests.
+const SMOKE = 'Rick: düğmeler ve tuşlar hatasız çalışıyor';
+function report(m) {
+  const r = m.find(x => x.type === 'report'); if (!r) throw new Error('no report: ' + JSON.stringify(m));
+  return { ...r, smoke: r.tests.find(t => t.name === SMOKE), tests: r.tests.filter(t => t.name !== SMOKE) };
+}
 function eq(a, b, what) { if (a !== b) throw new Error(`${what}: expected ${b}, got ${a}`); }
 function ok(c, what) { if (!c) throw new Error(what); }
 

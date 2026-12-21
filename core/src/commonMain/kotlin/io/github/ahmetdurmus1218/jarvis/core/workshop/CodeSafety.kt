@@ -11,8 +11,14 @@ object CodeSafety {
     const val OWN_TOOLS = "Rick'in test araçlarını (test/expect) kendisi yeniden yazıyor; kendi test düzenini yazmayın, Rick'in test() ve expect() araçlarını kullanın"
     const val NO_TEST_CALLS = "Rick'in test() aracını hiç kullanmıyor; her kontrol test('ad', () => { ... }) içinde olmalı, sonucu console ile yazmak sayılmaz"
 
-    /** A web program's own test(), expect(), it(), describe() or assert(): it would replace Rick's and hide its tests. */
-    private val ownTools = Regex("""(?m)(?:^|[\s;{}(])(?:function\s+(?:test|it|expect|describe|assert)\s*\(|(?:const|let|var)\s+(?:test|it|expect|describe|assert)\s*=|window\.(?:test|it|expect|describe|assert)\s*=)""")
+    /**
+     * A web program's own test(), expect(), it(), describe() or assert() at the top level of a file: it would replace
+     * Rick's and hide its tests. A local variable inside a function (`const it = list.find(…)`, common in small
+     * models' code) replaces nothing, and flagging it sent a working to-do list back for repairs.
+     */
+    private val ownTools = Regex("""(?m)^(?:function\s+(?:test|it|expect|describe|assert)\s*\(|(?:const|let|var)\s+(?:test|it|expect|describe|assert)\s*=)|(?:^|[^\w.$])window\.(?:test|it|expect|describe|assert)\s*=""")
+    /** In the test file any declaration counts, nested too: a test file has no reason to shadow Rick's tools. */
+    private val ownToolsInTests = Regex("""(?m)(?:^|[\s;{}(])(?:function\s+(?:test|it|expect|describe|assert)\s*\(|(?:const|let|var)\s+(?:test|it|expect|describe|assert)\s*=|window\.(?:test|it|expect|describe|assert)\s*=)""")
     private val testCall = Regex("""(?m)(?:^|[^\w.$])(?:test|it)\s*\(\s*["'`]""")
 
     private data class Rule(val pattern: Regex, val text: String)
@@ -67,7 +73,11 @@ object CodeSafety {
             for (r in rules) if (r.pattern.containsMatchIn(f.text)) add("${f.path}: ${r.text}")
         }
         if (project.language == CodeLanguage.WEB) {
-            for (f in files) if ((f.path.endsWith(".js") || f.path.endsWith(".html")) && ownTools.containsMatchIn(f.text)) add("${f.path}: $OWN_TOOLS")
+            for (f in files) {
+                if (!(f.path.endsWith(".js") || f.path.endsWith(".html"))) continue
+                val rule = if (f.path == project.testFile) ownToolsInTests else ownTools
+                if (rule.containsMatchIn(f.text)) add("${f.path}: $OWN_TOOLS")
+            }
             project.file(project.testFile)?.text?.let { t -> if (t.isNotBlank() && !testCall.containsMatchIn(t)) add("${project.testFile}: $NO_TEST_CALLS") }
             val index = project.file("index.html")?.text
             if (index != null && !Regex("(?i)<html|<body|<!doctype").containsMatchIn(index)) add("index.html bir HTML sayfası değil")

@@ -32,7 +32,8 @@ object WorkshopExport {
     /** The box's rules as the page's own: no network, nothing loaded from elsewhere. */
     private fun withRules(html: String): String {
         val meta = "<meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"${WorkshopBox.WEB_CSP}\">" +
-            (if (Regex("(?i)name\\s*=\\s*[\"']?viewport").containsMatchIn(html)) "" else "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+            (if (Regex("(?i)name\\s*=\\s*[\"']?viewport").containsMatchIn(html)) "" else "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">") +
+            "<script>$CLIPBOARD</script>"
         val head = Regex("(?i)<head\\b[^>]*>").find(html)
         if (head != null) return html.substring(0, head.range.last + 1) + meta + html.substring(head.range.last + 1)
         val root = Regex("(?i)<html\\b[^>]*>").find(html)
@@ -41,6 +42,18 @@ object WorkshopExport {
         if (doctype != null) return html.substring(0, doctype.range.last + 1) + "<head>$meta</head>" + html.substring(doctype.range.last + 1)
         return "<!doctype html><head>$meta</head>$html"
     }
+
+    /**
+     * The same copying the program had in Rick (D138): the app's WebView may refuse the Clipboard API, so a "Kopyala"
+     * button falls back to the old copy command instead of doing nothing.
+     */
+    private const val CLIPBOARD = "(function(){var n=navigator.clipboard;function l(t){try{var a=document.createElement('textarea');" +
+        "a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();" +
+        "var o=document.execCommand('copy');a.remove();return o;}catch(e){return false;}}var m='';var c={writeText:function(t){m=String(t);" +
+        "if(n&&n.writeText)return n.writeText.call(n,m).catch(function(){if(!l(m))throw new Error('Kopyalanamadı');});" +
+        "return l(m)?Promise.resolve():Promise.reject(new Error('Kopyalanamadı'));},readText:function(){return n&&n.readText?" +
+        "n.readText.call(n).catch(function(){return m;}):Promise.resolve(m);}};try{Object.defineProperty(navigator,'clipboard'," +
+        "{value:c,configurable:true});}catch(e){}})();"
 
     /** A file name for the app from its title: letters, digits, spaces and dashes. */
     fun fileName(title: String): String =

@@ -84,6 +84,10 @@ object WorkshopBox {
         }
         out = scriptTag.replace(out) { m ->
             val src = m.groupValues.subList(2, 5).firstOrNull { it.isNotEmpty() } ?: return@replace m.value
+            // Rick adds the tests itself in a check; a page that links them too ran every test twice (or, with no
+            // tests.js written yet, failed to load it as if the program were broken), and a program in use (or packed
+            // as an app) must not carry them at all.
+            if (src.trim().removePrefix("./").substringBefore('?').substringBefore('#') == project.testFile) return@replace ""
             val f = local(project, src) ?: return@replace m.value
             val attrs = (m.groupValues[1] + " " + m.groupValues[5]).trim().replace(Regex("\\s+"), " ")
             "<script${if (attrs.isEmpty()) "" else " $attrs"} data-file=\"${f.path}\">\n" + scriptSafe(f.text) + "\n</script>"
@@ -310,8 +314,25 @@ Object.defineProperty(window,"__rickDrain",{value:function(token){ return token=
   try{ Object.defineProperty(window,"localStorage",{value:local,configurable:false}); }catch(e){}
   try{ Object.defineProperty(window,"sessionStorage",{value:make(null,""),configurable:false}); }catch(e){}
 })();
+// Copying: programs often have a "Kopyala" button. In a check the box has no real clipboard (the promise of
+// navigator.clipboard never settled in headless runs, so a working password maker failed its copy test three
+// rounds in a row); a check gets a clipboard of its own, and a program in use falls back to execCommand when the
+// WebView refuses the Clipboard API.
+(function(){
+  var mem="", nav=navigator.clipboard;
+  function legacy(t){ try{ var ta=document.createElement("textarea"); ta.value=t; ta.setAttribute("readonly",""); ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); var ok=document.execCommand("copy"); ta.remove(); return ok; }catch(e){ return false; } }
+  var cb={
+    writeText:function(t){ mem=String(t); if(MODE==="check") return Promise.resolve();
+      if(nav&&nav.writeText){ return nav.writeText.call(nav,mem).catch(function(){ if(!legacy(mem)) throw new Error("Kopyalanamadı"); }); }
+      return legacy(mem)?Promise.resolve():Promise.reject(new Error("Kopyalanamadı")); },
+    readText:function(){ if(MODE!=="check"&&nav&&nav.readText) return nav.readText.call(nav).catch(function(){ return mem; }); return Promise.resolve(mem); }
+  };
+  try{ Object.defineProperty(navigator,"clipboard",{value:cb,configurable:true}); }catch(e){}
+  // Notifications ask for a permission no box can give: answered at once instead of waiting for ever.
+  if(MODE==="check"){ try{ window.Notification=function(){}; window.Notification.permission="denied"; window.Notification.requestPermission=function(){ return Promise.resolve("denied"); }; }catch(e){} }
+})();
 var RICK_LINES=[];
-var errors=[], testIssues=[], logs=[], blocked=[], outLen=0, tests=[];
+var errors=[], testIssues=[], logs=[], blocked=[], outLen=0, tests=[], checksDone=0;
 function str(v){ if(typeof v==="string"||typeof v==="number") return String(v); try{ var j=JSON.stringify(v); return j===undefined?String(v):j; }catch(e){ return String(v); } }
 function addErr(m){ m=String(m).slice(0,800); if(errors.indexOf(m)<0&&errors.length<30){ errors.push(m); if(MODE==="use") post({type:"error",message:m}); } }
 function addTestIssue(m){ m=String(m).slice(0,800); if(testIssues.indexOf(m)<0&&testIssues.length<30) testIssues.push(m); }
@@ -330,6 +351,11 @@ window.addEventListener("error",function(e){
 },true);
 window.addEventListener("unhandledrejection",function(e){ var r=e.reason; addErr("Yakalanmamış hata (async): "+(r&&r.message||str(r))); });
 document.addEventListener("securitypolicyviolation",function(e){
+  // A file of the program's own that does not exist (a script tag for a file it never wrote) is blocked as well,
+  // because the box serves only the page: that is a missing file, not the program trying to go online.
+  var u=String(e.blockedURI||"");
+  // The page's own error event already says "Dosya yüklenemedi: <file>" for it.
+  if(u&&location.origin&&location.origin!=="null"&&u.indexOf(location.origin+"/")===0) return;
   var m=(e.blockedURI||"?")+" ("+(e.effectiveDirective||e.violatedDirective)+")";
   if(blocked.indexOf(m)<0&&blocked.length<20) blocked.push(m);
 });
@@ -352,8 +378,9 @@ var contractErrors=new WeakSet();
 function incompatible(m){ var e=new Error(m); contractErrors.add(e); throw e; }
 function isIncompatible(e){ return !!e&&(typeof e==="object"||typeof e==="function")&&contractErrors.has(e); }
 function finitePair(a,b){ if(!Number.isFinite(a)||!Number.isFinite(b)) incompatible("Sayı karşılaştırması iki sonlu sayı ister; gelen "+show(a)+" ("+typeof a+"), beklenen "+show(b)+" ("+typeof b+")."); }
+function fold(s){ return String(s).toLocaleLowerCase("tr").replace(/\s+/g," ").trim(); }
 function check(a,neg){
-  function t(ok,m){ if(ok===!!neg) fail((neg?"değil bekleniyordu: ":"")+m); }
+  function t(ok,m){ checksDone++; if(ok===!!neg) fail((neg?"değil bekleniyordu: ":"")+m); }
   var x={
     toBe:function(b){ t(Object.is(a,b),"beklenen "+show(b)+", gelen "+show(a)); },
     toEqual:function(b){ t(Object.is(a,b)||(a!=null&&b!=null&&typeof a==="object"&&typeof b==="object"&&show(a)===show(b)),"beklenen "+show(b)+", gelen "+show(a)); },
@@ -362,7 +389,9 @@ function check(a,neg){
     toBeDefined:function(){ t(a!==undefined,"tanımlı değil"); },
     toBeUndefined:function(){ t(a===undefined,"tanımsız bekleniyordu, gelen "+show(a)); },
     toBeNull:function(){ t(a===null,"null bekleniyordu, gelen "+show(a)); },
-    toContain:function(b){ t(a!=null&&a.indexOf(b)>=0,show(a)+" içinde "+show(b)+" yok"); },
+    // On text, upper/lower case and spacing do not decide whether a message is there: a test looking for "en az bir
+    // karakter" failed three repair rounds against a page that said "En az bir karakter".
+    toContain:function(b){ if(typeof a==="string"&&typeof b==="string"){ var na=fold(a), nb=fold(b); t(na.indexOf(nb)>=0,show(a)+" içinde "+show(b)+" yok"); return; } t(a!=null&&a.indexOf(b)>=0,show(a)+" içinde "+show(b)+" yok"); },
     toHaveClass:function(n){
       if(typeof n!=="string"||!n.trim()) incompatible("toHaveClass boş olmayan sınıf adı ister; örnek: expect($('#oyun')).toHaveClass('hazir').");
       if(a==null) fail("Sınıf kontrolünde öğe bulunamadı");
@@ -402,7 +431,7 @@ def("test",register);
 def("it",register);
 def("describe",function(n,f){ try{ if(typeof f!=="function") incompatible("describe(ad, fonksiyon) bir fonksiyon ister."); f(); }catch(e){ addTestIssue("describe("+n+"): "+msg(e)); } });
 def("expect",function(a){ return check(a,false); });
-def("assert",function(c,m){ if(!c) fail(m||"assert tutmadı"); });
+def("assert",function(c,m){ checksDone++; if(!c) fail(m||"assert tutmadı"); });
 def("$",function(s){ return document.querySelector(s); });
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 def("click",function(s){ el(s).click(); });
@@ -418,7 +447,29 @@ if(CLOCK) def("advance",function(ms){ advance(ms); });
 def("text",function(s){ var e=el(s); return String(e.innerText!==undefined?e.innerText:e.textContent).trim(); });
 def("val",function(s){ return el(s).value; });
 function msg(e){ return e&&e.message?String(e.message):str(e); }
+// Rick's own check (not the model's): press every button and the usual game keys, let the clock run, and see
+// that nothing breaks. It runs last, so the program's own tests see a fresh page.
+var SMOKE="Rick: düğmeler ve tuşlar hatasız çalışıyor";
+function smoke(){
+  var before=errors.length, n=0;
+  var stop=function(e){ e.preventDefault(); };
+  window.addEventListener("submit",stop);
+  try{
+    [].slice.call(document.querySelectorAll("button,input[type=button],input[type=submit],[role=button]")).forEach(function(b){
+      if(n>=25||b.disabled) return; n++;
+      try{ b.click(); }catch(e){ addErr("Düğmeye basınca hata ("+String(b.id||b.textContent||"").trim().slice(0,30)+"): "+msg(e)); }
+      if(CLOCK) advance(120);
+    });
+    ["ArrowUp","ArrowRight","ArrowDown","ArrowLeft"," ","Enter"].forEach(function(k){
+      ["keydown","keyup"].forEach(function(ty){ try{ document.dispatchEvent(new KeyboardEvent(ty,{key:k,code:k===" "?"Space":k,bubbles:true,cancelable:true})); }catch(e){ addErr("Tuşa basınca hata ("+k+"): "+msg(e)); } });
+      if(CLOCK) advance(120);
+    });
+    if(CLOCK) advance(2000);
+  } finally { window.removeEventListener("submit",stop); }
+  assert(errors.length===before,"Düğmelere ya da tuşlara basınca hata çıktı: "+errors.slice(before).join(" | "));
+}
 function run(){
+  if(tests.length&&!tests.some(function(x){ return x.name===SMOKE; })) tests.push({name:SMOKE,fn:smoke});
   post({type:"check_started"});
   var res=[], i=0, t0=realNow();
   if(ONLY>=0){ var pick=tests[ONLY]; tests=pick?[pick]:[]; }
@@ -426,8 +477,10 @@ function run(){
   function next(){
     if(i>=tests.length) return done();
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
-    var t=tests[i++], fin=false, tm, pump;
-    function end(ok,m,c){ if(fin) return; fin=true; RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); RT(next,0); }
+    var t=tests[i++], fin=false, tm, pump, c0=checksDone;
+    function end(ok,m,c){ if(fin) return; fin=true;
+      // A test that checks nothing proves nothing: an emptied test must not count as passed.
+      if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; } RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); RT(next,0); }
     tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);
     try{ if(typeof t.fn!=="function") incompatible("test(ad, fonksiyon) bir fonksiyon ister; örnek: test('Başlar', () => { ... })."); var r=t.fn();
       if(r&&typeof r.then==="function"){

@@ -1,0 +1,132 @@
+package io.github.ahmetdurmus1218.jarvis.core
+
+import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
+import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
+import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeFile
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeLanguage
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeRunner
+import io.github.ahmetdurmus1218.jarvis.core.workshop.FileBlocks
+import io.github.ahmetdurmus1218.jarvis.core.workshop.RunReport
+import io.github.ahmetdurmus1218.jarvis.core.workshop.Stage
+import io.github.ahmetdurmus1218.jarvis.core.workshop.TestResult
+import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopAgent
+import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject
+import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopPrompts
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** D138: what real runs with a phone model showed, kept away. */
+class WorkshopChangeSafetyTest {
+    private class Scripted(vararg answers: String) : LlmEngine {
+        val queue = ArrayDeque(answers.toList())
+        val asked = mutableListOf<List<ChatMessage>>()
+        override val id = "scripted"
+        override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
+            asked += messages
+            emit(queue.removeFirstOrNull() ?: "")
+        }
+    }
+
+    /** Passes unless app.js says BROKEN. */
+    private class Runner : CodeRunner {
+        override fun available(language: CodeLanguage) = true
+        override suspend fun run(project: WorkshopProject): RunReport {
+            val broken = project.file("app.js")?.text?.contains("BROKEN") == true
+            return RunReport(tests = listOf(TestResult("Oyun başlar", !broken, if (broken) "başlamadı" else "")))
+        }
+    }
+
+    private val working = "<<<FILE index.html>>>\n<!doctype html><html><body><script src=\"app.js\"></script></body></html>\n<<<END>>>\n" +
+        "<<<FILE app.js>>>\nlet skor = 0;\n<<<END>>>\n<<<FILE tests.js>>>\ntest('Oyun başlar', () => expect(1).toBe(1));\n<<<END>>>"
+
+    private fun agent(engine: LlmEngine, rounds: Int = 2): WorkshopAgent {
+        var t = 1000L
+        return WorkshopAgent(engine, Runner(), { }, { t++ }, maxRounds = rounds)
+    }
+
+    @Test
+    fun aChangeThatNeverPassesGivesTheWorkingProgramBack() = runTest {
+        val broken = "<<<FILE app.js>>>\n// BROKEN 1\n<<<END>>>"
+        val engine = Scripted(working, broken, broken.replace("1", "2"), broken.replace("1", "3"))
+        val a = agent(engine)
+        val ready = a.run(a.start("p", "Yılan oyunu yap"))
+        assertEquals(Stage.READY, ready.stage)
+        val done = a.run(a.change(ready, "duvarlardan geçsin"))
+        assertEquals(Stage.READY, done.stage, done.steps.joinToString { it.text })
+        assertEquals("let skor = 0;", done.file("app.js")!!.text)
+        assertTrue(done.playable)
+        assertTrue(done.steps.any { "çalışan önceki hâli" in it.text })
+    }
+
+    @Test
+    fun aChangeTheModelCannotWriteLeavesTheProgramReady() = runTest {
+        val a = agent(Scripted(working, ""))
+        val ready = a.run(a.start("p", "Sayaç yap"))
+        val done = a.run(a.change(ready, "renkli olsun"))
+        assertEquals(Stage.READY, done.stage)
+        assertTrue(done.playable)
+    }
+
+    @Test
+    fun wrappersAroundAFileAreTakenOff() {
+        val files = FileBlocks.parse(
+            "<<<FILE app.js>>>\n```javascript\n<script>\nlet a = 1;\n</script>\n```\n<<<END>>>\n" +
+                "<<<FILE style.css>>>\n<style>\nbody{color:red}\n</style>\n<<<END>>>\n" +
+                "<<<FILE index.html>>>\n<!doctype html><html><body><script>let b = 2;</script></body></html>\n<<<END>>>",
+            CodeLanguage.WEB,
+        )
+        assertEquals("let a = 1;", files.first { it.path == "app.js" }.text)
+        assertEquals("body{color:red}", files.first { it.path == "style.css" }.text)
+        assertTrue(files.first { it.path == "index.html" }.text.contains("<script>let b = 2;</script>"), "an HTML page keeps its tags")
+    }
+
+    @Test
+    fun filesMarkedWithoutTheWordFileAreRead() {
+        val files = FileBlocks.parse(
+            "<<<index.html>>>\n<!doctype html><html><body></body></html>\n<<<END>>>\n<<<app.js>>>\nlet a = 1;\n<<<END>>>\n<<< tests.js >>>\ntest('a', () => expect(1).toBe(1));\n<<<END>>>",
+            CodeLanguage.WEB,
+        )
+        assertEquals(listOf("index.html", "app.js", "tests.js"), files.map { it.path })
+        assertEquals(emptyList(), FileBlocks.parse("<<<END>>>\nx\n<<<END>>>", CodeLanguage.WEB))
+    }
+
+    @Test
+    fun theFixShowsTheLinesAnErrorPointsTo() {
+        val p = WorkshopProject(
+            "p", "Yılan", "yılan", CodeLanguage.WEB,
+            listOf(CodeFile("app.js", (1..10).joinToString("\n") { "satir$it();" }), CodeFile("tests.js", "test('a', () => expect(1).toBe(1));")),
+        )
+        val report = RunReport(errors = listOf("app.js:6:3: Uncaught SyntaxError: Invalid or unexpected token"), tests = listOf(TestResult("a", true)))
+        val shown = WorkshopPrompts.excerpts(p, report)
+        assertTrue(shown.contains(">6| satir6();"), shown)
+        assertTrue(shown.contains(" 3| satir3();") && shown.contains(" 9| satir9();"), shown)
+        assertTrue(WorkshopPrompts.fix(p, report, 10_000).last().content.contains(">6| satir6();"))
+    }
+
+    @Test
+    fun aModelThatFixesOnlyTheProgramInATestRoundIsHeard() = runTest {
+        // The first check says only "a test could not be verified" (a test called a function the program lacks):
+        // a test-first round. The model answers with app.js alone, and that answer is used.
+        var runs = 0
+        val runner = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject): RunReport {
+                runs++
+                return if (project.file("app.js")!!.text.contains("function basla"))
+                    RunReport(tests = listOf(TestResult("Başlar", true)))
+                else RunReport(testIssues = listOf("tests.js:1: ReferenceError: basla is not defined"), tests = listOf(TestResult("Başlar", false)))
+            }
+        }
+        var t = 0L
+        val engine = Scripted(working, "<<<FILE app.js>>>\nfunction basla() {}\n<<<END>>>")
+        val a = WorkshopAgent(engine, runner, { }, { t++ }, maxRounds = 2)
+        val done = a.run(a.start("p", "Oyun yap"))
+        assertEquals(Stage.READY, done.stage, done.steps.joinToString { it.text })
+        assertEquals(2, runs)
+    }
+}

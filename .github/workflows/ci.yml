@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: ['**', '!rick/atelier-test-contract-12610']
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 permissions:

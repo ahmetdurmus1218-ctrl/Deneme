@@ -53,6 +53,31 @@ class WorkshopBoxSamples {
     @Test
     fun writeSamples() {
         val samples = listOf(
+            // D138: a page that links tests.js itself (real runs did) still runs each test once; an emptied test
+            // fails as unverifiable; Rick's own button check finds an error no test of the program looked for.
+            Triple("web-linked-tests", web(
+                "index.html" to "<!doctype html><html><body><button id=\"up\">0</button><script src=\"app.js\"></script><script src=\"tests.js\"></script></body></html>",
+                "app.js" to "document.getElementById('up').onclick = function () { this.textContent = +this.textContent + 1; };",
+                "tests.js" to """
+                    test('Artır bir ekler', () => { click('#up'); expect(text('#up')).toBe('1'); });
+                    test('Boş test', () => {});
+                """.trimIndent(),
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-smoke", web(
+                "index.html" to "<!doctype html><html><body><button id=\"ok\">Tamam</button><button id=\"bozuk\">Bozuk</button><script src=\"app.js\"></script></body></html>",
+                "app.js" to "document.getElementById('bozuk').onclick = function () { olmayanFonksiyon(); };",
+                "tests.js" to "test('Tamam düğmesi var', () => { expect(text('#ok')).toBe('Tamam'); });",
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-missing-file", web(
+                "index.html" to "<!doctype html><html><body><p id=\"m\">Merhaba</p><script src=\"yardimci.js\"></script><script src=\"app.js\"></script></body></html>",
+                "app.js" to "document.getElementById('m').textContent = 'Hazır';",
+                "tests.js" to "test('Açılır', () => { expect(text('#m')).toBe('Hazır'); });",
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-copy", web(
+                "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
+                "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",
+                "tests.js" to "test('Kopyala çalışır', async () => { click('#kopya'); await wait(20); expect(text('#m')).toBe('Kopyalandı'); expect(await navigator.clipboard.readText()).toBe('gizli123'); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-pass", web(
                 "index.html" to counterHtml, "style.css" to counterCss, "app.js" to counterJs,
                 "tests.js" to """

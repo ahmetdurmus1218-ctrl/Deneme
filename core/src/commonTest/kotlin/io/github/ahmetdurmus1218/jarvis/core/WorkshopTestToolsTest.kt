@@ -41,6 +41,17 @@ class WorkshopTestToolsTest {
     }
 
     @Test
+    fun aLocalVariableNamedLikeATestToolIsNotATestRunner() {
+        val local = CodeSafety.check(web(
+            "test('Ekler', () => { expect(1).toBe(1); });",
+            app = "function toggle(id) {\n  const it = items.find(x => x.id === id);\n  if (it) it.done = !it.done;\n}",
+        ))
+        assertTrue(local.isEmpty(), local.toString())
+        val global = CodeSafety.check(web("test('a', () => { expect(1).toBe(1); });", app = "var expect = null;\nwindow.test = function () {};"))
+        assertTrue(global.any { it.startsWith("app.js: ") && it.endsWith(CodeSafety.OWN_TOOLS) }, global.toString())
+    }
+
+    @Test
     fun aFailedTestIsRunAloneAndItsFreshResultCounts() = runTest {
         val project = web("test('a', () => {}); test('b', () => {}); test('c', () => {});")
         val all = RunReport(errors = listOf("app hatası"), tests = listOf(
