@@ -133,7 +133,8 @@ class EveryScreenUiTest {
             add("Resim seç" to null)
             if (!phone) add("Ekranı göster" to null)
             add("Kahve falı" to null)
-            add("Günlük brifing" to "Ayrıntılar aşağıda") // D102: spoken; the cards are in the message list
+            // 1.26.11: Rick opens as the written chat, so the briefing's cards come straight into the message list.
+            add("Günlük brifing" to "Hepsi bu kadar")
             add("Yapılacaklar" to "YAPILACAKLAR")
             add("Bağlantı" to "BAĞLANTISI")
             add("Ev" to "SİMÜLASYON")
