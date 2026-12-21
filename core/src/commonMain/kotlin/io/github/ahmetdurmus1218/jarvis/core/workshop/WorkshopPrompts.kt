@@ -29,8 +29,9 @@ object WorkshopPrompts {
           (responsive layout, large touch targets, dark background #0E0F11, white text, accent #EF2D38).
         - Give important elements an id so tests can find them. Keep state in variables (localStorage is allowed).
         - Keep the program's state in one object and also expose it as window.app (for a game: window.game), e.g.
-          window.game = { score: 0, over: false, snake: [...] }, and draw the screen from it. Tests read this object
-          instead of guessing pixels on a canvas.
+          window.game = { score: 0, over: false, snake: [...] }, and draw the screen from it with a function that is also
+          on that object: window.app.render() (window.game.render()). Tests read this object instead of guessing pixels
+          on a canvas, and call render() after they change it.
         - A game has a start button (id "basla") and also works with the arrow keys; on a phone it has on-screen
           arrow buttons too. It must not start by itself when the page loads.
         - tests.js runs after the page has loaded, in the same page. Rick runs it: use ONLY these helpers, never write
@@ -51,8 +52,8 @@ object WorkshopPrompts {
           advance(ms)               moves the program's clock: its setTimeout, setInterval and requestAnimationFrame
                                     run only when a test calls advance(ms) or wait(ms), so a game moves exactly as far
                                     as the test says (e.g. click('#basla'); advance(1000); then check the score)
-        - Changing window.app / window.game in a test does not redraw the page: after setting a value, call the
-          program's own update/render function (or act through its buttons) before reading the page. For a random
+        - Changing window.app / window.game in a test does not redraw the page: after setting a value, call
+          window.app.render() (or act through the buttons) before reading the page. For a random
           result (dice, food), set it yourself or check the allowed range, never one exact random value.
         - Never wait and hope that something happens. The clock is virtual, so advance(10000) takes no real time: move
           it far enough for the event (a snake 10 cells from the wall at 150 ms a step needs more than 1500 ms), or set
