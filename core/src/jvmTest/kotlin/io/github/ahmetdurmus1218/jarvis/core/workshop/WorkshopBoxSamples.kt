@@ -104,6 +104,11 @@ class WorkshopBoxSamples {
                 "index.html" to "<!doctype html><html><body><p id=\"p\" class=\"a\">x</p></body></html>",
                 "tests.js" to "test('Sınıf', () => { ${'$'}('#p').toHaveClass('a'); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-missing-method", web(
+                "index.html" to "<!doctype html><html><body><p id=\"s\">0</p><script src=\"app.js\"></script></body></html>",
+                "app.js" to "window.app = { score: 0, draw() {} };",
+                "tests.js" to "test('Çizim', () => { window.app.render(); expect(window.app.score).toBe(0); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-copy", web(
                 "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",
