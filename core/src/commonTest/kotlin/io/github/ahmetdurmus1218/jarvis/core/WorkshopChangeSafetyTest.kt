@@ -152,6 +152,15 @@ class WorkshopChangeSafetyTest {
     }
 
     @Test
+    fun aHomeMadeTestRunnerIsTakenOutOfTheTests() {
+        val js = "function test(name, fn) {\n  try { fn(); } catch (e) { assert(false, `x \${e} }`); }\n}\nfunction expect(v) {\n  return { toBe: (x) => assert(v === x, \"}\") };\n}\n" +
+            "test('a', () => expect(1).toBe(1));\nfunction helper() { return 1; }\n"
+        val out = FileBlocks.tidy("tests.js", js)
+        assertEquals("test('a', () => expect(1).toBe(1));\nfunction helper() { return 1; }\n", out)
+        assertEquals(js, FileBlocks.tidy("app.js", js), "only the tests file")
+    }
+
+    @Test
     fun theFixShowsTheLinesAnErrorPointsTo() {
         val p = WorkshopProject(
             "p", "Yılan", "yılan", CodeLanguage.WEB,

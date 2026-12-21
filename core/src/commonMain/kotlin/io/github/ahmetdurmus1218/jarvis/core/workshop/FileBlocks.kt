@@ -91,8 +91,46 @@ object FileBlocks {
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "js" || ext == "mjs") { trimEnds({ scriptOpen.matches(it) }, last = false); trimEnds({ scriptClose.matches(it) }, first = false) }
         if (ext == "css") { trimEnds({ styleOpen.matches(it) }, last = false); trimEnds({ styleClose.matches(it) }, first = false) }
-        val out = lines.joinToString("\n")
+        var out = lines.joinToString("\n")
+        if (path == "tests.js") out = withoutOwnRunner(out)
         return if (text.endsWith("\n") && out.isNotEmpty()) out + "\n" else out
+    }
+
+    private val ownRunner = Regex("""(?m)^function\s+(test|it|describe|expect|assert)\s*\(""")
+
+    /**
+     * Gemma 4 12B began a tests.js with its own `function test(...)`, `function expect(...)` and `function assert(...)`
+     * (Rick's own are fixed in the page, so the whole suite failed to load) and lost a repair round to it. Top-level
+     * declarations of those names are taken out; the test() calls that follow run on Rick's own tools.
+     */
+    fun withoutOwnRunner(js: String): String {
+        var text = js
+        while (true) {
+            val m = ownRunner.find(text) ?: return text
+            val open = text.indexOf('{', m.range.last)
+            if (open < 0) return text
+            val close = matchingBrace(text, open) ?: return text
+            var end = close + 1
+            if (end < text.length && text[end] == '\n') end++
+            text = text.removeRange(m.range.first, end)
+        }
+    }
+
+    /** The index of the brace that closes the one at [open], skipping strings, templates and comments. */
+    private fun matchingBrace(s: String, open: Int): Int? {
+        var depth = 0
+        var i = open
+        while (i < s.length) {
+            when (val c = s[i]) {
+                '"', '\'', '`' -> { i++; while (i < s.length && s[i] != c) { if (s[i] == '\\') i++; i++ } }
+                '/' -> if (i + 1 < s.length && s[i + 1] == '/') { while (i < s.length && s[i] != '\n') i++ }
+                    else if (i + 1 < s.length && s[i + 1] == '*') { i = s.indexOf("*/", i + 2).let { if (it < 0) s.length else it + 1 } }
+                '{' -> depth++
+                '}' -> { depth--; if (depth == 0) return i }
+            }
+            i++
+        }
+        return null
     }
 
     /** A fence with only a language: the usual file name for it, if not taken yet. */
