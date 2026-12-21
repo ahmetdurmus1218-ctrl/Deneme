@@ -179,9 +179,15 @@ class WorkshopAgent(
         val revised = FileBlocks.merge(p.files, if (useOnlyTests) files.filter { it.path == p.testFile } else files)
         if (revised == p.files || p.versions.takeLast(p.round + 1).any { it.files == revised }) {
             val same = fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı.")
-            return escalate(same, "Farklı bir düzeltme bulunamadı")?.copy(stage = Stage.FIXING) ?: best(same)
+            escalate(same, "Farklı bir düzeltme bulunamadı")?.let { return it.copy(stage = Stage.FIXING, sameAnswer = false) }
+            // The strongest brain gave the same files back once: it is told so and asked again while rounds are left
+            // (12B did this on a space game whose only faults were in its own tests).
+            if (!p.sameAnswer && fixing.round < limit(fixing)) {
+                return same.copy(stage = Stage.FIXING, sameAnswer = true).step(now(), "Aynı kodu verdiğini söyleyip bir kez daha istiyorum")
+            }
+            return best(same)
         }
-        return fixing.copy(files = revised, stage = Stage.CHECKING)
+        return fixing.copy(files = revised, stage = Stage.CHECKING, sameAnswer = false)
     }
 
     /** Rounds this job may use: a stronger brain that took over gets [ESCALATED_ROUNDS] more. */

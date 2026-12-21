@@ -464,13 +464,18 @@ function register(n,f){
 def("test",register);
 def("it",register);
 def("describe",function(n,f){ try{ if(typeof f!=="function") incompatible("describe(ad, fonksiyon) bir fonksiyon ister."); f(); }catch(e){ addTestIssue("describe("+n+"): "+msg(e)); } });
-def("expect",function(a){ return check(a,false); });
+def("expect",function(a){ if(pend&&a===pend.has) pend=null; return check(a,false); });
 def("assert",function(c,m){ checksDone++; if(!c) fail(m||"assert tutmadı"); });
 // A model often writes $(document.body).querySelectorAll(...): an element passes through instead of throwing.
 def("$",function(s){ return find(s); });
 // $('#panel').toHaveClass('open') without expect(): Gemma 4 12B wrote it in three suites and lost every repair round to
-// it. In a check it means exactly expect($('#panel')).toHaveClass('open').
-if(MODE==="check"){ try{ Object.defineProperty(Element.prototype,"toHaveClass",{configurable:true,writable:true,enumerable:false,value:function(n){ return check(this).toHaveClass(n); }}); }catch(e){} }
+// it. Alone it means expect($('#panel')).toHaveClass('open'); but 12B also wrote
+// expect($('#over').toHaveClass('hidden')).toBeFalsy(), reading it as "has the class?". So it answers true/false, and
+// an answer that no expect() took is checked when the test ends.
+var pend=null;
+if(MODE==="check"){ try{ Object.defineProperty(Element.prototype,"toHaveClass",{configurable:true,writable:true,enumerable:false,value:function(n){
+  var has=typeof n==="string"&&!!n.trim()&&n.trim().split(/\s+/).every(function(w){ return this.classList.contains(w); },this);
+  pend={n:n,has:has}; return has; }}); }catch(e){} }
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 def("click",function(s){ el(s).click(); });
 def("type",function(s,v){
@@ -535,8 +540,9 @@ function run(){
   function next(){
     if(i>=tests.length) return done();
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
-    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; cur=t;
+    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; cur=t; pend=null;
     function end(ok,m,c){ if(fin) return; fin=true;
+      if(pend){ var pd=pend; pend=null; checksDone++; if(ok&&!pd.has){ ok=false; m="öğede sınıf bulunamadı: "+show(pd.n); } }
       // A test that checks nothing proves nothing: an emptied test must not count as passed.
       if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; } RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); cur=null; RT(next,0); }
     tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);

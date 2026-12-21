@@ -2950,6 +2950,9 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - Sayfayı yenileyen düğme (ör. "Tekrar oyna" içinde `location.reload()`) Rick'in düğme kontrolünde basılmaz, çıktıda
   adı yazılır; basılınca kontrol yarıda kalıp rapor gelmiyordu. Testler başlayıp hiç bitmezse bu artık programın sorunu
   sayılır ve düzeltme turuna gider ("Testler başladı ama bitmedi…"); yalnız test penceresi hiç açılamazsa iş durur.
+- En güçlü beyin düzeltmede dosyaları değiştirmeden geri verirse iş hemen bitmez: tur hakkı varsa aynı kodu verdiği
+  söylenip bir kez daha istenir (testi satır satır izle, uygulama doğruysa testi düzelt). İkinci kez aynıysa en iyi hâl
+  tutulur. `$('#x').toHaveClass('y')` tek başına kontrol sayılır, `expect(...)` içinde doğru/yanlış cevabı verir.
 - Testler: `WorkshopChangeSafetyTest` (değişiklik güvenliği, sarmalayıcılar, FILE'sız dosyalar, satır alıntıları, boş öğe,
   yalnız program düzeltmesi, güçlü beyne geçiş), `WorkshopTestToolsTest`, kutu örnekleri (web-linked-tests, web-smoke,
   web-missing-file, web-empty-text, web-copy) gerçek Chromium'da.

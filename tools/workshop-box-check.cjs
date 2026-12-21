@@ -70,6 +70,12 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('expect() eksik'), 'a matcher without expect() says so ' + JSON.stringify(r.tests));
   },
+  'web-class-answer': m => {
+    const r = report(m);
+    ok(r.tests.length === 3 && r.tests[0].passed, 'expect($(x).toHaveClass(c)).toBeFalsy() reads the class as true/false ' + JSON.stringify(r.tests));
+    ok(!r.tests[1].passed && r.tests[1].message.includes('sınıf bulunamadı'), 'a bare toHaveClass still checks ' + JSON.stringify(r.tests[1]));
+    ok(r.tests[2].passed, 'a bare toHaveClass that holds passes ' + JSON.stringify(r.tests[2]));
+  },
   'web-missing-method': m => {
     const r = report(m);
     ok(r.tests.length === 2 && !r.tests[0].passed && r.tests[0].message.includes('render() tanımlamıyor') && r.tests[0].message.includes('draw'), 'a missing method names what the program has ' + JSON.stringify(r.tests));

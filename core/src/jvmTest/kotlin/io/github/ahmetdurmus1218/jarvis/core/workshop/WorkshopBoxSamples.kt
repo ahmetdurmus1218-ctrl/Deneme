@@ -104,6 +104,12 @@ class WorkshopBoxSamples {
                 "index.html" to "<!doctype html><html><body><p id=\"p\" class=\"a\">x</p></body></html>",
                 "tests.js" to "test('Sınıf', () => { ${'$'}('#p').toHaveClass('a'); ${'$'}('#p').toBeVisible(); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-class-answer", web(
+                "index.html" to "<!doctype html><html><body><p id=\"over\" class=\"shown\">Bitti</p></body></html>",
+                "tests.js" to "test('Gizli değil', () => { expect(${'$'}('#over').toHaveClass('hidden')).toBeFalsy(); });\n" +
+                    "test('Sınıfı yok', () => { ${'$'}('#over').toHaveClass('hidden'); });\n" +
+                    "test('Sınıfı var', () => { ${'$'}('#over').toHaveClass('shown'); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-missing-method", web(
                 "index.html" to "<!doctype html><html><body><p id=\"s\">0</p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "window.app = { score: 0, draw() {} };\nfunction step() {}",

@@ -266,6 +266,30 @@ class WorkshopTest {
     }
 
     @Test
+    fun anUnchangedFixIsAskedForAgainOnce() = runTest {
+        // The second answer gives app.js back as it was; the third really fixes it.
+        val same = "<<<FILE app.js>>>\nconst add = (a, b) => a + b + 1 // BUG\n<<<END>>>"
+        val engine = Scripted(buggy, same, fixed)
+        val a = agent(engine, Runner(), rounds = 3)
+        val done = a.run(a.start("p-same", "toplama"))
+        assertEquals(Stage.READY, done.stage)
+        assertEquals(3, engine.asked.size)
+        assertTrue(engine.asked[2].any { "gave these files back unchanged" in it.content })
+        assertFalse(engine.asked[1].any { "gave these files back unchanged" in it.content })
+        assertFalse(done.sameAnswer)
+    }
+
+    @Test
+    fun anUnchangedFixTwiceKeepsTheBestVersion() = runTest {
+        val same = "<<<FILE app.js>>>\nconst add = (a, b) => a + b + 1 // BUG\n<<<END>>>"
+        val engine = Scripted(buggy, same, same, fixed)
+        val a = agent(engine, Runner(), rounds = 5)
+        val done = a.run(a.start("p-same2", "toplama"))
+        assertEquals(Stage.NEEDS_WORK, done.stage)
+        assertEquals(3, engine.asked.size)
+    }
+
+    @Test
     fun whenRoundsRunOutTheBestVersionIsKept() = runTest {
         // Never fixed; the second answer even breaks the page (no index.html check passes, but fewer tests).
         val engine = Scripted(buggy, "<<<FILE app.js>>>\nconst add = 0 // BUG\n<<<END>>>", "<<<FILE app.js>>>\nBUG BUG\n<<<END>>>")

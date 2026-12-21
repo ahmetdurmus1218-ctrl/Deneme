@@ -155,6 +155,8 @@ data class WorkshopProject(
     val changes: List<String> = emptyList(),
     /** A stronger brain took this job over when the usual one got stuck (D138); it is asked only once per job. */
     val escalated: Boolean = false,
+    /** The last fix round gave the files back unchanged; the next one is told so. */
+    val sameAnswer: Boolean = false,
     val steps: List<Step> = emptyList(),
     val versions: List<Version> = emptyList(),
     val createdAt: Long = 0,

@@ -148,6 +148,10 @@ object WorkshopPrompts {
                     "\n\nThe program was run with its tests. Problems:\n" + report.problems().joinToString("\n") { "- $it" } +
                     (if (report.output.isNotBlank()) "\nProgram output (last lines):\n" + report.output.takeLast(1500) else "") +
                     excerpts(project, report).let { if (it.isEmpty()) "" else "\nThe code these problems point to (> marks a reported line):\n$it" } +
+                    (if (project.sameAnswer) "\n\nYour last answer gave these files back unchanged, so the same problems would come back: " +
+                        "this time something must change. Trace each failing test line by line against the code, counting what " +
+                        "earlier lines of the test leave behind (a key still held, a flag still set, a value already changed). " +
+                        "If the app is right, correct the test; otherwise correct the app." else "") +
                     "\n\n" + direction + " Return each changed file in full in the required file-block format, not a diff. " +
                     "Return only the files you change: leave out every file that stays the same (usually index.html and " +
                     "style.css), because a phone writes every character slowly.",
