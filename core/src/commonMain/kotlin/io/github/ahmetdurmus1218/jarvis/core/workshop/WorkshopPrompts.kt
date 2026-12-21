@@ -51,6 +51,10 @@ object WorkshopPrompts {
           advance(ms)               moves the program's clock: its setTimeout, setInterval and requestAnimationFrame
                                     run only when a test calls advance(ms) or wait(ms), so a game moves exactly as far
                                     as the test says (e.g. click('#basla'); advance(1000); then check the score)
+        - Never wait and hope that something happens. The clock is virtual, so advance(10000) takes no real time: move
+          it far enough for the event (a snake 10 cells from the wall at 150 ms a step needs more than 1500 ms), or set
+          the situation up yourself through window.app / window.game (e.g. put the snake next to the wall and turn it
+          towards it, or press an arrow with key('body', 'ArrowLeft')), then advance and check.
         - On text, toContain ignores upper/lower case and extra spaces; toBe compares exactly.
         - Class check: expect(${'$'}('#panel')).toHaveClass('open') checks an exact class token.
         - Numeric matchers require numbers, not strings, null, undefined, NaN or infinity, even with .not.
@@ -174,7 +178,25 @@ object WorkshopPrompts {
             if (hits.isEmpty()) out.append("(hiçbiri: kod bu öğeyi hiç seçmiyor ve doldurmuyor)\n")
             else hits.take(6).forEach { out.append(it).append('\n') }
         }
+        // A function the program defines but never calls is a common reason a feature does nothing (the snake's
+        // handleInput, which applied the arrow keys, was written and never called).
+        if (report.tests.any { !it.passed }) {
+            val unused = unusedFunctions(project)
+            if (unused.isNotEmpty()) out.append("--- Defined in the program but never called or referenced ---\n").append(unused.joinToString(", ")).append('\n')
+        }
         return out.toString()
+    }
+
+    private val declared = Regex("""(?m)^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(""")
+
+    /** Top-level function declarations in the program's .js files whose name appears nowhere else in the program. */
+    fun unusedFunctions(project: WorkshopProject): List<String> {
+        val code = project.programFiles.filter { it.path.endsWith(".js") || it.path.endsWith(".html") }
+        val all = code.joinToString("\n") { it.text }
+        return code.filter { it.path.endsWith(".js") }.flatMap { f -> declared.findAll(f.text).map { it.groupValues[1] } }
+            .distinct()
+            .filter { name -> Regex("""(?<![\w$])${Regex.escape(name)}(?![\w$])""").findAll(all).count() <= 1 }
+            .take(5)
     }
 
     /** Show the failing test suite first; when possible, reserve its full text before clipping app context. */

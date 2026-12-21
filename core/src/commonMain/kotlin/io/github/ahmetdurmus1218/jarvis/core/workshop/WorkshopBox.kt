@@ -74,6 +74,24 @@ object WorkshopBox {
     }
 
     /** index.html with its local CSS and JS put inside it (the box serves no other file). */
+    private val topLevel = Regex("""(?m)^(?:let|const|var)\s+([A-Za-z_$][\w$]*)\s*=""")
+
+    /**
+     * A test reads window.appState while the program declared `let appState` at the top: the name is reachable from
+     * the tests' script but not as a property of window, so every test failed with "undefined" (gider). For each
+     * such name the tests ask for, window gets a property that reads and writes the program's own variable.
+     */
+    fun bridge(project: WorkshopProject, tests: String): String {
+        val code = project.programFiles.filter { it.path.endsWith(".js") }.joinToString("\n") { it.text }
+        val names = topLevel.findAll(code).map { it.groupValues[1] }.distinct()
+            .filter { tests.contains("window.$it") }.take(8).toList()
+        if (names.isEmpty()) return ""
+        return "<script>" + names.joinToString("") { n ->
+            "try{if(!(\"$n\" in window))Object.defineProperty(window,\"$n\",{configurable:true," +
+                "get:function(){try{return $n;}catch(e){return undefined;}},set:function(v){$n=v;}});}catch(e){}"
+        } + "</script>"
+    }
+
     fun inline(project: WorkshopProject, html: String): String {
         var out = linkTag.replace(html) { m ->
             val attrs = m.groupValues[1]
@@ -112,7 +130,7 @@ object WorkshopBox {
             ?: "<!doctype html><head>$head</head>$html"
         if (mode == Mode.CHECK) {
             val tests = project.file(project.testFile)?.text.orEmpty()
-            val block = "<script data-file=\"${project.testFile}\">\n" + scriptSafe(tests) + "\n</script>"
+            val block = bridge(project, tests) + "<script data-file=\"${project.testFile}\">\n" + scriptSafe(tests) + "\n</script>"
             html = if (bodyClose.containsMatchIn(html)) {
                 val last = bodyClose.findAll(html).last()
                 html.substring(0, last.range.first) + block + html.substring(last.range.first)
@@ -436,7 +454,8 @@ def("it",register);
 def("describe",function(n,f){ try{ if(typeof f!=="function") incompatible("describe(ad, fonksiyon) bir fonksiyon ister."); f(); }catch(e){ addTestIssue("describe("+n+"): "+msg(e)); } });
 def("expect",function(a){ return check(a,false); });
 def("assert",function(c,m){ checksDone++; if(!c) fail(m||"assert tutmadı"); });
-def("$",function(s){ return document.querySelector(s); });
+// A model often writes $(document.body).querySelectorAll(...): an element passes through instead of throwing.
+def("$",function(s){ return typeof s==="string"?document.querySelector(s):(s&&s.nodeType===1?s:null); });
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 def("click",function(s){ el(s).click(); });
 def("type",function(s,v){

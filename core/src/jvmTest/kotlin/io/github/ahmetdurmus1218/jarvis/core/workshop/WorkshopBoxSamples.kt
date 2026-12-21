@@ -78,6 +78,15 @@ class WorkshopBoxSamples {
                 "app.js" to "window.app = { mesaj: 'Başla' };",
                 "tests.js" to "test('Mesaj görünür', () => { expect(text('#mesaj')).toContain('Başla'); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-dollar-element", web(
+                "index.html" to "<!doctype html><html><body><ul><li class=\"k\">a</li><li class=\"k\">b</li></ul></body></html>",
+                "tests.js" to "test('İki öğe var', () => { expect(${'$'}(document.body).querySelectorAll('.k').length).toBe(2); });",
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-let-state", web(
+                "index.html" to "<!doctype html><html><body><p id=\"t\">0</p><script src=\"app.js\"></script></body></html>",
+                "app.js" to "let appState = { total: 0 };\nconst ekle = (n) => { appState.total += n; document.getElementById('t').textContent = appState.total; };",
+                "tests.js" to "test('Durum okunur ve yazılır', () => { expect(window.appState.total).toBe(0); window.appState = { total: 5 }; ekle(1); expect(text('#t')).toBe('6'); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-copy", web(
                 "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",

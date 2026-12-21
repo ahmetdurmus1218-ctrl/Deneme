@@ -168,6 +168,20 @@ class WorkshopChangeSafetyTest {
     }
 
     @Test
+    fun aFunctionThatIsNeverCalledIsPointedOut() {
+        // Yılan: handleInput applied the arrow keys but nothing called it, so the arrows did nothing.
+        val app = "function update() { move(); }\nfunction move() {}\nfunction handleInput() { app.dx = app.nextDx; }\nsetInterval(update, 150);"
+        val p = WorkshopProject(
+            "p", "Yılan", "yılan", CodeLanguage.WEB,
+            listOf(CodeFile("index.html", "<button onclick=\"start()\">Başla</button>"), CodeFile("app.js", app + "\nfunction start() {}"), CodeFile("tests.js", "test('a', () => expect(1).toBe(1));")),
+        )
+        assertEquals(listOf("handleInput"), WorkshopPrompts.unusedFunctions(p))
+        val failed = RunReport(tests = listOf(TestResult("a", false, "beklenen 0, gelen 1")))
+        assertTrue(WorkshopPrompts.excerpts(p, failed).contains("handleInput"))
+        assertTrue(!WorkshopPrompts.excerpts(p, RunReport(tests = listOf(TestResult("a", true)))).contains("handleInput"))
+    }
+
+    @Test
     fun aModelThatFixesOnlyTheProgramInATestRoundIsHeard() = runTest {
         // The first check says only "a test could not be verified" (a test called a function the program lacks):
         // a test-first round. The model answers with app.js alone, and that answer is used.

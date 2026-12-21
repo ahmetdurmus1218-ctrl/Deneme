@@ -2930,3 +2930,45 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   Çizim sürerken de komut yazılabilir. Test: `commandsTypedInTheStudioWorkAsWhenSaid`. Efektler (kamera) ekranında
   ve yüzen Rick'te yazı kutusu yok; oradaki istekler sohbet kutusuna yazılabilir.
 - Riskler: gerçek telefonda denenmedi.
+
+## D138 — Atölye küçük modelle gerçekten çalışsın; takılınca en güçlü kurulu beyin devralsın (kullanıcı 2026-12-21)
+
+- Kullanıcı: "En basit programı, APK'yı bile yapamıyor, yılan oyununu bile yazamıyor; kesin çöz." Sonra: hazır şablon
+  eklenmesin, program her seferinde üretilsin; takılırsa elde olan güçlü modellerden yardım alınsın. Ayrı dalda,
+  main'e ve Play'e dokunmadan.
+- Ölçüm: Atölye'nin kendi döngüsü (yaz → kapalı kutuda dene → düzelt) Gemma 4 E4B (llama.cpp, Q4_0) ve gerçek Chromium
+  ile, telefondaki kutu sayfasının aynısıyla, 7 gündelik istekte 3 düzeltme turuyla çalıştırıldı.
+  Önce: 7'de 2 hazır (zar, taş kağıt makas). Sonra: 7'de 4 hazır (zar, VKİ, şifre, taş kağıt makas); yılan ve gider
+  6 testin 5'inde, su takibi 5'te 1'de kaldı.
+- Bulunan kök nedenler ve düzeltmeler:
+  - Model dosyaları `<<<index.html>>>` diye, FILE sözcüğü olmadan yazınca hepsi atılıyor, "beyin dosya yazmadı" deniyordu.
+    İki biçim de okunur.
+  - .js/.css içine kaçan `<script>`, `<style>` ve ``` sarmalayıcıları çıkarılır (yılan ve gider bundan hiç çalışmıyordu).
+  - Sayfanın tests.js'e bağlantısı testleri iki kez çalıştırıyor, dosya yoksa "internete çıkmaya çalıştı" deniyordu.
+    Test dosyası sayfadan hiç yüklenmez; programın kendi eksik dosyası "dosya yüklenemedi" olarak söylenir.
+  - Hiçbir şeyi kontrol etmeyen test geçmiş sayılmaz. Testlerden sonra Rick her düğmeye basar, ok/boşluk/Enter tuşlarına
+    basar ve saati ilerletir: hata atan program hazır sayılmaz.
+  - Düzeltme isteği hatanın gösterdiği kod satırlarını, boş kalan bir öğe için de o öğeye dokunan kod satırlarını
+    gösterir (su takibi mesajı hesaplıyor ama ekrana hiç yazmıyordu; model 3 turda bulamadı).
+  - Düzeltme, testin yanlış beklenen değerini (VKİ'de 39.39 / doğrusu 39.18) kontrolü koruyarak düzeltebilir; metinde
+    `toContain` büyük/küçük harfe ve boşluğa bakmaz. Kutuda çalışan pano; uygulamada kopyalama yedeği.
+  - `const it = …` gibi yerel değişken "kendi test çalıştırıcısı" sanılmaz.
+  - Başarısız bir değişiklik çalışan programı kaybettirmez: önceki çalışan hâli geri konur (READY).
+  - Komutlar: dosya sırası, .js/.css içinde etiket yok, durum `window.app`/`window.game`'de, 3–6 kısa test ve tam girdiler.
+  - Komut: bir şeyin olmasını bekleyip umma; saat sanal, yeterince ileri al ya da durumu kendin kur (yılanın testi
+    "1 sn bekle, belki duvara çarpar" diyordu, 20 kareli tahtada 6 adım yetmiyordu).
+  - `$()` bir öğe de alır: `$(document.body).querySelectorAll(...)` hata vermez (gider bundan takılıyordu).
+  - Program durumunu `let appState = …` diye yazıp test `window.appState` okuyunca her test "undefined" ile düşüyordu:
+    kutu, testin istediği üst düzey değişkenleri window üzerinden okunur/yazılır yapar (yalnız deneme sayfasında).
+  - Düzeltme isteği programda tanımlı ama hiç çağrılmayan fonksiyonları gösterir (yılanın ok tuşlarını uygulayan
+    `handleInput` hiç çağrılmıyordu, oklar çalışmıyordu).
+- Takılınca yardım: tur hakkı biter, aynı sorunlar iki sürümde değişmeden kalır ya da beyin dosya yazamazsa iş bir kez
+  kurulu en güçlü beyne (Otomatik merdivenin en üstü, ör. telefonda Gemma 12B, PC'de Qwen 3.5 9B) geçer ve 3 tur daha
+  alır. Bellekte tek beyin durduğu için küçük beyin bırakılır, büyük yüklenir; iş bitince seçim Otomatik'e döner.
+  Zaten en üstteyse iş eskisi gibi biter.
+- Hazır şablonlar (10 başlangıç programı) kullanıcı istemediği için eklenmedi.
+- Testler: `WorkshopChangeSafetyTest` (değişiklik güvenliği, sarmalayıcılar, FILE'sız dosyalar, satır alıntıları, boş öğe,
+  yalnız program düzeltmesi, güçlü beyne geçiş), `WorkshopTestToolsTest`, kutu örnekleri (web-linked-tests, web-smoke,
+  web-missing-file, web-empty-text, web-copy) gerçek Chromium'da.
+- Riskler: ui/androidApp derlemesi burada denenmedi (Google Maven kapalı), CI denetler. Gerçek telefonda denenmedi.
+  Güçlü beyne geçiş telefonda 12B'nin yüklenme süresi kadar (~30 sn) ve yavaş yazması kadar bekletir.

@@ -46,6 +46,14 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('"#mesaj" öğesinin metni boş'), 'an empty element is named ' + JSON.stringify(r.tests));
   },
+  'web-dollar-element': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, '$() takes an element too ' + JSON.stringify(r.tests));
+  },
+  'web-let-state': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'a top-level let is reachable as window.name ' + JSON.stringify(r.tests));
+  },
   'web-copy': m => {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'copying works in a check ' + JSON.stringify(r.tests));
