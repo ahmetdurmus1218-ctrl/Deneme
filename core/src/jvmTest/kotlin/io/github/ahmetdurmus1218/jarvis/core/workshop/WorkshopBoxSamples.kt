@@ -87,6 +87,10 @@ class WorkshopBoxSamples {
                 "app.js" to "let appState = { total: 0 };\nconst ekle = (n) => { appState.total += n; document.getElementById('t').textContent = appState.total; };",
                 "tests.js" to "test('Durum okunur ve yazılır', () => { expect(window.appState.total).toBe(0); window.appState = { total: 5 }; ekle(1); expect(text('#t')).toBe('6'); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-matcher-names", web(
+                "index.html" to "<!doctype html><html><body><p>a</p></body></html>",
+                "tests.js" to "test('Bilinen adlar', () => { expect(1 < 2).toBeTrue(); expect(false).toBeFalse(); expect({a: 1}).toStrictEqual({a: 1}); expect({a: 1}).toHaveProperty('a'); expect([]).toBeInstanceOf(Array); expect(NaN).toBeNaN(); expect(true).not.toBeFalse(); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-copy", web(
                 "index.html" to "<!doctype html><html><body><input id=\"s\" value=\"gizli123\"><button id=\"kopya\">Kopyala</button><p id=\"m\"></p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "document.getElementById('kopya').onclick = () => navigator.clipboard.writeText(document.getElementById('s').value).then(() => { document.getElementById('m').textContent = 'Kopyalandı'; });",

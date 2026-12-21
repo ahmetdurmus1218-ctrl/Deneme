@@ -428,7 +428,14 @@ function check(a,neg){
     toBeLessThanOrEqual:function(n){ finitePair(a,n); t(a<=n,show(a)+" <= "+n+" değil"); },
     toBeCloseTo:function(n,d){ finitePair(a,n); if(d!==undefined&&(!Number.isInteger(d)||d<0||d>15)) incompatible("toBeCloseTo hassasiyeti 0 ile 15 arasında bir tamsayı olmalı."); var p=Math.pow(10,-(d===undefined?2:d))/2; t(Math.abs(a-n)<p,show(a)+" ≈ "+n+" değil"); },
     toMatch:function(r){ t(new RegExp(r).test(String(a)),show(a)+" "+r+" ile eşleşmiyor"); },
-    toThrow:function(){ if(typeof a!=="function") incompatible("toThrow bir fonksiyon ister: expect(() => islem()).toThrow()."); var th=false; try{ a(); }catch(e){ th=true; } t(th,"hata fırlatmadı"); }
+    toThrow:function(){ if(typeof a!=="function") incompatible("toThrow bir fonksiyon ister: expect(() => islem()).toThrow()."); var th=false; try{ a(); }catch(e){ th=true; } t(th,"hata fırlatmadı"); },
+    // Names models know from other test libraries; each means exactly one of the checks above.
+    toBeTrue:function(){ t(a===true,"true bekleniyordu, gelen "+show(a)); },
+    toBeFalse:function(){ t(a===false,"false bekleniyordu, gelen "+show(a)); },
+    toBeNaN:function(){ t(typeof a==="number"&&isNaN(a),"NaN bekleniyordu, gelen "+show(a)); },
+    toStrictEqual:function(b){ return x.toEqual(b); },
+    toBeInstanceOf:function(c){ t(typeof c==="function"&&a instanceof c,show(a)+" beklenen türde değil"); },
+    toHaveProperty:function(k){ t(a!=null&&Object.prototype.hasOwnProperty.call(Object(a),k),"özellik yok: "+show(k)); }
   };
   if(!neg) x.not=check(a,true);
   return new Proxy(x,{get:function(o,k){

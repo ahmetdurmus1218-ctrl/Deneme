@@ -54,6 +54,10 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'a top-level let is reachable as window.name ' + JSON.stringify(r.tests));
   },
+  'web-matcher-names': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'matcher names from other libraries work ' + JSON.stringify(r.tests));
+  },
   'web-copy': m => {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'copying works in a check ' + JSON.stringify(r.tests));

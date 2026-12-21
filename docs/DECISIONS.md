@@ -2962,6 +2962,10 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
     kutu, testin istediği üst düzey değişkenleri window üzerinden okunur/yazılır yapar (yalnız deneme sayfasında).
   - Düzeltme isteği programda tanımlı ama hiç çağrılmayan fonksiyonları gösterir (yılanın ok tuşlarını uygulayan
     `handleInput` hiç çağrılmıyordu, oklar çalışmıyordu).
+  - Başka test kütüphanelerinden bilinen `toBeTrue`, `toBeFalse`, `toBeNaN`, `toStrictEqual`, `toBeInstanceOf`,
+    `toHaveProperty` da çalışır (zar testi `toBeTrue` yüzünden "desteklenmiyor"a düşüyordu). Komut: testte durumu
+    değiştirmek sayfayı yeniden çizmez, programın kendi çizim fonksiyonunu çağır; rastgele sonucu kendin ayarla.
+  - Düzeltme yalnız değişen dosyaları geri yazar (cevaplar değişmeyen index.html ve style.css'i de tekrar yazıyordu).
 - Takılınca yardım: tur hakkı biter, aynı sorunlar iki sürümde değişmeden kalır ya da beyin dosya yazamazsa iş bir kez
   kurulu en güçlü beyne (Otomatik merdivenin en üstü, ör. telefonda Gemma 12B, PC'de Qwen 3.5 9B) geçer ve 3 tur daha
   alır. Bellekte tek beyin durduğu için küçük beyin bırakılır, büyük yüklenir; iş bitince seçim Otomatik'e döner.
