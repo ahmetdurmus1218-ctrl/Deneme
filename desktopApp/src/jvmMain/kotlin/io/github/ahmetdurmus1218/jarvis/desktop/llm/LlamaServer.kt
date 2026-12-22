@@ -399,25 +399,29 @@ class LlamaServerEngine(
      */
     override fun prime(system: String, history: List<ChatMessage>, config: GenerationConfig) {
         if (closed) return
-        warmScope.launch {
+        val start = listOf(ChatMessage(Role.SYSTEM, system)) + history
+        val job = warmScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             runCatching {
                 val c = ensureStarted()
                 if (busy.get() > 0) return@runCatching
                 val kv = startedKv ?: return@runCatching
                 val file = File(slotDir, slotFile(kv, system))
                 if (!file.isFile) {
-                    c.prime(listOf(ChatMessage(Role.SYSTEM, system), ChatMessage(Role.USER, ".")), slot = 0)
-                    c.slot(0, "save", file.name)
+                    runInterruptible { c.prime(listOf(ChatMessage(Role.SYSTEM, system), ChatMessage(Role.USER, ".")), slot = 0) }
+                    runInterruptible { c.slot(0, "save", file.name) }
                     // Older copies of this brain and window (other instructions) are not needed any more.
                     slotDir.listFiles { f -> f.isFile && f != file && f.name.startsWith(file.name.substringBeforeLast('-') + "-") && f.name.endsWith(".bin") }
                         ?.forEach { it.delete() }
                 }
                 if (busy.get() > 0) return@runCatching
-                c.prime(listOf(ChatMessage(Role.SYSTEM, system)) + history + ChatMessage(Role.USER, "."))
+                runInterruptible { c.prime(start + ChatMessage(Role.USER, ".")) }
                 lastUse = System.currentTimeMillis()
             }
         }
+        ahead.begin(start, job)
     }
+
+    private val ahead = io.github.ahmetdurmus1218.jarvis.core.llm.ReadingAhead()
 
     /** Lets the brain go now (D136: another brain was chosen, or it was not used for a while). */
     override fun release() {
@@ -434,8 +438,10 @@ class LlamaServerEngine(
         }
     }
 
-    override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> =
-        withCardRoom { it.stream(messages, config) }
+    override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
+        ahead.before(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.relayout(messages))
+        emitAll(withCardRoom { it.stream(messages, config) })
+    }
 
     override fun canSee(): Boolean = mmprojPath != null
 
