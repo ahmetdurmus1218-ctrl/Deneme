@@ -15,24 +15,29 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/osm
+          key: osm-turkey-1
       - name: OpenStreetMap Türkiye and the water polygons
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool gdal-bin >/dev/null
-          mkdir -p $RUNNER_TEMP/osm && cd $RUNNER_TEMP/osm
-          curl -fsSL --retry 5 -o turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf &
-          curl -fsSL --retry 5 -o water.zip https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip &
-          wait
-          ls -l; sha256sum *; unzip -l water.zip
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool gdal-bin >/dev/null 2>&1
+          mkdir -p ~/osm && cd ~/osm && ln -sfn ~/osm $RUNNER_TEMP/osm
+          get() { [ -s "$1" ] || { curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o "$1.part" "$2" && mv "$1.part" "$1"; }; }
+          get turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf & A=$!
+          get water.zip https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip & B=$!
+          wait $A; wait $B
+          ls -l; sha256sum *
       - name: Test areas
         run: |
           O=$RUNNER_TEMP/osm; D=mapmaker/src/test/resources/map; mkdir -p $D
-          unzip -q -o $O/water.zip -d $O/water; SHP=$(find $O/water -name '*.shp' | head -1)
+          unzip -q -o $O/water.zip -d $RUNNER_TEMP/water; SHP=$(find $RUNNER_TEMP/water -name '*.shp' | head -1)
           grep '^extract ' .github/map-request | while read -r _ name box; do
-            osmium extract -b "$box" -s smart -O -o $O/$name.osm.pbf $O/turkey.osm.pbf
+            osmium extract -b "$box" -s smart -O -o $RUNNER_TEMP/$name.osm.pbf $O/turkey.osm.pbf
             # Names of editors and change numbers are not needed (and not published again).
-            osmium cat $O/$name.osm.pbf -f pbf,add_metadata=false -O -o $D/$name.osm.pbf
-            ogr2ogr -f "ESRI Shapefile" -clipsrc ${box//,/ } $O/$name-water.shp "$SHP"
-            cp $O/$name-water.shp $D/$name-water.shp
+            osmium cat $RUNNER_TEMP/$name.osm.pbf -f pbf,add_metadata=false -O -o $D/$name.osm.pbf
+            ogr2ogr -f "ESRI Shapefile" -clipsrc ${box//,/ } $RUNNER_TEMP/$name-water.shp "$SHP"
+            cp $RUNNER_TEMP/$name-water.shp $D/$name-water.shp
           done
           ls -l $D
       - name: Commit the test areas
