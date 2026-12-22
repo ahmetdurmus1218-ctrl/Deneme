@@ -145,21 +145,21 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
      * "kaskomda") needs fewer of them, since no other source could know the answer.
      */
     suspend fun isAbout(question: String): Boolean {
-        val asked = Terms.roots(WikiQuery.clean(question)).filter { it !in ASKING }.distinct()
+        val asked = Terms.readings(WikiQuery.clean(question)).filter { r -> r.none { it in ASKING } }
         if (asked.isEmpty() || isEmpty()) return false
-        val own = OWN.containsMatchIn(Turkish.normalize(question))
+        val own = isOwn(question)
         return lock.withLock {
             val titles = state.docs.associate { it.id to Terms.roots(it.title).toSet() }
             val hits = index.search(WikiQuery.clean(question), 3)
             hits.any { (chunk, _) ->
                 val words = Terms.roots(chunk.text).toSet()
                 val title = titles[chunk.docId].orEmpty()
-                val inTitle = asked.count { it in title }
-                val covered = asked.count { it in words || it in title }.toDouble() / asked.size
+                val inTitle = asked.count { r -> r.any { it in title } }
+                val covered = asked.count { r -> r.any { it in words || it in title } }.toDouble() / asked.size
                 when {
                     inTitle > 0 && covered >= (if (own) 0.3 else 0.6) -> true
                     // "az", "iç": two letters are in every paper and point to none.
-                    own -> covered >= 0.4 && asked.any { it.length > 2 && it in words }
+                    own -> covered >= 0.4 && asked.any { r -> r.any { it.length > 2 && it in words } }
                     else -> covered >= 0.75 && asked.size >= 2
                 }
             }
@@ -186,6 +186,12 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
                 shared.any { it in title } || (shared.isNotEmpty() && shared.size.toDouble() / asked.size >= 0.4)
             } || (meaning != null && vectors.model == TextEmbedder.installed?.model && meaningMatches(meaning).isNotEmpty())
         }
+    }
+
+    /** How close in meaning the nearest piece is to [question] (0 to 1); null when no meaning model is installed. */
+    suspend fun closeness(question: String): Double? {
+        val asked = meaningOf(WikiQuery.clean(question)) ?: return null
+        return lock.withLock { state.chunks.mapNotNull { c -> vectorOf(key(c))?.let { MeaningVectors.cosine(asked, it) } }.maxOrNull() }
     }
 
     /** Pieces close in meaning to [asked]: near the best one and above [MIN_MEANING], best first. */
@@ -301,13 +307,19 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
 
     companion object {
         /** The user's own things: "sözleşmem", "kiramı", "poliçemde", "evimin". */
-        private val OWN = Regex("\\b(?:benim|bizim|belge\\w*|dosya\\w*)\\b|\\b\\w{2,}(?:[iua]m|em|imiz|umuz|miz|muz)(?:i|u|in|un|a|e|da|de|dan|den|la|le)?\\b")
+        private val OWN = Regex("\\b(?:benim|bizim|belge\\w*|dosya\\w*)\\b|\\b\\w{2,}(?:[iuao]m|em|imiz|umuz|miz|muz)(?:i|u|in|un|a|e|da|de|dan|den|la|le)?\\b")
+
+        fun isOwn(question: String): Boolean = OWN.findAll(Turkish.normalize(question)).any { m ->
+            // "iklim", "atom" end like "kiram" but belong to nobody.
+            runCatching { TurkishWords.installed?.root(m.value) }.getOrNull()?.let(Turkish::normalize) != m.value
+        }
 
         /** Words that only ask; they say nothing about which document. */
         private val ASKING = setOf("zaman", "ne", "kim", "kac", "ol", "olmak", "et", "etmek", "yap", "yapmak", "var", "yok", "demek", "de", "ad", "adi", "gun", "ay", "yil", "saat", "iste", "istemek",
             // Said to Rick, not about a paper: "önerir misin", "ne sordum", "ne yazıyor".
             "onermek", "oner", "onerir", "sormak", "sor", "sordu", "soylemek", "soyle", "anlatmak", "anlat", "yazmak", "yaz", "yaziy", "hatirlamak", "hatir",
             // "Altının simgesi" is no reason to open a paper that says "altı ayda bir".
+            "kacta", "kaca", "kactan", "nere", "son", "lazim", "gerek", "icinde", "ben", "sen",
             "bir", "iki", "uc", "dort", "bes", "alti", "yedi", "sekiz", "dokuz", "on", "yirmi", "otuz", "kirk", "elli", "yuz", "bin", "ilk")
 
         const val FILE = "documents.json"
@@ -439,6 +451,16 @@ object Terms {
         }
     }
 
+    private val genitives = listOf(Regex("(?<=[aıoueiöü])n[ıiuü]n$"), Regex("(?<![aıoueiöü])[ıiuü]n$"))
+
+    /** The other readings of a word with "-in" at its end: the analyser takes "altının" for six's and "gezinin" for "gezin", it may be gold and a trip. */
+    fun owners(word: String): List<String> = if (word.length <= 5) emptyList() else genitives.mapNotNull { g ->
+        g.find(Turkish.lowercase(word))?.let { word.dropLast(it.value.length) }?.takeIf { it.length > 2 && TurkishWords.installed?.root(Turkish.lowercase(it)) != null }
+    }
+
+    /** Every word of [text] with all its readings, any of which may meet a page. */
+    fun readings(text: String): List<Set<String>> = text.split(Regex("\\s+")).map { w -> (roots(w) + owners(w).flatMap { roots(it) }).toSet() }.filter { it.isNotEmpty() }.distinct()
+
     private fun rootOf(word: String, words: TurkishWords): String? = runCatching {
         words.root(word) ?: if (word.all { it.code < 128 }) {
             words.restoreLetters(word).takeIf { it != word }?.let(words::root)
@@ -459,6 +481,9 @@ class BelgeAraTool(private val index: DocumentIndex?) : Tool {
 
     /** See [DocumentIndex.isAbout]. */
     suspend fun isAbout(question: String): Boolean = index?.isAbout(question) == true
+
+    /** "Kaskomda", "ev sahibim": something of the user's own, which no encyclopedia knows. */
+    fun isOwn(question: String): Boolean = DocumentIndex.isOwn(question)
 
     /** See [DocumentIndex.isNear]. */
     suspend fun isNear(question: String): Boolean = index?.isNear(question) == true

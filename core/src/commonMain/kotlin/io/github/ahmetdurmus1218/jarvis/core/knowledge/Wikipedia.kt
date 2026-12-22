@@ -51,6 +51,9 @@ class Wikipedia(private val backend: ZimBackend) {
         return (exact + titles + bodies).distinctBy { it.path }.take(limit)
     }
 
+    /** The pages a question leads to and the pieces of them that speak about it (D143). */
+    suspend fun lookUp(question: String): WikiLookup = WikiFinder(backend, ::sourceOf).find(question)
+
     suspend fun read(path: String, part: Int = 1, partChars: Int = PART_CHARS): WikiArticle? {
         val (html, title) = backend.article(path) ?: return null
         val text = HtmlText.toText(html)
@@ -93,11 +96,11 @@ object WikiQuery {
 
 private fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 
-/** wiki_ara: searches the offline library (Wikipedia and the other installed books) and returns the hits plus the start of the best article. */
+/** wiki_ara: searches the offline library (Wikipedia and the other installed books) and returns the pages, the start of the best one and the pieces that speak about the question. */
 class WikiAraTool(private val wiki: Wikipedia?, private val label: String = "Türkçe Wikipedia") : Tool {
     override val name = "wiki_ara"
     override val description = "Çevrimdışı kütüphanede ($label ve kuruluysa sağlık, tamir, afet kitapları) arama yapar; " +
-        "sonuçları ve en iyi makalenin başını verir. İngilizce kitaplarda bir şey bulunamazsa İngilizce terimle de ara."
+        "en iyi makalenin başını ve soruyla ilgili parçaları verir. İngilizce kitaplarda bir şey bulunamazsa İngilizce terimle de ara."
     override val parameters = "{\"sorgu\": \"metin\"}"
     override val trust = Trust.UNTRUSTED
 
@@ -105,25 +108,30 @@ class WikiAraTool(private val wiki: Wikipedia?, private val label: String = "Tü
         val q = input.str("sorgu")?.trim().orEmpty()
         if (wiki == null || !wiki.isReady()) return notInstalled()
         if (q.isEmpty()) return ToolOutput("{\"hata\":\"sorgu eksik\"}", ok = false)
-        val hits = wiki.search(q)
-        val first = hits.firstOrNull()?.let { wiki.read(it.path, partChars = Wikipedia.FIRST_ARTICLE_CHARS) }
+        val found = wiki.lookUp(q)
+        val hits = found.hits
         return ToolOutput(
             buildJsonObject {
                 put("sorgu", q)
-                put("kaynak", hits.firstOrNull()?.source?.ifBlank { null } ?: label)
+                put("kaynak", hits.firstOrNull()?.let { wiki.sourceOf(it.path) ?: it.source.ifBlank { null } } ?: label)
                 put("sonuclar", buildJsonArray {
                     hits.forEach { h ->
                         add(buildJsonObject {
-                            put("baslik", h.title); put("yol", h.path); put("ozet", h.snippet)
+                            put("baslik", h.title); put("yol", h.path)
                             if (h.source.isNotBlank()) put("kitap", h.source)
                         })
                     }
                 })
-                if (first != null) {
+                found.lead?.let { first ->
                     put("ilk_makale", buildJsonObject {
                         put("baslik", first.title); put("yol", first.path)
                         wiki.sourceOf(first.path)?.let { put("kitap", it) }
                         put("metin", first.text)
+                    })
+                }
+                if (found.passages.isNotEmpty()) {
+                    put("ilgili_parcalar", buildJsonArray {
+                        found.passages.forEach { p -> add(buildJsonObject { put("baslik", p.title); put("yol", p.path); put("metin", p.text) }) }
                     })
                 }
             }.toString(),

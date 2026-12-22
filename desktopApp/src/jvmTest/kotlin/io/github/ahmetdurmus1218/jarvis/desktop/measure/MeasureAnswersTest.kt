@@ -64,7 +64,7 @@ class MeasureAnswersTest {
         assumeTrue(Measuring.wants("retrieval"))
         val lib = library()
         try {
-            for (q in Exam.questions.filter { it.kind == Question.Kind.FACT || it.kind == Question.Kind.DOCUMENT }) {
+            for (q in (Exam.questions + Exam.fresh + Exam.lookups).filter { it.kind == Question.Kind.FACT || it.kind == Question.Kind.DOCUMENT }) {
                 val route = Router.route(q.text)
                 val tool = if (q.kind == Question.Kind.FACT) WikiAraTool(lib.wiki) else BelgeAraTool(lib.documents)
                 val t0 = System.currentTimeMillis()
@@ -88,6 +88,12 @@ class MeasureAnswersTest {
                     put("wrong", wrong.joinToString(" | ") { "${it.first} -> ${it.second}" })
                 })
             }
+            // How near in meaning the papers are to every question: where the line between "about them" and "not" belongs.
+            val near = (Exam.questions + Exam.fresh + Exam.lookups + Exam.sums).map { it.kind.name to it.text } +
+                sets.flatMap { (_, s) -> s.world.map { "world" to it } + s.papers.map { "papers" to it } + s.talk.map { "talk" to it } }
+            for ((what, text) in near) Measuring.record(buildJsonObject {
+                put("kind", "near"); put("group", what); put("name", text); put("close", lib.documents.closeness(text)); put("about", lib.documents.isAbout(text)); put("near", lib.documents.isNear(text))
+            })
             // Questions that are not about the user's papers must not be answered from them.
             val strays = Exam.questions.filter { it.kind != Question.Kind.DOCUMENT && lib.documents.isAbout(it.text) }
             Measuring.record(buildJsonObject {
@@ -151,6 +157,7 @@ class MeasureAnswersTest {
         try {
             for (q in Measuring.share(when (Measuring.env("RICK_EXAM")) {
                 "fresh" -> Exam.fresh
+                "lookups" -> Exam.lookups
                 "sums" -> Exam.sums + (Exam.questions + Exam.fresh).filter { it.kind == Question.Kind.REASON }
                 else -> Exam.questions
             })) {

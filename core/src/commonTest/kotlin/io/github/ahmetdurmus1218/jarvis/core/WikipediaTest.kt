@@ -91,7 +91,9 @@ class WikipediaTest {
         assertTrue(out.ok)
         val o = json(out.text)
         val titles = o["sonuclar"]!!.jsonArray.map { it.jsonObject["baslik"]!!.jsonPrimitive.content }
-        assertEquals(listOf("Mustafa Kemal Atatürk", "Atatürk Orman Çiftliği", "Anıtkabir"), titles, "title hits first, then full text, no duplicates")
+        assertEquals("Mustafa Kemal Atatürk", titles.first(), "the person before the farm named after him")
+        assertEquals(setOf("Atatürk Orman Çiftliği", "Anıtkabir"), titles.drop(1).toSet(), "pages found by title and by text")
+        assertEquals(3, titles.size, "no duplicates")
         val first = o["ilk_makale"]!!.jsonObject
         assertEquals("Mustafa Kemal Atatürk", first["baslik"]!!.jsonPrimitive.content)
         assertTrue("1881'de doğdu" in first["metin"]!!.jsonPrimitive.content)

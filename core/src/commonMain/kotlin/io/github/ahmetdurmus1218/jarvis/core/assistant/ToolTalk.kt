@@ -66,6 +66,15 @@ internal object ToolTalk {
         return PROMISE.containsMatchIn(n) || sentence.length <= 90 && WILL_MAKE.containsMatchIn(n)
     }
 
+    /** "Elimdeki kaynaklarda bu bilgi yok", "bulamadım": what was looked up does not answer it. */
+    private val NOT_THERE = Regex(
+        "\\b(?:bulamadim|bulamiyorum|rastlamadim|rastlayamadim|ulasamadim|ulasamiyorum|bilgi(?:m|si|ye|ler)?(?: \\S+){0,3} (?:yok|mevcut degil|bulunmuyor|bulunamadi|yer almiyor|gecmiyor|icermiyor|sahip degilim)|" +
+            "(?:kaynak|belge|cikti|sonuc|arac|kutuphane)\\w*(?: \\S+){0,6} (?:yok|yokmus|yer almiyor|gecmiyor|bulunmuyor|bulunamadi|icermiyor|belirtilmemis|belirtilmiyor))\\b",
+    )
+
+    /** True when a scene says that the sources do not have the answer (D143). */
+    fun saysNotThere(scene: Sahne): Boolean = NOT_THERE.containsMatchIn(Turkish.normalize(scene.ses))
+
     /** True when the promise is to look something up, not to make something. */
     fun promisesToLook(scenes: List<Sahne>): Boolean = scenes.any { PROMISE.containsMatchIn(Turkish.normalize(it.ses)) }
 

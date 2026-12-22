@@ -419,6 +419,11 @@ class Assistant(
                 return@flow
             }
         }
+        // The search brought pages, but not the answer: like above, it is answered from the model's own knowledge with the
+        // "kaynaksız" badge, instead of "elimdeki kaynaklarda yok" to "İstanbul'u kim fethetti?" (D143). What only the user's
+        // own papers can say is never guessed.
+        val mayGuess = knowledge && !inDocuments && engine.id != "mock" && generalKnowledge() &&
+            (tools["belge_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeAraTool)?.isOwn(userText) != true
         // A hard question: the inner council talks it over first, and the answer weighs both.
         if (budget.selfCheck && engine.id != "mock" && (council() || boost)) {
             try {
@@ -429,7 +434,14 @@ class Assistant(
                 return@flow
             }
         }
-        generate(turn, config, knowledge, preparedBy, timing)
+        if (generate(turn, config, knowledge, preparedBy, timing, giveUp = mayGuess)) {
+            learned?.noteGap(userText)
+            val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
+            val own = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall)))
+            own += history.filter { it.role != Role.SYSTEM }
+            own += ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.PickedItem.asked(userText, history))
+            generate(TurnState(own, mutableListOf()), config, knowledge, preparedBy, timing)
+        }
     }
 
     /**
@@ -547,7 +559,9 @@ class Assistant(
         knowledge: Boolean,
         extraSources: List<Kaynak> = emptyList(),
         timing: RequestTiming = RequestTiming(),
-    ) {
+        /** Stop, with nothing said, as soon as the answer begins with "kaynaklarda yok"; the return value says that it did. */
+        giveUp: Boolean = false,
+    ): Boolean {
         val messages = turn.messages
         val evidence = turn.evidence
         val asked = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
@@ -561,7 +575,9 @@ class Assistant(
         var status = SpeedOutcome.FAILED
         var chars = 0
         var calls = 0
+        var gaveUp = false
         val emittedScenes = mutableListOf<VerifiedScene>()
+        fun notThere(scene: Sahne) = giveUp && emittedScenes.isEmpty() && ToolTalk.saysNotThere(scene)
         try {
         while (true) {
             val pending = mutableListOf<Sahne>()
@@ -570,13 +586,14 @@ class Assistant(
             val stripper = ThinkStripper()
             calls++
             try {
-            AnswerClock.watch(engine.stream(messages, config), engine::loadingModel, firstMs = AnswerClock.firstLimit(config, messages.drop(1).sumOf { it.content.length })).collect { token ->
+            AnswerClock.watch(engine.stream(messages, config), engine::loadingModel, firstMs = AnswerClock.firstLimit(config, messages.drop(1).sumOf { it.content.length })).takeWhile { !gaveUp }.collect { token ->
                 if (firstToken == null && token.isNotEmpty()) firstToken = timing.ms()
                 chars += token.length
                 val filtered = stripper.feed(token)
                 if (firstFiltered == null && filtered.isNotBlank()) firstFiltered = timing.ms()
                 parser.feed(filtered)
-                while (pending.isNotEmpty()) {
+                while (pending.isNotEmpty() && !gaveUp) {
+                    if (notThere(pending.first())) { gaveUp = true; break }
                     val verified = Verifier.verifyScene(pending.removeAt(0), evidence, knowledge)
                     emittedScenes += verified
                     if (firstScene == null) firstScene = timing.ms()
@@ -587,8 +604,9 @@ class Assistant(
                 // Nothing was said yet: asked again, unseen. Else what was said stays, and Rick says why it stopped (D143).
                 if (emittedScenes.isEmpty() && !restarted) { restarted = true; continue }
                 emit(AssistantEvent.Completed(VerifiedReply(emittedScenes + VerifiedScene(Sahne(BRAIN_STOPPED)), null, emptyList()), ""))
-                return
+                return false
             }
+            if (gaveUp) { status = SpeedOutcome.COMPLETE; return true }
             val raw = parser.text
             // "Alarmı kuruyorum" with the call beside it, or the call written into the text: it is made, not lost (D143).
             // Each call only once a turn, so an answer that repeats it ends the turn instead of ringing twice.
@@ -599,7 +617,7 @@ class Assistant(
                 messages += ChatMessage(Role.ASSISTANT, raw)
                 if (round > MAX_TOOL_ROUNDS) {
                     emit(finish(listOf(Sahne(TOOLS_SPENT)), null, emptyList(), evidence, knowledge, raw))
-                    return
+                    return false
                 }
                 runTools(toolCalls, turn).forEach { emit(it) }
                 continue
@@ -608,7 +626,7 @@ class Assistant(
                 // The same search again and no answer: it has all it will get, so it is asked for the answer once.
                 if (nudged) {
                     emit(finish(listOf(Sahne(TOOLS_SPENT)), null, emptyList(), evidence, knowledge, raw))
-                    return
+                    return false
                 }
                 nudged = true
                 messages += ChatMessage(Role.ASSISTANT, raw)
@@ -639,6 +657,7 @@ class Assistant(
                     val reply = outcome.reply
                     // Scenes not emitted during streaming (e.g. whole reply in one chunk) are emitted now.
                     val remaining = reply.sahneler.drop(emittedScenes.size)
+                    if (remaining.firstOrNull()?.let(::notThere) == true) { gaveUp = true; status = SpeedOutcome.COMPLETE; return true }
                     remaining.forEach { s ->
                         val v = Verifier.verifyScene(s, evidence, knowledge)
                         emittedScenes += v
@@ -647,13 +666,13 @@ class Assistant(
                     }
                     emit(AssistantEvent.Completed(VerifiedReply(emittedScenes.toList(), ToolTalk.withoutCalls(reply.detay), (reply.kaynaklar + extraSources).distinctBy { it.baslik }), raw))
                     status = SpeedOutcome.COMPLETE
-                    return
+                    return false
                 }
                 is SceneStreamParser.Outcome.Broken -> {
                     if (emittedScenes.isNotEmpty()) {
                         emit(AssistantEvent.Completed(VerifiedReply(emittedScenes.toList(), null, emptyList()), raw))
                         status = SpeedOutcome.COMPLETE
-                        return
+                        return false
                     }
                     if (!repaired) {
                         repaired = true
@@ -664,7 +683,7 @@ class Assistant(
                     val fallback = SceneStreamParser.plainTextScene(raw)
                     // The plain-text fallback is not a verified structured model reply.
                     emit(finish(listOf(fallback), null, emptyList(), evidence, knowledge, raw))
-                    return
+                    return false
                 }
             }
         }
@@ -676,12 +695,13 @@ class Assistant(
             status = SpeedOutcome.TIMED_OUT
             emit(stalledReply(e, emittedScenes.toList()))
         } finally {
-            if (calls > 0) speed.record(timing.sample(
+            if (calls > 0 && !gaveUp) speed.record(timing.sample(
                 "Sohbet", engine.brainId ?: if (engine.id == "mock") "mock" else "Yerel model",
                 firstScene, firstToken ?: 0, chars, calls, firstFiltered = firstFiltered, outcome = status,
                 backend = engine.backend, fallback = engine.fallbackReason,
             ))
         }
+        return false
     }
 
     /**
