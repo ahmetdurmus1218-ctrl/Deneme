@@ -40,6 +40,7 @@ object WorkshopPrompts {
           expect(v).toBe(x) .toEqual(x) .toBeTruthy() .toBeFalsy() .toBeDefined() .toBeUndefined() .toBeNull()
                    .toContain(x) .toHaveLength(n) .toHaveClass(name) .toBeFinite() .toMatch(regex) .toThrow() .toBeCloseTo(n)
                    .toBeGreaterThan(n) .toBeGreaterThanOrEqual(n) .toBeLessThan(n) .toBeLessThanOrEqual(n)
+                   on an element: .toBeVisible() .toBeDisabled() .toBeChecked() .toHaveValue(x), e.g. expect(${'$'}('#b')).toBeDisabled()
                    and every one of them with .not before it, e.g. expect(v).not.toBe(x)
           assert(condition, message) checks a condition with your clear message
           ${'$'}('#id')                 the element (document.querySelector('#id'))

@@ -102,7 +102,18 @@ class WorkshopBoxSamples {
             ), WorkshopBox.Mode.CHECK),
             Triple("web-no-expect", web(
                 "index.html" to "<!doctype html><html><body><p id=\"p\" class=\"a\">x</p></body></html>",
-                "tests.js" to "test('Sınıf', () => { ${'$'}('#p').toHaveClass('a'); ${'$'}('#p').toBeVisible(); });",
+                "tests.js" to "test('Sınıf', () => { ${'$'}('#p').toHaveClass('a'); ${'$'}('#p').toHaveBeenCalled(); });",
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-element-matchers", web(
+                "index.html" to "<!doctype html><html><body><button id=\"a\" disabled>A</button><button id=\"b\">Kaydet  şimdi</button><p id=\"g\" style=\"display:none\">gizli</p>" +
+                    "<div style=\"opacity:0\"><p id=\"s\">soluk</p></div><input id=\"n\" type=\"number\" value=\"5\"><input id=\"c\" type=\"checkbox\" checked><ul id=\"u\"></ul></body></html>",
+                "tests.js" to "test('Öğeler', () => { expect(${'$'}('#a')).toBeDisabled(); expect(${'$'}('#b')).toBeEnabled(); expect(${'$'}('#b')).not.toBeDisabled(); expect(${'$'}('#b')).toBeVisible(); " +
+                    "expect(${'$'}('#g')).not.toBeVisible(); expect(${'$'}('#g')).toBeHidden(); expect(${'$'}('#s')).not.toBeVisible(); expect(${'$'}('#yok')).not.toBeInTheDocument(); expect(${'$'}('#b')).toBeInTheDocument(); " +
+                    "expect(${'$'}('#n')).toHaveValue(5); expect(${'$'}('#n')).toHaveValue('5'); expect(${'$'}('#c')).toBeChecked(); expect(${'$'}('#u')).toBeEmpty(); expect('').toBeEmpty(); expect([1]).not.toBeEmpty(); " +
+                    "expect(${'$'}('#b')).toHaveTextContent('kaydet şimdi'); expect(${'$'}('#n')).toHaveAttribute('type', 'number'); expect('a').toBeOneOf(['a', 'b']); ${'$'}('#b').toBeVisible(); });\n" +
+                    "test('Kapalı değil', () => { expect(${'$'}('#b')).toBeDisabled(); });\n" +
+                    "test('Öğe değil', () => { expect('#b').toBeDisabled(); });\n" +
+                    "test('Öğe yok', () => { expect(${'$'}('#yok')).toBeDisabled(); });",
             ), WorkshopBox.Mode.CHECK),
             Triple("web-class-answer", web(
                 "index.html" to "<!doctype html><html><body><p id=\"over\" class=\"shown\">Bitti</p></body></html>",

@@ -400,6 +400,11 @@ var contractErrors=new WeakSet();
 function incompatible(m){ var e=new Error(m); contractErrors.add(e); throw e; }
 function isIncompatible(e){ return !!e&&(typeof e==="object"||typeof e==="function")&&contractErrors.has(e); }
 function finitePair(a,b){ if(!Number.isFinite(a)||!Number.isFinite(b)) incompatible("Sayı karşılaştırması iki sonlu sayı ister; gelen "+show(a)+" ("+typeof a+"), beklenen "+show(b)+" ("+typeof b+")."); }
+function visible(e){
+  if(!e||e.nodeType!==1||!document.contains(e)||!e.getClientRects().length) return false;
+  for(var p=e;p&&p.nodeType===1;p=p.parentElement){ if(getComputedStyle(p).opacity==="0") return false; }
+  return getComputedStyle(e).visibility==="visible";
+}
 function fold(s){ return String(s).toLocaleLowerCase("tr").replace(/\s+/g," ").trim(); }
 function check(a,neg){
   // An empty text read from the page usually means the app never writes to that element; say which one, so the fix
@@ -438,8 +443,28 @@ function check(a,neg){
     toBeNaN:function(){ t(typeof a==="number"&&isNaN(a),"NaN bekleniyordu, gelen "+show(a)); },
     toStrictEqual:function(b){ return x.toEqual(b); },
     toBeInstanceOf:function(c){ t(typeof c==="function"&&a instanceof c,show(a)+" beklenen türde değil"); },
-    toHaveProperty:function(k){ t(a!=null&&Object.prototype.hasOwnProperty.call(Object(a),k),"özellik yok: "+show(k)); }
+    toHaveProperty:function(k){ t(a!=null&&Object.prototype.hasOwnProperty.call(Object(a),k),"özellik yok: "+show(k)); },
+    toBeEmpty:function(){ t(a!=null&&(a.nodeType===1?!a.textContent.trim()&&!a.children.length:(a.length===undefined?Object.keys(Object(a)).length:a.length)===0),"boş bekleniyordu, gelen "+show(a)); },
+    toBeOneOf:function(l){ if(!l||typeof l.indexOf!=="function") incompatible("toBeOneOf bir liste ister: expect(x).toBeOneOf(['a','b'])."); t(l.indexOf(a)>=0,show(a)+" listede yok: "+show(l)); },
+    // The page's elements, as other test libraries ask for them (E4B lost a repair round to toBeDisabled, D143).
+    toBeDisabled:function(){ var e=node("toBeDisabled"); t(e.matches(":disabled"),"öğe kapalı (disabled) değil"); },
+    toBeEnabled:function(){ var e=node("toBeEnabled"); t(!e.matches(":disabled"),"öğe kapalı (disabled)"); },
+    toBeChecked:function(){ var e=node("toBeChecked"); t(!!e.checked,"kutu işaretli değil"); },
+    toBeVisible:function(){ t(visible(a),"öğe ekranda görünmüyor"); },
+    toBeHidden:function(){ t(!visible(a),"öğe ekranda görünüyor"); },
+    toBeInTheDocument:function(){ t(!!a&&a.nodeType===1&&document.contains(a),"öğe sayfada yok"); },
+    toHaveFocus:function(){ var e=node("toHaveFocus"); t(document.activeElement===e,"öğe seçili (odakta) değil"); },
+    toHaveValue:function(v){ var e=node("toHaveValue"); var g=e.type==="number"&&typeof v==="number"?Number(e.value):e.value; t(Object.is(g,typeof v==="number"&&e.type!=="number"?String(v):v),"beklenen değer "+show(v)+", gelen "+show(e.value)); },
+    toHaveAttribute:function(n,v){ var e=node("toHaveAttribute"); t(e.hasAttribute(n)&&(arguments.length<2||e.getAttribute(n)===String(v)),"öznitelik beklenen gibi değil: "+show(n)+" = "+show(e.getAttribute(n))); },
+    toHaveTextContent:function(v){ var e=node("toHaveTextContent"), g=String(e.textContent).replace(/\s+/g," ").trim(); t(v instanceof RegExp?v.test(g):fold(g).indexOf(fold(v))>=0,show(g)+" içinde "+show(v)+" yok"); },
+    toHaveText:function(v){ return x.toHaveTextContent(v); },
+    toContainText:function(v){ return x.toHaveTextContent(v); }
   };
+  function node(n){
+    if(a==null) fail("Öğe bulunamadı ("+n+")");
+    if(a.nodeType!==1) incompatible(n+" bir HTML öğesi ister; örnek: expect($('#dugme'))."+n+"().");
+    return a;
+  }
   if(!neg) x.not=check(a,true);
   return new Proxy(x,{get:function(o,k){
     if(k in o) return o[k];

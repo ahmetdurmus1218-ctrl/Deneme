@@ -70,6 +70,13 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && !r.tests[0].passed && r.tests[0].message.includes('expect() eksik'), 'a matcher without expect() says so ' + JSON.stringify(r.tests));
   },
+  'web-element-matchers': m => {
+    const r = report(m);
+    ok(r.tests.length === 4 && r.tests[0].passed, 'the matchers for elements work ' + JSON.stringify(r.tests[0]));
+    ok(!r.tests[1].passed && r.tests[1].message.includes('disabled'), 'and still fail when they do not hold ' + JSON.stringify(r.tests[1]));
+    ok(!r.tests[2].passed && r.tests[2].message.includes('HTML öğesi'), 'a selector instead of an element is explained ' + JSON.stringify(r.tests[2]));
+    ok(!r.tests[3].passed && r.tests[3].message.includes('bulunamadı'), 'a missing element is named ' + JSON.stringify(r.tests[3]));
+  },
   'web-class-answer': m => {
     const r = report(m);
     ok(r.tests.length === 6 && r.tests[0].passed, 'expect($(x).toHaveClass(c)).toBeFalsy() reads the class as true/false ' + JSON.stringify(r.tests));
