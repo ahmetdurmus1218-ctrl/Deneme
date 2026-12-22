@@ -27,6 +27,14 @@ class PickedItemTest {
     }
 
     @Test
+    fun aNumberInBoldIsAnItemToo() {
+        val days = after("**Yarının Planı**\n\n**1. Sabah Rutini (Enerji):**\n*   **07:00:** Koş.\n*   **08:00:** Kahvaltı.\n\n**2. Akşam:**\n*   Dinlen.")
+        assertEquals("Sabah Rutini (Enerji):", PickedItem.of("Birincisini biraz aç", days))
+        assertEquals("Akşam:", PickedItem.of("ikinciyi anlat", days))
+        assertEquals("Koşu", PickedItem.of("ilkini aç", after("- Koşu\n- Yüzme")))
+    }
+
+    @Test
     fun nothingIsGuessed() {
         assertNull(PickedItem.of("Birincisini biraz aç", after("Liste yok.")))
         assertNull(PickedItem.of("Birincisini biraz aç", after(null)))

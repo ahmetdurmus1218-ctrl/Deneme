@@ -14,7 +14,9 @@ import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
 object PickedItem {
     private const val MAX_WORDS = 9
     private const val MAX_ITEM = 220
-    private val ITEM = Regex("^(\\s*)(?:\\d{1,2}[.)]|[-*•])\\s+(.+)$")
+    // "1. Koşu", "**1. Koşu**", "### 1) Koşu"; and a plain bullet.
+    private val NUMBER_ITEM = Regex("^(\\s*)(?:#+\\s*)?(?:\\*\\*)?\\d{1,2}[.)]\\s+(.+)$")
+    private val BULLET_ITEM = Regex("^(\\s*)[-*•]\\s+(.+)$")
     private val ORDINALS = listOf("birinci|ilk", "ikinci", "ucuncu", "dorduncu", "besinci", "altinci", "yedinci", "sekizinci")
     // "ilki", "ilkini", "birincisi", "birinci maddeyi", "2. madde", "sonuncusunu". A bare "ilk" is mostly no pick ("ilk insan kimdi").
     private val PICKS = ORDINALS.map { o ->
@@ -32,7 +34,9 @@ object PickedItem {
             ?: if (LAST.containsMatchIn(folded)) Int.MAX_VALUE else return null
         val last = history.lastOrNull { it.role == Role.ASSISTANT }?.content ?: return null
         val detail = runCatching { SceneJson.decodeFromString(Reply.serializer(), last).detay }.getOrNull() ?: return null
-        val lines = detail.lines().mapNotNull { ITEM.find(it)?.groupValues }
+        fun found(kind: Regex) = detail.lines().mapNotNull { kind.find(it)?.groupValues }
+        // In a numbered list the bullets are what stands under the numbers.
+        val lines = found(NUMBER_ITEM).takeIf { it.size >= 2 } ?: found(BULLET_ITEM)
         // Lines further in belong to the item above them.
         val margin = lines.minOfOrNull { it[1].length } ?: return null
         val items = lines.filter { it[1].length == margin }.map { it[2] }
