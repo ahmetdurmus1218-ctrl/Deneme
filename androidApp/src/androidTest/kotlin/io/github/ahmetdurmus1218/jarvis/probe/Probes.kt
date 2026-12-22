@@ -52,6 +52,7 @@ class Probes : Instrumentation() {
                 "whisper" -> whisper(out)
                 "balbal" -> balbal(out)
                 "wiki" -> wiki(out)
+                "map" -> map(out)
                 "tracking" -> tracking(out)
                 "piper" -> piper(out)
                 "yazgi" -> yazgi(out)
@@ -469,6 +470,32 @@ class Probes : Instrumentation() {
         override val engineName = "-"
         override suspend fun speak(text: String, rate: Float) {}
         override fun stop() {}
+    }
+
+    /** The offline map (D146) ON the device: opened from storage without loading it, searched, asked for ways by car and on foot. */
+    private fun map(out: Bundle): Boolean {
+        val src = args.getString("map") ?: error("-e map <path> missing")
+        val dst = File(targetContext.cacheDir, "probe.rickmap")
+        ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand("cat $src")).use { input ->
+            dst.outputStream().use { input.copyTo(it) }
+        }
+        out.putString("map_bytes", dst.length().toString())
+        fun <T> timed(name: String, work: () -> T): T { val t = System.nanoTime(); return work().also { out.putString("${name}_ms", ((System.nanoTime() - t) / 1_000_000).toString()) } }
+        val tower = io.github.ahmetdurmus1218.jarvis.core.map.LatLon(40.14627, 26.40289)
+        val map = timed("open") { io.github.ahmetdurmus1218.jarvis.core.map.RickMap(io.github.ahmetdurmus1218.jarvis.core.map.FileMapBytes(dst)) }
+        val found = timed("search") { map.places.find("eceabat", tower) }.firstOrNull() ?: error("Eceabat not found")
+        out.putString("found", "${found.title} (${found.line})")
+        val near = timed("nearest") { map.places.nearest(io.github.ahmetdurmus1218.jarvis.core.map.PlaceKind.PHARMACY, tower, 3) }
+        out.putString("near", near.joinToString(" | ") { "${it.first.title} ${it.second.toInt()} m" })
+        val planner = io.github.ahmetdurmus1218.jarvis.core.map.RoutePlanner(map)
+        val ways = listOf(io.github.ahmetdurmus1218.jarvis.core.map.Travel.CAR, io.github.ahmetdurmus1218.jarvis.core.map.Travel.FOOT).map { by ->
+            val end = if (by == io.github.ahmetdurmus1218.jarvis.core.map.Travel.CAR) found.at else near.first().first.at
+            val r = timed("way_$by") { planner.plan(listOf(tower, end), io.github.ahmetdurmus1218.jarvis.core.map.RouteWish(by)) }
+            (r as? io.github.ahmetdurmus1218.jarvis.core.map.RouteAnswer.Found)?.routes?.first() ?: error("no way by $by: $r")
+        }
+        out.putString("ways", ways.joinToString(" | ") { "${it.meters.toInt()} m, ${it.steps.size} steps, ferry ${it.ferry}" })
+        dst.delete()
+        return ways[0].ferry && ways[0].steps.size > 2 && near.size == 3
     }
 
     private fun wiki(out: Bundle): Boolean = runBlocking {

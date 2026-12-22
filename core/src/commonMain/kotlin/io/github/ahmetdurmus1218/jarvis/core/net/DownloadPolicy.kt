@@ -26,7 +26,7 @@ object DownloadPolicy {
     // code: only Rick's own bundled graphs read them, at offsets those graphs name.
     // .onnx_data (D109): an .onnx file's weights kept beside it (raw tensor bytes the .onnx names by offset;
     // no code). Needed for ONNX models over 2 GB or split by their exporter.
-    val ALLOWED_EXTENSIONS: List<String> = listOf(".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors", ".tensors", ".onnx_data")
+    val ALLOWED_EXTENSIONS: List<String> = listOf(".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors", ".tensors", ".onnx_data", ".rickmap")
 
     /** Only for pinned desktop binaries (llama-server, kiwix-serve), never on Android. */
     val DESKTOP_BINARY_EXTENSIONS: List<String> = listOf(".zip")

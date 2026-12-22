@@ -1,5 +1,6 @@
 # "extract <name> <west,south,east,north>" writes a small test area to mapmaker/src/test/resources/map
 # "build" makes the whole country's map and checks it (commit message starting "Build the map": only that)
+# "publish harita-<date>" puts the checked map on a release of its own (only after the user said yes)
 extract canakkale 26.28,40.04,26.74,40.44
 build
 # 6

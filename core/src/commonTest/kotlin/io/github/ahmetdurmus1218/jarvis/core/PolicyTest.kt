@@ -42,6 +42,7 @@ class PolicyTest {
         assertIs<Verdict.Allowed>(DownloadPolicy.checkFileName("voice.tar.bz2", Platform.ANDROID, "tts"))
         assertIs<Verdict.Allowed>(DownloadPolicy.checkFileName("taesd.safetensors", Platform.ANDROID, "picture"))
         assertIs<Verdict.Denied>(DownloadPolicy.checkFileName("model.bin", Platform.ANDROID, "picture"))
+        assertIs<Verdict.Allowed>(DownloadPolicy.checkFileName("turkiye-2026-12.rickmap", Platform.ANDROID, "map"))
         assertIs<Verdict.Denied>(DownloadPolicy.checkFileName("app.apk", Platform.ANDROID, "llm"))
         assertIs<Verdict.Denied>(DownloadPolicy.checkFileName("lib.so", Platform.ANDROID, "llm"))
         assertIs<Verdict.Denied>(DownloadPolicy.checkFileName("tool.exe", Platform.DESKTOP, "binary"))

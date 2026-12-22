@@ -427,3 +427,13 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Tam CI (Windows, emülatör) son kodla yeşil (cad07840).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
+
+## v1.26.13 — Acil durum metni, dosya denetimi, çevrimdışı harita — sürüyor
+- [x] Acil durum metni (D144).
+- [x] "Dosyaları denetle" (D145).
+- [x] Harita (D146): dosya üretici, yol, arama, sesli tarif, sohbet komutları, telefon ve bilgisayar ekranı, Android konumu.
+- [x] Harita ekranının çizimleri kullanıcıya gönderildi (2026-12-22).
+- [ ] Türkiye denetimi (81 il, uzaklıklar, yerler) yeşil.
+- [ ] Harita dosyasının yayını ve kilit dosyası (yayın için kullanıcı onayı gerekir).
+- [ ] Emülatörde baştan sona: indirme, konum izni, "neredeyim", eczane, rota, arka planda sürüş.
+- [ ] Tam CI yeşil, kullanıcı onayı, yayın.

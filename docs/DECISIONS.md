@@ -3154,3 +3154,32 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   "Kiraya veren Nermin Aksoy"). Bu sayılar EmbeddingGemma 2'ye özeldir; model değişirse yeniden ölçülmelidir (`MeasureSearchTest`).
 - Riskler: ölçümler bu makinede işlemciyle ve kilitli beyinle aynı aileden bir dosyayla (Gemma 4 E4B QAT) yapıldı, telefonda ya da
   kullanıcının bilgisayarında değil. Az sayıda programla ölçüldüğü için tek programlık farklar şans olabilir.
+
+## D144 — Acil durum metni düzeltildi (kullanıcı 2026-12-22: "acil durum metnini düzelt")
+- Gaz kokusunda "elektriği kapat" deniyordu ve binadan çıkmak söylenmiyordu. Elektrik düğmesine dokunmak kıvılcım çıkarabilir. Yeni metin:
+  düğmelere ve fişlere dokunma, ateş yakma, vanayı kapatabiliyorsan kapat, çık, dışarıdan 187/112'yi ara.
+- Karbonmonoksit (soba, şofben) için ayrı bir bölüm eklendi. Su arıtma bölümü düzeltildi.
+- AFAD, EPA, CDC ve Sağlık Bakanlığı sayfaları bu ortamdan doğrudan açılamadı; metin arama özetlerinde görülen resmî bilgiye dayanır.
+
+## D145 — "Dosyaları denetle"
+- İndirilmiş her dosya istenince baştan okunur, SHA-256 özeti kilit dosyasıyla karşılaştırılır (diskte sonradan bozulan dosya, yanlış cevap
+  veren ya da açılmayan bir beyin demektir). Bozuk dosya silinmez, "Hatalı dosyalar"a ayrılır ve yeniden indirilmesi önerilir; indirme yine
+  onay ister.
+
+## D146 — Çevrimdışı harita ve yol tarifi (kullanıcı 2026-12-22: "Yandex ve Google harita gibi")
+- **Neden kendi biçimimiz?** Hazır çözümler (GraphHopper, Valhalla, BRouter, Organic Maps, MapLibre) ya yerel C++ kütüphanesi, ya telefonda
+  çok bellek, ya da ağ koduyla gelen bir harita bileşeni ister. `:core` saf Kotlin'dir ve ağ yoktur. `:mapmaker` OpenStreetMap'in Türkiye
+  verisinden tek dosya üretir (`RICKMAP1`, `.rickmap`, yaklaşık 1,1 GB); dosya belleğe eşlenir, tümü okunmaz.
+- **Yol:** araba için iki kısayol ağı (contraction hierarchies: en hızlı ve ücretsiz), yürüyüş ve bisiklet için A*. Dönüş yasakları, tek
+  yönler, feribotlar, paralı yollar, hız sınırları okunur. Tarif Türkçe cümleyle, kalan yol ve varış saatiyle söylenir; yoldan çıkılınca
+  yeniden hesaplanır.
+- **Arama:** şehirden sokağa, işletmeye; Türkçe harfsiz ve yazım yanlışlı da bulur. Komutlar (`MapAsk`) modele gitmeden anlaşılır.
+- **Çizim:** Compose Canvas; yeni kütüphane yok. Gece ve gündüz görünümü.
+- **Konum (Android):** `LocationManager` (Google Play Hizmetleri yok). Yalnız harita açıkken, konum sorulduğunda ve yol tarifi sürerken okunur.
+  Yol tarifi `NavigationService` ile (ön plan hizmeti, türü "location") ekran kapalıyken sürer. Kale'nin internet izni yine yok.
+- **Dosyanın yayını:** `map.yml`, OpenStreetMap verisini indirir, haritayı yapar, bilinen uzaklık ve yerlerle denetler; geçerse ve istek
+  dosyasında "publish" yazıyorsa ayrı bir yayına koyar ("latest" değil). `lock-models.py` özetini kilit dosyasına yazar. İndirme yine Kapı'dan,
+  onayla ve SHA-256 ile.
+- **Bilerek olmayanlar:** canlı trafik, nöbetçi eczane, yol kapanması (internet ister). Toplanma alanları OpenStreetMap'te yalnız bazı illerde
+  çizili; 15 km içinde yoksa Rick bunu söyler, uzaktakini göstermez.
+- **Lisans:** veri © OpenStreetMap katkıcıları, ODbL 1.0; haritada her zaman yazar. Üretilen dosya da ODbL ile sunulur.

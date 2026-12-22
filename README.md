@@ -238,6 +238,24 @@ Sohbet ekranında yazı kutusunun altındaki **🆘** düğmesine basın ya da "
 Bu ekran uygulamanın içindedir: dil modeli, kitap ya da internet olmadan hemen açılır. Bilgiler AFAD ve Türk
 Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin yerini tutmaz.
 
+## 4b-2a. 🗺 Çevrimdışı harita ve yol tarifi
+
+Sohbet ekranında **＋ → 🗺 Harita**. İlk açılışta **"Haritayı indir"** düğmesine basın (yaklaşık 1,1 GB, bir kez). Sonrası
+tümüyle internetsizdir: bütün Türkiye'nin yolları, sokakları, mahalleleri, eczaneleri, hastaneleri, benzinlikleri cihazınızdadır.
+
+- **Yerinizi görün:** telefonda konumunuz haritada durur ("neredeyim?"). Bilgisayarda konum alıcısı olmadığı için
+  başlangıç yerini siz yazarsınız.
+- **Arayın:** şehir, ilçe, mahalle, sokak, dükkân, hastane, koordinat. Yazım yanlışı yaparsanız da bulur.
+- **Yol tarifi alın:** araç, yaya, bisiklet; varsa birkaç yol seçeneğiyle. "Paralı yolsuz" seçebilir, ara durak ekleyebilirsiniz.
+- **Başlat** deyince adım adım, sesli yönlendirir. Yoldan çıkarsanız yolu yeniden hesaplar. Ekran kapansa da sürer.
+- **Söyleyin ya da yazın:** "Ankara Kalesi'ne götür", "en yakın eczane", "eve götür", "arabayı buraya park ettim",
+  "arabam nerede", "İzmir'den Bursa'ya kaç kilometre?", "acil servise götür".
+
+**İnternetsiz olduğu için bilemediği şeyler:** canlı trafik, yol kapanmaları, nöbetçi eczane, açılış saatlerinin bugünkü hâli.
+Süreler yaklaşıktır; yoldaki levha ve polis her zaman Rick'ten önce gelir. Harita gönüllülerin çizdiği OpenStreetMap'ten
+yapılır; bazı yerlerde eksik olabilir. Deprem **toplanma alanları** yalnız bazı illerde çizilmiştir: yakınınızda yoksa Rick bunu söyler,
+resmî yeri e-Devlet'ten önceden öğrenin.
+
 ## 4b-3. 📱 ↔ 💻 Telefonu bilgisayara bağlamak (internetsiz)
 
 Telefon ile PC **internet olmadan** konuşur. İki yol var; Rick hangisi varsa onu kullanır:
@@ -397,7 +415,7 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   derlemede otomatik denetlenir (`tools/check-no-internet.sh`); izin sızarsa sürüm hiç oluşmaz.
 - **İnternete çıkabilen tek parça Rick Kapı'dır.** Kendi başına hiçbir şey yapmaz; yalnızca siz Rick'te
   onay verdiğinizde, yalnızca listedeki sitelerden (huggingface.co, download.kiwix.org, github.com ve bunların
-  indirme sunucuları), yalnızca model/veri dosyalarını (`.litertlm .onnx .gguf .zim .tar.bz2 .json .txt .task .tflite .safetensors`)
+  indirme sunucuları), yalnızca model/veri dosyalarını (`.litertlm .onnx .gguf .zim .tar.bz2 .json .txt .task .tflite .safetensors .rickmap`)
   indirir; ayrıca sizin onayladığınız tek tek Wikipedia aramalarını (`tr.wikipedia.org`) yapar.
   `.apk .exe .so .jar` gibi çalıştırılabilir dosyaları asla indirmez. Bağlantılar sertifika
   sabitlemeli HTTPS'tir. Kapı'yı kaldırırsanız Rick tamamen çevrimdışı çalışmaya devam eder.
@@ -409,6 +427,9 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
   kendiliğinden silmez (büyük dosyaları tekrar indirmek zor): **Ayarlar → Modeller → Hatalı dosyalar** altında
   durur, isterseniz oradan silersiniz.
 - **Her ağ olayı kayıt altındadır:** Rick → **Ayarlar → Ağ kaydı**: zaman, alan adı, bayt, onay şekli.
+- **Konumunuz cihazdan çıkmaz.** Konum izni yalnız haritayı ilk kullandığınızda sorulur. Rick konumu yalnız harita açıkken,
+  siz "neredeyim" gibi bir şey sorduğunuzda ve yol tarifi sürerken okur; geçmişini tutmaz. Yol tarifi sürerken telefonun
+  bildirim çubuğunda bir bildirim durur, oradaki **Bitir** ile kapanır. Kaydettiğiniz ev, iş ve park yeri şifreli saklanır.
 - **Telemetri, analitik, reklam ve çökme raporu yoktur.** Yedekleme/cihazlar arası aktarım da kapalıdır.
 - **Hafıza, belgeler, kitaplık, ayarlar ve ağ kaydı şifrelidir** (AES-256-GCM). Telefonda anahtar Android Keystore'da
   üretilir ve dışarı çıkamaz; bilgisayarda anahtar Windows hesabınıza bağlı (DPAPI). Kamera görüntüleri hiçbir yere
@@ -494,6 +515,8 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | llama.cpp `llama-server` | `ggml-org/llama.cpp` | MIT |
 | JNA (Windows iş nesnesi, D134) | `java-native-access/jna` | Apache 2.0 (LGPL 2.1 ile çift lisans) |
 | kiwix-tools | Kiwix | GPL-3.0 |
+| Türkiye haritası (`.rickmap`; Geofabrik'in Türkiye verisinden `:mapmaker` ile üretilir) | OpenStreetMap | Veri © OpenStreetMap katkıcıları, ODbL 1.0 (https://www.openstreetmap.org/copyright); harita dosyası da ODbL 1.0 ile sunulur |
+| Harita simgeleri | Google Material Icons / Symbols | Apache-2.0 |
 | FFmpeg 9.1 (yalnızca PC; video ve ses dosyalarını okur) | `BtbN/FFmpeg-Builds` (aylık kalıcı derleme, LGPL sürümü) | LGPL-2.1 |
 | Pyodide 314.0.8 (Atölye'de Python; uygulamanın içinde gelir) | `pyodide/pyodide` GitHub Releases, SHA-256 kilitli | MPL-2.0 (CPython: PSF lisansı) |
 | MediaPipe el/yüz modelleri (hand_landmarker, BlazeFace) | Google (`storage.googleapis.com/mediapipe-models`) | Apache-2.0 |

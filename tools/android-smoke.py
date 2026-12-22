@@ -615,6 +615,7 @@ PHONE_TOOLS = [
     ("Belge ekle", "Belgelerim", True),
     ("Acil durum", "ACİL DURUM", True),
     ("Video ve ses", None, True),
+    ("Harita", "Çevrimdışı harita", True),
     ("Resim seç", None, True),
     ("Kahve falı", None, True),
     ("Günlük brifing", "Ayrıntılar aşağıda", False),
@@ -917,6 +918,117 @@ def floating_rick():
     check_no_crash()
 
 
+def locked_map():
+    """The map package of models.lock.json, or None while no map has been published."""
+    import json
+    lock = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models.lock.json"), encoding="utf-8"))
+    return next((i for i in lock["items"] if i["kind"] == "map"), None)
+
+
+def stand_at(lat, lon):
+    """The emulator's own GPS stands here."""
+    adb("emu", "geo", "fix", str(lon), str(lat))
+
+
+def ask(text):
+    type_into(lambda n: n.get("class") == "android.widget.EditText", text)
+    tap(wait_for(text_is("Gönder"), "send button"))
+
+
+def offline_map():
+    """The whole map on the phone (D146): download through Kapı, the location permission, "where am I", the
+    nearest pharmacy, a way, and the guidance going on with Rick in the background."""
+    adb("shell", "cmd", "location", "set-location-enabled", "true", check=False)
+    stand_at(39.92080, 32.85410)  # Kızılay, Ankara
+    go("Rick")
+    tap(wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "＋ (Araçlar)"))
+    wait_for(text_is("Diğer"), "tool list")
+    tap(scroll_find(named("Harita"), "tool card Harita"))
+    tap(wait_for(text_has("Haritayı indir"), "map download button"))
+    wait_for(text_is("İnternet erişimi onayı"), "approval screen")
+    shot("50-harita-onay")
+    tap(wait_for(text_is("Onayla"), "approve button"))
+    time.sleep(4)
+    enter_pin()
+    allow = lambda n: label(n) in ("While using the app", "Uygulamayı kullanırken")
+    end = time.time() + 900
+    while True:
+        root = dump()
+        if find(allow, root) is not None:
+            break
+        if time.time() > end:
+            raise SystemExit("the map was not installed: " + " | ".join(screen_texts(root))[:1200])
+        print("map:", " | ".join(t for t in screen_texts(root) if "%" in t or "Harita" in t)[:200], flush=True)
+        time.sleep(8)
+    shot("51-harita-izin")
+    tap(find(allow))
+    wait_for(text_has("Haritada ara"), "the map screen")
+    for _ in range(5):
+        stand_at(39.92080, 32.85410)
+        time.sleep(1.5)
+    shot("52-harita-konum")
+    check_no_crash()
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "the chat again")
+
+    ask("neredeyim")
+    stand_at(39.92081, 32.85411)
+    wait_for(text_has("Haritada ara"), "the map opens with the answer", timeout=60)
+    shot("53-harita-neredeyim")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    n = wait_for(text_has("Çankaya"), "where I am, in the chat")
+    print("answer:", label(n)[:300])
+    ask("en yakin eczane")
+    wait_for(text_has("· en yakınlar"), "the pharmacies on the map", timeout=60)
+    shot("54-harita-eczane")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    ask("Esenboga havalimanina nasil giderim")
+    start = lambda n: "Başlat" in label(n) or "başlat" in label(n)
+    wait_for(start, "the way on the map", timeout=60)
+    shot("55-harita-rota")
+    print("way:", " | ".join(t for t in screen_texts() if " dk" in t or " km" in t or " sa" in t)[:300])
+    check_no_crash()
+    tap(wait_for(start, "start"))
+    time.sleep(2)
+    again = find(lambda n: label(n) in ("Allow", "İzin ver"))
+    if again is not None:
+        tap(again)
+    for k in range(6):
+        stand_at(39.92080 + k * 0.0001, 32.85410)
+        time.sleep(1)
+    done = lambda n: "Bitir" in label(n) or "bitir" in label(n)
+    wait_for(done, "driving view")
+    shot("56-harita-surus")
+    services = adb("shell", "dumpsys", "activity", "services", KALE, check=False)
+    if "NavigationService" not in services or "isForeground=true" not in services:
+        raise SystemExit("the guidance has no foreground service: " + services[:1500])
+    # Rick goes to the background: the guidance must go on.
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    adb("logcat", "-c")
+    before = after = ""
+    for k in range(14):
+        stand_at(39.92140 + k * 0.0004, 32.85410)
+        time.sleep(1)
+        n = adb("shell", "dumpsys", "notification", "--noredact", check=False)
+        line = next((l.strip() for l in n.splitlines() if "android.text=" in l and ("sonra:" in l or "Yol tarifi" in l)), "")
+        before = before or line
+        after = line or after
+    print("notification:", before, "→", after, flush=True)
+    if not after or before == after:
+        raise SystemExit("the guidance stands still in the background")
+    check_no_crash()
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    wait_for(done, "the driving view again")
+    shot("57-harita-geri")
+    tap(wait_for(done, "end of the guidance"))
+    time.sleep(2)
+    services = adb("shell", "dumpsys", "activity", "services", KALE, check=False)
+    if "NavigationService" in services and "isForeground=true" in services.split("NavigationService", 1)[1][:3000]:
+        raise SystemExit("the navigation service stayed after the end")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    check_no_crash()
+
+
 def wait_for_piper_verified(timeout=300):
     """After the PIN the Models list may be back at its top (the activity came back), and the list only puts
     rows on screen that are visible: scroll to the Piper row and read its status there, printing it now and then."""
@@ -1053,6 +1165,14 @@ def main():
     print(out)
     if "INSTRUMENTATION_RESULT: result=PASS" not in out:
         raise SystemExit("file jobs probe failed")
+    small_map = os.path.join(apk_dir, "canakkale.rickmap")
+    if os.path.exists(small_map):
+        step("the offline map ON the device: a small real map is opened, searched and asked for ways (D146)")
+        adb("push", small_map, "/data/local/tmp/canakkale.rickmap")
+        out = adb("shell", "am", "instrument", "-w", "-e", "probe", "map", "-e", "map", "/data/local/tmp/canakkale.rickmap", PROBES, check=False)
+        print(out)
+        if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+            raise SystemExit("map probe failed")
     reopen_kale()
 
     if "app" not in first_steps:
@@ -1109,6 +1229,11 @@ def main():
         wait_for(text_has("tamam"), "gate log")
         shot("08-kapi-durum")
         check_no_crash()
+
+        if locked_map():
+            step("the offline map of Türkiye: download, position, nearest, way, guidance in the background (D146)")
+            adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+            offline_map()
 
         step("offers: a need said in passing is only offered; 'Hayır' does nothing")
         adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")

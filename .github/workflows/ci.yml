@@ -137,7 +137,10 @@ jobs:
         run: |
           mkdir -p apks
           cp --parents androidApp/build/outputs/apk/release/*.apk androidApp/build/outputs/apk/androidTest/release/*.apk gate/build/outputs/apk/release/*.apk apks/
-          find apks -name '*.apk' | sort
+          # A small real map (Çanakkale) for the map probe on the device.
+          ./gradlew --no-daemon -q :mapmaker:installDist
+          java -Xmx3g -cp "mapmaker/build/install/mapmaker/lib/*" io.github.ahmetdurmus1218.jarvis.mapmaker.MainKt mapmaker/src/test/resources/map/canakkale.osm.pbf mapmaker/src/test/resources/map/canakkale-water.shp apks/canakkale.rickmap 2026-12-21
+          find apks -name '*.apk' -o -name '*.rickmap' | sort
       - uses: actions/cache/save@v4
         with:
           path: apks
@@ -184,7 +187,7 @@ jobs:
           from PIL import Image
           for p in sorted(glob.glob("smoke-shots/*.png")):
               name = p.split("/")[-1][:-4]
-              if not name.startswith(("18", "19", "11-", "02b", "30", "31", "32", "33")):
+              if not name.startswith(("18", "19", "11-", "02b", "30", "31", "32", "33", "5")):
                   continue
               im = Image.open(p).convert("RGB")
               # Every-place shots (30-32) smaller: there are two dozen of them.

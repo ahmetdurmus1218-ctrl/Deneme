@@ -66,3 +66,19 @@ jobs:
         run: |
           grep -q '^build' .github/map-request || exit 0
           java -Xmx512m -Dstdout.encoding=UTF-8 -cp "mapmaker/build/install/mapmaker/lib/*" io.github.ahmetdurmus1218.jarvis.mapmaker.CountryCheckMain $RUNNER_TEMP/turkiye.rickmap
+      # "publish <tag>" puts the checked file on a release of its own (never the "latest" one: that is the app's).
+      # tools/models.select.json then names it, and lock-models.yml writes its size and SHA-256 to models.lock.json.
+      - name: Publish the checked map
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=$(sed -n 's/^publish //p' .github/map-request | head -1); [ -n "$TAG" ] || exit 0
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG is already published; choose a new tag"; exit 1; fi
+          cp $RUNNER_TEMP/turkiye.rickmap "$RUNNER_TEMP/turkiye-${TAG#harita-}.rickmap"
+          cat > $RUNNER_TEMP/notes.md <<'NOTES'
+          Rick'in çevrimdışı Türkiye haritası (yollar, yerler, yol tarifi). Rick bu dosyayı onayınızla kendisi indirir ve SHA-256 özetini doğrular; elle indirmeniz gerekmez.
+
+          Harita verisi © OpenStreetMap katkıcıları, Open Database License (ODbL) 1.0 ile kullanılabilir: https://www.openstreetmap.org/copyright. Bu dosya da aynı lisansla sunulur; `:mapmaker` ile Geofabrik'in Türkiye verisinden üretilmiştir.
+          NOTES
+          sed -i 's/^          //' $RUNNER_TEMP/notes.md
+          gh release create "$TAG" "$RUNNER_TEMP/turkiye-${TAG#harita-}.rickmap" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --prerelease --title "Türkiye haritası ${TAG#harita-}" --notes-file $RUNNER_TEMP/notes.md
