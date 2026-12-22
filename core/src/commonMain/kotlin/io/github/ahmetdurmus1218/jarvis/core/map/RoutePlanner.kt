@@ -11,6 +11,16 @@ sealed interface RouteAnswer {
     data class None(val why: String) : RouteAnswer
 }
 
+internal object WayOrder {
+    /** Nobody drives twenty kilometres more to save two minutes: a clearly shorter way that takes about as long comes first. */
+    fun sensible(ways: List<Route>): List<Route> {
+        val quick = ways.first()
+        val short = ways.filter { it.seconds <= quick.seconds * 1.05 && it.seconds - quick.seconds <= 300 && it.meters <= quick.meters * 0.85 && (quick.toll || !it.toll) }
+            .minByOrNull { it.meters } ?: return ways
+        return listOf(short) + (ways - short)
+    }
+}
+
 /** From here to there: finds the roads at both ends, searches, and writes the instructions. */
 class RoutePlanner(private val map: RickMap) {
     private val roads = map.roads
@@ -49,7 +59,7 @@ class RoutePlanner(private val map: RickMap) {
             if (stop()) return RouteAnswer.None("Durduruldu.")
             if (sum > 4 && wish.by != Travel.CAR) return none(wish)
             val found = search(s, g, to, wish, heading, stop)
-            if (found.isNotEmpty()) return RouteAnswer.Found(found.map { maker.make(it, s, g, from, to, wish.by) })
+            if (found.isNotEmpty()) return RouteAnswer.Found(WayOrder.sensible(found.map { maker.make(it, s, g, from, to, wish.by) }))
         }
         return none(wish)
     }

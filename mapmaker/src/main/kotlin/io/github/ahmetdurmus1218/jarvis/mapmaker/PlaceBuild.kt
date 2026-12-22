@@ -120,9 +120,34 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
         settlements()
         streets()
         points()
+        crowded()
         // Important first: the number of an entry is also its order, so a list of numbers is a ranking.
         entries.sortWith(compareByDescending<Entry> { it.rank }.thenBy { it.kind }.thenBy { it.lat }.thenBy { it.lon })
         log("places: ${entries.size}; " + entries.groupingBy { it.kind }.eachCount().entries.sortedByDescending { it.value }.take(14).joinToString { "${it.key} ${it.value}" })
+    }
+
+    /**
+     * Of two things with the same name, people mean the one where people are: Taksim is in İstanbul, not in a quarter of
+     * another city. How built up a spot is comes from how many places are drawn around it (squares of about 4 km, with
+     * their neighbours). Whole towns, villages and mountains keep their own rank.
+     */
+    private fun crowded() {
+        fun cell(v: Int) = Math.floorDiv(v, 40_000)
+        fun key(y: Int, x: Int) = y.toLong() shl 32 or (x.toLong() and 0xffffffffL)
+        val count = HashMap<Long, Int>()
+        for (e in entries) if (e.kind != PlaceKind.STREET) count.merge(key(cell(e.lat), cell(e.lon)), 1, Int::plus)
+        for (i in entries.indices) {
+            val e = entries[i]
+            if (e.kind in OWN_RANK) continue
+            var n = 0
+            for (y in -1..1) for (x in -1..1) n += count[key(cell(e.lat) + y, cell(e.lon) + x)] ?: 0
+            val more = (ln(n / 100.0) * 1.8).coerceIn(0.0, 9.0).roundToInt()
+            if (more > 0) entries[i] = Entry(e.name, e.kind, e.lat, e.lon, (e.rank + more).coerceAtMost(100), e.area, e.extra, e.words)
+        }
+    }
+
+    private companion object {
+        val OWN_RANK = setOf(PlaceKind.CITY, PlaceKind.PROVINCE, PlaceKind.DISTRICT, PlaceKind.TOWN, PlaceKind.VILLAGE, PlaceKind.ISLAND, PlaceKind.PEAK, PlaceKind.WATER, PlaceKind.AIRPORT)
     }
 
     private fun add(t: Tags, kind: PlaceKind, lat: Int, lon: Int, rank: Int) {
@@ -157,7 +182,7 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
             if (kind == PlaceKind.TOWN && name in provinces && w.province == name) kind = PlaceKind.CITY
             val people = t["population"]?.filter { it.isDigit() }?.toDoubleOrNull() ?: 0.0
             val base = when (kind) {
-                PlaceKind.CITY -> 92; PlaceKind.DISTRICT -> 76; PlaceKind.TOWN -> 66; PlaceKind.SUBURB -> 58; PlaceKind.QUARTER -> 42; PlaceKind.VILLAGE -> 46; PlaceKind.ISLAND -> 45; else -> 34
+                PlaceKind.CITY -> 92; PlaceKind.DISTRICT -> 76; PlaceKind.TOWN -> 66; PlaceKind.SUBURB -> 48; PlaceKind.QUARTER -> 42; PlaceKind.VILLAGE -> 46; PlaceKind.ISLAND -> 45; else -> 34
             }
             val more = if (people > 0) (ln(people / 5_000) * 1.6).coerceIn(-4.0, 8.0) else 0.0
             if (kind == PlaceKind.DISTRICT) seen += name to w.province

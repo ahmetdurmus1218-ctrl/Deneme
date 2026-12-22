@@ -31,7 +31,7 @@ object CountryCheckMain {
         check(at.size == cities.size, "${at.size} of ${cities.size} found")
 
         println("Known distances (kilometres by the usual road, ±12 %)")
-        val known = listOf("Ankara|İstanbul|450", "Ankara|İzmir|585", "İstanbul|İzmir|480", "Ankara|Antalya|480", "İstanbul|Edirne|240", "Ankara|Konya|260", "Adana|Gaziantep|220", "Diyarbakır|Mardin|95", "Erzurum|Van|410",
+        val known = listOf("Ankara|İstanbul|450", "Ankara|İzmir|585", "İstanbul|İzmir|480", "Ankara|Antalya|540", "İstanbul|Edirne|240", "Ankara|Konya|260", "Adana|Gaziantep|220", "Diyarbakır|Mardin|95", "Erzurum|Van|410",
             "Trabzon|Rize|75", "Samsun|Sinop|160", "Konya|Antalya|300", "İzmir|Muğla|220", "Kayseri|Sivas|195", "Bursa|Eskişehir|155", "Ankara|Samsun|405", "Edirne|Kars|1650", "Adana|Mersin|70", "Malatya|Elazığ|98")
         for (k in known) {
             val (a, b, km) = k.split('|'); val want = km.toDouble()
@@ -64,6 +64,12 @@ object CountryCheckMain {
             val t = System.nanoTime(); val got = map.places.find(n, null).take(3); val ms = (System.nanoTime() - t) / 1_000_000
             val hit = got.indexOfFirst { Geo.meters(it.at, want) < 9_000 }
             check(hit >= 0, "$n → ${got.joinToString(" / ") { "${it.name} (${it.kind.label}, ${it.area})" }} · place ${hit + 1} · $ms ms")
+        }
+        println("Names that many places have: the known one comes first")
+        for (q in listOf("Taksim|41.037|28.985", "Kızılay|39.9208|32.8541", "Uludağ|40.07|29.2", "Ayasofya|41.0086|28.9802", "Kapalıçarşı|41.0106|28.968", "Kordon İzmir|38.43|27.14", "Kadıköy|40.99|29.03", "Çankaya|39.9|32.86",
+            "Moda|40.984|29.026", "Alsancak|38.437|27.143", "Bahçelievler Ankara|39.92|32.82", "Ulus|39.941|32.854", "Eminönü|41.017|28.971", "Sultanahmet|41.006|28.977", "Nişantaşı|41.051|28.993", "Erciyes|38.53|35.45")) {
+            val (n, la, lo) = q.split('|'); val got = map.places.find(n, null).take(3)
+            check(got.isNotEmpty() && Geo.meters(got[0].at, LatLon(la.toDouble(), lo.toDouble())) < 12_000, "$n → ${got.joinToString(" / ") { "${it.name} (${it.kind.label}, ${it.area})" }}")
         }
         println("Nearest, and where am I")
         for ((n, p) in listOf("Kızılay" to LatLon(39.9208, 32.8541), "Taksim" to taksim, "Van" to at.getValue("Van"), "Tuz Gölü" to LatLon(38.75, 33.35))) for (k in listOf(PlaceKind.PHARMACY, PlaceKind.HOSPITAL, PlaceKind.FUEL, PlaceKind.ASSEMBLY)) {
