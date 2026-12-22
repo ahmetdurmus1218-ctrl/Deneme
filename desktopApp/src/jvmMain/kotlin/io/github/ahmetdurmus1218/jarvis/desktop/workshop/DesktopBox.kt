@@ -48,6 +48,8 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         private var view: WebViewComponent? = null
         private var id: String? = null
         private var deliveryPoll: Timer? = null
+        private var pending = 0
+        private fun probe(m: String) { System.getenv("RICK_PROBE_OUT")?.let { java.io.File(it).appendText("${java.time.LocalTime.now()} $m\n") } }
 
         override fun pythonInstalled(): Boolean = BoxServer::class.java.getResource("/workshop/pyodide/pyodide.asm.wasm") != null
 
@@ -61,6 +63,8 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
             if (!supported) throw BoxUnavailable("Bu bilgisayarda WebView2 yok (Windows 10/11 güncellemeleriyle gelir)")
             close()
             checkDiagnostic = "creating window"
+            pending = 0
+            probe("open ${html.length}")
             val pageId = "c" + BoxRunner.newNonce().take(12)
             val url = server.put(pageId, html, csp)
             id = pageId
@@ -88,12 +92,14 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
                 val js = "return [location.href === $pageJs, document.readyState, typeof window.rickPost, typeof window.__rickDrain, typeof window.__rickDrain === 'function' ? window.__rickDrain($tokenJs) : []];"
                 var inFlight = false
                 deliveryPoll = Timer(250) {
-                    if (!inFlight && view === v) {
+                    if (!inFlight && view === v && System.getenv("RICK_CLOSE") != "noeval") {
                         inFlight = true
+                        pending++
                         v.evalAsync(js)
                             .whenComplete { data, error ->
                                 javax.swing.SwingUtilities.invokeLater {
                                     inFlight = false
+                                    pending--
                                     if (view === v) {
                                         val state = if (error == null && data != null) runCatching { Json.parseToJsonElement(data) as? JsonArray }.getOrNull() else null
                                         val messages = state?.getOrNull(4) as? JsonArray
@@ -114,10 +120,29 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         override suspend fun close() = withContext(Dispatchers.Swing) {
             deliveryPoll?.stop()
             deliveryPoll = null
+            probe("closing; pending=$pending")
+            if (view != null) when (System.getenv("RICK_CLOSE")) {
+                "blank" -> { runCatching { view?.setUrl("about:blank") }; kotlinx.coroutines.delay(4_000) }
+                "hide" -> { window?.isVisible = false; kotlinx.coroutines.delay(4_000) }
+                "kill" -> {
+                    val all = ProcessHandle.current().descendants().toList().filter { it.info().command().orElse("").contains("webview2", true) }
+                    val before = all.associateWith { it.info().totalCpuDuration().orElse(java.time.Duration.ZERO) }
+                    kotlinx.coroutines.delay(1_000)
+                    val cpu = all.associateWith { (it.info().totalCpuDuration().orElse(java.time.Duration.ZERO) - before.getValue(it)).toMillis() }
+                    probe("webview processes: " + cpu.entries.joinToString { "${it.key.pid()}(parent ${it.key.parent().map { p -> p.pid() }.orElse(0)})=${it.value}ms" })
+                    val hung = cpu.entries.filter { it.value > 600 }.map { it.key }
+                    hung.forEach { probe("kill ${it.pid()} " + it.destroyForcibly()) }
+                    if (hung.isNotEmpty()) kotlinx.coroutines.delay(2_000)
+                    probe("after kill pending=$pending")
+                }
+            }
+            probe("dispose view")
             runCatching { view?.dispose() }
+            probe("dispose window")
             runCatching { window?.dispose() }
             id?.let(server::remove)
             view = null; window = null; id = null
+            probe("closed")
         }
     }
 

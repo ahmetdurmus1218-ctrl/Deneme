@@ -1,0 +1,37 @@
+name: windows hang probe (temporary)
+on:
+  push:
+    branches: [claude/wonderful-wozniak-q6wqur]
+    paths: ['.github/workflows/windows-hang-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { close: asis, lib: '' }
+          - { close: noeval, lib: '' }
+          - { close: blank, lib: '' }
+          - { close: hide, lib: '' }
+          - { close: kill, lib: '' }
+          - { close: asis, lib: '1.16.0' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - shell: bash
+        env:
+          RICK_CLOSE: ${{ matrix.close }}
+          LIB: ${{ matrix.lib }}
+        run: |
+          [ -z "$LIB" ] || sed -i "s/^webview = .*/webview = \"$LIB\"/" gradle/libs.versions.toml
+          export RICK_PROBE_OUT="$(cygpath -w "$RUNNER_TEMP/probe.txt")"
+          ./gradlew --no-daemon -q :desktopApp:jvmTest --tests '*HangProbeTest' -x jvmTestOrtFirst || true
+          echo "##### $RICK_CLOSE $LIB"
+          cat "$RUNNER_TEMP/probe.txt" || true
+          for f in $(find . -name 'hs_err*'); do echo "== $f"; sed -n 1,130p "$f"; done
