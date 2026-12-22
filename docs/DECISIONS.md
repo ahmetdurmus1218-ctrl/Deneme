@@ -3092,6 +3092,9 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
     kayboluyordu. `SceneStreamParser.stringAt` tırnağın arkasına bakar: alan ya da nesne bitmiyorsa tırnak yazının parçasıdır.
   - Stüdyo'da "Durdur" tam başlangıçta ya da çizim kendisi yarıda bırakılınca motora iletilmeyebiliyordu (CI'da bir kez görüldü).
     `watched` artık bunun için ayrı, `ATOMIC` başlayan bir bekleyici kullanır; test 300 kez, her anda durdurur.
+  - `ReadingAhead`: önceden okuma (D136) bitmeden gelen soruyu sunucu boş bir yere koyup sohbeti ikinci kez okuyordu. Soru artık
+    kendi sohbetinin okunmasını bekler; başka sohbetin okuması bırakılır. Ölçüm (aynı 18 soru, ikişer tur, başka yük yok, yalnız
+    işlemci, 5. sorudan sonrası): ilk cümle ortanca 7,9 → 6,5 sn, en uzun 17 → 11 sn.
 - **İstenen şey hemen yapılır (`Budget.make`, `Budget.advice`).** "Fıkra anlat", "mesaj yaz", "ne pişirsem" sohbet sayılıyor, beyin
   "dinle bakalım" deyip bırakıyor ya da soruyla dönüyordu. "Birincisini biraz aç" da uygulama açmaya çalışıyordu.
 - **Vikipedi'li ölçüm** `.github/workflows/measure.yml`: `core=<commit>` aynı soruları eski sürüme sorar; Vikipedi bir kez indirilir.
