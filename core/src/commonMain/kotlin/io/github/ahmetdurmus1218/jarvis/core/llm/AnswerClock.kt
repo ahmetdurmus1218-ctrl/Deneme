@@ -51,11 +51,11 @@ object AnswerClock {
     const val READING_MS = 240_000L
     const val TICK_MS = 250L
 
-    /** The first word's limit; a message of [chars] beyond a page gets the time to read it (about 33 tokens a second), five minutes at most. */
+    /** The first word's limit; what is sent beyond the first [FREE_CHARS] (found pages, a long paste) gets the time to read it (about 33 tokens a second), five minutes at most. */
     fun firstLimit(config: GenerationConfig, chars: Int = 0): Long =
         ((if (config.thinking) THINKING_FIRST_MS else FIRST_MS) + (chars - FREE_CHARS).coerceAtLeast(0) * 1000L / CHARS_A_SECOND).coerceAtMost(MAX_FIRST_MS)
 
-    private const val FREE_CHARS = 8_000
+    private const val FREE_CHARS = 3_000
     private const val CHARS_A_SECOND = 100
     private const val MAX_FIRST_MS = 300_000L
 

@@ -115,6 +115,14 @@ class ChatFastTest {
     }
 
     @Test
+    fun foundPagesGetTheTimeToBeRead() {
+        val c = GenerationConfig(maxTokens = 400)
+        assertEquals(40_000L, AnswerClock.firstLimit(c, 300), "a greeting waits 40 seconds")
+        assertEquals(90_000L, AnswerClock.firstLimit(c, 8_000), "two pages on a phone that cannot say how far it has read")
+        assertEquals(300_000L, AnswerClock.firstLimit(c, 60_000))
+    }
+
+    @Test
     fun aBrainThatIsStillReadingIsNotGivenUp() = runTest {
         val slow = Counting { flow { repeat(5) { delay(25_000); emit("") }; emit(answer) } }
         assertEquals("İyiyim, sen nasılsın?", spoken(assistant(slow).ask("naber").toList()), "125 seconds of reading, then the answer")

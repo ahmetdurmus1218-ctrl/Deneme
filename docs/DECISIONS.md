@@ -3095,6 +3095,18 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   - `ReadingAhead`: önceden okuma (D136) bitmeden gelen soruyu sunucu boş bir yere koyup sohbeti ikinci kez okuyordu. Soru artık
     kendi sohbetinin okunmasını bekler; başka sohbetin okuması bırakılır. Ölçüm (aynı 18 soru, ikişer tur, başka yük yok, yalnız
     işlemci, 5. sorudan sonrası): ilk cümle ortanca 7,9 → 6,5 sn, en uzun 17 → 11 sn.
+- **Windows'ta Rick'in tümden kapanması (0xC0000005).** Tüm testlerin ara sıra (dörtte bire yakın) ortasında süreç bitiyordu, iz
+  kalmıyordu. Hata ayıklayıcıyla üç kez aynı komutta yakalandı: `webview.dll` (1.14.1; 1.16.0 da aynı) sayfayı kapatırken sayfanın
+  kendi iş parçacığına yalnız haber verip belleği hemen boşaltıyor, o iş parçacığı ise sayfayı o bellekle kapatmaya devam ediyor.
+  `PageClosing` artık iş parçacığını Windows'un kendi yoluyla (`WM_QUIT`) bitirir, bitmesini bekler, sonra kütüphaneye boşalttırır.
+  Zamanında bitmezse sayfa boşaltılmaz (biraz bellek kalır, Rick kapanmaz). Deneme kutusu, program penceresi ve Stüdyo aynı
+  yoldan kapanır (`PageHolder`). Bir sonsuz döngü sayfasında D142'deki 4 saniyelik bekleme bunun yerine geçtiği için kaldırıldı.
+- **Okuyan beyin ölü sayılmaz.** Vikipedi'li sınavda (yalnız işlemcili GitHub makinesi) cevapların yaklaşık yarısı "Model 40
+  saniyedir cevap vermiyor" oldu: beyin iki Vikipedi sayfasını okuyordu. llama-server'dan `return_progress` istenir; her okunan
+  bölüm `AnswerClock` için bir yaşam işaretidir (boş parça). Okuma en çok 4 dakika sürebilir; hiç ses vermeyen beyin yine 40
+  saniyede bırakılır. Telefonun motoru ilerleme bildirmediği için orada süre metnin
+  uzunluğuna göre uzar: ilk 3.000 karakterden sonrası (bulunan sayfalar) için her 100 karaktere bir saniye. "Naber" yine 40 saniye.
+- **Hesabın sonucu ilk cümlede.** `SUM_RULE` "hesapladım" yerine sonucun kendisini söyletir.
 - **İstenen şey hemen yapılır (`Budget.make`, `Budget.advice`).** "Fıkra anlat", "mesaj yaz", "ne pişirsem" sohbet sayılıyor, beyin
   "dinle bakalım" deyip bırakıyor ya da soruyla dönüyordu. "Birincisini biraz aç" da uygulama açmaya çalışıyordu.
 - **Vikipedi'li ölçüm** `.github/workflows/measure.yml`: `core=<commit>` aynı soruları eski sürüme sorar; Vikipedi bir kez indirilir.
