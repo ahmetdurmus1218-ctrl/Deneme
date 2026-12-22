@@ -154,14 +154,32 @@ class SceneStreamParser(private val onScene: (Sahne) -> Unit) {
             return Reply(scenes, detail, sources.orEmpty())
         }
 
-        /** The string that opens at [at] and the index after it; null when it does not close. */
+        /** What follows a quote that really ends a string: the end, a closing brace, or the next field of a reply. */
+        private val AFTER_STRING = Regex("\\s*(?:$|[}\\]]|,\\s*(?:\\{|\"(?:ses|gorsel|detay|kaynaklar|tip|sahneler|baslik|dusun)\"\\s*:))")
+
+        /**
+         * The string that opens at [at] and the index after it; null when it does not close. A quote inside it that the brain
+         * forgot to escape (a message written as "Merhaba ...") is part of the text, not its end: the message was lost (D143).
+         */
         private fun stringAt(raw: String, at: Int): Pair<String, Int>? {
+            val json = StringBuilder("\"")
             var i = at + 1
-            while (i < raw.length && raw[i] != '"') i += if (raw[i] == '\\') 2 else 1
-            if (i >= raw.length) return null
-            val json = raw.substring(at, i + 1).replace("\r", "").replace("\n", "\\n").replace("\t", " ")
-            val text = runCatching { SceneJson.decodeFromString(kotlinx.serialization.serializer<String>(), json) }.getOrNull() ?: return null
-            return text to i + 1
+            while (i < raw.length) {
+                val c = raw[i]
+                when {
+                    c == '\\' && i + 1 < raw.length -> { json.append(c).append(raw[i + 1]); i++ }
+                    c == '"' && AFTER_STRING.matchesAt(raw, i + 1) -> {
+                        val text = runCatching { SceneJson.decodeFromString(kotlinx.serialization.serializer<String>(), json.append('"').toString()) }.getOrNull() ?: return null
+                        return text to i + 1
+                    }
+                    c == '"' -> json.append("\\\"")
+                    c == '\n' -> json.append("\\n")
+                    c == '\t' -> json.append(' ')
+                    c >= ' ' -> json.append(c)
+                }
+                i++
+            }
+            return null
         }
 
         /** The object or list that opens at [at], when it closes. */

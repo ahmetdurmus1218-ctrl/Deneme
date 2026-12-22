@@ -87,6 +87,33 @@ class EngineWatchTest {
         assertEquals(1, watch.cancels)
     }
 
+    /** Many times and at every moment, also right at the start: the engine is told once, and never after a finished picture. */
+    @Test
+    fun aStopIsNeverLost() = runTest(timeout = kotlin.time.Duration.parse("60s")) {
+        repeat(300) { round ->
+            val stopped = CompletableDeferred<Unit>()
+            val begun = CompletableDeferred<Unit>()
+            val watch = object : EngineWatch {
+                var cancels = 0
+                override fun state() = EngineWatch.State(EngineWatch.Phase.SAMPLING, 1, 8, 0)
+                override fun preview(): ImageTo3D.Pixels? = null
+                override fun cancel() { cancels++; stopped.complete(Unit) }
+            }
+            val drawing = async(Dispatchers.Default) {
+                watched(watch, {}, { ByteArray(0) }) { begun.complete(Unit); stopped.await(); null }
+            }
+            withContext(Dispatchers.Default) {
+                begun.await()
+                if (round % 3 == 1) delay(1)
+                drawing.cancel()
+                withTimeout(20_000) { stopped.await(); drawing.join() }
+            }
+            assertEquals(1, watch.cancels, "round $round")
+            watched(watch, {}, { ByteArray(0) }) { 1 }
+            assertEquals(1, watch.cancels, "a finished picture is not stopped, round $round")
+        }
+    }
+
     @Test
     fun theUserPicksTheQuickModelWhenTheBestOneIsSlow() = runTest {
         class M(override val slow: Boolean, val bytes: ByteArray) : PictureModel {

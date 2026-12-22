@@ -98,4 +98,14 @@ açıklama. Yarıda kal""")).reply
         assertEquals(listOf("13 elması olur."), reply.sahneler.map { it.ses })
         assertEquals(null, reply.detay)
     }
+
+    @Test
+    fun aQuoteInsideTheTextDoesNotEndIt() {
+        fun read(raw: String) = assertIs<SceneStreamParser.Outcome.Parsed>(SceneStreamParser { }.apply { feed(raw) }.finish()).reply
+        val r = read("""{"sahneler":[{"ses":"Mesajı "kısa" tuttum.","gorsel":{"tip":"yok"}}],"detay":"**Mesaj:**\n\n"Merhaba, yardımın için "çok" teşekkür ederim."\n\nİyi günler.","kaynaklar":[]}""")
+        assertEquals("Mesajı \"kısa\" tuttum.", r.sahneler.single().ses)
+        assertEquals("**Mesaj:**\n\n\"Merhaba, yardımın için \"çok\" teşekkür ederim.\"\n\nİyi günler.", r.detay)
+        // Cut off by the length limit in the middle of such a text.
+        assertEquals("Şöyle yaz: \"Merhaba.\" Sonra devam et.", read("""{"sahneler":[{"ses":"Olur."}],"detay":"Şöyle yaz: "Merhaba." Sonra devam et. Ve""").detay)
+    }
 }

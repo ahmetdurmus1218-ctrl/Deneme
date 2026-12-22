@@ -3086,6 +3086,10 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
     metnin uzunluğuna göre uzar.
   - Sohbet penceresi `ChatCompactor.windowStart` ile altışar kayar. Eskiden her soruda kaydığı için okunan her şey baştan okunuyordu.
   - Cevabın yazılı kısmının (`detay`) başı geçmişe girer; "birincisini biraz aç" onu bulur.
+  - Cevabın içindeki kaçırılmamış tırnak (`"detay":"Mesaj: "Merhaba..."`) yazının sonu sanılıyor, istenen mesaj ya da bilmece
+    kayboluyordu. `SceneStreamParser.stringAt` tırnağın arkasına bakar: alan ya da nesne bitmiyorsa tırnak yazının parçasıdır.
+  - Stüdyo'da "Durdur" tam başlangıçta ya da çizim kendisi yarıda bırakılınca motora iletilmeyebiliyordu (CI'da bir kez görüldü).
+    `watched` artık bunun için ayrı, `ATOMIC` başlayan bir bekleyici kullanır; test 300 kez, her anda durdurur.
 - **İstenen şey hemen yapılır (`Budget.make`, `Budget.advice`).** "Fıkra anlat", "mesaj yaz", "ne pişirsem" sohbet sayılıyor, beyin
   "dinle bakalım" deyip bırakıyor ya da soruyla dönüyordu. "Birincisini biraz aç" da uygulama açmaya çalışıyordu.
 - **Vikipedi'li ölçüm** `.github/workflows/measure.yml`: `core=<commit>` aynı soruları eski sürüme sorar; Vikipedi bir kez indirilir.

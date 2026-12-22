@@ -3,6 +3,11 @@ package io.github.ahmetdurmus1218.jarvis.ui.studio
 import io.github.ahmetdurmus1218.jarvis.core.studio.ImageTo3D
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PicturePipeline
 import io.github.ahmetdurmus1218.jarvis.core.studio.picture.PictureProgress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -41,36 +46,46 @@ internal suspend fun <T> watched(
     if (watch == null) return draw()
     var finished = false
     return coroutineScope {
-        val poller = launch(Dispatchers.Default) {
+        // Waits for the caller to leave and does nothing else, so the stop is never behind a preview being read (D143). It is
+        // started ATOMIC: a "Durdur" in the first instant, before it had begun, was not passed on and the engine drew on.
+        @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
+        val stopper = launch(Dispatchers.Default, CoroutineStart.ATOMIC) {
             try {
-                var version = -1
-                var sampling: TimeSource.Monotonic.ValueTimeMark? = null
-                var firstStep = 0
-                while (isActive) {
-                    val s = runCatching { watch.state() }.getOrNull()
-                    if (s != null) {
-                        var preview: ByteArray? = null
-                        if (s.previewVersion != version) {
-                            version = s.previewVersion
-                            preview = runCatching { watch.preview()?.let(jpeg) }.getOrNull()
-                        }
-                        progressOf(s, preview, sampling, firstStep)?.let(onProgress)
-                        if (s.phase == EngineWatch.Phase.SAMPLING && sampling == null) {
-                            sampling = TimeSource.Monotonic.markNow()
-                            firstStep = s.done
-                        }
-                    }
-                    delay(POLL_MS)
-                }
+                awaitCancellation()
             } finally {
                 if (!finished) runCatching { watch.cancel() }
             }
         }
+        val poller = launch(Dispatchers.Default) {
+            var version = -1
+            var sampling: TimeSource.Monotonic.ValueTimeMark? = null
+            var firstStep = 0
+            while (isActive) {
+                val s = runCatching { watch.state() }.getOrNull()
+                if (s != null) {
+                    var preview: ByteArray? = null
+                    if (s.previewVersion != version) {
+                        version = s.previewVersion
+                        preview = runCatching { watch.preview()?.let(jpeg) }.getOrNull()
+                    }
+                    progressOf(s, preview, sampling, firstStep)?.let(onProgress)
+                    if (s.phase == EngineWatch.Phase.SAMPLING && sampling == null) {
+                        sampling = TimeSource.Monotonic.markNow()
+                        firstStep = s.done
+                    }
+                }
+                delay(POLL_MS)
+            }
+        }
         try {
-            draw()
+            draw().also { finished = true }
+        } catch (e: Throwable) {
+            // A failed draw is over; one that was left (cancelled) may still be running, so the stopper tells the engine.
+            if (e !is CancellationException) finished = true
+            throw e
         } finally {
-            finished = true
             poller.cancel()
+            stopper.cancel()
         }
     }
 }
