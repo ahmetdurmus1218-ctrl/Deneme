@@ -113,6 +113,8 @@ class Navigator(val route: Route) {
         for ((within, level) in levels) {
             if (meters > within) continue
             if (level to index in said.map { it.second to it.first }) return null
+            // The early word shortly before the main one would only say the same again.
+            if (level == 2 && meters < levels[1].first * 1.7) return null
             // A nearer word makes the farther ones pointless.
             for (l in level..2) said += index to l
             val then = route.steps.getOrNull(index + 1)?.takeIf { it.turn != Maneuver.ARRIVE && it.atMeters - next.atMeters < (if (route.by == Travel.CAR) 90 else 30) }

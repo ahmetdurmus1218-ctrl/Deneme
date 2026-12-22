@@ -29,6 +29,8 @@ class Route(
     val via: String,
     val from: LatLon,
     val to: LatLon,
+    /** The road pieces, as [FoundWay.codes]. */
+    val codes: IntArray = IntArray(0),
 ) {
     val meters: Double get() = along.last()
     val seconds: Double get() = clock.last()
@@ -104,7 +106,7 @@ internal class RouteMaker(private val roads: Roads) {
             by, line.toIntArray(), along.toDoubleArray(), clock.toDoubleArray(), limits.toIntArray(),
             steps(pieces, startsAt, to, dest, by),
             toll = by == Travel.CAR && pieces.any { it.attr and Attr.TOLL != 0 }, ferry = pieces.any { Attr.roadClass(it.attr) == RoadClass.FERRY },
-            via = via, from = from, to = to,
+            via = via, from = from, to = to, codes = codes,
         )
     }
 
@@ -205,6 +207,12 @@ internal class RouteMaker(private val roads: Roads) {
                 }
                 if (gap < 14 && abs(sum) < 25) { merged.removeAt(merged.size - 1); continue }
             }
+            // The lane splits around an island in the road and comes together again: nothing to decide.
+            if (last != null && last.turn in KEEPS && r.turn in KEEPS && startsAt[r.piece] - startsAt[last.piece] < 40) {
+                merged.removeAt(merged.size - 1)
+                if (last.turn == r.turn) merged += r
+                continue
+            }
             merged += r
         }
         val out = ArrayList<RouteStep>()
@@ -269,18 +277,13 @@ internal class RouteMaker(private val roads: Roads) {
         val name = title(next)
         val signs = next.label.towards.split(';', ',').map { it.trim() }.filter { it.isNotEmpty() }.take(2).joinToString(", ")
         val onto = when {
-            signs.isNotEmpty() -> "$signs yönünde "
             name.isNotEmpty() -> "${RoadWords.toward(name)} "
             else -> ""
         }
         val along = if (signs.isNotEmpty()) "$signs yönünde " else if (name.isNotEmpty()) "${RoadWords.on(name)} " else ""
+        if (r.turn in TURNS && signs.isNotEmpty() && name.isEmpty()) return SAY.getValue(r.turn) + " dönün, $signs yönü"
         return when (r.turn) {
-            Maneuver.RIGHT -> if (onto.isEmpty()) "Sağa dönün" else "Sağa, ${onto}dönün"
-            Maneuver.LEFT -> if (onto.isEmpty()) "Sola dönün" else "Sola, ${onto}dönün"
-            Maneuver.SLIGHT_RIGHT -> if (onto.isEmpty()) "Hafif sağa dönün" else "Hafif sağa, ${onto}dönün"
-            Maneuver.SLIGHT_LEFT -> if (onto.isEmpty()) "Hafif sola dönün" else "Hafif sola, ${onto}dönün"
-            Maneuver.SHARP_RIGHT -> if (onto.isEmpty()) "Keskin sağa dönün" else "Keskin sağa, ${onto}dönün"
-            Maneuver.SHARP_LEFT -> if (onto.isEmpty()) "Keskin sola dönün" else "Keskin sola, ${onto}dönün"
+            in TURNS -> SAY.getValue(r.turn) + (if (onto.isEmpty()) " dönün" else ", ${onto}dönün")
             Maneuver.U_TURN -> "U dönüşü yapın"
             Maneuver.KEEP_RIGHT -> "Sağdan devam edin" + (if (signs.isNotEmpty()) ", $signs yönü" else if (name.isNotEmpty()) ", $name" else "")
             Maneuver.KEEP_LEFT -> "Soldan devam edin" + (if (signs.isNotEmpty()) ", $signs yönü" else if (name.isNotEmpty()) ", $name" else "")
@@ -294,6 +297,11 @@ internal class RouteMaker(private val roads: Roads) {
     }
 
     private companion object {
+        val SAY = mapOf(
+            Maneuver.RIGHT to "Sağa", Maneuver.LEFT to "Sola", Maneuver.SLIGHT_RIGHT to "Hafif sağa", Maneuver.SLIGHT_LEFT to "Hafif sola",
+            Maneuver.SHARP_RIGHT to "Keskin sağa", Maneuver.SHARP_LEFT to "Keskin sola",
+        )
+        val KEEPS = setOf(Maneuver.KEEP_LEFT, Maneuver.KEEP_RIGHT)
         val TURNS = setOf(Maneuver.RIGHT, Maneuver.LEFT, Maneuver.SLIGHT_LEFT, Maneuver.SLIGHT_RIGHT, Maneuver.SHARP_LEFT, Maneuver.SHARP_RIGHT)
     }
 }

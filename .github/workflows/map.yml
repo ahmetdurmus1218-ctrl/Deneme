@@ -62,3 +62,7 @@ jobs:
           DATE=$(osmium fileinfo -g header.option.osmosis_replication_timestamp $O/turkey.osm.pbf | cut -c1-10)
           /usr/bin/time -v mapmaker/build/install/mapmaker/bin/mapmaker $O/turkey.osm.pbf "$SHP" $RUNNER_TEMP/turkiye.rickmap $DATE 2>&1 | grep -vE "^\s+(Page|Average|Swaps|Signals|Socket|Involuntary|Voluntary|File|Major|Exit|Minor)"
           ls -l $RUNNER_TEMP/turkiye.rickmap; sha256sum $RUNNER_TEMP/turkiye.rickmap
+      - name: Ask the country's map what everybody knows
+        run: |
+          grep -q '^build' .github/map-request || exit 0
+          java -Xmx512m -Dstdout.encoding=UTF-8 -cp "mapmaker/build/install/mapmaker/lib/*" io.github.ahmetdurmus1218.jarvis.mapmaker.CountryCheckMain $RUNNER_TEMP/turkiye.rickmap

@@ -152,6 +152,8 @@ class TileBuild(private val osm: Osm, private val areas: AreaBuild, private val 
     fun write(index: MapSink, data: MapSink) {
         val relations = osm.relations.mapNotNull(::relationShape)
         val points = pointShapes()
+        // Names get their numbers in the order of the file, not in the order the cores reach them.
+        for (w in 0 until osm.wayCount) { val t = osm.wayTags[w]; if (t.has("name") || t.has("ref")) { texts.add(RoadRules.label(t).copy(towards = "").pack()); texts.add(t["name"] ?: "") } }
         index.i32(LEVELS.size)
         for (l in LEVELS) {
             val t0 = System.nanoTime()

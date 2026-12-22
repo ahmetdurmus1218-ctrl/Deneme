@@ -54,7 +54,7 @@ object RoadRules {
         // ---- the rest ----
         if (h?.endsWith("_link") == true) a = a or Attr.LINK
         if (round) a = a or Attr.ROUNDABOUT
-        if (t.has("toll", "yes")) a = a or Attr.TOLL
+        if (t.has("toll", "yes") && !ferry) a = a or Attr.TOLL
         if (t["tunnel"].let { it != null && it != "no" }) a = a or Attr.TUNNEL
         if (t["bridge"].let { it != null && it != "no" }) a = a or Attr.BRIDGE
         val surface = t["surface"]
