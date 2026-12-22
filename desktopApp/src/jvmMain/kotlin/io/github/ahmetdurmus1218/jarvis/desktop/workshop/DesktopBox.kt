@@ -14,6 +14,8 @@ import io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner
 import io.github.ahmetdurmus1218.jarvis.core.workshop.BoxUnavailable
 import io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
@@ -48,8 +50,9 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         private var view: WebViewComponent? = null
         private var id: String? = null
         private var deliveryPoll: Timer? = null
-        private var pending = 0
-        private fun probe(m: String) { System.getenv("RICK_PROBE_OUT")?.let { java.io.File(it).appendText("${java.time.LocalTime.now()} $m\n") } }
+
+        /** A question to the page is on its way and not answered yet. */
+        private var asking = false
 
         override fun pythonInstalled(): Boolean = BoxServer::class.java.getResource("/workshop/pyodide/pyodide.asm.wasm") != null
 
@@ -63,8 +66,7 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
             if (!supported) throw BoxUnavailable("Bu bilgisayarda WebView2 yok (Windows 10/11 güncellemeleriyle gelir)")
             close()
             checkDiagnostic = "creating window"
-            pending = 0
-            probe("open ${html.length}")
+            asking = false
             val pageId = "c" + BoxRunner.newNonce().take(12)
             val url = server.put(pageId, html, csp)
             id = pageId
@@ -90,17 +92,14 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
                 val tokenJs = JsonPrimitive(token ?: "").toString()
                 val pageJs = JsonPrimitive(url).toString()
                 val js = "return [location.href === $pageJs, document.readyState, typeof window.rickPost, typeof window.__rickDrain, typeof window.__rickDrain === 'function' ? window.__rickDrain($tokenJs) : []];"
-                var inFlight = false
                 deliveryPoll = Timer(250) {
-                    if (!inFlight && view === v && System.getenv("RICK_CLOSE") != "noeval") {
-                        inFlight = true
-                        pending++
+                    if (!asking && view === v) {
+                        asking = true
                         v.evalAsync(js)
                             .whenComplete { data, error ->
                                 javax.swing.SwingUtilities.invokeLater {
-                                    inFlight = false
-                                    pending--
                                     if (view === v) {
+                                        asking = false
                                         val state = if (error == null && data != null) runCatching { Json.parseToJsonElement(data) as? JsonArray }.getOrNull() else null
                                         val messages = state?.getOrNull(4) as? JsonArray
                                         checkDiagnostic = if (state != null) "page=${state.getOrNull(0)}; dom=${state.getOrNull(1)}; push=${state.getOrNull(2)}; pull=${state.getOrNull(3)}; reports=${messages?.size ?: 0}"
@@ -117,32 +116,30 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
             }
         }
 
-        override suspend fun close() = withContext(Dispatchers.Swing) {
+        private suspend fun closeStuck() {
+            when (System.getenv("RICK_CLOSE")) {
+                "asis" -> {}
+                "hide0" -> window?.isVisible = false
+                "wait" -> delay(STUCK_MS)
+                else -> { window?.isVisible = false; delay(STUCK_MS) }
+            }
+        }
+
+        override suspend fun close() = withContext(Dispatchers.Swing + NonCancellable) {
             deliveryPoll?.stop()
             deliveryPoll = null
-            probe("closing; pending=$pending")
-            if (view != null) when (System.getenv("RICK_CLOSE")) {
-                "blank" -> { runCatching { view?.setUrl("about:blank") }; kotlinx.coroutines.delay(4_000) }
-                "hide" -> { window?.isVisible = false; kotlinx.coroutines.delay(4_000) }
-                "kill" -> {
-                    val all = ProcessHandle.current().descendants().toList().filter { it.info().command().orElse("").contains("webview2", true) }
-                    val before = all.associateWith { it.info().totalCpuDuration().orElse(java.time.Duration.ZERO) }
-                    kotlinx.coroutines.delay(1_000)
-                    val cpu = all.associateWith { (it.info().totalCpuDuration().orElse(java.time.Duration.ZERO) - before.getValue(it)).toMillis() }
-                    probe("webview processes: " + cpu.entries.joinToString { "${it.key.pid()}(parent ${it.key.parent().map { p -> p.pid() }.orElse(0)})=${it.value}ms" })
-                    val hung = cpu.entries.filter { it.value > 600 }.map { it.key }
-                    hung.forEach { probe("kill ${it.pid()} " + it.destroyForcibly()) }
-                    if (hung.isNotEmpty()) kotlinx.coroutines.delay(2_000)
-                    probe("after kill pending=$pending")
-                }
+            // The page still owes an answer: normally it comes at once. A page stuck in an endless loop never gives it,
+            // and closing it right then brought Rick down with it (an access violation inside the WebView library,
+            // seen on Windows, D142): it is hidden first and closed a little later.
+            if (view != null) {
+                var waited = 0L
+                while (asking && waited < ANSWER_MS) { delay(50); waited += 50 }
+                if (asking) closeStuck()
             }
-            probe("dispose view")
             runCatching { view?.dispose() }
-            probe("dispose window")
             runCatching { window?.dispose() }
             id?.let(server::remove)
             view = null; window = null; id = null
-            probe("closed")
         }
     }
 
@@ -162,6 +159,9 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         DisposableEffect(pageId) { onDispose { runCatching { shown?.dispose() }; server.remove(pageId) } }
     }
 
+    internal fun openForProbe(html: String): WebViewComponent =
+        create {}.also { it.setUrl(server.put("p" + BoxRunner.newNonce().take(12), html, "default-src 'self' 'unsafe-inline'")) }
+
     private fun create(onMessage: (String) -> Unit): WebViewComponent = WebViewComponent.create().apply {
         setNavigationHandler { e -> server.allows(e.url()) }
         setPopupHandler(object : WebViewPopupHandler {
@@ -174,5 +174,7 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
 
     companion object {
         const val MAX_MESSAGE = 200_000
+        private const val ANSWER_MS = 1_000L
+        private const val STUCK_MS = 4_000L
     }
 }

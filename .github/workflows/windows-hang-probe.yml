@@ -13,12 +13,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { close: fix, lib: '' }
+          - { close: fix, lib: '1.16.0' }
           - { close: asis, lib: '' }
-          - { close: noeval, lib: '' }
-          - { close: blank, lib: '' }
-          - { close: hide, lib: '' }
-          - { close: kill, lib: '' }
           - { close: asis, lib: '1.16.0' }
+          - { close: hide0, lib: '' }
+          - { close: wait, lib: '' }
+          - { close: program, lib: '' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -29,9 +30,10 @@ jobs:
           RICK_CLOSE: ${{ matrix.close }}
           LIB: ${{ matrix.lib }}
         run: |
-          [ -z "$LIB" ] || sed -i "s/^webview = .*/webview = \"$LIB\"/" gradle/libs.versions.toml
+          [ -z "$LIB" ] || sed -i "s/^webview = \"[0-9.]*\"/webview = \"$LIB\"/" gradle/libs.versions.toml
           export RICK_PROBE_OUT="$(cygpath -w "$RUNNER_TEMP/probe.txt")"
+          export JAVA_TOOL_OPTIONS="-XX:ErrorFile=$(cygpath -m "$RUNNER_TEMP")/hs_err_%p.log"
           ./gradlew --no-daemon -q :desktopApp:jvmTest --tests '*HangProbeTest' -x jvmTestOrtFirst || true
           echo "##### $RICK_CLOSE $LIB"
           cat "$RUNNER_TEMP/probe.txt" || true
-          for f in $(find . -name 'hs_err*'); do echo "== $f"; sed -n 1,130p "$f"; done
+          for f in $(find "$RUNNER_TEMP" -maxdepth 1 -name 'hs_err*'); do echo "== $f"; sed -n 1,130p "$f"; done
