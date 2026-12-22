@@ -22,6 +22,18 @@ object CodeSafety {
     const val JQUERY = "jQuery yazımı kullanıyor ama jQuery yok (.val(), .on('click', …), .click(fonksiyon), .addClass() çalışmaz); düz JavaScript kullanın: document.getElementById('x'), .value, .textContent, .classList.add(), addEventListener('click', …)"
     const val TEST_HELPERS = "Rick'in test araçlarını (click, type, text, val …) programın içinde kullanıyor; bunlar yalnız testlerde var, program dışarı verilince bozulur. document.getElementById(...) ile yazın"
 
+    const val FAKE_COPY = "\"kopyalandı\" yazıyor ama hiçbir şey kopyalamıyor; metni navigator.clipboard.writeText(metin) ile gerçekten kopyalayın ve mesajı ondan sonra gösterin"
+    const val FAKE_DOWNLOAD = "\"indirildi\" yazıyor ama dosya oluşturmuyor; Blob, URL.createObjectURL ve download özellikli bir bağlantıyla gerçekten indirin ya da düğmeyi kaldırın"
+
+    /**
+     * A message for something the program never does: a password maker passed all seven tests while its "Kopyala" only
+     * wrote "Şifre kopyalandı!" (D143). Tests read the message, so only the code can tell.
+     */
+    private val claims = listOf(
+        Triple(Regex("(?i)kopyaland[ıi]"), Regex("clipboard|execCommand"), FAKE_COPY),
+        Triple(Regex("(?i)\\bindirildi"), Regex("createObjectURL|\\bdownload\\b|data:"), FAKE_DOWNLOAD),
+    )
+
     /** jQuery's own words, which plain elements do not have: a page wired with them does nothing. */
     private val jquery = Regex("""\.(?:val|html)\(|\.(?:text)\(\s*[^)\s]|\.on\(\s*["'](?:click|input|change|submit|key\w+)["']|\.(?:click|submit|change|keydown|keyup)\(\s*(?:async\s+)?(?:function\b|\(?[\w\s,]*\)?\s*=>)|\.(?:addClass|removeClass|toggleClass|hasClass|fadeIn|fadeOut|slideUp|slideDown)\(""")
     private val ownWord = Regex("""(?<![.\w])(?:val|html|text|on|click|submit|change|keydown|keyup|addClass|removeClass|toggleClass|hasClass)\s*\([^)]*\)\s*\{|\b(?:val|html|text|on|click|submit|change|keydown|keyup|addClass|removeClass|toggleClass|hasClass)\s*[:=]\s*(?:async\s*)?(?:function|\()""")
@@ -91,6 +103,7 @@ object CodeSafety {
             // Only the program: Rick's helpers belong to the tests, and jQuery is nowhere (D143).
             val program = project.programFiles.filter { it.path.endsWith(".js") || it.path.endsWith(".html") }
             if (program.none { ownWord.containsMatchIn(it.text) }) program.filter { jquery.containsMatchIn(it.text) }.forEach { add("${it.path}: $JQUERY") }
+            for ((says, does, text) in claims) if (program.none { does.containsMatchIn(it.text) }) program.firstOrNull { says.containsMatchIn(it.text) }?.let { add("${it.path}: $text") }
             if (program.none { ownHelper.containsMatchIn(it.text) }) program.filter { helperCall.containsMatchIn(it.text) }.forEach { add("${it.path}: $TEST_HELPERS") }
             project.file(project.testFile)?.text?.let { t -> if (t.isNotBlank() && !testCall.containsMatchIn(t)) add("${project.testFile}: $NO_TEST_CALLS") }
             val index = project.file("index.html")?.text

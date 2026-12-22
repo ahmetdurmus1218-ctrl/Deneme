@@ -24,6 +24,9 @@ import kotlinx.serialization.json.put
  * so a program cannot fake its own test results by accident.
  */
 object WorkshopBox {
+    /** Part of a failed test's message when it clicked something nobody listens to (see the page's listens()). */
+    const val DEAD_CLICK = "ona bağlı bir tıklama işleyicisi yok"
+
     enum class Mode { CHECK, USE }
 
     /** The page's own name and the runtime's folder, both relative to the page. */

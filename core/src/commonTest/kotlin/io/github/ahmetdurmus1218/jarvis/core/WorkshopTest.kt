@@ -13,6 +13,7 @@ import io.github.ahmetdurmus1218.jarvis.core.workshop.RunReport
 import io.github.ahmetdurmus1218.jarvis.core.workshop.Stage
 import io.github.ahmetdurmus1218.jarvis.core.workshop.TestResult
 import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopAgent
+import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopBox
 import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopProject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -594,5 +595,21 @@ class WorkshopTest {
         fun found(app: String) = CodeSafety.check(WorkshopProject("p", "", "", CodeLanguage.WEB, listOf(CodeFile("index.html", "<body></body>"), CodeFile("app.js", app), CodeFile("tests.js", inTests))))
         assertTrue("yalnız testlerde" in found(app).single())
         assertEquals(emptyList(), found("$app\nwindow.app.init();"))
+    }
+
+    @Test
+    fun aMessageForSomethingNeverDoneIsFound() {
+        fun found(js: String) = CodeSafety.check(WorkshopProject("p", "", "", CodeLanguage.WEB, listOf(CodeFile("index.html", "<body></body>"), CodeFile("app.js", js), CodeFile("tests.js", "test('a', () => { expect(text('#m')).toBe('Şifre kopyalandı!'); });"))))
+        assertEquals(listOf("app.js: ${CodeSafety.FAKE_COPY}"), found("m.textContent = 'Şifre kopyalandı!';"))
+        assertEquals(listOf("app.js: ${CodeSafety.FAKE_DOWNLOAD}"), found("m.textContent = 'Liste indirildi';"))
+        for (js in listOf("navigator.clipboard.writeText(s).then(() => { m.textContent = 'Kopyalandı'; });", "document.execCommand('copy'); m.textContent = 'KOPYALANDI';", "a.download = 'liste.txt'; m.textContent = 'İndirildi';", "m.textContent = 'Kaydedildi';")) assertEquals(emptyList(), found(js), js)
+    }
+
+    @Test
+    fun aClickNobodyListensToIsTheProgramsFault() {
+        fun report(message: String) = RunReport(tests = listOf(TestResult("VKİ", false, message, incompatible = true)))
+        assertTrue(report("gelen null").repairTestsFirst("tests.js"))
+        assertFalse(report("gelen null — \"#hesapla\" öğesine tıklandı ama ${WorkshopBox.DEAD_CLICK}").repairTestsFirst("tests.js"))
+        assertTrue(WorkshopBox.DEAD_CLICK in WorkshopBox.page(WorkshopProject("p", "", "", CodeLanguage.WEB, listOf(CodeFile("index.html", "<body></body>"))), WorkshopBox.Mode.CHECK, "t"), "the page uses the same words")
     }
 }

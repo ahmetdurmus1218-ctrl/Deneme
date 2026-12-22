@@ -67,6 +67,7 @@ class MeasureWorkshopTest {
                 Measuring.note("=== STEPS $name\n" + p.steps.joinToString("\n") { it.text })
                 p.versions.forEach { v ->
                     Measuring.note("=== VERSION $name ${v.number}: ${v.report?.summary()}\n" + v.report?.problems().orEmpty().joinToString("\n") { "- $it" })
+                    Measuring.note("=== CODE $name ${v.number}\n" + v.files.filter { it.path.endsWith(".js") || it.path.endsWith(".html") }.joinToString("\n") { "--- ${it.path}\n${it.text}" })
                 }
                 Measuring.note("=== FILES $name\n" + FileBlocks.render(p.files) + "\n=== END FILES $name")
                 if (p.files.isNotEmpty()) {

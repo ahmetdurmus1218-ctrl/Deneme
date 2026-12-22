@@ -3056,6 +3056,8 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Atölye: kutunun kendi hatası.** `text()` bir yazı kutusunun içindekini "boş" okuyordu; doğru çalışan bir şifre üretici altı tur
   boşuna düzeltildi. Artık kutunun değerini okur. Kimsenin dinlemediği bir düğmeye tıklayan test bunu söyler. Hiç
   çağrılmayan `init()` programın sonuna eklenir; yalnız testler çağırıyorsa beyne söylenir.
+- **Atölye: yapılmayan işin mesajı.** Bir şifre üreticinin "Kopyala" düğmesi 7/7 testle yalnız "Şifre kopyalandı!" yazıyordu.
+  "kopyalandı" / "indirildi" deyip kodunda bunu yapmayan program geçmez.
 - **Atölye: tekrarlayan hata.** Aynı sorun geri gelirse beyne söylenir, sıcaklık 0,3'ten 0,8'e çıkar ve düzeltmeden önce
   düşünür (en çok 1536 parça; telefonun motorunda parça sınırı olmadığından 8 dakika). Bir iki testin kaldığı turlarda da düşünür.
   Düşünme sonuç vermezse düşünmeden bir kez daha sorulur.
