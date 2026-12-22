@@ -424,6 +424,6 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] 2. Cevaplar (Vikipedi'li sınav, v1.26.11 → yeni): 45 soruda 24 → 40, 25'te 14 → 24, 32'de 24 → 32, son yazılan 34'te 19 → 28.
 - [x] 3. Belgeler ve hafıza: soruyla ilgili belge kendiliğinden açılır, ilgisiz belge karıştırılmaz.
 - [x] 4. Hız ve dayanıklılık: uzun kullanım testi, vazgeçilen soru, ölen beyin, uzun metin, sohbet penceresi, Windows'ta kapanma.
-- [ ] Tam CI (Windows, emülatör) son kodla yeşil.
-- [ ] Değişiklik notu, kullanıcıya sayılar ve **yayın için onay**. Onaysız sürüm çıkmaz.
+- [x] Tam CI (Windows, emülatör) son kodla yeşil (cad07840).
+- [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
