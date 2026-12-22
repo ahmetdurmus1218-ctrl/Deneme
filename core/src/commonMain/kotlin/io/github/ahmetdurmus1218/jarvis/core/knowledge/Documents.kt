@@ -148,6 +148,9 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         val asked = Terms.readings(WikiQuery.clean(question)).filter { r -> r.none { it in ASKING } }
         if (asked.isEmpty() || isEmpty()) return false
         val own = isOwn(question)
+        val close = closeness(question) ?: 0.0
+        // "Ev sahibimin adı neydi?" shares no word with "Kiraya veren Nermin Aksoy"; its meaning is close (measured, D143).
+        if (close >= ABOUT_MEANING || own && asked.size >= 2 && close >= OWN_MEANING) return true
         return lock.withLock {
             val titles = state.docs.associate { it.id to Terms.roots(it.title).toSet() }
             val hits = index.search(WikiQuery.clean(question), 3)
@@ -176,7 +179,7 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         if (isEmpty()) return false
         val query = WikiQuery.clean(question)
         val asked = Terms.roots(query).filter { it !in ASKING }.distinct()
-        val meaning = meaningOf(query)
+        if ((closeness(question) ?: 0.0) >= NEAR_MEANING) return true
         return lock.withLock {
             val titles = state.docs.associate { it.id to Terms.roots(it.title).toSet() }
             index.search(query, 3).any { (chunk, _) ->
@@ -184,7 +187,7 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
                 val title = titles[chunk.docId].orEmpty()
                 val shared = asked.filter { it.length > 2 && (it in words || it in title) }
                 shared.any { it in title } || (shared.isNotEmpty() && shared.size.toDouble() / asked.size >= 0.4)
-            } || (meaning != null && vectors.model == TextEmbedder.installed?.model && meaningMatches(meaning).isNotEmpty())
+            }
         }
     }
 
@@ -331,6 +334,11 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         /** EmbeddingGemma 2 puts unrelated passages around 0.55, related ones from about 0.65 (probe, D124). */
         private const val MIN_MEANING = 0.6
         private const val MEANING_SPREAD = 0.1
+
+        /** Measured with 170 questions: the ones about the world stay under 0.69, the ones about the papers begin there and mostly pass 0.71 (D143). */
+        private const val NEAR_MEANING = 0.70
+        private const val ABOUT_MEANING = 0.715
+        private const val OWN_MEANING = 0.685
         const val MAX_DOCS = 200
         const val MAX_CHUNKS = 30_000
         private val json = Json { ignoreUnknownKeys = true }

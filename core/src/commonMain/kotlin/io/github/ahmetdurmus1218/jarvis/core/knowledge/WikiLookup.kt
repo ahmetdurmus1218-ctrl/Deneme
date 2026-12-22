@@ -153,13 +153,15 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
 
     /** Neighbouring words of the question that are neighbours in [text] too: "en büyük gezegen" says more than the three words apart. */
     private fun pairs(text: String): Set<String> = Turkish.normalize(text.replace('’', '\'').replace(Regex("'\\p{L}+"), " ")).split(Regex("[^a-z0-9]+"))
-        .filter { it.isNotEmpty() }.map { it.take(5) }.zipWithNext { a, b -> "$a $b" }.toSet()
+        .filter { it.isNotEmpty() }.map { it.take(5) }.zipWithNext { a, b -> if (HELPER.matches(a) || HELPER.matches(b)) null else "$a $b" }.filterNotNull().toSet()
 
     private fun rank(q: WikiQuestion, roots: List<Set<String>>, pages: List<Pair<WikiHit, String>>): List<WikiPassage> {
-        class Piece(val hit: WikiHit, val pageRank: Int, val text: String, val terms: List<String>, val title: Set<String>)
+        class Piece(val hit: WikiHit, val pageRank: Int, val text: String, val terms: List<String>, val title: Set<String>, val titleShare: Double)
         val pieces = pages.flatMapIndexed { i, (h, text) ->
             val title = Terms.roots(h.title).toSet()
-            split(text).map { Piece(h, i, it, Terms.roots(it), title) }
+            // "Ankara" is all about Ankara, "Başkent Üniversitesi Ankara Hastanesi" only a quarter.
+            val share = if (title.isEmpty()) 0.0 else title.count { t -> roots.any { t in it } }.toDouble() / title.size
+            split(text).map { Piece(h, i, it, Terms.roots(it), title, share) }
         }
         if (pieces.isEmpty()) return emptyList()
         val n = pieces.size.toDouble()
@@ -174,7 +176,7 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
                 val inTitle = r.any { it in p.title }
                 if (f == 0 && !inTitle) continue
                 covered++
-                val tf = f.toDouble().let { it / (it + WORD * (0.25 + 0.75 * p.terms.size / average)) }.let { if (inTitle) maxOf(it, IN_TITLE) else it }
+                val tf = f.toDouble().let { it / (it + WORD * (0.25 + 0.75 * p.terms.size / average)) }.let { if (inTitle) it + IN_TITLE * p.titleShare else it }
                 score += idf.getValue(r) * tf
             }
             if (roots.isNotEmpty()) score *= covered.toDouble() / roots.size
@@ -202,6 +204,9 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
         private const val WORD = 0.5
         private const val IN_TITLE = 0.6
         private const val LIST = 0.6
+
+        /** "ilan edildi" is said of anything. */
+        private val HELPER = Regex("(?:et|ed|ol|yap)\\w*|ne|zaman|kim|hangi|nasil|kac")
 
         private val sentenceEnd = Regex("(?<=[.!?])\\s+")
 

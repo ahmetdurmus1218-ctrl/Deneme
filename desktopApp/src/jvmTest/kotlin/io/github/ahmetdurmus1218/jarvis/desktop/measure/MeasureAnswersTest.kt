@@ -10,7 +10,7 @@ import io.github.ahmetdurmus1218.jarvis.core.knowledge.TextEmbedder
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.TextStore
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiAraTool
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit
-import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiQuery
+import io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimBackend
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.Wikipedia
 import io.github.ahmetdurmus1218.jarvis.core.memory.InMemoryMemoryStore
 import io.github.ahmetdurmus1218.jarvis.core.router.Route
@@ -106,7 +106,7 @@ class MeasureAnswersTest {
     }
 
     /**
-     * Keeps what the real encyclopedia gives for every look-up question (many searches, and the pages they lead to), so the
+     * Keeps what the real encyclopedia gives for every look-up question (the searches, and the pages they lead to), so the
      * search can be worked on where the 3.8 GB file is not at hand. Printed as gzip in base64.
      */
     @Test
@@ -118,26 +118,16 @@ class MeasureAnswersTest {
             val bodies = LinkedHashMap<String, JsonArray>()
             val pages = LinkedHashMap<String, JsonArray>()
             fun json(hits: List<WikiHit>) = JsonArray(hits.map { JsonArray(listOf(it.title, it.path, it.snippet).map(::JsonPrimitive)) })
-            val questions = (Exam.questions + Exam.fresh + Exam.lookups).filter { it.kind == Question.Kind.FACT || it.id in setOf("zorvanya", "kupa", "morgenya", "velmora", "kandiroz", "tren", "kosu", "sira") }
-            for (q in questions) {
-                val words = WikiQuery.clean(q.text).split(' ').filter { it.length > 1 }
-                val roots = words.map { TurkishWords.installed?.root(it) ?: it }
-                val names = Regex("(?:\\p{Lu}[\\p{L}\\d]*\\s?)+").findAll(q.text.replace(Regex("['’]\\p{L}+"), "")).map { it.value.trim() }.filter { it.length > 1 }.toList()
-                val pairs = words.indices.flatMap { i -> (i + 1 until words.size).map { words[i] + " " + words[it] } }
-                val asked = (listOf(q.text.trimEnd('?'), words.joinToString(" "), roots.joinToString(" ")) + names + words + roots + pairs +
-                    names.flatMap { n -> (words + roots).map { "$n $it" } } + words.indices.map { i -> words.filterIndexed { k, _ -> k != i }.joinToString(" ") }).filter { it.isNotBlank() }.distinct()
-                val paths = LinkedHashMap<String, Int>()
-                for ((n, a) in asked.withIndex()) {
-                    val t = lib.kiwix.titleSearch(a, 10).also { titles[a] = json(it) }
-                    val b = lib.kiwix.fullTextSearch(a, 20).also { bodies[a] = json(it) }
-                    t.take(4).forEachIndexed { i, h -> paths.merge(h.path, 40 - n - i * 3, ::maxOf) }
-                    b.take(8).forEachIndexed { i, h -> paths.merge(h.path, 40 - n - i * 3, ::maxOf) }
-                }
-                for ((p, _) in paths.entries.sortedByDescending { it.value }.take(18)) if (p !in pages) {
-                    val (html, title) = lib.kiwix.article(p) ?: continue
-                    pages[p] = JsonArray(listOf(JsonPrimitive(title), JsonPrimitive(HtmlText.toText(html).take(30_000))))
+            val real = lib.kiwix
+            val listening = object : ZimBackend {
+                override fun isReady() = real.isReady()
+                override suspend fun titleSearch(query: String, limit: Int) = real.titleSearch(query, limit).also { titles[query] = json(it) }
+                override suspend fun fullTextSearch(query: String, limit: Int) = real.fullTextSearch(query, limit).also { bodies[query] = json(it) }
+                override suspend fun article(path: String) = real.article(path)?.also { (html, title) ->
+                    pages[path] = JsonArray(listOf(JsonPrimitive(title), JsonPrimitive(HtmlText.toText(html).take(150_000))))
                 }
             }
+            for (q in Exam.questions + Exam.fresh + Exam.lookups) if (Router.route(q.text) is Route.Knowledge) Wikipedia(listening).lookUp(q.text)
             val all = JsonObject(mapOf("titles" to JsonObject(titles), "bodies" to JsonObject(bodies), "pages" to JsonObject(pages)))
             val zip = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(all.toString().encodeToByteArray()) } }.toByteArray()
             File(Measuring.env("RICK_WORK") ?: "build/measure").apply { mkdirs() }.resolve("record.txt").writeText(

@@ -23,7 +23,7 @@ jobs:
           run-id: 51146205534
           github-token: ${{ github.token }}
       - env:
-          RICK_MEASURE: retrieval
+          RICK_MEASURE: record
         run: |
           W="$RUNNER_TEMP/w"; mkdir -p "$W/k"
           python3 tools/fetch-models.py "$RUNNER_TEMP/files" wiki-tr embed-gemma2
@@ -31,4 +31,4 @@ jobs:
           tar xzf "$W/kiwix.tar.gz" -C "$W/k" && (cd "$W/k" && zip -qr ../kiwix.zip .)
           export RICK_FILES="$RUNNER_TEMP/files" RICK_WORK="$W/out" RICK_KIWIX_ZIP="$W/kiwix.zip"
           ./gradlew --no-daemon :desktopApp:jvmTest --tests '*MeasureAnswersTest' -x :desktopApp:jvmTestOrtFirst
-          cat "$W/out/results.txt"
+          cat "$W/out/record.txt"
