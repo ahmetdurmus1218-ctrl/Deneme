@@ -146,6 +146,12 @@ class WorkshopBoxSamples {
                 "tests.js" to "test('Seçim', () => { click('#a'); expect(window.app.choice).toBe('a'); });\n" +
                     "test('Kapalı düğme bir şey yapmaz', () => { click('#a'); expect(window.app.choice).toBe(null); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-one-element", web(
+                "index.html" to "<!doctype html><html><body><ul id=\"l\"><li>a</li><li>b</li></ul><script src=\"app.js\"></script></body></html>",
+                "app.js" to "window.app = {};",
+                "tests.js" to "test('Say', () => { expect(@('#l li')).toHaveLength(2); });\ntest('İlk', () => { expect(@('#l li').first().textContent).toBe('a'); });\n".replace("@", "\$") +
+                    "test('Doğrusu', () => { expect(@@('#l li')).toHaveLength(2); expect(@@('#l li')[0].textContent).toBe('a'); });".replace("@", "\$"),
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-where", web(
                 "index.html" to "<!doctype html><html><body><p>x</p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "window.app = {\n  on: true,\n  go() {\n    this.none();\n  }\n};",

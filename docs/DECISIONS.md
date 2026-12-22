@@ -3071,6 +3071,9 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
     (`tests.js:52: expect(...)`), düzeltme isteğinde o satırın çevresi de gösterilir;
   - beyin beş testlik dosyayı tek teste indiriyordu. `FileBlocks.keepTests` diğerlerini geri koyar; kalan bir test ancak yerine
     yenisi yazılırsa kalkar.
+- **Atölye: tek öğe liste değildir.** Düzeltmelerden sonraki ölçümde 12 programın 11'i bitti; alışveriş listesi 4/7'de kaldı. Beynin
+  testleri `expect($('#liste')).toHaveLength(1)` yazıyordu; `$()` tek öğe verdiği için uzunluğu yoktur ve "gelen undefined" altı tur
+  boyunca bir şey anlatmadı. Kutu artık doğrusunu söyler (`$$('#liste li')`) ve bunu programın değil testin hatası sayar.
 - **Atölye: yapılmayan işin mesajı.** Bir şifre üreticinin "Kopyala" düğmesi 7/7 testle yalnız "Şifre kopyalandı!" yazıyordu.
   "kopyalandı" / "indirildi" deyip kodunda bunu yapmayan program geçmez.
 - **Atölye: tekrarlayan hata.** Aynı sorun geri gelirse beyne söylenir, sıcaklık 0,3'ten 0,8'e çıkar ve düzeltmeden önce

@@ -104,6 +104,12 @@ const expectations = {
     ok(r.tests.length === 2 && !r.tests[0].passed && r.tests[0].message.includes('"#a" düğmesi o anda kapalı'), 'a click on a switched-off button is named ' + JSON.stringify(r.tests[0]));
     ok(r.tests[1].passed && !r.tests[1].message, 'and a test that expects nothing to happen passes ' + JSON.stringify(r.tests[1]));
   },
+  'web-one-element': m => {
+    const r = report(m);
+    ok(!r.tests[0].passed && r.tests[0].message.includes("expect($$('#liste li')).toHaveLength(2)"), 'counting one element is told how to count ' + JSON.stringify(r.tests[0]));
+    ok(!r.tests[1].passed && r.tests[1].message.includes("$$('#liste li')[0]"), 'and so is first() ' + JSON.stringify(r.tests[1]));
+    ok(r.tests[2].passed, 'the right way passes ' + JSON.stringify(r.tests[2]));
+  },
   'web-where': m => {
     const r = report(m);
     ok(r.tests[0].message.endsWith('(tests.js:4: expect(window.app.on).toBeFalsy();)'), 'a failed check names its line, also after await ' + JSON.stringify(r.tests[0]));
