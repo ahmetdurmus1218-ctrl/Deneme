@@ -413,5 +413,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [~] **v1.26.11 — 1.26.4'ten sonraki her şey + denetimde bulunan hatalar (kullanıcı 2026-12-22, D137–D142)**
   - [x] Atölye işleri ve takılan program, yazılı komutlar, Stüdyo komutları, telefon belleği, sayfa işlemi kapanması.
   - [x] Testler (core, ui; emülatör ve Windows'ta takılan program), D142, sürüm notu.
-  - [ ] CI yeşil, yayın, dosyaların doğrulanması.
+  - [x] CI yeşil: birim testleri, lint, APK, galeri (28/28 onaylı, değişiklik yok), Windows (takılan sayfa çökmesi bulundu ve
+    düzeltildi), Android emülatörü baştan sona.
+  - [ ] Yayın ve dosyaların doğrulanması.
   - Bekliyor (kullanıcının isteği): kendini geliştirme önerileri. Yapılmayacak: Play.
