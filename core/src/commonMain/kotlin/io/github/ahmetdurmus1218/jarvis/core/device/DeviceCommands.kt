@@ -106,6 +106,7 @@ object DeviceCommands {
             "telefon ac|telefon acar misin|telefonla|cevir)(?: (?:hemen|simdi|lutfen|bakalim))?$",
     )
     private val MESSAGE = Regex("^(?:(.{2,30}?)'?(?:e|a|ye|ya|ne|na)\\s+)?(?:mesaj|sms)\\s+(?:at|gonder|yaz|yolla)\\w*[: ,]+(.+)$")
+    private val MESSAGE_VERB = Regex("(?:mesaj|sms)\\s+(?:at|gonder|yaz|yolla)\\w*$")
     // Match on original text for message content: do not fold Turkish letters in the draft.
     private val CONTACT_MARKER = Regex("""^(.+?)\s+(?:kişisine|kisisine)\s+(.+)$""", RegexOption.IGNORE_CASE)
     private val SPOKEN_MESSAGE = Regex(
@@ -269,7 +270,10 @@ object DeviceCommands {
             if (who.isNotBlank() && body.isNotBlank()) return DeviceAction.Message(who, body)
         }
         MESSAGE.matchEntire(n)?.let { m ->
-            val text = original(raw, m.groupValues[2]).trim()
+            // "… mesaj at: …": what follows the colon is the message, word for word (its lines and its "lütfen" too).
+            val colon = raw.indexOf(':')
+            val dictated = colon > 0 && MESSAGE_VERB.containsMatchIn(Turkish.normalize(raw.take(colon)).trim())
+            val text = (if (dictated) raw.substring(colon + 1) else original(raw, m.groupValues[2])).trim()
             val who = m.groupValues[1].takeIf { it.isNotBlank() }?.let { original(raw, it).trim().trimEnd('\'', '’') }
             if (text.isNotEmpty()) return DeviceAction.Message(who, text)
         }

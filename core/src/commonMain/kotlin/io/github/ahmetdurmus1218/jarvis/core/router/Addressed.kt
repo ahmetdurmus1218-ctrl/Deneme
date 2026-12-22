@@ -11,13 +11,15 @@ import io.github.ahmetdurmus1218.jarvis.core.text.TurkishNumbers
 object Addressed {
     private val NAME = Regex("^${AssistantName.WAKE}$")
     private val GREETING = setOf("hey", "ey")
+    private val SPACES = Regex("[ \\t\\u00A0]+")
     private val ENDS = Regex("[,;:.!?…]+$")
 
     private fun bare(word: String) = Turkish.normalize(word.replace(ENDS, ""))
 
     /** Without "Rick," / "hey Rick" / "lütfen" at the start. */
     fun withoutCall(text: String): String {
-        val words = text.trim().split(Regex("\\s+")).toMutableList()
+        // Only spaces separate words here: the lines of a dictated or pasted text stay lines.
+        val words = text.trim().split(SPACES).toMutableList()
         if (words.size > 2 && bare(words[0]) in GREETING && NAME.matches(bare(words[1]))) { words.removeAt(0); words.removeAt(0) }
         else if (words.size > 1 && NAME.matches(bare(words[0]))) words.removeAt(0)
         if (words.size > 1 && bare(words[0]) == "lutfen") words.removeAt(0)

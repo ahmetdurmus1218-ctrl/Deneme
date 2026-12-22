@@ -120,4 +120,15 @@ class TypedCommandTest {
         assertEquals("Ayşe'ye", assertIs<Draft>(PhoneTask.parse("Gmail'den Ayşe'ye mail gönder!")).target)
         assertEquals(route("annemin numarası ne").toString().lowercase(), route("ANNEMİN NUMARASI NE").toString().replace("ANNEM", "annem").replace("İN", "in").lowercase())
     }
+
+    @Test
+    fun theLinesOfATextStayLines() {
+        val two = "birinci satır\nikinci satır lütfen"
+        assertEquals(two, Addressed.withoutCall("Rick, $two"))
+        assertEquals("birinci satır\nikinci satır", Addressed.command(two))
+        for (t in listOf("Ahmet'e mesaj at: $two", "WhatsApp'tan Ahmet'e mesaj gönder: $two", "mail yaz: $two", "Almancaya çevir: $two", "çevir: $two", "not al: $two")) {
+            val said = listOf(route(t), PhoneTask.parse(t), Translate.parse(t)).joinToString()
+            assertTrue("satır ikinci" !in said, "the line break is lost: $said")
+        }
+    }
 }
