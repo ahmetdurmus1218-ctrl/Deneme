@@ -3067,5 +3067,13 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   düşünür (en çok 1536 parça; telefonun motorunda parça sınırı olmadığından 8 dakika). Bir iki testin kaldığı turlarda da düşünür.
   Düşünme sonuç vermezse düşünmeden bir kez daha sorulur.
 - Testler: `LookItUpTest`, `WorkshopTest`, kutu örnekleri (`tools/workshop-box-check.cjs`).
+- **Eksik parantez (`SceneStreamParser.salvage`).** Beynin JSON'da bir parantezi unuttuğu cevap baştan yazdırılmaz; yazılan cümleler,
+  `detay` ve `kaynaklar` doğrudan okunur. Yeniden yazdırma yalnızca okunacak cümle yoksa yapılır.
+- **Kaynaksız cevap.** Kaynak bulunamayınca başarısız araç çıktıları konuşmadan çıkarılır; beyin genel bilgisiyle cevaplar, ekranda
+  "kaynaksız" etiketi durur.
+- **Hesap ve mantık soruları (`ComplexityScorer.isSum`).** Düşünme modu doğru sonuç verdi ama bir soru işlemcide 1-2,5 dakika sürdü.
+  Bunun yerine cevabın ilk alanı `dusun` olur: çözüm orada yazılır, ekranda gösterilmez, ardından sonuç söylenir.
+- **Hiç görülmemiş sorular.** Sınav soruları kodu şekillendirdiği için `Exam.fresh` (25) ve `Exam.sums` (10) eklendi. `Exam.fresh`
+  sonuçlarına bakıldıktan sonra kod yine değişti; bu set de artık "görülmemiş" sayılmaz.
 - Riskler: ölçümler bu makinede işlemciyle ve kilitli beyinle aynı aileden bir dosyayla (Gemma 4 E4B QAT) yapıldı, telefonda ya da
   kullanıcının bilgisayarında değil. Az sayıda programla ölçüldüğü için tek programlık farklar şans olabilir.
