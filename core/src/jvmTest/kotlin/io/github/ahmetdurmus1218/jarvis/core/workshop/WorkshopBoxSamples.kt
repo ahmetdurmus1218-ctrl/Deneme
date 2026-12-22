@@ -117,6 +117,12 @@ class WorkshopBoxSamples {
                 "index.html" to "<!doctype html><html><body><span id=\"score\">50</span><input id=\"ad\" value=\"Ali\"></body></html>",
                 "tests.js" to "test('Değerler', () => { expect(val('#score')).toBe('50'); expect(val('#ad')).toBe('Ali'); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-value-matchers", web(
+                "index.html" to "<!doctype html><html><body><script src=\"app.js\"></script></body></html>",
+                "app.js" to "window.app = { bullets: [1], name: 'Ali', score: 5, data: { a: 1 } }; for (const k in window.app.data) window.app.keys = k;",
+                "tests.js" to "test('Değerde eşleştirici', () => { window.app.bullets.toHaveLength(1); window.app.score.toBe(5); window.app.name.toContain('l'); expect(window.app.keys).toBe('a'); expect(JSON.stringify(window.app.data)).toBe('{\"a\":1}'); });\n" +
+                    "test('Değerde yanlış', () => { window.app.bullets.toHaveLength(2); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-missing-method", web(
                 "index.html" to "<!doctype html><html><body><p id=\"s\">0</p><script src=\"app.js\"></script></body></html>",
                 "app.js" to "window.app = { score: 0, draw() {} };\nfunction step() {}",

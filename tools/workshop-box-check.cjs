@@ -83,6 +83,11 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'val() reads an element with no value as its text ' + JSON.stringify(r.tests));
   },
+  'web-value-matchers': m => {
+    const r = report(m);
+    ok(r.tests.length === 2 && r.tests[0].passed, 'a matcher on the value itself works, and for...in and JSON are untouched ' + JSON.stringify(r.tests));
+    ok(!r.tests[1].passed && r.tests[1].message.includes('uzunluk 2'), 'a matcher on the value still checks ' + JSON.stringify(r.tests[1]));
+  },
   'web-missing-method': m => {
     const r = report(m);
     ok(r.tests.length === 2 && !r.tests[0].passed && r.tests[0].message.includes('render() tanımlamıyor') && r.tests[0].message.includes('draw'), 'a missing method names what the program has ' + JSON.stringify(r.tests));

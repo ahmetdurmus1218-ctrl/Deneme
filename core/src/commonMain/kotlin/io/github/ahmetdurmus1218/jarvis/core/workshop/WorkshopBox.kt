@@ -466,6 +466,12 @@ def("it",register);
 def("describe",function(n,f){ try{ if(typeof f!=="function") incompatible("describe(ad, fonksiyon) bir fonksiyon ister."); f(); }catch(e){ addTestIssue("describe("+n+"): "+msg(e)); } });
 def("expect",function(a){ if(pend&&a===pend.has) pend=null; return check(a,false); });
 def("assert",function(c,m){ checksDone++; if(!c) fail(m||"assert tutmadı"); });
+// A matcher called on the value itself, without expect(): window.app.bullets.toHaveLength(1) (12B, a space game; the
+// "expect() eksik" hint did not help it in the fix rounds). In a check every value answers the matchers as expect() would.
+if(MODE==="check"){ try{ Object.keys(check(0,true)).forEach(function(k){
+  if(k==="not"||k in Object.prototype) return;
+  Object.defineProperty(Object.prototype,k,{configurable:true,writable:true,enumerable:false,value:function(){ var c=check(this,false); return c[k].apply(c,arguments); }});
+}); }catch(e){} }
 // A model often writes $(document.body).querySelectorAll(...): an element passes through instead of throwing.
 def("$",function(s){ return find(s); });
 // $('#panel').toHaveClass('open') without expect(): Gemma 4 12B wrote it in three suites and lost every repair round to
