@@ -3101,6 +3101,8 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   `PageClosing` artık iş parçacığını Windows'un kendi yoluyla (`WM_QUIT`) bitirir, bitmesini bekler, sonra kütüphaneye boşalttırır.
   Zamanında bitmezse sayfa boşaltılmaz (biraz bellek kalır, Rick kapanmaz). Deneme kutusu, program penceresi ve Stüdyo aynı
   yoldan kapanır (`PageHolder`). Bir sonsuz döngü sayfasında D142'deki 4 saniyelik bekleme bunun yerine geçtiği için kaldırıldı.
+  Sonuç: tüm Windows testleri üst üste 48 kez (yarısı hata ayıklayıcıyla) çalıştı, hiçbiri çökmedi. `manyPagesOpenAndCloseSafely`
+  12 sayfayı art arda açıp kapatır ve her iş parçacığının zamanında bittiğini denetler.
 - **Okuyan beyin ölü sayılmaz.** Vikipedi'li sınavda (yalnız işlemcili GitHub makinesi) cevapların yaklaşık yarısı "Model 40
   saniyedir cevap vermiyor" oldu: beyin iki Vikipedi sayfasını okuyordu. llama-server'dan `return_progress` istenir; her okunan
   bölüm `AnswerClock` için bir yaşam işaretidir (boş parça). Okuma en çok 4 dakika sürebilir; hiç ses vermeyen beyin yine 40
