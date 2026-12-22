@@ -9,17 +9,21 @@ import io.github.ahmetdurmus1218.jarvis.core.knowledge.DocumentIndex
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.TextEmbedder
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.TextStore
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiAraTool
+import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiHit
+import io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiQuery
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.Wikipedia
 import io.github.ahmetdurmus1218.jarvis.core.memory.InMemoryMemoryStore
 import io.github.ahmetdurmus1218.jarvis.core.router.Route
 import io.github.ahmetdurmus1218.jarvis.core.router.Router
 import io.github.ahmetdurmus1218.jarvis.core.scene.VerifiedScene
+import io.github.ahmetdurmus1218.jarvis.core.text.HtmlText
 import io.github.ahmetdurmus1218.jarvis.core.text.TurkishWords
 import io.github.ahmetdurmus1218.jarvis.core.text.ZemberekWords
 import io.github.ahmetdurmus1218.jarvis.desktop.GemmaEmbedder
 import io.github.ahmetdurmus1218.jarvis.desktop.knowledge.KiwixServe
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -90,6 +94,50 @@ class MeasureAnswersTest {
                 put("kind", "strays"); put("asked", Exam.questions.count { it.kind != Question.Kind.DOCUMENT })
                 put("intoDocuments", strays.size); put("names", strays.joinToString(",") { it.id })
             })
+        } finally {
+            lib.kiwix.close()
+        }
+    }
+
+    /**
+     * Keeps what the real encyclopedia gives for every look-up question (many searches, and the pages they lead to), so the
+     * search can be worked on where the 3.8 GB file is not at hand. Printed as gzip in base64.
+     */
+    @Test
+    fun record() = runBlocking {
+        assumeTrue(Measuring.wants("record"))
+        val lib = library()
+        try {
+            val titles = LinkedHashMap<String, JsonArray>()
+            val bodies = LinkedHashMap<String, JsonArray>()
+            val pages = LinkedHashMap<String, JsonArray>()
+            fun json(hits: List<WikiHit>) = JsonArray(hits.map { JsonArray(listOf(it.title, it.path, it.snippet).map(::JsonPrimitive)) })
+            val questions = (Exam.questions + Exam.fresh + Exam.lookups).filter { it.kind == Question.Kind.FACT || it.id in setOf("zorvanya", "kupa", "morgenya", "velmora", "kandiroz", "tren", "kosu", "sira") }
+            for (q in questions) {
+                val words = WikiQuery.clean(q.text).split(' ').filter { it.length > 1 }
+                val roots = words.map { TurkishWords.installed?.root(it) ?: it }
+                val names = Regex("(?:\\p{Lu}[\\p{L}\\d]*\\s?)+").findAll(q.text.replace(Regex("['’]\\p{L}+"), "")).map { it.value.trim() }.filter { it.length > 1 }.toList()
+                val pairs = words.indices.flatMap { i -> (i + 1 until words.size).map { words[i] + " " + words[it] } }
+                val asked = (listOf(q.text.trimEnd('?'), words.joinToString(" "), roots.joinToString(" ")) + names + words + roots + pairs +
+                    names.flatMap { n -> (words + roots).map { "$n $it" } } + words.indices.map { i -> words.filterIndexed { k, _ -> k != i }.joinToString(" ") }).filter { it.isNotBlank() }.distinct()
+                val paths = LinkedHashMap<String, Int>()
+                for ((n, a) in asked.withIndex()) {
+                    val t = lib.kiwix.titleSearch(a, 10).also { titles[a] = json(it) }
+                    val b = lib.kiwix.fullTextSearch(a, 20).also { bodies[a] = json(it) }
+                    t.take(4).forEachIndexed { i, h -> paths.merge(h.path, 40 - n - i * 3, ::maxOf) }
+                    b.take(8).forEachIndexed { i, h -> paths.merge(h.path, 40 - n - i * 3, ::maxOf) }
+                }
+                for ((p, _) in paths.entries.sortedByDescending { it.value }.take(18)) if (p !in pages) {
+                    val (html, title) = lib.kiwix.article(p) ?: continue
+                    pages[p] = JsonArray(listOf(JsonPrimitive(title), JsonPrimitive(HtmlText.toText(html).take(30_000))))
+                }
+            }
+            val all = JsonObject(mapOf("titles" to JsonObject(titles), "bodies" to JsonObject(bodies), "pages" to JsonObject(pages)))
+            val zip = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(all.toString().encodeToByteArray()) } }.toByteArray()
+            File(Measuring.env("RICK_WORK") ?: "build/measure").apply { mkdirs() }.resolve("record.txt").writeText(
+                "RECORD pages ${pages.size} searches ${bodies.size} bytes ${zip.size}\n" +
+                    java.util.Base64.getEncoder().encodeToString(zip).chunked(8000).withIndex().joinToString("") { (i, s) -> "RECORD $i $s\n" },
+            )
         } finally {
             lib.kiwix.close()
         }

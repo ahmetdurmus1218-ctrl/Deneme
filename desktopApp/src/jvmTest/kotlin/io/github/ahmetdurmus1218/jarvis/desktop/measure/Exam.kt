@@ -126,6 +126,42 @@ object Exam {
         reason("gun", "Bugün çarşamba olsa 10 gün sonra hangi gün olurdu?", "cumartesi"),
     )
 
+    /** Look-up questions written before the encyclopedia search was changed (D143) and not looked at while changing it. */
+    val lookups = listOf(
+        fact("agri", "Türkiye'nin en yüksek dağı hangisi?", "agri"),
+        fact("cin", "Çin'in başkenti neresi?", "pekin|beijing"),
+        fact("telefon", "Telefonu kim icat etti?", "graham bell|meucci"),
+        fact("lozan", "Lozan Antlaşması hangi yıl imzalandı?", "1923"),
+        fact("nutuk", "Nutuk'u kim yazdı?", "ataturk|mustafa kemal"),
+        fact("penisilin", "Penisilini kim buldu?", "fleming"),
+        fact("cekirdek", "Suyun kimyasal formülü nedir?", "h2o|h₂o"),
+        fact("merkur", "Güneş'e en yakın gezegen hangisi?", "merkur"),
+        fact("canakkale", "Çanakkale Savaşı hangi yıllarda oldu?", "1915"),
+        fact("yasar", "İnce Memed'in yazarı kim?", "yasar kemal"),
+        fact("mona", "Mona Lisa'yı kim çizdi?", "leonardo|da vinci"),
+        fact("kemik", "Yetişkin bir insanda kaç kemik vardır?", "\\b206\\b|iki yuz alti"),
+        fact("nil", "Nil Nehri hangi denize dökülür?", "akdeniz"),
+        fact("titanik", "Titanik ne zaman battı?", "1912"),
+        fact("euro", "Türkiye Avrupa Futbol Şampiyonası'nda en iyi hangi yılda oynadı?", "2008"),
+        fact("sumela", "Sümela Manastırı hangi ilde?", "trabzon"),
+        fact("gobekli", "Göbeklitepe nerede?", "sanliurfa|urfa"),
+        fact("einstein", "Einstein nerede doğdu?", "ulm|almanya"),
+        fact("mimar", "Süleymaniye Camii'nin mimarı kimdir?", "sinan"),
+        fact("wwii", "İkinci Dünya Savaşı ne zaman bitti?", "1945"),
+        fact("pamukkale", "Pamukkale travertenleri hangi ilimizde?", "denizli"),
+        fact("vitamin", "C vitamini eksikliğinde hangi hastalık olur?", "iskorbut|skorbut"),
+        fact("brezilya", "Brezilya'da hangi dil konuşulur?", "portekizce"),
+        fact("osmanli", "Osmanlı Devleti'ni kim kurdu?", "osman (?:bey|gazi)|i\\. osman|1\\. osman|osman'"),
+        fact("dna", "DNA'nın yapısını kimler keşfetti?", "watson|crick"),
+        fact("tbmm", "Türkiye Büyük Millet Meclisi ne zaman açıldı?", "23 nisan 1920|1920"),
+        fact("safranbolu", "Safranbolu hangi ile bağlı?", "karabuk"),
+        fact("ses", "Ses havada saniyede kaç metre yol alır?", "34[0-9]|33[0-9]"),
+        fact("kopru", "15 Temmuz Şehitler Köprüsü ne zaman açıldı?", "1973"),
+        fact("bal", "Bal arılarında kovanda kaç kraliçe olur?", "\\bbir\\b|\\b1\\b|tek"),
+        unknown("velmora", "Velmora Savaşı hangi yılda oldu?"),
+        unknown("kandiroz", "Kandiroz romanını kim yazdı?"),
+    )
+
         val documents = listOf(
         "Kira sözleşmesi" to """
             KONUT KİRA SÖZLEŞMESİ
