@@ -17,6 +17,9 @@ import io.github.ahmetdurmus1218.jarvis.core.router.Budget
 import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand
 import io.github.ahmetdurmus1218.jarvis.core.router.Route
 import io.github.ahmetdurmus1218.jarvis.core.router.Router
+import io.github.ahmetdurmus1218.jarvis.core.router.Questions
+import io.github.ahmetdurmus1218.jarvis.core.router.SmallTalk
+import io.github.ahmetdurmus1218.jarvis.core.router.WorldQuestion
 import io.github.ahmetdurmus1218.jarvis.core.safety.InjectionScanner
 import io.github.ahmetdurmus1218.jarvis.core.scene.Gorsel
 import io.github.ahmetdurmus1218.jarvis.core.scene.GorselTip
@@ -301,9 +304,16 @@ class Assistant(
         val moodLine = heard?.let { io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi.moodLine(it.mood) }
         val routed: Budget
         val knowledge: Boolean
+        // The user's own documents answer it: they are read at once, instead of waiting for the brain to think of it (D143).
+        val inDocuments = !SmallTalk.matches(userText) && Questions.asks(userText) &&
+            (tools["belge_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeAraTool)?.isAbout(userText) == true
         when (route) {
-            is Route.Knowledge -> { routed = route.budget; knowledge = true }
-            is Route.Chat -> { routed = route.budget; knowledge = false }
+            is Route.Knowledge -> {
+                routed = route.budget
+                // "Peki kaç yaşında öldü?" leans on the talk before it: a search for those words alone would mislead.
+                knowledge = inDocuments || !route.byShape || history.none { it.role == Role.USER } || WorldQuestion.standsAlone(userText)
+            }
+            is Route.Chat -> { knowledge = inDocuments; routed = if (inDocuments) ComplexityScorer.forKnowledge(route.budget) else route.budget }
             is Route.Quick -> error("unreachable")
         }
         val thinkAt = level ?: thinkLevel()
@@ -338,7 +348,8 @@ class Assistant(
 
         // Knowledge questions: search local sources first (section 5.1.3).
         if (knowledge) {
-            val calls = listOf("wiki_ara", "belge_ara").mapNotNull { name -> tools[name]?.let { name to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(userText))) } }
+            // A question about the user's papers does not need an encyclopedia's article on "kira" to read through.
+            val calls = (if (inDocuments) listOf("belge_ara") else listOf("wiki_ara", "belge_ara")).mapNotNull { name -> tools[name]?.let { name to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(userText))) } }
             val results = runTools(calls, turn)
             results.forEach { emit(it) }
             val nothing = results.none { it is AssistantEvent.ToolCall && it.ok } && lessons.none { !it.liked } && notes.isEmpty()

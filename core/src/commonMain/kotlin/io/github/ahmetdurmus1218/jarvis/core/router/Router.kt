@@ -83,7 +83,11 @@ object ComplexityScorer {
 sealed interface Route {
     data class Quick(val command: QuickCommand) : Route
     /** Factual question: search local sources first and answer only from them. */
-    data class Knowledge(val budget: Budget) : Route
+    data class Knowledge(
+        val budget: Budget,
+        /** Known only by its shape (D143, [WorldQuestion]): in the middle of a talk it may lean on what was said before. */
+        val byShape: Boolean = false,
+    ) : Route
     data class Chat(val budget: Budget) : Route
 }
 
@@ -118,6 +122,64 @@ object Router {
         // even when it is about the user's own medicine (D101).
         if (io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(text)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         if (KNOWLEDGE.containsMatchIn(n) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
+        if (WorldQuestion.matches(text) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget), byShape = true)
         return Route.Chat(budget)
     }
+}
+
+/**
+ * A question about the world by its shape (D143). The word list of [Router] knew "kimdir" and "nedir" but not
+ * "Malazgirt Savaşı hangi yılda yapıldı?" or "Everest ne kadar yüksek?": half of the exam's fact questions were
+ * answered from the brain's memory although the library had the answer. Questions about the speaker, about what to
+ * do, sums and requests to write something are not of this kind.
+ */
+object WorldQuestion {
+    private val ASK = Regex(
+        "\\b(kim|kimdir|kime|kimin|nedir|ne|nerede|neresi|neresidir|nereden|nereye|kac|kactir|kacinci|hangi|hangisi|hangisidir|nasil|neden|niye|nicin)\\b",
+    )
+    /** Nouns that only look like "-im", "-sek" or "-tin" words of the speaker. */
+    private const val NOUN = "(?!(?:mevsim|iklim|resim|cisim|isim|bilim|egitim|uretim|tuketim|yatirim|devrim|evrim|verim|bolum|olum|dogum|akim|" +
+        "takim|kurum|yorum|durum|toplum|uzum|olcum|cozum|tarim|iletim|denetim|yonetim|ogretim|dagitim|basim|kasim|" +
+        "gerilim|iletisim|gelisim|degisim|secim|yarim|yuksek|kadin|altin|aydin|yakin|butun|dalgin|yardim|sinif|kaldirim|" +
+        "esek|orumcek|eserim|kursun|uzum)\\w*\\b)"
+
+    /** "ne pişireyim", "nasıl yapabilirim", "ne dersin", "çayımı": the speaker, Rick or their things are meant. */
+    private val YOU_AND_ME = Regex(
+        "\\b$NOUN\\w+(?:[iu]yorum|[iu]yoruz|yorsun|yorsunuz|[ae]yim|[ae]lim|s[ae]m|s[ae]k|l[iu]yim|l[iu]yiz|m[ae]liyim|[iuae]rim|[ae]rsin|[iu]rsin|[ae]rsiniz|[iu]rsiniz|[iu]rsun|[iu]rsunuz|c[ae]gim|c[ae]giz|c[ae]ksin|[dt][iu]n|[dt][iu]niz|[dt][iu]m|[dt][iu]k|[a-z]{2}s[iu]n(?:iz)?)\\b" +
+        "|\\b(?:misin|musun|misiniz|musunuz|miyim|muyum|miyiz|muyuz)\\b" +
+        "|\\b$NOUN\\w{2,}(?:[iu]m|[iu]m[iu]z)(?:i|u|in|un|a|e|da|de|dan|den|la|le)?\\b" +
+        "|\\b(?:arabam|kiram|kartim|sozlesmem|annem|babam)\\w*\\b",
+    )
+    /** Advice, taste, writing and translating: the brain's own work. */
+    private val OWN_WORK = Regex(
+        "\\b(?:sence|tavsiye\\w*|oner\\w*|fikir|fikri|saka|fikra|siir\\w*|hikaye|masal|yaz|cevir\\w*|ingilizcesi|almancasi|turkcesi|rica|lutfen|bugun|yarin|dun|simdi|hava)\\b",
+    )
+
+    fun matches(text: String): Boolean {
+        val n = Turkish.normalize(text)
+        if (!ASK.containsMatchIn(n) || YOU_AND_ME.containsMatchIn(n) || OWN_WORK.containsMatchIn(n)) return false
+        // "12 elması var, 5 daha aldı, kaç oldu": a sum, not a fact.
+        if (Regex("\\d+").findAll(n).count() >= 2 || (n.contains("yuzde") && n.contains("kac"))) return false
+        if (n.length > MAX_LENGTH || ComplexityScorer.budget(text).complexity == Complexity.HARD) return false
+        return subject(text).isNotEmpty()
+    }
+
+    /** The words that say what the question is about; empty for "Peki kaç yaşında öldü?" ([Terms] roots). */
+    fun subject(text: String): List<String> = io.github.ahmetdurmus1218.jarvis.core.knowledge.Terms
+        .of(io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiQuery.clean(text)).filter { it !in GENERAL }
+
+    /** Stands on its own: it names its subject and does not point back ("o", "onun", "orada", "peki"). */
+    fun standsAlone(text: String): Boolean = subject(text).isNotEmpty() && !BACK.containsMatchIn(Turkish.normalize(text))
+
+    private val BACK = Regex("^(?:peki|ya|ve)\\b|\\b(?:o|onu|onun|ona|ondan|onlar|onlari|onlarin|bu|bunu|bunun|buna|bundan|bunlar|orada|orasi|oranin|burada|burasi|sonuncusu|digeri|digerleri)\\b")
+
+    /** Five-letter roots that ask but name nothing. */
+    private val GENERAL = setOf(
+        "kim", "kime", "kimin", "zaman", "nerde", "nered", "neres", "nereye", "yil", "yilda", "yilin", "tarih", "yas", "yasin", "yasta",
+        "oldu", "olur", "olmus", "olmak", "dogdu", "yapil", "yapti", "yapar", "kurul", "kuruc", "bitti", "biter", "basla", "peki", "neden", "niye",
+        "nicin", "kisi", "tane", "saat", "gun", "ay", "sey", "var", "yok", "onun", "onu", "ona", "orada", "bunun", "bunu", "buna",
+        "demek", "yarar", "buyuk", "uzun", "yukse", "geldi", "gitti",
+    )
+
+    private const val MAX_LENGTH = 200
 }

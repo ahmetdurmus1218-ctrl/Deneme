@@ -137,6 +137,32 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         }
     }
 
+    /**
+     * Whether the user's documents are what [question] is about (D143): Rick then reads them without being told to.
+     * Its rare words must be in one piece or in the title; a question about the user's own things ("kiram",
+     * "kaskomda") needs fewer of them, since no other source could know the answer.
+     */
+    suspend fun isAbout(question: String): Boolean {
+        val asked = Terms.roots(WikiQuery.clean(question)).filter { it !in ASKING }.distinct()
+        if (asked.isEmpty() || isEmpty()) return false
+        val own = OWN.containsMatchIn(Turkish.normalize(question))
+        return lock.withLock {
+            val titles = state.docs.associate { it.id to Terms.roots(it.title).toSet() }
+            val hits = index.search(WikiQuery.clean(question), 3)
+            hits.any { (chunk, _) ->
+                val words = Terms.roots(chunk.text).toSet()
+                val title = titles[chunk.docId].orEmpty()
+                val inTitle = asked.count { it in title }
+                val covered = asked.count { it in words || it in title }.toDouble() / asked.size
+                when {
+                    inTitle > 0 && covered >= (if (own) 0.3 else 0.6) -> true
+                    own -> covered >= 0.4
+                    else -> covered >= 0.75 && asked.size >= 2
+                }
+            }
+        }
+    }
+
     /** Pieces close in meaning to [asked]: near the best one and above [MIN_MEANING], best first. */
     private fun meaningMatches(asked: FloatArray): List<Pair<DocChunk, Double>> {
         val scored = state.chunks.mapNotNull { c -> vectorOf(key(c))?.let { c to MeaningVectors.cosine(asked, it) } }
@@ -249,6 +275,12 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
     }
 
     companion object {
+        /** The user's own things: "sözleşmem", "kiramı", "poliçemde", "evimin". */
+        private val OWN = Regex("\\b(?:benim|bizim|belge\\w*|dosya\\w*)\\b|\\b\\w{2,}(?:[iua]m|em|imiz|umuz|miz|muz)(?:i|u|in|un|a|e|da|de|dan|den|la|le)?\\b")
+
+        /** Words that only ask; they say nothing about which document. */
+        private val ASKING = setOf("zaman", "ne", "kim", "kac", "ol", "olmak", "et", "etmek", "yap", "yapmak", "var", "yok", "demek", "de", "ad", "adi", "gun", "ay", "yil", "saat", "iste", "istemek")
+
         const val FILE = "documents.json"
         const val VECTORS = "documents.vectors.json"
         private const val CANDIDATES = 30
@@ -395,6 +427,9 @@ class BelgeAraTool(private val index: DocumentIndex?) : Tool {
     override val description = "Kullanıcının içe aktardığı belgelerde (PDF, Word, Excel, PowerPoint, TXT) arama yapar ve ilgili parçaları verir."
     override val parameters = "{\"sorgu\": \"metin\"}"
     override val trust = Trust.UNTRUSTED
+
+    /** See [DocumentIndex.isAbout]. */
+    suspend fun isAbout(question: String): Boolean = index?.isAbout(question) == true
 
     override suspend fun run(input: JsonObject): ToolOutput {
         val q = input.str("sorgu")?.trim().orEmpty()
