@@ -89,6 +89,8 @@ ${tools.describe()}
             // A question about the world deserves a real answer, not one sentence (the user found answers too thin).
             knowledge -> appendLine("Bu bir bilgi sorusu: araç çıktılarına dayanarak doyurucu anlat. 2-4 sahne kur; önemli ayrıntıları, tarihleri ve nedenleri \"detay\"a yaz.")
             budget.make -> appendLine(MAKE_RULE)
+            budget.advice -> appendLine("Kullanıcı öneri istiyor: ilk cümlede 2-3 somut öneriyi adıyla söyle (\"Menemen, mercimek çorbası ya da fırın patates yapabilirsin.\"). " +
+                "Ne istediğini SORMA, bildiklerinle seç; nedenini ve nasıl yapılacağını \"detay\"a kısaca yaz.")
             budget.complexity == io.github.ahmetdurmus1218.jarvis.core.router.Complexity.EASY ->
                 appendLine("Bu bir sohbet: tek sahne, 1-3 doğal cümle; \"detay\" ve \"kaynaklar\" yazma.")
             else -> appendLine("Cevabı hemen ver; önce soru sorma, eksik ayrıntıda makul olanı varsay. Net ve yeterince ayrıntılı cevap ver: gerekirse 2-3 sahne, uzun açıklama \"detay\"a.")

@@ -106,6 +106,9 @@ class Assistant(
 ) {
     companion object {
         const val MAX_TOOL_ROUNDS = 5
+        /** Of each earlier answer's written part, this much goes back to the brain. */
+        private const val DETAIL_IN_HISTORY = 600
+
         const val BRAIN_STOPPED = "Beynim cevabın ortasında kapandı ve yeniden başlıyor. Kalanı için soruyu bir kez daha sor."
 
         private val LOOK_UP = listOf("wiki_ara", "belge_ara")
@@ -184,6 +187,24 @@ class Assistant(
 
     /** [text] of an earlier turn as the brain reads it again: a long paste only by its start. */
     fun inHistory(text: String): String = LongPaste.inHistory(text, engine.contextTokens())
+
+    /**
+     * The earlier [turns] as the brain reads them with the next question: what was asked, what was said and the start of the
+     * written part. Without that part "birincisini biraz aç" had nothing to open (D143: the plan stood in "detay").
+     */
+    fun historyOf(turns: List<PastTurn>): List<ChatMessage> {
+        val read = turns.map { t -> t.copy(asked = inHistory(t.asked), detail = t.detail?.let { if (it.length <= DETAIL_IN_HISTORY) it else it.take(DETAIL_IN_HISTORY) + " […]" }) }
+        val from = io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.windowStart(read.map { t -> t.asked.length + t.said.sumOf { it.length } + (t.detail?.length ?: 0) })
+        return read.drop(from).flatMap { t ->
+            listOf(
+                ChatMessage(Role.USER, t.asked),
+                ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(t.said.map { Sahne(it) }, t.detail))),
+            )
+        }
+    }
+
+    /** One finished exchange: the question, the spoken sentences and the written part. */
+    data class PastTurn(val asked: String, val said: List<String>, val detail: String?)
 
     /** What the model does before it can answer ("Beyin belleğe yükleniyor…"); null when it is ready. */
     fun preparing(): String? = engine.preparing()

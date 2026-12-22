@@ -138,6 +138,10 @@ class RouterTest {
             assertTrue(!ComplexityScorer.budget(q).make, q)
         }
         assertEquals(Complexity.MEDIUM, ComplexityScorer.budget("Çocuklara matematiği nasıl sevdirebilirim?").complexity)
+        for (q in listOf("Akşama ne pişirsem?", "Koşuya yeni başladım, ne önerirsin?", "Hafta sonu ne yapsam?")) {
+            assertTrue(assertIs<Route.Chat>(Router.route(q), q).budget.advice, q)
+        }
+        for (q in listOf("Ne kadar güzel!", "Ne zaman geldin?", "Bu akşam ne yaptın?")) assertTrue(!ComplexityScorer.budget(q).advice, q)
         // An app is still opened by its name.
         for (q in listOf("Spotify'ı aç", "takvim uygulamasını aç")) assertIs<Route.Quick>(Router.route(q), q)
     }

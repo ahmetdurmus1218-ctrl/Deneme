@@ -17,6 +17,8 @@ data class Budget(
     val sum: Boolean = false,
     /** "Fıkra anlat", "bir teşekkür mesajı yaz", "daha kısa olsun" (D143): the thing itself is wanted now, not talk about it. */
     val make: Boolean = false,
+    /** "Ne pişirsem?", "ne önerirsin?" (D143): suggestions first, no question back. */
+    val advice: Boolean = false,
 )
 
 /**
@@ -97,7 +99,8 @@ object ComplexityScorer {
     }
 
     /** "Ne önerirsin?", "nasıl sevdirebilirim?", "neden iyidir?": wants advice or a reason, more than one line of chat. */
-    private val ADVICE = Regex("\\b(?:ne (?:onerirsin|tavsiye edersin|yapsam|yapayim|yapmaliyim|yapabilirim|pisirsem|giysem|izlesem|okusam)|nasil \\w*(?:irim|arim|erim|urum|sem|sam|meliyim|maliyim)|neden|niye|nicin)\\b")
+    private val ADVICE = Regex("\\b(?:nasil \\w*(?:irim|arim|erim|urum|sem|sam|meliyim|maliyim)|neden|niye|nicin)\\b")
+    private val SUGGEST = Regex("\\bne \\w*(?:sem|sam)\\b|\\b(?:ne (?:onerirsin|onerirsiniz|tavsiye edersin|yapayim|yapmaliyim|yapabilirim)|hangisini (?:secsem|alsam|onerirsin))\\b")
 
     fun budget(text: String): Budget {
         val s = score(text)
@@ -107,6 +110,7 @@ object ComplexityScorer {
             // one to two and a half minutes on a processor; a short working-out in the answer itself takes seconds.
             isSum(text) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false, sum = true)
             isMake(text) -> Budget(Complexity.MEDIUM, maxTokens = 1024, thinking = false, selfCheck = false, make = true)
+            SUGGEST.containsMatchIn(Turkish.normalize(text)) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false, advice = true)
             s >= 2 || ADVICE.containsMatchIn(Turkish.normalize(text)) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
             // The JSON frame alone takes ~40 tokens: 256 cut answers off mid-sentence.
             else -> Budget(Complexity.EASY, maxTokens = 384, thinking = false, selfCheck = false)

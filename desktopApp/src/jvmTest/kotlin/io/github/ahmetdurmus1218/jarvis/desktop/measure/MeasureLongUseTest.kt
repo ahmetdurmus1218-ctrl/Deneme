@@ -3,12 +3,7 @@ package io.github.ahmetdurmus1218.jarvis.desktop.measure
 import io.github.ahmetdurmus1218.jarvis.core.assistant.Assistant
 import io.github.ahmetdurmus1218.jarvis.core.assistant.AssistantEvent
 import io.github.ahmetdurmus1218.jarvis.core.assistant.DefaultTools
-import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
-import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.memory.InMemoryMemoryStore
-import io.github.ahmetdurmus1218.jarvis.core.scene.Reply
-import io.github.ahmetdurmus1218.jarvis.core.scene.Sahne
-import io.github.ahmetdurmus1218.jarvis.core.scene.SceneJson
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.takeWhile
@@ -32,7 +27,7 @@ class MeasureLongUseTest {
         "Yağmurlu havada ne yapılır?", "Bana bir bilmece sor.", "Cevabı ne?", "Koşuya yeni başladım, ne önerirsin?", "Haftada kaç gün yapayım?",
     )
 
-    private class Seen(var firstScene: Long? = null, var total: Long = 0, var kind: String = "none", var said: List<String> = emptyList(), var message: String? = null)
+    private class Seen(var firstScene: Long? = null, var total: Long = 0, var kind: String = "none", var said: List<String> = emptyList(), var message: String? = null, var detail: String? = null)
 
     private fun brain(): ProcessHandle? = ProcessHandle.current().descendants().filter { it.info().command().orElse("").endsWith("llama-server") }.findFirst().orElse(null)
 
@@ -47,10 +42,8 @@ class MeasureLongUseTest {
         val memory = InMemoryMemoryStore(System::currentTimeMillis)
         Exam.facts.forEach { memory.add(it) }
         val rick = Assistant(engine, DefaultTools.create(memory), memory, browserOffer = { true }, generalKnowledge = { true })
-        val turns = mutableListOf<Pair<String, List<String>>>()
-        fun history() = turns.drop(io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.windowStart(turns.map { (q, a) -> q.length + a.sumOf { it.length } })).flatMap { (q, a) ->
-            listOf(ChatMessage(Role.USER, rick.inHistory(q)), ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(a.map { Sahne(it) }))))
-        }
+        val turns = mutableListOf<Assistant.PastTurn>()
+        fun history() = rick.historyOf(turns)
 
         /** [atFirst] runs once, when the first sentence is there; returning false leaves the answer. */
         suspend fun ask(q: String, atFirst: (() -> Boolean)? = null): Seen {
@@ -67,7 +60,7 @@ class MeasureLongUseTest {
                                 said[e.index] = e.scene.sahne.ses
                                 if (first && atFirst != null && !atFirst()) { s.kind = "stopped"; return@takeWhile false }
                             }
-                            is AssistantEvent.Completed -> { s.kind = "answer"; e.reply.scenes.forEachIndexed { i, v -> said[i] = v.sahne.ses } }
+                            is AssistantEvent.Completed -> { s.kind = "answer"; s.detail = e.reply.detay; e.reply.scenes.forEachIndexed { i, v -> said[i] = v.sahne.ses } }
                             is AssistantEvent.Quick -> { s.kind = "quick"; said[0] = e.scene.sahne.ses }
                             is AssistantEvent.Offered -> { s.kind = "offer"; said[0] = e.scene.sahne.ses }
                             is AssistantEvent.Failed -> { s.kind = "failed"; s.message = e.message }
@@ -92,7 +85,7 @@ class MeasureLongUseTest {
                 put("brainMiB", brain()?.let { rssMiB(it.pid()) }); put("heapMiB", heap); put("threads", Thread.activeCount())
                 put("diskMiB", File(Measuring.env("RICK_WORK") ?: "build/measure", "bin").walkTopDown().filter { it.isFile }.sumOf { it.length() } / (1 shl 20))
                 s.message?.let { put("message", it) }
-                put("said", s.said.joinToString(" ").take(200))
+                put("said", s.said.joinToString(" ").take(300)); put("detail", s.detail.orEmpty().take(300))
             })
         }
 
@@ -101,7 +94,7 @@ class MeasureLongUseTest {
             for (n in 1..rounds) {
                 val q = talk[(n - 1) % talk.size]
                 val s = ask(q)
-                if (s.kind == "answer" || s.kind == "quick") turns += q to s.said
+                if (s.kind == "answer" || s.kind == "quick") turns += Assistant.PastTurn(q, s.said, s.detail)
                 record(n, "talk", s)
                 when (n) {
                     // The user presses stop at the first sentence; the next question must not be slower or mixed up.

@@ -94,6 +94,10 @@ class ToolTalkTest {
         fun only(vararg said: String) = ToolTalk.onlyPromises(said.map { Sahne(it) }, null)
         assertTrue(only("Fıkra mı istiyorsun? Tamam, bir tane anlatayım. Dinle bakalım."))
         assertTrue(only("Tamamdır, daha kısa tutarım."))
+        assertTrue(only("Tamamdır, daha kısa ve öz bir teşekkür mesajı hazırladım."))
+        assertTrue(only("Hazır mısın? İşte sana bir bilmece."))
+        assertFalse(ToolTalk.onlyPromises(listOf(Sahne("Senin için kısa bir mesaj hazırladım.")), "Yardımın için teşekkür ederim."))
+        assertTrue(only("Sana uzun bir masal anlatayım o zaman, hazır mısın?"))
         assertFalse(ToolTalk.promisesToLook(listOf(Sahne("Bir tane anlatayım."))))
         assertFalse(only("Dinle bakalım.", "Temel bir gün denize gitmiş ve suyun soğuk olduğunu görünce geri dönmüş."))
         assertFalse(only("Sana bir bilmece sorayım: gündüz uyur, gece ağlar. Nedir bu?"))
@@ -155,5 +159,15 @@ class ToolTalkTest {
         val config = GenerationConfig()
         assertEquals(io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.FIRST_MS, io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.firstLimit(config, 3_000))
         assertTrue(io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.firstLimit(config, 36_000) in 200_000L..300_000L)
+    }
+
+    @Test
+    fun theWrittenPartIsRememberedForTheNextQuestion() {
+        val memory = InMemoryMemoryStore({ 0L })
+        val rick = Assistant(Dying(0, ""), DefaultTools.create(memory), memory)
+        val history = rick.historyOf(listOf(Assistant.PastTurn("Bir plan yap.", listOf("Planın hazır."), "1. Koşu\n2. Alışveriş\n" + "x".repeat(2_000))))
+        assertEquals(listOf(Role.USER, Role.ASSISTANT), history.map { it.role })
+        assertTrue("2. Alışveriş" in history[1].content && history[1].content.length < 900)
+        assertTrue(rick.historyOf(List(30) { Assistant.PastTurn("Soru $it", listOf("Cevap $it"), null) }).size <= 18)
     }
 }

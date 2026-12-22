@@ -1063,9 +1063,8 @@ class JarvisController(
     }
 
     /**
-     * Last turns as chat history. Assistant turns are given back in the JSON format the model must
-     * produce, but only what was said (no cards, details or sources): every token here is read again
-     * before each answer, so a short history means a faster answer.
+     * Earlier turns as chat history, in the JSON format the model must produce: what was said and the start of the
+     * written part, no cards or sources ([Assistant.historyOf]).
      */
     private fun history(): List<ChatMessage> {
         // A long chat (D103): what came before the last exchanges, in a few lines.
@@ -1074,14 +1073,10 @@ class JarvisController(
             ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.asContext(summary)),
             ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(listOf(Sahne("Tamam, aklımda."))))),
         )
-        val whole = _turns.value.filter { it.done && it.error == null && !it.interrupted }.map { t -> assistant.inHistory(t.user) to t.scenes.map { it.sahne.ses }.filter { it.isNotBlank() } }
-        val from = io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.windowStart(whole.map { (asked, said) -> asked.length + said.sumOf { it.length } })
-        return before + whole.drop(from).flatMap { (asked, said) ->
-            listOf(
-                ChatMessage(Role.USER, asked),
-                ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(said.map { Sahne(it) }))),
-            )
-        }
+        return before + assistant.historyOf(
+            _turns.value.filter { it.done && it.error == null && !it.interrupted }
+                .map { t -> Assistant.PastTurn(t.user, t.scenes.map { it.sahne.ses }.filter { it.isNotBlank() }, t.detay) },
+        )
     }
 
     /**
