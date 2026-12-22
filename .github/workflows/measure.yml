@@ -1,6 +1,7 @@
 name: measure
 # Rick's quality in numbers (D143): the real brain, the real offline Wikipedia and a real browser. Runs only when
-# .github/measure-request changes. Its lines: "retrieval", "workshop [shares]", "answers [shares]", "model=<lock id>".
+# .github/measure-request changes. Its lines: "retrieval", "workshop [shares]", "answers [shares] [fresh|sums] [core=<commit>]",
+# "model=<lock id>". core= asks the same questions to the :core of an older commit, for a fair before and after.
 on:
   push:
     branches-ignore: [main]
@@ -29,17 +30,22 @@ jobs:
                   model = w[0][6:]
                   assert re.fullmatch(r"[a-z0-9-]+", model)
               elif w[0] == "retrieval":
-                  jobs.append({"what": "retrieval", "share": "1/1", "model": "none"})
+                  jobs.append({"what": "retrieval", "share": "1/1", "model": "none", "exam": "", "core": ""})
               elif w[0] in ("workshop", "answers"):
-                  n = int(w[1]) if len(w) > 1 else 1
-                  jobs += [{"what": w[0], "share": f"{i}/{n}", "model": model} for i in range(1, n + 1)]
+                  n, exam, core = 1, "", ""
+                  for x in w[1:]:
+                      if x.isdigit(): n = int(x)
+                      elif x in ("fresh", "sums"): exam = x
+                      elif re.fullmatch(r"core=[0-9a-f]{40}", x) and w[0] == "answers": core = x[5:]
+                      else: raise SystemExit("unknown word: " + x)
+                  jobs += [{"what": w[0], "share": f"{i}/{n}", "model": model, "exam": exam, "core": core} for i in range(1, n + 1)]
               else:
                   raise SystemExit("unknown line: " + line)
           print("jobs=" + json.dumps(jobs))
           PY
   run:
     needs: plan
-    name: ${{ matrix.job.what }} ${{ matrix.job.share }} ${{ matrix.job.model }}
+    name: ${{ matrix.job.what }} ${{ matrix.job.share }} ${{ matrix.job.exam }} ${{ matrix.job.core && 'old' || 'new' }} ${{ matrix.job.model }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
@@ -51,8 +57,19 @@ jobs:
       WHAT: ${{ matrix.job.what }}
       SHARE: ${{ matrix.job.share }}
       MODEL: ${{ matrix.job.model }}
+      CORE: ${{ matrix.job.core }}
     steps:
       - uses: actions/checkout@v5
+      - name: Older core, same questions
+        if: matrix.job.core != ''
+        run: |
+          set -eu
+          git fetch --depth 1 origin "$CORE"
+          rm -rf core/src && git checkout "$CORE" -- core/src
+          M=desktopApp/src/jvmTest/kotlin/io/github/ahmetdurmus1218/jarvis/desktop/measure
+          rm "$M/MeasureWorkshopTest.kt"
+          # Only the retrieval measurement asks this; the older core has no such function.
+          grep -rq "fun isAbout" core/src/commonMain || sed -i 's/lib\.documents\.isAbout([^)]*)/false/' "$M/MeasureAnswersTest.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -97,6 +114,7 @@ jobs:
         env:
           RICK_MEASURE: ${{ matrix.job.what }}
           RICK_SHARE: ${{ matrix.job.share }}
+          RICK_EXAM: ${{ matrix.job.exam }}
           RICK_ROUNDS: '6'
           RICK_MINUTES: '100'
         run: |
