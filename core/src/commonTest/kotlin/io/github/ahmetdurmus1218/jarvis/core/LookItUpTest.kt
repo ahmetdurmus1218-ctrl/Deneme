@@ -10,6 +10,7 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.memory.InMemoryMemoryStore
+import io.github.ahmetdurmus1218.jarvis.core.prompt.SystemPrompt
 import io.github.ahmetdurmus1218.jarvis.core.router.Route
 import io.github.ahmetdurmus1218.jarvis.core.router.Router
 import io.github.ahmetdurmus1218.jarvis.core.router.WorldQuestion
@@ -76,6 +77,19 @@ class LookItUpTest {
             "Türkiye'nin en büyük gölü hangisi?", "Çayımı nasıl içerim?", "Kızımın adı ne?", "Neye alerjim vardı?", "Akşama ne pişireyim?",
             "Türk edebiyatının ilk romanı hangisi?", "Az önce ne sordum?", "Kızıma isim önerir misin?",
         )) assertFalse(d.isAbout(q), q)
+    }
+
+    @Test
+    fun papersThatHaveNothingToDoWithItAreNoSource() = runTest {
+        val d = papers()
+        for (q in listOf("Muafiyeti kim ödüyor?", "Cam hasarları ne olur?", "Aylık kira ne kadar?")) assertTrue(d.isNear(q), q)
+        for (q in listOf("Ay'a ilk ayak basan insan kimdir?", "Altının simgesi nedir?", "Everest ne kadar yüksek?", "Fotosentez nasıl olur?")) assertFalse(d.isNear(q), q)
+
+        val memory = InMemoryMemoryStore()
+        val engine = Remembering("""{"sahneler":[{"ses":"Neil Armstrong."}]}""")
+        val rick = Assistant(engine, DefaultTools.create(memory, documents = d), memory, generalKnowledge = { true })
+        assertEquals(listOf("wiki_ara"), rick.ask("Ay'a ilk ayak basan insan kimdir?").toList().filterIsInstance<AssistantEvent.ToolCall>().map { it.name })
+        assertTrue(engine.seen.first().content.contains(SystemPrompt.SOURCELESS_RULE), "it may answer from its own knowledge")
     }
 
     private class Remembering(val reply: String) : LlmEngine {

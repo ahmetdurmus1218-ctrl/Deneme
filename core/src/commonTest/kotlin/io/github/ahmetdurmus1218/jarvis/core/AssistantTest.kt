@@ -67,7 +67,8 @@ class AssistantTest {
     fun knowledgeQuestionWithoutLibrarySaysSo() = runTest {
         val events = assistant().ask("Atatürk kimdir?").toList()
         val tools = events.filterIsInstance<AssistantEvent.ToolCall>().map { it.name }
-        assertEquals(listOf("wiki_ara", "belge_ara"), tools)
+        // There are no papers: only the library is asked (D143).
+        assertEquals(listOf("wiki_ara"), tools)
         val first = events.filterIsInstance<AssistantEvent.SceneReady>().first().scene
         assertEquals(Assistant.NO_SOURCE_TEXT, first.sahne.ses)
         assertTrue(first.kaynakYok)
@@ -101,8 +102,10 @@ class AssistantTest {
     fun toolRoundsAreCapped() = runTest {
         val engine = object : LlmEngine {
             override val id = "loop"
+            private var n = 0
             override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> =
-                flowOf("{\"arac_cagrilari\":[{\"ad\":\"tarih_saat\",\"girdi\":{}},{\"ad\":\"hesapla\",\"girdi\":{\"ifade\":\"1+1\"}}]}")
+                // A new sum every round: the same call twice is not made again (D143), see ToolTalkTest.
+                (++n).let { flowOf("{\"arac_cagrilari\":[{\"ad\":\"hesapla\",\"girdi\":{\"ifade\":\"$it+1\"}},{\"ad\":\"hesapla\",\"girdi\":{\"ifade\":\"$it+2\"}}]}") }
         }
         val events = assistant(engine).ask("Sonsuz döngü dene").toList()
         assertEquals(Assistant.MAX_TOOL_ROUNDS * 2, events.count { it is AssistantEvent.ToolCall })

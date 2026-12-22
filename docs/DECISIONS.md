@@ -3047,6 +3047,11 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Kendiliğinden arama.** Rick yalnız belli kalıplarda arıyordu. `WorldQuestion` dünya hakkındaki soruları, `DocumentIndex.isAbout`
   kullanıcının belgeleriyle ilgili soruları tanır; belge sorusunda yalnız belgeler okunur.
   Kurallar görülmemiş sorularla da sınanır (`Unseen`): ikinci sette 51 sorunun 40'ı doğru yere gidiyordu, kurallar genişleyince 44'ü.
+- **Söz verip bakmamak.** Küçük beyin "Hemen bakıyorum." deyip duruyor ya da araç çağrısını cevabın içine yazıyordu (ekranda kod
+  satırı). `ToolTalk`: verilen söz tutulur, yazılmış çağrı yapılır ve gösterilmez. Metnin içinden yalnız okuyan araçlar çalışır,
+  hafızayı ya da cihazı değiştirenler asla. Aynı çağrı bir soruda iki kez yapılmaz.
+- **İlgisiz belge kaynak değildir.** Arama her zaman bir parça bulur; ilgisi olmayan belge (`DocumentIndex.isNear`) okunmaz ve
+  Rick'in kendi genel bilgisiyle ("kaynaksız" etiketiyle) cevap vermesini engellemez.
 - **Atölye: küçük yazım kaymaları.** Beynin sık yaptığı, anlamı belli hatalar çalıştırmadan önce düzeltilir (`FileBlocks`):
   `const window.app =`, `window.app {`, testlerde `$('#x').val('1')`. Kutunun `expect`'i Testing Library'nin öğe
   denetimlerini de (`toBeDisabled`, `toBeVisible`…) tanır.

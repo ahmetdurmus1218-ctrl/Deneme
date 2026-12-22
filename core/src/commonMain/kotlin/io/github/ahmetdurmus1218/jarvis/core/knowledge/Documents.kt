@@ -113,15 +113,17 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         true
     }
 
+    /** The question's meaning, outside the lock (a few tens of milliseconds); only when vectors of this model exist. */
+    private suspend fun meaningOf(query: String): FloatArray? {
+        val embedder = TextEmbedder.installed ?: return null
+        val model = embedder.model ?: return null
+        if (query.isBlank() || !lock.withLock { vectors.model == model && vectors.vectors.isNotEmpty() }) return null
+        return withContext(Dispatchers.Default) { embedder.embed(TextEmbedder.queryPrompt(query), query = true) }
+    }
+
     suspend fun search(query: String, limit: Int = 4): List<DocHit> {
-        val embedder = TextEmbedder.installed
-        val model = embedder?.model
-        // The question's meaning, outside the lock (a few tens of milliseconds); only when vectors of this model exist.
-        val asked = if (embedder != null && model != null && query.isNotBlank() && lock.withLock { vectors.model == model && vectors.vectors.isNotEmpty() }) {
-            withContext(Dispatchers.Default) { embedder.embed(TextEmbedder.queryPrompt(query), query = true) }
-        } else {
-            null
-        }
+        val model = TextEmbedder.installed?.model
+        val asked = meaningOf(query)
         return lock.withLock {
             // Word analysis arrived (or changed) since the index was built: build it again, off the caller's thread.
             if (index.version != TurkishWords.version) {
@@ -161,6 +163,28 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
                     else -> covered >= 0.75 && asked.size >= 2
                 }
             }
+        }
+    }
+
+    /**
+     * Whether the documents have anything to do with [question]. The search always finds some piece: "Ay'a ilk kim
+     * bastı?" brought a school trip and a car insurance, Rick took them for its sources and said it did not know
+     * instead of answering from its own knowledge (D143). One shared title word, two fifths of the words or a close
+     * meaning is enough here; [isAbout] asks for more.
+     */
+    suspend fun isNear(question: String): Boolean {
+        if (isEmpty()) return false
+        val query = WikiQuery.clean(question)
+        val asked = Terms.roots(query).filter { it !in ASKING }.distinct()
+        val meaning = meaningOf(query)
+        return lock.withLock {
+            val titles = state.docs.associate { it.id to Terms.roots(it.title).toSet() }
+            index.search(query, 3).any { (chunk, _) ->
+                val words = Terms.roots(chunk.text).toSet()
+                val title = titles[chunk.docId].orEmpty()
+                val shared = asked.filter { it.length > 2 && (it in words || it in title) }
+                shared.any { it in title } || (shared.isNotEmpty() && shared.size.toDouble() / asked.size >= 0.4)
+            } || (meaning != null && vectors.model == TextEmbedder.installed?.model && meaningMatches(meaning).isNotEmpty())
         }
     }
 
@@ -433,6 +457,9 @@ class BelgeAraTool(private val index: DocumentIndex?) : Tool {
 
     /** See [DocumentIndex.isAbout]. */
     suspend fun isAbout(question: String): Boolean = index?.isAbout(question) == true
+
+    /** See [DocumentIndex.isNear]. */
+    suspend fun isNear(question: String): Boolean = index?.isNear(question) == true
 
     override suspend fun run(input: JsonObject): ToolOutput {
         val q = input.str("sorgu")?.trim().orEmpty()

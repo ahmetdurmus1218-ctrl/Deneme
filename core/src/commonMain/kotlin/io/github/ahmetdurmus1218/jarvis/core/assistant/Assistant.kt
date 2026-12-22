@@ -105,6 +105,8 @@ class Assistant(
 ) {
     companion object {
         const val MAX_TOOL_ROUNDS = 5
+        private val LOOK_UP = listOf("wiki_ara", "belge_ara")
+        private const val TOOLS_SPENT = "Araç sınırına ulaştım, bu soruyu şimdilik cevaplayamıyorum."
         const val NO_SOURCE_TEXT = "Bu bilgi kütüphanemde yok."
         fun webOfferText(query: String) =
             "Bunu kütüphanemde bulamadım. İsterseniz internette, Wikipedia'da bakayım; yalnızca \"$query\" araması gider."
@@ -349,7 +351,9 @@ class Assistant(
         // Knowledge questions: search local sources first (section 5.1.3).
         if (knowledge) {
             // A question about the user's papers does not need an encyclopedia's article on "kira" to read through.
-            val calls = (if (inDocuments) listOf("belge_ara") else listOf("wiki_ara", "belge_ara")).mapNotNull { name -> tools[name]?.let { name to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(userText))) } }
+            // And papers that have nothing to do with it are not a source either.
+            val near = inDocuments || (tools["belge_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeAraTool)?.isNear(userText) != false
+            val calls = (if (inDocuments) listOf("belge_ara") else if (near) listOf("wiki_ara", "belge_ara") else listOf("wiki_ara")).mapNotNull { name -> tools[name]?.let { name to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(userText))) } }
             val results = runTools(calls, turn)
             results.forEach { emit(it) }
             val nothing = results.none { it is AssistantEvent.ToolCall && it.ok } && lessons.none { !it.liked } && notes.isEmpty()
@@ -509,7 +513,9 @@ class Assistant(
     ) {
         val messages = turn.messages
         val evidence = turn.evidence
+        val asked = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
         var repaired = false
+        var nudged = false
         var round = 0
         var firstToken: Long? = null
         var firstScene: Long? = null
@@ -539,18 +545,47 @@ class Assistant(
                 }
             }
             val raw = parser.text
-            val toolCalls = parseToolCalls(raw)
-            if (toolCalls != null && emittedScenes.isEmpty()) {
+            // "Alarmı kuruyorum" with the call beside it, or the call written into the text: it is made, not lost (D143).
+            // Each call only once a turn, so an answer that repeats it ends the turn instead of ringing twice.
+            val toolCalls = (parseToolCalls(raw) ?: ToolTalk.embedded(raw)?.filter { (name, _) -> tools[name]?.sideEffects == false })
+                ?.filter { it !in turn.called }?.takeIf { it.isNotEmpty() }
+            if (toolCalls != null) {
                 round++
                 messages += ChatMessage(Role.ASSISTANT, raw)
                 if (round > MAX_TOOL_ROUNDS) {
-                    emit(finish(listOf(Sahne("Araç sınırına ulaştım, bu soruyu şimdilik cevaplayamıyorum.")), null, emptyList(), evidence, knowledge, raw))
+                    emit(finish(listOf(Sahne(TOOLS_SPENT)), null, emptyList(), evidence, knowledge, raw))
                     return
                 }
                 runTools(toolCalls, turn).forEach { emit(it) }
                 continue
             }
-            when (val outcome = parser.finish()) {
+            if (emittedScenes.isEmpty() && parseToolCalls(raw) != null) {
+                // The same search again and no answer: it has all it will get, so it is asked for the answer once.
+                if (nudged) {
+                    emit(finish(listOf(Sahne(TOOLS_SPENT)), null, emptyList(), evidence, knowledge, raw))
+                    return
+                }
+                nudged = true
+                messages += ChatMessage(Role.ASSISTANT, raw)
+                messages += ChatMessage(Role.USER, ToolTalk.ANSWER_NOW)
+                continue
+            }
+            val outcome = parser.finish()
+            val said = (outcome as? SceneStreamParser.Outcome.Parsed)?.reply?.sahneler ?: emittedScenes.map { it.sahne }
+            if (!nudged && ToolTalk.onlyPromises(said, (outcome as? SceneStreamParser.Outcome.Parsed)?.reply?.detay)) {
+                // "Hemen bakıyorum." and nothing after it: Rick looks now, or answers from what it already looked up.
+                nudged = true
+                messages += ChatMessage(Role.ASSISTANT, raw)
+                val near = (tools["belge_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeAraTool)?.isNear(asked) != false
+                val look = LOOK_UP.filter { (near || it != "belge_ara") && tools[it] != null && turn.called.none { c -> c.first == it } }
+                    .map { it to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(asked))) }
+                if (look.isNotEmpty()) {
+                    runTools(look, turn).forEach { emit(it) }
+                }
+                messages += ChatMessage(Role.USER, ToolTalk.ANSWER_NOW)
+                continue
+            }
+            when (outcome) {
                 is SceneStreamParser.Outcome.Parsed -> {
                     val reply = outcome.reply
                     // Scenes not emitted during streaming (e.g. whole reply in one chunk) are emitted now.
@@ -561,7 +596,7 @@ class Assistant(
                         if (firstScene == null) firstScene = timing.ms()
                         emit(AssistantEvent.SceneReady(emittedScenes.size - 1, v))
                     }
-                    emit(AssistantEvent.Completed(VerifiedReply(emittedScenes.toList(), reply.detay, (reply.kaynaklar + extraSources).distinctBy { it.baslik }), raw))
+                    emit(AssistantEvent.Completed(VerifiedReply(emittedScenes.toList(), ToolTalk.withoutCalls(reply.detay), (reply.kaynaklar + extraSources).distinctBy { it.baslik }), raw))
                     status = SpeedOutcome.COMPLETE
                     return
                 }
@@ -801,6 +836,8 @@ class Assistant(
     private class TurnState(val messages: MutableList<ChatMessage>, val evidence: MutableList<String>) {
         /** Set once untrusted data (Wikipedia, documents, web) is in the conversation. */
         var tainted = false
+        /** Every call made for this question, so the same one is not made twice. */
+        val called = mutableListOf<Pair<String, JsonObject>>()
     }
 
     /**
@@ -810,6 +847,7 @@ class Assistant(
      */
     private suspend fun runTools(calls: List<Pair<String, JsonObject>>, turn: TurnState): List<AssistantEvent> = coroutineScope {
         val taintedBefore = turn.tainted
+        turn.called += calls.filter { it !in turn.called }
         calls.map { (name, input) ->
             async {
                 val tool = tools[name]
