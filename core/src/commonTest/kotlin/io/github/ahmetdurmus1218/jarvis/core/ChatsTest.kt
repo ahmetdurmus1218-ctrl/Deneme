@@ -103,4 +103,17 @@ class ChatsTest {
         assertTrue(s.contains("numarası 80"))
         assertFalse(s.contains("numarası 1 "))
     }
+
+    @Test
+    fun theReadConversationMovesInStepsAndLosesNothing() {
+        val starts = (0..30).map { n -> ChatCompactor.windowStart(List(n) { 100 }) }
+        for ((n, start) in starts.withIndex()) {
+            assertTrue(n - start in minOf(n, ChatCompactor.KEEP)..<ChatCompactor.KEEP + ChatCompactor.TRIGGER, "$n exchanges start at $start")
+        }
+        // The start moves once in TRIGGER questions, to where the summary ends.
+        assertEquals(listOf(0, 6, 12, 18, 24), starts.distinct())
+        assertEquals(6, ChatCompactor.windowStart(List(10) { 100 }))
+        // A long paste is not carried along with nine exchanges.
+        assertEquals(4, ChatCompactor.windowStart(List(8) { if (it == 1) 9_000 else 100 }))
+    }
 }

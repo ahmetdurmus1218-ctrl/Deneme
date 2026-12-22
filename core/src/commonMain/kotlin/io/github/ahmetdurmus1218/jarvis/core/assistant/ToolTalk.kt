@@ -48,14 +48,32 @@ internal object ToolTalk {
             "hesapliyorum|hesaplayayim|hesaplayalim|sorguluyorum|sorgulayayim|sorgulayacagim|(?:arama|arastirma|sorgu|sorgulama) (?:yapiyorum|yapayim|yapacagim|yapiliyor|yapmam (?:gerek|lazim)\\w*))\\b",
     )
 
+    /** "Bir tane anlatayım. Dinle bakalım.": said instead of the joke itself; only in a short sentence, a tale may begin with "dinle". */
+    private val WILL_MAKE = Regex(
+        "\\b(?:anlatayim|anlatiyorum|anlatacagim|dinle|yazayim|yaziyorum|yazacagim|hazirlayayim|hazirliyorum|hazirlayalim|hazirlayacagim|yapalim|yapayim|baslayalim|basliyorum|vereyim|" +
+            "siralayayim|sorayim|kulaklarini ac|(?:kisa|uzun) (?:tutarim|tutayim|yazarim|yazayim))\\b",
+    )
+
+    private val FILLER = Regex("(?:tamam|tamamdir|peki|olur|tabii|tabii ki|elbette|hadi bakalim|harika)[ .!,…]*")
+
+    const val MAKE_NOW = "Yapacağını söyleme: istenenin kendisini ŞİMDİ, tam olarak yaz. Aynı JSON biçiminde."
+
+    private fun promises(sentence: String): Boolean {
+        val n = Turkish.normalize(sentence)
+        return PROMISE.containsMatchIn(n) || sentence.length <= 60 && WILL_MAKE.containsMatchIn(n)
+    }
+
+    /** True when the promise is to look something up, not to make something. */
+    fun promisesToLook(scenes: List<Sahne>): Boolean = scenes.any { PROMISE.containsMatchIn(Turkish.normalize(it.ses)) }
+
     /** True when an answer only says that Rick will look: every sentence is such a promise or a question back. */
     fun onlyPromises(scenes: List<Sahne>, detail: String?): Boolean {
         if (scenes.isEmpty() || !withoutCalls(detail).isNullOrBlank()) return false
         if (scenes.any { s -> s.gorsel?.let { it.tip != GorselTip.YOK && it.tip != GorselTip.BASLIK } == true }) return false
         val sentences = scenes.flatMap { it.ses.split(Regex("(?<=[.!?…])\\s+")) }.filter { it.isNotBlank() }
-        val promises = sentences.count { PROMISE.containsMatchIn(Turkish.normalize(it)) }
+        val promised = sentences.count { promises(it) }
         // "Bakayım mı?" asks for leave: the user answers that.
         if (sentences.lastOrNull()?.trimEnd()?.endsWith("?") == true) return false
-        return promises > 0 && sentences.all { PROMISE.containsMatchIn(Turkish.normalize(it)) || it.trimEnd().endsWith("?") }
+        return promised > 0 && sentences.all { promises(it) || FILLER.matches(Turkish.normalize(it).trim()) || it.trimEnd().endsWith("?") }
     }
 }

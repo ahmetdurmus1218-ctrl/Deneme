@@ -28,6 +28,20 @@ object ChatCompactor {
     /** Longest wait for the model. */
     const val MODEL_TIMEOUT_MS = 90_000L
 
+    /** Past this many characters only the last [KEEP] exchanges are read: a long paste must not fill the window again and again. */
+    const val WINDOW_CHARS = 5_000
+
+    /**
+     * Where the exchanges the model reads begin, of [lengths] (each one's characters). It moves in steps of [TRIGGER], like the
+     * summary, so the exchanges the brain has already read stay the same from one question to the next (D143: with a start that
+     * moved every time, the first sentence came after 7 s instead of 4.5 s on a processor) and none is lost between the two.
+     */
+    fun windowStart(lengths: List<Int>): Int {
+        val n = lengths.size
+        val start = if (n < KEEP + TRIGGER) 0 else (n - KEEP) / TRIGGER * TRIGGER
+        return if (lengths.drop(start).sum() <= WINDOW_CHARS) start else (n - KEEP).coerceAtLeast(0)
+    }
+
     /** Whether [chat] has enough unsummarised older exchanges for a new summary. */
     fun needs(chat: SavedChat): Boolean = chat.turns.size - KEEP - chat.summarized >= TRIGGER
 

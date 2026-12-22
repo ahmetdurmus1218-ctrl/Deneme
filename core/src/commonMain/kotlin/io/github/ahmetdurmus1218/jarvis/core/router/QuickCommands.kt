@@ -68,6 +68,8 @@ object QuickCommandRouter {
     private val REMIND_WORD = Regex("\\b(?:haber ver|hatirlat|uyar|uyandir)\\w*")
     private val ALARM = Regex("\\b(?:alarm|uyandir)\\w*")
     private val CLOCK = Regex("(\\d{1,2})(?:[:.](\\d{2})|\\s+(\\d{2})(?!\\d)|\\s+(bucuk)\\w*)?\\s*(?:de|da|te|ta|e|a|ye|ya)?\\b")
+    /** "Birincisini biraz aç" asks to say more about it, not for a program (D143). */
+    private val NOT_AN_APP = Regex("\\b(?:biraz|daha|bunu|sunu|onu|bunlari|konuyu|maddeyi|cumleyi|paragrafi|(?:birinci|ikinci|ucuncu|dorduncu|besinci|sonuncu)(?:si|yi|sini|su|yu|sunu)?n?)\\b")
     private val OPEN_APP = Regex("^(.+?)\\s+(?:uygulamasini\\s+)?(?:ac|acar misin|acsana|acabilir misin|baslat)$")
     private val PLANET = Regex("^(?:bir )?(saturn|dunya|mars|jupiter|ay|gunes)\\w*\\s+(?:yap|cevir|olsun|getir|goster)\\w*$")
     private val SLEEP = Regex("^(?:uyku moduna gec|uykuya gec|uyku modu|uyu|uyuyabilirsin|iyi geceler)$")
@@ -121,7 +123,7 @@ object QuickCommandRouter {
         OPEN_APP.matchEntire(n)?.let { m ->
             if (Addressed.typo(n) != null) return null
             val app = stripAccusative(m.groupValues[1].trim())
-            if (app.isNotEmpty() && app.split(' ').size <= 3) return QuickCommand.OpenApp(app)
+            if (app.isNotEmpty() && app.split(' ').size <= 3 && !NOT_AN_APP.containsMatchIn(app)) return QuickCommand.OpenApp(app)
         }
         return null
     }

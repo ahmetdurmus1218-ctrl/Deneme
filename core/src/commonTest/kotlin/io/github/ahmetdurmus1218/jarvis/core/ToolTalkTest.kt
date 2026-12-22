@@ -88,4 +88,72 @@ class ToolTalkTest {
         assertFalse(promise("Hemen bakıyorum.", "Everest, Himalayalar'dadır."))
         assertFalse(promise("Hemen bakıyorum.", g = Gorsel(GorselTip.SAYI, deger = "8.848")))
     }
+
+    @Test
+    fun announcingAJokeIsNotTellingIt() {
+        fun only(vararg said: String) = ToolTalk.onlyPromises(said.map { Sahne(it) }, null)
+        assertTrue(only("Fıkra mı istiyorsun? Tamam, bir tane anlatayım. Dinle bakalım."))
+        assertTrue(only("Tamamdır, daha kısa tutarım."))
+        assertFalse(ToolTalk.promisesToLook(listOf(Sahne("Bir tane anlatayım."))))
+        assertFalse(only("Dinle bakalım.", "Temel bir gün denize gitmiş ve suyun soğuk olduğunu görünce geri dönmüş."))
+        assertFalse(only("Sana bir bilmece sorayım: gündüz uyur, gece ağlar. Nedir bu?"))
+        assertFalse(only("Teşekkür ederim."))
+    }
+
+    /** Dies [times] times: before any word, or after a first scene. */
+    private class Dying(private val times: Int, private val after: String) : LlmEngine {
+        override val id = "dying"
+        var asked = 0
+        override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = kotlinx.coroutines.flow.flow {
+            if (asked++ < times) {
+                if (after.isNotEmpty()) emit(after)
+                throw io.github.ahmetdurmus1218.jarvis.core.llm.BrainStopped()
+            }
+            emit("""{"sahneler":[{"ses":"Kahve uykuyu kaçırır."}]}""")
+        }
+    }
+
+    private suspend fun answer(engine: LlmEngine): AssistantEvent.Completed {
+        val memory = InMemoryMemoryStore({ 0L })
+        return Assistant(engine, DefaultTools.create(memory), memory).ask("Bugün biraz yorgunum.").toList().filterIsInstance<AssistantEvent.Completed>().single()
+    }
+
+    @Test
+    fun aBrainThatDiesIsAskedAgainOrSaysSo() = runTest {
+        val silent = Dying(1, "{\"sahne")
+        assertEquals(listOf("Kahve uykuyu kaçırır."), answer(silent).reply.scenes.map { it.sahne.ses })
+        assertEquals(2, silent.asked)
+        val speaking = answer(Dying(1, """{"sahneler":[{"ses":"Birinci cümle."},"""))
+        assertEquals(listOf("Birinci cümle.", Assistant.BRAIN_STOPPED), speaking.reply.scenes.map { it.sahne.ses })
+        val dead = Dying(9, "")
+        assertEquals(listOf(Assistant.BRAIN_STOPPED), answer(dead).reply.scenes.map { it.sahne.ses })
+        assertEquals(2, dead.asked, "it does not try for ever")
+    }
+
+    @Test
+    fun aVeryLongPasteIsReadInPartAndSaidSo() = runTest {
+        val seen = mutableListOf<List<ChatMessage>>()
+        val engine = object : LlmEngine {
+            override val id = "small"
+            override fun contextTokens() = 4096
+            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> {
+                seen += messages.toList()
+                return flowOf("""{"sahneler":[{"ses":"Toplantı notları."}]}""")
+            }
+        }
+        val memory = InMemoryMemoryStore({ 0L })
+        val rick = Assistant(engine, DefaultTools.create(memory), memory)
+        val paste = "Şunu özetle: " + "Bütçe ve takvim konuşuldu. ".repeat(4_000) + "SON"
+        val reply = rick.ask(paste).toList().filterIsInstance<AssistantEvent.Completed>().single().reply
+        val read = seen.single().last { it.role == Role.USER }.content
+        assertTrue(read.length < 4096 * 3 / 2 && "Şunu özetle" in read && read.endsWith("SON"))
+        assertTrue("ortasını okumadım" in reply.detay.orEmpty(), "Rick says what it did not read")
+        val short = rick.ask("Bugün biraz yorgunum.").toList().filterIsInstance<AssistantEvent.Completed>().single().reply
+        assertNull(short.detay)
+        assertTrue(rick.inHistory(paste).length < 1_500 && rick.inHistory("Merhaba") == "Merhaba")
+        // The time to read it counts: a short question keeps its limit, a long one gets more.
+        val config = GenerationConfig()
+        assertEquals(io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.FIRST_MS, io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.firstLimit(config, 3_000))
+        assertTrue(io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.firstLimit(config, 36_000) in 200_000L..300_000L)
+    }
 }

@@ -1074,10 +1074,11 @@ class JarvisController(
             ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.asContext(summary)),
             ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(listOf(Sahne("Tamam, aklımda."))))),
         )
-        return before + _turns.value.filter { it.done && it.error == null && !it.interrupted }.takeLast(HISTORY_TURNS).flatMap { t ->
-            val said = t.scenes.map { it.sahne.ses }.filter { it.isNotBlank() }
+        val whole = _turns.value.filter { it.done && it.error == null && !it.interrupted }.map { t -> assistant.inHistory(t.user) to t.scenes.map { it.sahne.ses }.filter { it.isNotBlank() } }
+        val from = io.github.ahmetdurmus1218.jarvis.core.chat.ChatCompactor.windowStart(whole.map { (asked, said) -> asked.length + said.sumOf { it.length } })
+        return before + whole.drop(from).flatMap { (asked, said) ->
             listOf(
-                ChatMessage(Role.USER, t.user),
+                ChatMessage(Role.USER, asked),
                 ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(said.map { Sahne(it) }))),
             )
         }
@@ -2980,9 +2981,6 @@ class JarvisController(
         const val STANDBY_CHECK_MS = 2_000L
         /** What Rick says when only its name was called. */
         const val CALL_ANSWER = "Efendim?"
-
-        /** Earlier exchanges given to the model with each question. */
-        const val HISTORY_TURNS = 4
 
         /** Quiet time before background model work starts (D128). */
         const val QUIET_BEFORE_SIDE_JOBS_MS = 120_000L

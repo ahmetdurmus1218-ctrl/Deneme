@@ -124,4 +124,21 @@ class RouterTest {
         }
         for (q in listOf("Kaç yaşındasın?", "Everest kaç metre?", "1923'te ne oldu?", "Aylık kiram ne kadar?")) assertTrue(!ComplexityScorer.budget(q).sum, q)
     }
+
+    @Test
+    fun whatIsAskedForIsMadeNotTalkedAbout() {
+        for (q in listOf(
+            "Bana kısa bir fıkra anlat.", "Yarın için üç maddelik bir plan yap.", "Birincisini biraz aç.", "Buna bir oyun örneği ver.", "Bir teşekkür mesajı yaz.",
+            "Daha kısa olsun.", "Bana bir bilmece sor.", "Bir masal anlatır mısın?", "Lütfen bunu özetle", "Bana bir şiir yazabilir misin?", "Bunu biraz daha aç",
+        )) {
+            val r = assertIs<Route.Chat>(Router.route(q), q)
+            assertTrue(r.budget.make && r.budget.maxTokens >= 1024, q)
+        }
+        for (q in listOf("Bugün biraz yorgunum.", "Evde patates var.", "Annem bana bir hikaye anlattı.", "Teşekkür ederim.", "Bugün ne yaptın?")) {
+            assertTrue(!ComplexityScorer.budget(q).make, q)
+        }
+        assertEquals(Complexity.MEDIUM, ComplexityScorer.budget("Çocuklara matematiği nasıl sevdirebilirim?").complexity)
+        // An app is still opened by its name.
+        for (q in listOf("Spotify'ı aç", "takvim uygulamasını aç")) assertIs<Route.Quick>(Router.route(q), q)
+    }
 }

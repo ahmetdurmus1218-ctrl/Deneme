@@ -13,6 +13,8 @@ import io.github.ahmetdurmus1218.jarvis.desktop.llm.LlamaServerEngine
 import io.github.ahmetdurmus1218.jarvis.ui.ImportOutcome
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -118,6 +120,30 @@ class LlamaServerTest {
             assertTrue("Selam" in received)
         } finally {
             server.stop(0)
+        }
+    }
+
+    /** Stop before the first word (D143): the server must see the connection close, or it reads on and the next question waits. */
+    @Test
+    fun anAbandonedQuestionLetsTheServerGo() = runBlocking {
+        java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            val closed = java.util.concurrent.CompletableFuture<Boolean>()
+            val asked = java.util.concurrent.CountDownLatch(1)
+            Thread {
+                server.accept().use { s ->
+                    val input = s.getInputStream()
+                    val buffer = ByteArray(65_536)
+                    input.read(buffer)
+                    asked.countDown()
+                    // No answer: the "server" is still reading a long prompt. The end of the stream is the closed connection.
+                    closed.complete(runCatching { while (input.read(buffer) >= 0) Unit }.let { true })
+                }
+            }.apply { isDaemon = true }.start()
+            val client = LlamaServerClient("http://127.0.0.1:${server.localPort}")
+            val job = launch(Dispatchers.IO) { client.stream(listOf(ChatMessage(Role.USER, "uzun metin")), GenerationConfig()).collect { } }
+            assertTrue(asked.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            job.cancel()
+            assertTrue(closed.get(10, java.util.concurrent.TimeUnit.SECONDS))
         }
     }
 

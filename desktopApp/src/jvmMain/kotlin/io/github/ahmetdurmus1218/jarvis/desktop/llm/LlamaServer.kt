@@ -9,6 +9,9 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -129,26 +132,43 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
     fun streamWithImage(messages: List<ChatMessage>, jpeg: ByteArray, config: GenerationConfig): Flow<String> =
         streamBody(requestBodyWithImage(messages, jpeg, config))
 
-    private fun streamBody(body: String): Flow<String> = flow {
+    /**
+     * One answer, piece by piece. When nobody waits for it any more (stop, or the first word took too long), the connection
+     * is closed at once, also before the first word: the server then stops reading. Before D143 it read on for minutes, and
+     * the next question waited behind it.
+     */
+    private fun streamBody(body: String): Flow<String> = callbackFlow {
         val req = HttpRequest.newBuilder(URI.create("$baseUrl/v1/chat/completions"))
             .header("Content-Type", "application/json")
             .timeout(Duration.ofMinutes(10))
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build()
-        val resp = http.send(req, HttpResponse.BodyHandlers.ofLines())
-        if (resp.statusCode() != 200) {
-            val body = resp.body().use { it.toList().joinToString(" ").take(300) }
-            error("llama-server HTTP ${resp.statusCode()}: $body")
-        }
-        resp.body().use { lines ->
-            for (line in lines.iterator()) {
-                if (line == "data: [DONE]") break
-                // A failure after the stream began (e.g. the card ran out of memory) comes as {"error": ...}.
-                sseError(line)?.let { error("llama-server: $it") }
-                parseSseLine(line)?.let { if (it.isNotEmpty()) emit(it) }
+        val pending = http.sendAsync(req, HttpResponse.BodyHandlers.ofLines())
+        launch(Dispatchers.IO) {
+            try {
+                val resp = runInterruptible { pending.get() }
+                resp.body().use { lines ->
+                    if (resp.statusCode() != 200) error("llama-server HTTP ${resp.statusCode()}: ${lines.toList().joinToString(" ").take(300)}")
+                    val each = lines.iterator()
+                    while (runInterruptible { each.hasNext() }) {
+                        val line = each.next()
+                        if (line == "data: [DONE]") break
+                        // A failure after the stream began (e.g. the card ran out of memory) comes as {"error": ...}.
+                        sseError(line)?.let { error("llama-server: $it") }
+                        parseSseLine(line)?.let { if (it.isNotEmpty()) send(it) }
+                    }
+                }
+                close()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: java.util.concurrent.ExecutionException) {
+                close(e.cause ?: e)
+            } catch (e: Throwable) {
+                close(e)
             }
         }
-    }.flowOn(Dispatchers.IO)
+        awaitClose { pending.cancel(true) }
+    }
 
     fun healthy(): Boolean = runCatching {
         val req = HttpRequest.newBuilder(URI.create("$baseUrl/health")).timeout(Duration.ofSeconds(2)).GET().build()
@@ -443,7 +463,21 @@ class LlamaServerEngine(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (!outOfCardMemory(e)) throw e
+            if (!outOfCardMemory(e)) {
+                // The process died (D143: the user would have read "java.io.IOException: closed"): it is started again, and
+                // asked once more when nothing was said yet.
+                if (closed || !died()) throw e
+                if (sent) throw io.github.ahmetdurmus1218.jarvis.core.llm.BrainStopped(e)
+                try {
+                    request(ensureStarted()).collect { emit(it) }
+                } catch (e2: kotlinx.coroutines.CancellationException) {
+                    throw e2
+                } catch (e2: Throwable) {
+                    if (outOfCardMemory(e2)) throw IllegalStateException(CARD_FULL_MESSAGE, e2)
+                    throw if (died()) io.github.ahmetdurmus1218.jarvis.core.llm.BrainStopped(e2) else e2
+                }
+                return
+            }
             if (sent || marginMiB >= ROOMY_MARGIN_MIB) throw IllegalStateException(CARD_FULL_MESSAGE, e)
             lock.withLock {
                 marginMiB = ROOMY_MARGIN_MIB
@@ -459,6 +493,9 @@ class LlamaServerEngine(
             }
         }
     }
+
+    /** Whether the server's process is gone; its connection breaks a moment before the process ends. */
+    private fun died(): Boolean = process?.waitFor(2, java.util.concurrent.TimeUnit.SECONDS) != false
 
     /** For good: this engine starts no server any more (see [closed]). */
     override fun close() {

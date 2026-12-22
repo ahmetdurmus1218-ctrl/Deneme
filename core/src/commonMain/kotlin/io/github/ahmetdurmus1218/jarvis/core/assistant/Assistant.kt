@@ -8,6 +8,7 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
+import io.github.ahmetdurmus1218.jarvis.core.llm.LongPaste
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkStripper
 import io.github.ahmetdurmus1218.jarvis.core.memory.MemoryStore
@@ -105,6 +106,8 @@ class Assistant(
 ) {
     companion object {
         const val MAX_TOOL_ROUNDS = 5
+        const val BRAIN_STOPPED = "Beynim cevabın ortasında kapandı ve yeniden başlıyor. Kalanı için soruyu bir kez daha sor."
+
         private val LOOK_UP = listOf("wiki_ara", "belge_ara")
         private const val TOOLS_SPENT = "Araç sınırına ulaştım, bu soruyu şimdilik cevaplayamıyorum."
         const val NO_SOURCE_TEXT = "Bu bilgi kütüphanemde yok."
@@ -179,6 +182,9 @@ class Assistant(
         engine.prime(fixed, history.filter { it.role != Role.SYSTEM }, GenerationConfig())
     }
 
+    /** [text] of an earlier turn as the brain reads it again: a long paste only by its start. */
+    fun inHistory(text: String): String = LongPaste.inHistory(text, engine.contextTokens())
+
     /** What the model does before it can answer ("Beyin belleğe yükleniyor…"); null when it is ready. */
     fun preparing(): String? = engine.preparing()
 
@@ -189,6 +195,14 @@ class Assistant(
         level: io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel? = null,
         timing: RequestTiming = RequestTiming(),
     ): Flow<AssistantEvent> = flow {
+        // A whole book pasted into the chat (D143): what fits is read, and the answer says what was not.
+        val fitted = LongPaste.fit(userText, engine.contextTokens())
+        if (fitted.cut) {
+            ask(fitted.text, history, recall, boost, level, timing).collect { e ->
+                emit(if (e is AssistantEvent.Completed) e.copy(reply = e.reply.copy(detay = listOfNotNull(e.reply.detay, fitted.note).joinToString("\n\n"))) else e)
+            }
+            return@flow
+        }
         // "Günün haberleri", "gündemde ne var": the headlines, after the approval.
         if (OnlineNews.matches(userText)) {
             emit(AssistantEvent.NewsRequested(VerifiedScene(Sahne("Günün haberlerine bakıyorum."))))
@@ -518,6 +532,7 @@ class Assistant(
         val asked = messages.lastOrNull { it.role == Role.USER }?.content.orEmpty()
         var repaired = false
         var nudged = false
+        var restarted = false
         var round = 0
         var firstToken: Long? = null
         var firstScene: Long? = null
@@ -533,7 +548,8 @@ class Assistant(
             val parser = SceneStreamParser { pending += it }
             val stripper = ThinkStripper()
             calls++
-            AnswerClock.watch(engine.stream(messages, config), engine::loadingModel, firstMs = AnswerClock.firstLimit(config)).collect { token ->
+            try {
+            AnswerClock.watch(engine.stream(messages, config), engine::loadingModel, firstMs = AnswerClock.firstLimit(config, messages.drop(1).sumOf { it.content.length })).collect { token ->
                 if (firstToken == null && token.isNotEmpty()) firstToken = timing.ms()
                 chars += token.length
                 val filtered = stripper.feed(token)
@@ -545,6 +561,12 @@ class Assistant(
                     if (firstScene == null) firstScene = timing.ms()
                     emit(AssistantEvent.SceneReady(emittedScenes.size - 1, verified))
                 }
+            }
+            } catch (e: io.github.ahmetdurmus1218.jarvis.core.llm.BrainStopped) {
+                // Nothing was said yet: asked again, unseen. Else what was said stays, and Rick says why it stopped (D143).
+                if (emittedScenes.isEmpty() && !restarted) { restarted = true; continue }
+                emit(AssistantEvent.Completed(VerifiedReply(emittedScenes + VerifiedScene(Sahne(BRAIN_STOPPED)), null, emptyList()), ""))
+                return
             }
             val raw = parser.text
             // "Alarmı kuruyorum" with the call beside it, or the call written into the text: it is made, not lost (D143).
@@ -578,6 +600,10 @@ class Assistant(
                 // "Hemen bakıyorum." and nothing after it: Rick looks now, or answers from what it already looked up.
                 nudged = true
                 messages += ChatMessage(Role.ASSISTANT, raw)
+                if (!ToolTalk.promisesToLook(said)) {
+                    messages += ChatMessage(Role.USER, ToolTalk.MAKE_NOW)
+                    continue
+                }
                 val near = (tools["belge_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeAraTool)?.isNear(asked) != false
                 val look = LOOK_UP.filter { (near || it != "belge_ara") && tools[it] != null && turn.called.none { c -> c.first == it } }
                     .map { it to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(asked))) }

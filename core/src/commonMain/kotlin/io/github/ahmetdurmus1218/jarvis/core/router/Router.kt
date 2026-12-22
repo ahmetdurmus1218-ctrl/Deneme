@@ -15,6 +15,8 @@ data class Budget(
     val smallTalk: Boolean = false,
     /** A sum or a small puzzle told in words (D143): worked out in a hidden field before the first sentence. */
     val sum: Boolean = false,
+    /** "Fıkra anlat", "bir teşekkür mesajı yaz", "daha kısa olsun" (D143): the thing itself is wanted now, not talk about it. */
+    val make: Boolean = false,
 )
 
 /**
@@ -80,6 +82,23 @@ object ComplexityScorer {
         return HOW_MANY.containsMatchIn(n) && NUMBER.findAll(n).count() >= 2
     }
 
+    private val MAKE = Regex(
+        "\\b(?:(?:anlat|yaz|hazirla|olustur|oner|listele|sirala|uydur|kisalt|uzat|duzelt|cevir|ozetle|genislet|acikla|planla|karsilastir|tamamla|soyle|devam et|" +
+            "(?:ornek|ornegi|fikir|oneri|onerisi|tavsiye|tarif|tarifi|bilgi|liste|listesi|plan|plani|program|programi) (?:ver|yap|cikar|yaz)|(?:bilmece|soru|bulmaca) (?:sor|yap)|" +
+            "(?:biraz|daha|detayli) (?:daha )?ac)(?:sana|sene|(?:i|a|e|abili|ebili|iveri)?r (?:misin|musun))?|(?:kisa|uzun|resmi|samimi|basit|sade|komik|guzel|ayrintili|detayli) olsun)$",
+    )
+    private val POLITE = Regex("^(?:rick|hadi|lutfen|peki|tamam|simdi)\\s+|\\s+(?:lutfen|rick|bana|hadi)$")
+
+    /** The user wants something made or told: the sentence ends in that verb. */
+    fun isMake(text: String): Boolean {
+        var n = Turkish.normalize(text).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+        repeat(3) { n = n.replace(POLITE, "").trim() }
+        return MAKE.containsMatchIn(n)
+    }
+
+    /** "Ne önerirsin?", "nasıl sevdirebilirim?", "neden iyidir?": wants advice or a reason, more than one line of chat. */
+    private val ADVICE = Regex("\\b(?:ne (?:onerirsin|tavsiye edersin|yapsam|yapayim|yapmaliyim|yapabilirim|pisirsem|giysem|izlesem|okusam)|nasil \\w*(?:irim|arim|erim|urum|sem|sam|meliyim|maliyim)|neden|niye|nicin)\\b")
+
     fun budget(text: String): Budget {
         val s = score(text)
         return when {
@@ -87,7 +106,8 @@ object ComplexityScorer {
             // Said at once, E4B only announced it ("Hadi hesaplayalım") or guessed. Its thinking mode got it right but took
             // one to two and a half minutes on a processor; a short working-out in the answer itself takes seconds.
             isSum(text) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false, sum = true)
-            s >= 2 -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
+            isMake(text) -> Budget(Complexity.MEDIUM, maxTokens = 1024, thinking = false, selfCheck = false, make = true)
+            s >= 2 || ADVICE.containsMatchIn(Turkish.normalize(text)) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
             // The JSON frame alone takes ~40 tokens: 256 cut answers off mid-sentence.
             else -> Budget(Complexity.EASY, maxTokens = 384, thinking = false, selfCheck = false)
         }

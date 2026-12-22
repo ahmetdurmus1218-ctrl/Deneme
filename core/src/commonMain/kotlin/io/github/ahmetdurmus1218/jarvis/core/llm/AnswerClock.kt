@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
+/** The brain's own process ended while it was writing (D143); it starts again with the next request. */
+class BrainStopped(cause: Throwable? = null) : Exception("beyin cevap verirken kapandı; bir sonraki soruda yeniden başlar", cause)
+
 /** The brain gave no sign of life in time (D137); [stage] says where it stopped, [limitMs] how long Rick waited. */
 class AnswerStalled(val stage: Stage, val limitMs: Long) : Exception("model ${stage.name.lowercase()} ${limitMs / 1000} sn") {
     enum class Stage {
@@ -43,7 +46,13 @@ object AnswerClock {
     const val GAP_MS = 40_000L
     const val TICK_MS = 250L
 
-    fun firstLimit(config: GenerationConfig): Long = if (config.thinking) THINKING_FIRST_MS else FIRST_MS
+    /** The first word's limit; a message of [chars] beyond a page gets the time to read it (50 tokens a second), five minutes at most. */
+    fun firstLimit(config: GenerationConfig, chars: Int = 0): Long =
+        ((if (config.thinking) THINKING_FIRST_MS else FIRST_MS) + (chars - FREE_CHARS).coerceAtLeast(0) * 1000L / CHARS_A_SECOND).coerceAtMost(MAX_FIRST_MS)
+
+    private const val FREE_CHARS = 8_000
+    private const val CHARS_A_SECOND = 150
+    private const val MAX_FIRST_MS = 300_000L
 
     private sealed interface Event {
         class Piece(val text: String) : Event

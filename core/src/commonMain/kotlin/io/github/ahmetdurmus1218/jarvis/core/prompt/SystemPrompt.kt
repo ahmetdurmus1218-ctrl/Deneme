@@ -88,9 +88,10 @@ ${tools.describe()}
             }
             // A question about the world deserves a real answer, not one sentence (the user found answers too thin).
             knowledge -> appendLine("Bu bir bilgi sorusu: araç çıktılarına dayanarak doyurucu anlat. 2-4 sahne kur; önemli ayrıntıları, tarihleri ve nedenleri \"detay\"a yaz.")
+            budget.make -> appendLine(MAKE_RULE)
             budget.complexity == io.github.ahmetdurmus1218.jarvis.core.router.Complexity.EASY ->
                 appendLine("Bu bir sohbet: tek sahne, 1-3 doğal cümle; \"detay\" ve \"kaynaklar\" yazma.")
-            else -> appendLine("Net ve yeterince ayrıntılı cevap ver: gerekirse 2-3 sahne, uzun açıklama \"detay\"a.")
+            else -> appendLine("Cevabı hemen ver; önce soru sorma, eksik ayrıntıda makul olanı varsay. Net ve yeterince ayrıntılı cevap ver: gerekirse 2-3 sahne, uzun açıklama \"detay\"a.")
         }
         if (health) appendLine(io.github.ahmetdurmus1218.jarvis.core.health.Health.RULE)
         mood?.let { appendLine(it) }
@@ -160,6 +161,11 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         health: Boolean = false,
         recall: String? = null,
     ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood, health, recall)
+
+    /** Gemma 4 E4B answered "fıkra anlat" with "Tamam, dinle bakalım." and "bir teşekkür mesajı yaz" with "Rica ederim" (D143). */
+    const val MAKE_RULE = "Kullanıcı senden bir şey istiyor: istenenin KENDİSİNİ şimdi ver. \"Anlatayım\", \"dinle\", \"hazırlayalım\" deyip bırakma, önce soru sorma; " +
+        "eksik ayrıntıda makul olanı seç, önceki konuşmadan söz ediliyorsa ona göre yap. Kısa şeyi (fıkra, bilmece, mesaj) \"ses\" alanlarında baştan sona söyle; " +
+        "uzun metni (masal, mektup, plan, tarif, liste) \"detay\"a tam olarak yaz, ilk sahnede tek cümleyle tanıt."
 
     /** The first field is worked out before anything is said and is never shown (the parser skips fields it does not know). */
     const val SUM_RULE = "Bu bir hesap ya da mantık sorusu; gereken her bilgi sorunun içinde. JSON'un İLK alanı \"dusun\" olsun: soruyu orada kısaca, adım adım çöz " +
