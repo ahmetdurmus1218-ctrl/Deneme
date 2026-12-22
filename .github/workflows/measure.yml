@@ -1,6 +1,6 @@
 name: measure
 # Rick's quality in numbers (D143): the real brain, the real offline Wikipedia and a real browser. Runs only when
-# .github/measure-request changes. Its lines: "retrieval", "workshop [shares]", "answers [shares] [fresh|sums] [core=<commit>]",
+# .github/measure-request changes. Its lines: "retrieval", "workshop [shares] [from=<first share>]", "answers [shares] [fresh|sums] [core=<commit>]",
 # "model=<lock id>". core= asks the same questions to the :core of an older commit, for a fair before and after.
 on:
   push:
@@ -32,13 +32,14 @@ jobs:
               elif w[0] == "retrieval":
                   jobs.append({"what": "retrieval", "share": "1/1", "model": "none", "exam": "", "core": ""})
               elif w[0] in ("workshop", "answers"):
-                  n, exam, core = 1, "", ""
+                  n, exam, core, first = 1, "", "", 1
                   for x in w[1:]:
                       if x.isdigit(): n = int(x)
                       elif x in ("fresh", "sums"): exam = x
+                      elif re.fullmatch(r"from=\d+", x): first = int(x[5:])
                       elif re.fullmatch(r"core=[0-9a-f]{40}", x) and w[0] == "answers": core = x[5:]
                       else: raise SystemExit("unknown word: " + x)
-                  jobs += [{"what": w[0], "share": f"{i}/{n}", "model": model, "exam": exam, "core": core} for i in range(1, n + 1)]
+                  jobs += [{"what": w[0], "share": f"{i}/{n}", "model": model, "exam": exam, "core": core} for i in range(first, n + 1)]
               else:
                   raise SystemExit("unknown line: " + line)
           print("jobs=" + json.dumps(jobs))
