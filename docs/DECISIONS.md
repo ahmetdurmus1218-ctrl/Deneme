@@ -3075,5 +3075,19 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   Bunun yerine cevabın ilk alanı `dusun` olur: çözüm orada yazılır, ekranda gösterilmez, ardından sonuç söylenir.
 - **Hiç görülmemiş sorular.** Sınav soruları kodu şekillendirdiği için `Exam.fresh` (25) ve `Exam.sums` (10) eklendi. `Exam.fresh`
   sonuçlarına bakıldıktan sonra kod yine değişti; bu set de artık "görülmemiş" sayılmaz.
+- **Uzun kullanım (`MeasureLongUseTest`, 40 soru, arada durdurma, beynin öldürülmesi, çok uzun metin).** Bellek sabit (beyin ~7,5 GB,
+  Rick'in kendisi 6 MB); sızıntı yok. Bulunan hatalar ve düzeltmeleri:
+  - Vazgeçilen istek sunucuda sürüyordu: uzun bir metinden sonra en az üç soru cevapsız kaldı. `LlamaServerClient.streamBody` artık
+    bağlantıyı ilk kelimeden önce de kapatır. Telefonda LiteRT-LM 0.20.1'in akışı bırakılınca hiçbir şey yapmıyor (`awaitClose {}`);
+    `cancelProcess()` açıkça çağrılır (telefonda denenmedi).
+  - Beyin cevap verirken ölünce kullanıcı "java.io.IOException: closed" görüyordu. Hiçbir şey söylenmediyse yeniden başlatılıp soru
+    bir kez daha sorulur (`BrainStopped`); söylendiyse söylenen kalır ve neden durduğu yazılır.
+  - `LongPaste`: en çok 24.000 karakter (küçük pencerede daha az) okunur, okunmayan kısım cevapta söylenir; ilk kelimenin süresi
+    metnin uzunluğuna göre uzar.
+  - Sohbet penceresi `ChatCompactor.windowStart` ile altışar kayar. Eskiden her soruda kaydığı için okunan her şey baştan okunuyordu.
+  - Cevabın yazılı kısmının (`detay`) başı geçmişe girer; "birincisini biraz aç" onu bulur.
+- **İstenen şey hemen yapılır (`Budget.make`, `Budget.advice`).** "Fıkra anlat", "mesaj yaz", "ne pişirsem" sohbet sayılıyor, beyin
+  "dinle bakalım" deyip bırakıyor ya da soruyla dönüyordu. "Birincisini biraz aç" da uygulama açmaya çalışıyordu.
+- **Vikipedi'li ölçüm** `.github/workflows/measure.yml`: `core=<commit>` aynı soruları eski sürüme sorar; Vikipedi bir kez indirilir.
 - Riskler: ölçümler bu makinede işlemciyle ve kilitli beyinle aynı aileden bir dosyayla (Gemma 4 E4B QAT) yapıldı, telefonda ya da
   kullanıcının bilgisayarında değil. Az sayıda programla ölçüldüğü için tek programlık farklar şans olabilir.

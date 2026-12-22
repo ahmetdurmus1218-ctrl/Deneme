@@ -418,3 +418,12 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] v1.26.11 yayınlandı ve indirilen dosyalarda doğrulandı: SHA-256, aynı imza anahtarı, sürüm 12611, izinler 1.26.4 ile
     aynı (Kale'de internet izni yok), kilit dosyası aynı, MSI `LocalAppData\Rick`. `main` dalına dokunulmadı.
   - Bekliyor (kullanıcının isteği): kendini geliştirme önerileri. Yapılmayacak: Play.
+
+## v1.26.12 — Dört kalite adımı (kullanıcı: "Başla", "2 3 4 de yap sonra hemen"; ekranların görünüşü değişmez) — sürüyor
+- [~] 1. Atölye: kutudaki hatalar, yalnızca "kopyalandı" diyen düğmeler, unutulan başlatma (D143). Yerelde sifre, yilan, vki 7/7; kalanı GitHub'da ölçülüyor.
+- [x] 2. Cevaplar: soruyu kendiliğinden arama, eksik parantez, kaynaksız cevap, hesap soruları (D143). Vikipedi'siz sınav 19/45 → 35-38/45.
+- [~] 3. Belgeler ve hafıza: belge soruları 1/10 → 8/10, hafıza 5/5. Anlam aramasıyla ve Vikipedi'yle sınav GitHub'da (`measure.yml`).
+- [~] 4. Hız ve dayanıklılık: uzun kullanım testi, vazgeçilen soru, ölen beyin, uzun metin, sohbet penceresi (D143). Son sürümle tekrar ölçülüyor.
+- [ ] Tam CI (Windows, emülatör) son kodla yeşil.
+- [ ] Değişiklik notu, kullanıcıya sayılar ve **yayın için onay**. Onaysız sürüm çıkmaz.
+- Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
