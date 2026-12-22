@@ -93,6 +93,7 @@ object FileBlocks {
         if (ext == "css") { trimEnds({ styleOpen.matches(it) }, last = false); trimEnds({ styleClose.matches(it) }, first = false) }
         var out = lines.joinToString("\n")
         if (ext == "js" || ext == "mjs" || ext == "html") out = declaredMember.replace(out, "$1$2")
+        if (ext == "js" || ext == "mjs") out = unassignedObject.replace(out, "$1 = {")
         if (path == "tests.js") out = plainHelpers(withoutOwnRunner(out))
         return if (text.endsWith("\n") && out.isNotEmpty()) out + "\n" else out
     }
@@ -100,6 +101,9 @@ object FileBlocks {
     // "const window.app = {" (E4B, a password maker, D143): never valid JavaScript, the program did not even start, and
     // six repair rounds kept the line. Without the keyword it is what was meant.
     private val declaredMember = Regex("""(?m)^([ \t]*)(?:const|let|var)[ \t]+((?:window|globalThis|self|document)\.[\w$.]+[ \t]*=(?!=))""")
+
+    // "window.app {": the same brain left the "=" out in two of a snake game's rewrites, each a lost round.
+    private val unassignedObject = Regex("""(?m)^([ \t]*(?:window|globalThis)\.[\w$]+)[ \t]*\{(?=[ \t]*$)""")
 
     private const val PICKED = """\$\(\s*("[^"\n]*"|'[^'\n]*'|`[^`\n]*`)\s*\)"""
     private val pickedSet = Regex(PICKED + """\.(?:val|type|fill)\(\s*(?=[^)\s])""")

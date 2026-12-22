@@ -166,7 +166,13 @@ class WorkshopAgent(
         // Going round in circles: the same words at the same temperature bring the same code back, so the brain is told
         // and given more freedom (D143: 3 of 3 stuck programs repeated themselves until the rounds ran out).
         val stuck = p.sameAnswer || sameProblems(p)
-        val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget(), repeated = sameProblems(p)), p.language, if (stuck) FREER else CAREFUL)
+        // One or two tests still failing after a fix is a matter of working out a step (where the snake's head is, what
+        // the clock did), not of typing: now the brain thinks first (D143). If that brings nothing, it answers directly.
+        val puzzle = p.round > 0 && report.errors.isEmpty() && report.failed in 1..2
+        val ask = WorkshopPrompts.fix(fixing, report, budget(), repeated = sameProblems(p))
+        val temperature = if (stuck) FREER else CAREFUL
+        val thought = if (stuck || puzzle) generate(fixing.step(now(), "Düşünülüyor: neden kaldı?").also { fixing = it; save(it) }, ask, p.language, temperature, thinking = true) else null
+        val written = thought?.takeIf { it.files.isNotEmpty() } ?: generate(fixing, ask, p.language, temperature)
         val files = written.files
         if (files.isEmpty() && !written.complete) {
             val late = fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi.")
@@ -228,7 +234,7 @@ class WorkshopAgent(
      * The model's files. When it falls silent for [stallTimeoutMs] or runs past [generationLimitMs], the files it
      * had finished (each closed with its end marker) are kept and checked; only the one cut off is lost.
      */
-    private suspend fun generate(p: WorkshopProject, messages: List<ChatMessage>, language: CodeLanguage, temperature: Float = CAREFUL): Written {
+    private suspend fun generate(p: WorkshopProject, messages: List<ChatMessage>, language: CodeLanguage, temperature: Float = CAREFUL, thinking: Boolean = false): Written {
         val strip = ThinkStripper()
         val sb = StringBuilder()
         var last = 0
@@ -247,11 +253,11 @@ class WorkshopAgent(
                             delay(tick)
                             if (fresh) { fresh = false; started = true; silent = 0L; continue }
                             silent += tick
-                            if (silent >= if (started) stallTimeoutMs else maxOf(stallTimeoutMs, firstWordLimitMs)) throw Stalled()
+                            if (silent >= if (started) stallTimeoutMs else if (thinking) maxOf(stallTimeoutMs, minOf(firstWordLimitMs, THINK_LIMIT_MS)) else maxOf(stallTimeoutMs, firstWordLimitMs)) throw Stalled()
                         }
                     }
                     try {
-                        engine.stream(messages, GenerationConfig(maxTokens = MAX_TOKENS, thinking = false, temperature = temperature)).collect { chunk ->
+                        engine.stream(messages, GenerationConfig(maxTokens = MAX_TOKENS, thinking = thinking, temperature = temperature, thinkBudget = if (thinking) THINK_TOKENS else -1)).collect { chunk ->
                             fresh = true
                             sb.append(strip.feed(chunk))
                             if (sb.length - last > 200) { last = sb.length; onWriting(p, sb.length) }
@@ -295,6 +301,12 @@ class WorkshopAgent(
         /** Writing code: little chance; once an answer repeats itself, more. */
         const val CAREFUL = 0.3f
         const val FREER = 0.8f
+
+        /** Thinking before a hard fix; at a phone's 10 tokens a second this is two and a half minutes at most. */
+        const val THINK_TOKENS = 1536
+
+        /** The phone's engine has no token limit for thinking: after this long without a word it answers directly instead. */
+        const val THINK_LIMIT_MS = 480_000L
 
         /** Extra repair rounds for the stronger brain after it takes a job over. */
         const val ESCALATED_ROUNDS = 3

@@ -520,7 +520,8 @@ class WorkshopTest {
         fun app(js: String) = FileBlocks.tidy("app.js", js)
         assertEquals("window.app = {\n  a: 1\n};", app("const window.app = {\n  a: 1\n};"))
         assertEquals("  window.game.state = 1;", app("  let window.game.state = 1;"))
-        for (fine in listOf("const app = window.app = {};", "const w = window.innerWidth;", "let windowed = 1;", "if (x) window.app == y;")) assertEquals(fine, app(fine))
+        assertEquals("window.app = {\n  a: 1\n};", app("window.app {\n  a: 1\n};"))
+        for (fine in listOf("window.app.start();", "if (window.app) {\n}", "window.app = {", "const app = window.app = {};", "const w = window.innerWidth;", "let windowed = 1;", "if (x) window.app == y;")) assertEquals(fine, app(fine))
         assertEquals("<p>const window.app = 1</p>", FileBlocks.tidy("index.html", "<p>const window.app = 1</p>"))
     }
 
@@ -540,18 +541,22 @@ class WorkshopTest {
     @Test
     fun aRepeatedProblemIsToldAndGivenMoreFreedom() = runTest {
         val asked = mutableListOf<Pair<String, Float>>()
+        val thinking = mutableListOf<Boolean>()
         val answers = ArrayDeque(listOf(page + app("// BUG"), app("// BUG 2"), app("// BUG 3"), app("let v = 1")))
         val engine = object : LlmEngine {
             override val id = "test"
             override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
                 asked += messages.last().content to config.temperature
-                emit(answers.removeFirst())
+                thinking += config.thinking
+                // The third fix's thinking leads nowhere: it is asked for once more without.
+                emit(if (thinking.size == 4 && config.thinking) "Bilemedim." else answers.removeFirst())
             }
         }
         val a = agent(engine, Runner())
         val end = a.run(a.start("p", "oyun"))
         assertEquals(Stage.READY, end.stage)
-        assertEquals(listOf(WorkshopAgent.CAREFUL, WorkshopAgent.CAREFUL, WorkshopAgent.FREER, WorkshopAgent.FREER), asked.map { it.second })
+        assertEquals(listOf(WorkshopAgent.CAREFUL, WorkshopAgent.CAREFUL, WorkshopAgent.FREER, WorkshopAgent.FREER, WorkshopAgent.FREER), asked.map { it.second })
+        assertEquals(listOf(false, false, true, true, false), thinking)
         assertFalse("exactly these problems came back" in asked[1].first)
         assertTrue("exactly these problems came back" in asked[2].first)
     }
