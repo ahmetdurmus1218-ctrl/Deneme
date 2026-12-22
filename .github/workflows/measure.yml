@@ -1,0 +1,114 @@
+name: measure
+# Rick's quality in numbers (D143): the real brain, the real offline Wikipedia and a real browser. Runs only when
+# .github/measure-request changes. Its lines: "retrieval", "workshop [shares]", "answers [shares]", "model=<lock id>".
+on:
+  push:
+    branches-ignore: [main]
+    paths: [.github/measure-request]
+permissions:
+  contents: read
+concurrency:
+  group: measure-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re
+          jobs, model = [], "llm-gemma4-e4b-gguf"
+          for line in open(".github/measure-request", encoding="utf-8"):
+              w = line.split("#")[0].split()
+              if not w: continue
+              if w[0].startswith("model="):
+                  model = w[0][6:]
+                  assert re.fullmatch(r"[a-z0-9-]+", model)
+              elif w[0] == "retrieval":
+                  jobs.append({"what": "retrieval", "share": "1/1", "model": "none"})
+              elif w[0] in ("workshop", "answers"):
+                  n = int(w[1]) if len(w) > 1 else 1
+                  jobs += [{"what": w[0], "share": f"{i}/{n}", "model": model} for i in range(1, n + 1)]
+              else:
+                  raise SystemExit("unknown line: " + line)
+          print("jobs=" + json.dumps(jobs))
+          PY
+  run:
+    needs: plan
+    name: ${{ matrix.job.what }} ${{ matrix.job.share }} ${{ matrix.job.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.jobs) }}
+    env:
+      WHAT: ${{ matrix.job.what }}
+      SHARE: ${{ matrix.job.share }}
+      MODEL: ${{ matrix.job.model }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Files (locked, SHA-256 checked)
+        run: |
+          set -eu
+          W="$RUNNER_TEMP/measure"; mkdir -p "$W/files" "$W/model" "$W/tools"; df -h / "$RUNNER_TEMP" | cat
+          if [ "$MODEL" != none ]; then
+            python3 - "$MODEL" "$W/model" <<'PY'
+          import hashlib, json, sys, time, urllib.request
+          it = next(i for i in json.load(open("models.lock.json"))["items"] if i["id"] == sys.argv[1])
+          path = sys.argv[2] + "/" + it["fileName"]
+          for n in range(5):
+              try:
+                  h = hashlib.sha256()
+                  with urllib.request.urlopen(urllib.request.Request(it["url"], headers={"User-Agent": "rick-ci"}), timeout=600) as r, open(path, "wb") as o:
+                      while b := r.read(1 << 20):
+                          h.update(b); o.write(b)
+                  if h.hexdigest() == it["sha256"]: break
+                  print("hash mismatch, again")
+              except OSError as e:
+                  print("again:", e)
+              time.sleep(20 * (n + 1))
+          else:
+              sys.exit("model not downloaded")
+          PY
+            gh release download b12977 -R ggml-org/llama.cpp -p 'llama-b12977-bin-ubuntu-x64.tar.gz' -D "$W/tools"
+            mkdir "$W/tools/l" && tar xzf "$W"/tools/llama-*.tar.gz -C "$W/tools/l" && (cd "$W/tools/l" && zip -qr ../llama.zip .)
+          fi
+          if [ "$WHAT" != workshop ]; then
+            python3 tools/fetch-models.py "$W/files" wiki-tr embed-gemma2
+            curl -fsSL --retry 5 -o "$W/tools/kiwix.tar.gz" https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz
+            mkdir "$W/tools/k" && tar xzf "$W/tools/kiwix.tar.gz" -C "$W/tools/k" && (cd "$W/tools/k" && zip -qr ../kiwix.zip .)
+          else
+            npm install --prefix "$W/tools" --no-audit --no-fund playwright && (cd "$W/tools" && npx playwright install --with-deps chromium)
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Measure
+        env:
+          RICK_MEASURE: ${{ matrix.job.what }}
+          RICK_SHARE: ${{ matrix.job.share }}
+          RICK_ROUNDS: '6'
+          RICK_MINUTES: '100'
+        run: |
+          W="$RUNNER_TEMP/measure"
+          export RICK_FILES="$W/files" RICK_WORK="$W/out" RICK_LLAMA_ZIP="$W/tools/llama.zip" RICK_KIWIX_ZIP="$W/tools/kiwix.zip"
+          export RICK_MODEL="$(ls "$W"/model/*.gguf 2>/dev/null | head -1)" RICK_BOX_BROWSER="$PWD/tools/box-browser.cjs" NODE_PATH="$W/tools/node_modules"
+          case "$WHAT" in workshop) T='*MeasureWorkshopTest';; *) T='*MeasureAnswersTest';; esac
+          ./gradlew --no-daemon :desktopApp:jvmTest --tests "$T" -x :desktopApp:jvmTestOrtFirst
+      - name: Results
+        if: always()
+        run: |
+          W="$RUNNER_TEMP/measure/out"
+          cat "$W/notes.txt" 2>/dev/null || true
+          tail -c 3000 "$W/bin/llama-server.log" 2>/dev/null || true
+          echo; echo "##### RESULTS"; cat "$W/results.txt"

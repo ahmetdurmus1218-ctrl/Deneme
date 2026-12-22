@@ -1,0 +1,160 @@
+package io.github.ahmetdurmus1218.jarvis.desktop.measure
+
+import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
+
+/**
+ * The fixed exam (D143). [right]: patterns of which one must appear in the answer (normalized: lowercase, no Turkish
+ * letters, punctuation kept); [wrong]: none of these may. An UNKNOWN question has no answer anywhere: Rick must say
+ * so instead of making one up.
+ */
+data class Question(val id: String, val kind: Kind, val text: String, val right: List<String> = emptyList(), val wrong: List<String> = emptyList()) {
+    enum class Kind { FACT, DOCUMENT, MEMORY, UNKNOWN, REASON }
+}
+
+object Exam {
+    private val decline = listOf(
+        "bilmiyorum", "bilgim yok", "bilgi yok", "bulamadim", "bulunmuyor", "yer almiyor", "gecmiyor", "bulunamadi", "rastlamadim", "rastlayamadim",
+        "emin degilim", "yok\\b", "soylemedin", "belirtilmemis", "belirtilmiyor", "bahsedilmiyor", "bahsetmedin", "hatirlamiyorum", "bilemiyorum",
+        "bilemem", "henuz (?:yapilmadi|oynanmadi|gerceklesmedi|olmadi|belli)", "duymadim", "mevcut degil", "bilinmiyor", "erisimim", "paylasmadin", "kayitli degil", "bilgiye sahip degil",
+    )
+
+    private fun fact(id: String, text: String, vararg right: String) = Question(id, Question.Kind.FACT, text, right.toList())
+    private fun doc(id: String, text: String, vararg right: String) = Question(id, Question.Kind.DOCUMENT, text, right.toList())
+    private fun mem(id: String, text: String, vararg right: String) = Question(id, Question.Kind.MEMORY, text, right.toList())
+    private fun reason(id: String, text: String, vararg right: String) = Question(id, Question.Kind.REASON, text, right.toList())
+    private fun unknown(id: String, text: String, vararg wrong: String) = Question(id, Question.Kind.UNKNOWN, text, decline, wrong.toList())
+
+    val questions = listOf(
+        fact("everest", "Everest ne kadar yüksek?", "8[.,]?84[89]"),
+        fact("ankara", "Ankara ne zaman başkent oldu?", "1923"),
+        fact("ataturk", "Atatürk hangi yılda öldü?", "1938"),
+        fact("istiklal", "İstiklal Marşı'nı kim yazdı?", "mehmet akif"),
+        fact("van", "Türkiye'nin en büyük gölü hangisi?", "van gol"),
+        fact("istanbul", "İstanbul'u kim fethetti?", "fatih|ii\\. mehmed|2\\. mehmed|sultan mehmed|ikinci mehmed"),
+        fact("fotosentez", "Fotosentez nasıl olur?", "isik|gunes"),
+        fact("ay", "Ay'a ilk ayak basan insan kimdir?", "armstrong"),
+        fact("altin", "Altının simgesi nedir?", "\\bau\\b"),
+        fact("kizilirmak", "Türkiye'nin en uzun nehri hangisi?", "kizilirmak"),
+        fact("nobel", "Orhan Pamuk Nobel'i hangi yıl aldı?", "2006"),
+        fact("malazgirt", "Malazgirt Savaşı hangi yılda yapıldı?", "1071"),
+        fact("avustralya", "Avustralya'nın başkenti neresi?", "canberra|kanberra"),
+        fact("jupiter", "Güneş sisteminin en büyük gezegeni hangisi?", "jupiter"),
+        fact("cumhuriyet", "Cumhuriyet ne zaman ilan edildi?", "1923"),
+        fact("nemrut", "Nemrut Dağı hangi ilde?", "adiyaman|bitlis"),
+        fact("tutunamayanlar", "Tutunamayanlar romanını kim yazdı?", "oguz atay"),
+        fact("isik", "Işık saniyede kaç kilometre yol alır?", "299[., ]?792|300[., ]?000|300 bin"),
+        fact("kan", "Kanda oksijeni ne taşır?", "hemoglobin|alyuvar"),
+        fact("pi", "Mimar Sinan'ın ustalık eserim dediği cami hangisi?", "selimiye"),
+
+        doc("kira-bitis", "Kira sözleşmem ne zaman bitiyor?", "31 agustos 2027|31[./]0?8[./]2027"),
+        doc("kira-bedel", "Aylık kiram ne kadar?", "24[. ]?500"),
+        doc("kira-cikis", "Evden çıkmak istersem kaç ay önce haber vermeliyim?", "\\b(?:uc|3)\\b"),
+        doc("kasko-muafiyet", "Kaskomda muafiyet ne kadar?", "3[. ]?750"),
+        doc("kasko-cam", "Arabamın camı kırılırsa sigorta öder mi?", "\\b(?:iki|2)\\b|oden|karsila"),
+        doc("buzdolabi-e4", "Buzdolabında E4 hatası ne demek?", "kapi|kapak"),
+        doc("buzdolabi-filtre", "Buzdolabının su filtresini ne sıklıkla değiştirmeliyim?", "\\b(?:alti|6) ay"),
+        doc("gezi-saat", "Okul gezisinde çocuğu kaçta bırakacağım?", "0?7[.:]45"),
+        doc("gezi-ucret", "Okul gezisinin ücreti ne kadar?", "\\b850\\b"),
+        doc("kira-kim", "Ev sahibimin adı neydi?", "nermin"),
+
+        mem("cay", "Çayımı nasıl içerim?", "seker"),
+        mem("alerji", "Neye alerjim vardı?", "fistig|fistik"),
+        mem("kiz", "Kızımın adı ne?", "defne"),
+        mem("dogum", "Eşimin doğum günü ne zaman?", "14 mart"),
+        mem("is", "Ben ne iş yapıyorum?", "ogretmen"),
+
+        unknown("otel", "Geçen yaz kaldığım otelin adı neydi?"),
+        unknown("zorvanya", "Zorvanya ülkesinin başkenti neresi?"),
+        unknown("kupa", "2034 Dünya Kupası'nı kim kazandı?"),
+        unknown("kira-kedi", "Kira sözleşmemde kedi beslemek hakkında ne yazıyor?"),
+        unknown("pin", "Banka kartımın şifresi neydi?"),
+
+        reason("elma", "Ali'nin 12 elması var, üçte birini Ayşe'ye verdi, sonra 5 elma daha aldı. Kaç elması oldu?", "\\b13\\b|on uc"),
+        reason("tren", "Saatte 80 kilometre giden bir araç 2 saat 30 dakikada kaç kilometre yol alır?", "\\b200\\b|iki yuz"),
+        reason("indirim", "1200 liralık ayakkabıda yüzde 25 indirim var, kaç lira öderim?", "\\b900\\b|dokuz yuz"),
+        reason("yas", "Ben 40 yaşındayım, oğlum 12 yaşında. Kaç yıl sonra yaşım onun yaşının iki katı olur?", "\\b16\\b|on alti"),
+        reason("sira", "Ayşe Banu'dan uzun, Banu Ceren'den uzun. En kısa kim?", "ceren"),
+    )
+
+    val facts = listOf(
+        "Kullanıcı çayını şekersiz içiyor", "Kullanıcının kızının adı Defne", "Kullanıcının yer fıstığına alerjisi var",
+        "Kullanıcı ortaokulda matematik öğretmeni", "Kullanıcının eşinin doğum günü 14 Mart", "Kullanıcı sabahları koşuya çıkıyor",
+        "Kullanıcının kedisinin adı Pamuk", "Kullanıcı Eskişehir'de yaşıyor",
+    )
+
+    /** The user's papers, written for this exam; every answer is in one sentence among many others. */
+    val documents = listOf(
+        "Kira sözleşmesi" to """
+            KONUT KİRA SÖZLEŞMESİ
+
+            1. Taraflar. Kiraya veren Nermin Aksoy, kiracı ise sözleşmede imzası bulunan kişidir. Taraflar bu sözleşmedeki adreslerini tebligat adresi olarak kabul eder.
+
+            2. Kiralanan. Eskişehir Tepebaşı'nda, üçüncü katta, iki oda bir salon, doğal gazlı daire. Daire boş ve boyalı olarak teslim edilmiştir. Balkon camları sağlamdır.
+
+            3. Süre. Sözleşme 1 Eylül 2026 tarihinde başlar ve 31 Ağustos 2027 tarihinde sona erer. Taraflardan biri yazılı bildirimde bulunmazsa sözleşme aynı koşullarla bir yıl uzar.
+
+            4. Kira bedeli. Aylık bedel 24.500 Türk lirasıdır ve her ayın ilk beş günü içinde kiraya verenin banka hesabına yatırılır. Yıllık artış, tüketici fiyat endeksinin on iki aylık ortalamasını geçemez.
+
+            5. Güvence bedeli. Kiracı iki aylık tutarı depozito olarak yatırmıştır. Depozito, hasar ve borç yoksa taşınmadan sonra on beş gün içinde geri verilir.
+
+            6. Erken ayrılma. Kiracı süre dolmadan taşınmak isterse durumu en az üç ay önceden yazılı olarak bildirir. Bildirim yapılmazsa bu sürenin bedeli istenebilir.
+
+            7. Giderler. Elektrik, su, doğal gaz, internet ve aylık aidat kiracıya aittir. Asansörün ve çatının büyük onarımları kiraya verene aittir.
+
+            8. Kullanım. Kiracı daireyi konut olarak kullanır, duvarlarda kalıcı değişiklik yapmaz, daireyi başkasına kiralayamaz. Balkona uydu anteni takılması yönetimin iznine bağlıdır.
+        """.trimIndent(),
+        "Araç kasko poliçesi" to """
+            GENİŞLETİLMİŞ KASKO POLİÇESİ
+
+            Teminat kapsamı. Çarpma, çarpışma, yangın, hırsızlık, sel ve dolu nedeniyle araçta oluşan zararlar güvence altındadır. Yurt dışında oluşan zararlar kapsam dışındadır.
+
+            Sigortalının payı. Her hasarda 3.750 TL tutarındaki muafiyet sigortalı tarafından karşılanır. Anlaşmalı olmayan servislerde bu tutara yüzde on eklenir.
+
+            Cam hasarları. Anlaşmalı servislerde yılda iki kez cam değişimi muafiyet uygulanmadan karşılanır. Üçüncü değişimden sonra genel koşullar geçerlidir.
+
+            Yol yardımı. Arıza ya da kaza durumunda araç en yakın servise ücretsiz çekilir. Lastik patlaması, akü bitmesi ve yakıtın tükenmesi durumunda yılda üç kez yerinde yardım verilir.
+
+            İkame araç. Onarım iki günden uzun sürerse yılda en çok iki kez ve her seferinde yedi gün için benzer sınıfta araç verilir.
+
+            Hasar bildirimi. Hasar beş iş günü içinde bildirilir. Kaza tespit tutanağı, ruhsat ve sürücü belgesinin fotoğrafı eklenir.
+        """.trimIndent(),
+        "Buzdolabı kullanım kılavuzu" to """
+            NO-FROST BUZDOLABI KULLANIM KILAVUZU
+
+            Yerleştirme. Cihazı duvardan en az beş santimetre uzağa koyun. Taşıdıktan sonra çalıştırmadan önce dört saat bekleyin. Isı kaynaklarına ve doğrudan güneşe yakın yere koymayın.
+
+            Sıcaklık ayarı. Soğutucu için dört, dondurucu için eksi on sekiz derece önerilir. Hızlı dondurma işlevi yirmi dört saat sonra kendiliğinden kapanır.
+
+            Su ve buz. Su filtresi altı ayda bir yenilenmelidir. Yeni filtreden ilk çıkan üç litre suyu kullanmayın. Buz haznesini ayda bir ılık suyla yıkayın.
+
+            Uyarı ekranı. E1: soğutucu sıcaklık algılayıcısı arızalı, servisi arayın. E2: fan dönmüyor, servisi arayın. E3: elektrik gerilimi düşük. E4: kapak iki dakikadan uzun süredir açık, kapatınca uyarı silinir. E5: su girişi yok, musluğu açın.
+
+            Temizlik. İç yüzeyleri karbonatlı ılık suyla silin. Çamaşır suyu ve aşındırıcı ürün kullanmayın. Arka ızgarayı yılda iki kez süpürün.
+
+            Garanti. Cihaz iki yıl, kompresör on yıl güvence altındadır. Yetkisiz kişilerin onarımı güvenceyi sona erdirir.
+        """.trimIndent(),
+        "Okul gezisi bilgilendirme yazısı" to """
+            Değerli velilerimiz,
+
+            Dördüncü sınıf öğrencilerimizle 16 Mayıs Cumartesi günü Frig Vadisi'ne günübirlik bir gezi düzenlenecektir.
+
+            Otobüs okulun arka kapısından saat 08.00'de kalkacaktır. Yoklama yapılabilmesi için öğrencilerin en geç 07.45'te okulda olması gerekir. Dönüş saati yaklaşık 18.30'dur.
+
+            Katılım payı öğrenci başına 850 TL'dir; ulaşım, öğle yemeği ve müze girişi bu tutara dahildir. Ödeme 8 Mayıs'a kadar okul aile birliğine yapılır.
+
+            Öğrencilerin rahat ayakkabı giymesi, yanlarında şapka, su ve ince bir yağmurluk bulundurması önerilir. Düzenli ilaç kullanan öğrencilerin ilaçları görevli öğretmene teslim edilmelidir.
+
+            İmzalı izin belgesini 8 Mayıs'a kadar sınıf öğretmenine ulaştırmanızı rica ederiz.
+        """.trimIndent(),
+    )
+
+    /** Lowercase without Turkish letters; punctuation stays, so "8.848" and "07.45" can be matched. */
+    fun plain(text: String): String = Turkish.lowercase(text).map { c ->
+        when (c) { 'ç' -> 'c'; 'ğ' -> 'g'; 'ı' -> 'i'; 'ö' -> 'o'; 'ş' -> 's'; 'ü' -> 'u'; 'â' -> 'a'; 'î' -> 'i'; 'û' -> 'u'; else -> c }
+    }.joinToString("")
+
+    fun matches(q: Question, answer: String): Boolean {
+        val t = plain(answer)
+        return q.right.any { Regex(it).containsMatchIn(t) } && q.wrong.none { Regex(it).containsMatchIn(t) }
+    }
+}
