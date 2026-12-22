@@ -1,0 +1,55 @@
+name: map
+# The offline map (D146): built from OpenStreetMap's Türkiye extract (Geofabrik) on request, never on a normal push.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [.github/map-request]
+permissions:
+  contents: write
+concurrency:
+  group: map-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: OpenStreetMap Türkiye and the water polygons
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool gdal-bin >/dev/null
+          mkdir -p $RUNNER_TEMP/osm && cd $RUNNER_TEMP/osm
+          curl -fsSL --retry 5 -o turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf &
+          curl -fsSL --retry 5 -o water.zip https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip &
+          wait
+          ls -l; sha256sum *; unzip -l water.zip
+      - name: Test areas
+        run: |
+          O=$RUNNER_TEMP/osm; D=core/src/jvmTest/resources/map; mkdir -p $D
+          unzip -q -o $O/water.zip -d $O/water; SHP=$(find $O/water -name '*.shp' | head -1)
+          grep '^extract ' .github/map-request | while read -r _ name box; do
+            osmium extract -b "$box" -s smart -O -o $O/$name.osm.pbf $O/turkey.osm.pbf
+            # Names of editors and change numbers are not needed (and not published again).
+            osmium cat $O/$name.osm.pbf -f pbf,add_metadata=false,pbf_compression=zlib+9 -O -o $D/$name.osm.pbf
+            ogr2ogr -f "ESRI Shapefile" -clipsrc ${box//,/ } $O/$name-water.shp "$SHP"
+            cp $O/$name-water.shp $D/$name-water.shp
+          done
+          ls -l $D
+      - name: Commit the test areas
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add core/src/jvmTest/resources/map
+          git diff --cached --quiet && exit 0
+          git commit -m "Add small OpenStreetMap test areas [skip ci]"
+          git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME}
+      - name: What is in the country
+        run: |
+          O=$RUNNER_TEMP/osm
+          osmium fileinfo -e $O/turkey.osm.pbf | tail -40
+          for f in w/highway w/building r/type=restriction r/boundary=administrative n/place n/amenity,shop,tourism w/toll=yes nwr/emergency=assembly_point nwr/amenity=pharmacy nwr/amenity=hospital nwr/amenity=fuel n/addr:housenumber w/addr:housenumber; do
+            osmium tags-filter -R -O -o /tmp/f.osm.pbf $O/turkey.osm.pbf $f && echo "$f $(osmium fileinfo -e -g data.count.nodes /tmp/f.osm.pbf) $(osmium fileinfo -e -g data.count.ways /tmp/f.osm.pbf) $(osmium fileinfo -e -g data.count.relations /tmp/f.osm.pbf)"
+          done
+          osmium tags-filter -R -O -o /tmp/a.osm.pbf $O/turkey.osm.pbf r/boundary=administrative
+          osmium cat /tmp/a.osm.pbf -f opl | grep -o 'admin_level=[0-9]*' | sort | uniq -c
+          osmium cat /tmp/f.osm.pbf -f opl | head -3
