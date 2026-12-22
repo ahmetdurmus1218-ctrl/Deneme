@@ -3053,6 +3053,9 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Atölye: program kutuya yaslanmasın.** `$()` yalnız kapalı kutuda vardır; onu kullanan program testleri geçip APK olunca
   bozuluyordu. `FileBlocks.standalone` hem yazarken hem dışarı verirken düz JavaScript'e çevirir. jQuery yazımı ve programın içinde
   test aracı kullanımı `CodeSafety` ile bulunup beyne söylenir.
+- **Atölye: kutunun kendi hatası.** `text()` bir yazı kutusunun içindekini "boş" okuyordu; doğru çalışan bir şifre üretici altı tur
+  boşuna düzeltildi. Artık kutunun değerini okur. Kimsenin dinlemediği bir düğmeye tıklayan test bunu söyler. Hiç
+  çağrılmayan `init()` programın sonuna eklenir; yalnız testler çağırıyorsa beyne söylenir.
 - **Atölye: tekrarlayan hata.** Aynı sorun geri gelirse beyne söylenir, sıcaklık 0,3'ten 0,8'e çıkar ve düzeltmeden önce
   düşünür (en çok 1536 parça; telefonun motorunda parça sınırı olmadığından 8 dakika). Bir iki testin kaldığı turlarda da düşünür.
   Düşünme sonuç vermezse düşünmeden bir kez daha sorulur.

@@ -128,6 +128,18 @@ class WorkshopBoxSamples {
                 "index.html" to "<!doctype html><html><body><span id=\"score\">50</span><input id=\"ad\" value=\"Ali\"></body></html>",
                 "tests.js" to "test('Değerler', () => { expect(val('#score')).toBe('50'); expect(val('#ad')).toBe('Ali'); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-input-text", web(
+                "index.html" to "<!doctype html><html><body><input id=\"sifre\" readonly><textarea id=\"not\">uzun not</textarea><select id=\"s\"><option value=\"1\">Bir</option></select><script src=\"app.js\"></script></body></html>",
+                "app.js" to "document.getElementById('sifre').value = 'aB3!';",
+                "tests.js" to "test('Kutudaki yazı', () => { expect(text('#sifre')).toBe('aB3!'); expect(text('#not')).toBe('uzun not'); expect(text('#s')).toBe('Bir'); expect(${'$'}('#sifre')).toHaveTextContent('aB3!'); });",
+            ), WorkshopBox.Mode.CHECK),
+            Triple("web-dead-click", web(
+                "index.html" to "<!doctype html><html><body><button id=\"a\">Başlat</button><div id=\"kap\"><button id=\"b\">B</button></div><button id=\"c\" onclick=\"window.n = 1\">C</button><script src=\"app.js\"></script></body></html>",
+                "app.js" to "window.app = { on: false, init() { document.getElementById('a').addEventListener('click', () => { this.on = true; }); } }; document.getElementById('kap').addEventListener('click', () => {});",
+                "tests.js" to "test('Bağlı değil', () => { click('#a'); expect(window.app.on).toBeTruthy(); });\n" +
+                    "test('Üstü dinliyor', () => { click('#b'); expect(window.app.on).toBeTruthy(); });\n" +
+                    "test('onclick', () => { click('#c'); expect(window.app.on).toBeTruthy(); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-value-matchers", web(
                 "index.html" to "<!doctype html><html><body><script src=\"app.js\"></script></body></html>",
                 "app.js" to "window.app = { bullets: [1], name: 'Ali', score: 5, data: { a: 1 } }; for (const k in window.app.data) window.app.keys = k;",

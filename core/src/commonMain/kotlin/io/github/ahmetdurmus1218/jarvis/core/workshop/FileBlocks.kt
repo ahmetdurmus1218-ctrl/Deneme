@@ -133,14 +133,47 @@ object FileBlocks {
      */
     fun standalone(files: List<CodeFile>, testFile: String): List<CodeFile> {
         fun code(f: CodeFile) = f.path != testFile && (f.path.endsWith(".js") || f.path.endsWith(".mjs") || f.path.endsWith(".html"))
-        if (files.any { code(it) && ownDollar.containsMatchIn(it.text) }) return files
-        return files.map { f ->
+        return started(if (files.any { code(it) && ownDollar.containsMatchIn(it.text) }) files else files.map { f ->
             if (!code(f) || '$' !in f.text) return@map f
             f.copy(text = f.text
                 .replace(dollarReady, "document.addEventListener('DOMContentLoaded', ")
                 .replace(dollarAll, "document.querySelectorAll(")
                 .replace(dollarOne, "document.querySelector("))
-        }
+        }, testFile)
+    }
+
+    private val appObject = Regex("""(?m)^window\.(app|game)\s*=\s*\{""")
+    private val ownInit = Regex("""(?m)^[ \t]+(init|initialize)\s*(?:\(\s*\)\s*\{|:\s*(?:async\s+)?function\s*\w*\s*\(\s*\)|:\s*(?:async\s+)?\(\s*\)\s*=>)""")
+
+    /**
+     * A program whose init() nobody calls (D143): the snake's buttons were wired in window.app.init(), the file ended
+     * with "window.app = window.app;", and nothing worked in any of its seven versions. The call is added at the end.
+     * Any other mention of the name leaves the program as it is.
+     */
+    private fun started(files: List<CodeFile>, testFile: String): List<CodeFile> {
+        val (main, call) = uncalledInit(files, testFile) ?: return files
+        if (initOnlyInTests(files, testFile) != null) return files
+        val line = "document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', () => $call) : $call;"
+        return files.map { if (it === main) it.copy(text = it.text.trimEnd() + "\n\n" + line + "\n") else it }
+    }
+
+    /** "window.app.init()" when only the tests call it: they pass, and the program the user opens never starts. */
+    fun initOnlyInTests(files: List<CodeFile>, testFile: String): String? {
+        val (_, call) = uncalledInit(files, testFile) ?: return null
+        val test = files.firstOrNull { it.path == testFile } ?: return null
+        return call.takeIf { mentions(test, call.substringAfterLast('.').removeSuffix("()")) > 0 }
+    }
+
+    private val comments = Regex("""(?m)(?:^|\s)//.*$|/\*[\s\S]*?\*/|<!--[\s\S]*?-->""")
+    private fun mentions(f: CodeFile, name: String) = Regex("""(?<![\w$])$name(?![\w$])""").findAll(f.text.replace(comments, " ")).count()
+
+    /** The program's main file and the start call its own code never makes, or null. */
+    private fun uncalledInit(files: List<CodeFile>, testFile: String): Pair<CodeFile, String>? {
+        val program = files.filter { it.path != testFile && (it.path.endsWith(".js") || it.path.endsWith(".html")) }
+        val main = program.singleOrNull { it.path.endsWith(".js") && appObject.containsMatchIn(it.text) } ?: return null
+        val init = ownInit.findAll(main.text).map { it.groupValues[1] }.toList().singleOrNull() ?: return null
+        if (program.sumOf { mentions(it, init) } != 1) return null
+        return main to "window.${appObject.find(main.text)!!.groupValues[1]}.$init()"
     }
 
     // Rick's helpers too: Gemma 4 12B copied the helper list into tests.js as `function click('#id') { ... }`, which is

@@ -456,7 +456,7 @@ function check(a,neg){
     toHaveFocus:function(){ var e=node("toHaveFocus"); t(document.activeElement===e,"öğe seçili (odakta) değil"); },
     toHaveValue:function(v){ var e=node("toHaveValue"); var g=e.type==="number"&&typeof v==="number"?Number(e.value):e.value; t(Object.is(g,typeof v==="number"&&e.type!=="number"?String(v):v),"beklenen değer "+show(v)+", gelen "+show(e.value)); },
     toHaveAttribute:function(n,v){ var e=node("toHaveAttribute"); t(e.hasAttribute(n)&&(arguments.length<2||e.getAttribute(n)===String(v)),"öznitelik beklenen gibi değil: "+show(n)+" = "+show(e.getAttribute(n))); },
-    toHaveTextContent:function(v){ var e=node("toHaveTextContent"), g=String(e.textContent).replace(/\s+/g," ").trim(); t(v instanceof RegExp?v.test(g):fold(g).indexOf(fold(v))>=0,show(g)+" içinde "+show(v)+" yok"); },
+    toHaveTextContent:function(v){ var e=node("toHaveTextContent"), g=String(/^(INPUT|TEXTAREA)$/.test(e.tagName)?shown(e):e.textContent).replace(/\s+/g," ").trim(); t(v instanceof RegExp?v.test(g):fold(g).indexOf(fold(v))>=0,show(g)+" içinde "+show(v)+" yok"); },
     toHaveText:function(v){ return x.toHaveTextContent(v); },
     toContainText:function(v){ return x.toHaveTextContent(v); }
   };
@@ -516,7 +516,13 @@ if(MODE==="check"){ try{
     var has=typeof n==="string"&&this.contains(n); pend={n:n,has:has,neg:false}; return has; }});
 }catch(e){} }
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
-def("click",function(s){ el(s).click(); });
+// A button nobody listens to: the snake's init() was written and never called, and six repair rounds went by with
+// only "gelen false" to go on (D143). The failed test then says what the click met.
+var deadClick=null;
+function listens(e){ if(/^(A|LABEL|SUMMARY|SELECT|OPTION)$/.test(e.tagName)||(e.tagName==="INPUT"&&/^(checkbox|radio|file|color)$/.test(e.type))||(e.form&&/^(submit|reset)$/.test(e.type))) return true;
+  for(var p=e;p;p=p.parentNode){ if((clicks.get(p)||[]).length||p.onclick||p.onmousedown||p.onpointerdown||p.ontouchstart) return true; }
+  return !!((clicks.get(window)||[]).length||window.onclick); }
+def("click",function(s){ var e=el(s); if(MODE==="check"&&!deadClick&&!listens(e)) deadClick=String(s); e.click(); });
 def("type",function(s,v){
   var e=el(s); if(e.focus) e.focus();
   var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value");
@@ -526,7 +532,10 @@ def("type",function(s,v){
 def("key",function(s,k){ var e=el(s); ["keydown","keypress","keyup"].forEach(function(t){ e.dispatchEvent(new KeyboardEvent(t,{key:k,code:k,bubbles:true,cancelable:true})); }); });
 def("wait",function(ms){ if(CLOCK) advance(ms||0); return new Promise(function(r){ RT(r,CLOCK?0:(ms||0)); }); });
 if(CLOCK) def("advance",function(ms){ advance(ms); });
-def("text",function(s){ var e=el(s); var v=String(e.innerText!==undefined?e.innerText:e.textContent).trim(); lastText={s:String(s),v:v}; return v; });
+// What stands in an input is its value: text('#sifre') read "" from a password maker that worked, and six repair rounds
+// looked for a fault that was not there (D143).
+function shown(e){ return /^(INPUT|TEXTAREA|SELECT|OUTPUT)$/.test(e.tagName)&&e.value!==undefined&&!/^(checkbox|radio|file)$/.test(e.type)?(e.tagName==="SELECT"&&e.selectedOptions&&e.selectedOptions[0]?e.selectedOptions[0].text:e.value):(e.innerText!==undefined?e.innerText:e.textContent); }
+def("text",function(s){ var v=String(shown(el(s))).trim(); lastText={s:String(s),v:v}; return v; });
 // val() on an element with no value (12B read a snake's score from a <span> with it, three rounds): its text.
 def("val",function(s){ var e=el(s); return e.value!==undefined?e.value:String(e.innerText!==undefined?e.innerText:e.textContent).trim(); });
 // Checkboxes: a click toggles, so a test that does not know the start state got the opposite (password generator).
@@ -580,11 +589,13 @@ function run(){
   function next(){
     if(i>=tests.length) return done();
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
-    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; cur=t; pend=null;
+    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; deadClick=null; cur=t; pend=null;
     function end(ok,m,c){ if(fin) return; fin=true;
       if(pend){ var pd=pend; pend=null; checksDone++; if(ok&&!pd.has){ ok=false; m=pd.neg?"değil bekleniyordu: öğede sınıf var: "+show(pd.n):"öğede sınıf bulunamadı: "+show(pd.n); } }
       // A test that checks nothing proves nothing: an emptied test must not count as passed.
-      if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; } RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); cur=null; RT(next,0); }
+      if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; }
+      if(!ok&&deadClick) m=(m||"")+" — \""+deadClick+"\" öğesine tıklandı ama ona bağlı bir tıklama işleyicisi yok: addEventListener hiç çalışmıyor olabilir (kurulum fonksiyonu, örneğin init(), app.js'in sonunda çağrılmalı)";
+      RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); cur=null; RT(next,0); }
     tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);
     try{ if(typeof t.fn!=="function") incompatible("test(ad, fonksiyon) bir fonksiyon ister; örnek: test('Başlar', () => { ... })."); var r=t.fn();
       if(r&&typeof r.then==="function"){

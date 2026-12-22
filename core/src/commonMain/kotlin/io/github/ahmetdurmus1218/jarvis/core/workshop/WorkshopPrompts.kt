@@ -30,7 +30,7 @@ object WorkshopPrompts {
         - Give important elements an id so tests can find them. Keep state in variables (localStorage is allowed).
         - Keep the program's state in one object and also expose it as window.app (for a game: window.game), e.g.
           window.game = { score: 0, over: false, snake: [...] }, and draw the screen from it with a function that is also
-          on that object: window.app.render() (window.game.render()). Tests read this object instead of guessing pixels
+          on that object: window.app.render() (window.game.render()). If it has an init(), call it on app.js's last line. Tests read this object instead of guessing pixels
           on a canvas, and call render() after they change it.
         - index.html and app.js are plain JavaScript: document.getElementById('x'), .value, .textContent, .classList,
           addEventListener. No jQuery (.val(), .on(), .click(function...)), and never ${'$'}() or the other test helpers below:
@@ -50,7 +50,7 @@ object WorkshopPrompts {
           click('#id')              clicks the element
           type('#id', '12')         sets an input's value and fires input/change events
           wait(ms)                  await wait(100)
-          text('#id')               the element's visible text, trimmed
+          text('#id')               the element's visible text (an input's value), trimmed
           val('#id')                an input's value
           setChecked('#id', false)  ticks or unticks a checkbox (a click only toggles it) and fires its events
           key('#id', 'Enter')       sends a key press to the element (key('body', 'ArrowUp') for the page)
@@ -59,7 +59,8 @@ object WorkshopPrompts {
                                     as the test says (e.g. click('#basla'); advance(1000); then check the score)
         - Changing window.app / window.game in a test does not redraw the page: after setting a value, call
           window.app.render() (or act through the buttons) before reading the page. For a random
-          result (dice, food), set it yourself or check the allowed range, never one exact random value.
+          result (dice, food, a password), set it yourself or check what always holds: its length, its range, or
+          /[A-Z]/.test(x); never one exact random value or letter.
         - Never wait and hope that something happens. The clock is virtual, so advance(10000) takes no real time: move
           it far enough for the event (a snake 10 cells from the wall at 150 ms a step needs more than 1500 ms), or set
           the situation up yourself through window.app / window.game (e.g. put the snake next to the wall and turn it

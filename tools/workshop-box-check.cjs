@@ -90,6 +90,15 @@ const expectations = {
     const r = report(m);
     ok(r.tests.length === 1 && r.tests[0].passed, 'val() reads an element with no value as its text ' + JSON.stringify(r.tests));
   },
+  'web-input-text': m => {
+    const r = report(m);
+    ok(r.tests.length === 1 && r.tests[0].passed, 'text() reads what stands in an input ' + JSON.stringify(r.tests));
+  },
+  'web-dead-click': m => {
+    const r = report(m);
+    ok(r.tests.length === 3 && !r.tests[0].passed && r.tests[0].message.includes('tıklama işleyicisi yok'), 'a click nobody listens to is named ' + JSON.stringify(r.tests[0]));
+    ok(!r.tests[1].message.includes('işleyicisi') && !r.tests[2].message.includes('işleyicisi'), 'a listening parent or onclick is not blamed ' + JSON.stringify(r.tests.slice(1)));
+  },
   'web-value-matchers': m => {
     const r = report(m);
     ok(r.tests.length === 2 && r.tests[0].passed, 'a matcher on the value itself works, and for...in and JSON are untouched ' + JSON.stringify(r.tests));

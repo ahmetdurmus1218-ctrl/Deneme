@@ -92,7 +92,7 @@ class MeasureWorkshopTest {
         val box = ChromiumBox(server)
         try {
             for (m in Regex("=== FILES (\\w+)\n(.*?)\n=== END FILES", RegexOption.DOT_MATCHES_ALL).findAll(notes)) {
-                val files = FileBlocks.parse(m.groupValues[2], CodeLanguage.WEB)
+                val files = FileBlocks.standalone(FileBlocks.parse(m.groupValues[2], CodeLanguage.WEB), "tests.js")
                 val r = BoxRunner(box).run(WorkshopProject(m.groupValues[1], "", "", CodeLanguage.WEB, files))
                 Measuring.note("REPLAY ${m.groupValues[1]}: ${r.summary()}\n" + r.problems().joinToString("\n") { "- ${it.take(300)}" })
             }

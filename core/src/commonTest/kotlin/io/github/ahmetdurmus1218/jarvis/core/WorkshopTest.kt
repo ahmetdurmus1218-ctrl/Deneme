@@ -578,4 +578,21 @@ class WorkshopTest {
         assertEquals(listOf("app.js: ${CodeSafety.TEST_HELPERS}"), found("const ad = val('#ad');"))
         for (js in listOf("b.click();", "b.addEventListener('click', f);", "k.classList.add('a');", "const r = await blob.text();", "function click(s) {}\nclick('#a');", "const app = { change(f) {} };\napp.change(x => x);")) assertEquals(emptyList(), found(js), js)
     }
+
+    @Test
+    fun anInitNobodyCallsIsCalled() {
+        val app = "window.app = {\n    on: false,\n    init: function() {\n        this.on = true;\n    }\n};\n\nwindow.app = window.app;\n"
+        fun js(app: String, tests: String = "test('a', () => { expect(window.app.on).toBeTruthy(); });") =
+            FileBlocks.standalone(listOf(CodeFile("index.html", "<body><script src=\"app.js\"></script></body>"), CodeFile("app.js", app), CodeFile("tests.js", tests)), "tests.js")[1].text
+        val fixed = js(app)
+        assertTrue(fixed.trimEnd().endsWith("window.app.init();"), fixed)
+        assertEquals(fixed, js(fixed), "only once")
+        assertTrue(js("// init() starts it\n$app").trimEnd().endsWith("window.app.init();"))
+        for (own in listOf("$app\nwindow.app.init();\n", "$app\ndocument.addEventListener('DOMContentLoaded', app.init);\n", "window.app = { on: true };\n")) assertEquals(own, js(own))
+        val inTests = "test('a', () => { window.app.init(); expect(1).toBe(1); });"
+        assertEquals(app, js(app, inTests))
+        fun found(app: String) = CodeSafety.check(WorkshopProject("p", "", "", CodeLanguage.WEB, listOf(CodeFile("index.html", "<body></body>"), CodeFile("app.js", app), CodeFile("tests.js", inTests))))
+        assertTrue("yalnız testlerde" in found(app).single())
+        assertEquals(emptyList(), found("$app\nwindow.app.init();"))
+    }
 }

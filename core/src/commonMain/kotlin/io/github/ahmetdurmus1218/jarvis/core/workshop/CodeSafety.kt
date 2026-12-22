@@ -87,6 +87,7 @@ object CodeSafety {
                 val rule = if (f.path == project.testFile) ownToolsInTests else ownTools
                 if (rule.containsMatchIn(f.text)) add("${f.path}: $OWN_TOOLS")
             }
+            FileBlocks.initOnlyInTests(files, project.testFile)?.let { add("app.js: $it yalnız testlerde çağrılıyor; program açılınca hiç başlamaz. Çağrıyı app.js'in son satırına koyun, testlerden çıkarın") }
             // Only the program: Rick's helpers belong to the tests, and jQuery is nowhere (D143).
             val program = project.programFiles.filter { it.path.endsWith(".js") || it.path.endsWith(".html") }
             if (program.none { ownWord.containsMatchIn(it.text) }) program.filter { jquery.containsMatchIn(it.text) }.forEach { add("${it.path}: $JQUERY") }
