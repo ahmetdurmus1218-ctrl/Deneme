@@ -171,7 +171,8 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
 
     /** The first field is worked out before anything is said and is never shown (the parser skips fields it does not know). */
     const val SUM_RULE = "Bu bir hesap ya da mantık sorusu; gereken her bilgi sorunun içinde. JSON'un İLK alanı \"dusun\" olsun: soruyu orada kısaca, adım adım çöz " +
-        "(biçim: {\"dusun\":\"12/3=4; 12-4=8; 8+5=13\",\"sahneler\":[...]}). Sonra tek sahnede sonucu doğrudan söyle; \"hesaplayalım\" deme, soruyu tekrar etme, araç çağırma."
+        "(biçim: {\"dusun\":\"12/3=4; 12-4=8; 8+5=13\",\"sahneler\":[...]}). Sonra tek sahnenin \"ses\" alanında sonucun KENDİSİNİ söyle " +
+        "(\"13 elmanız olur.\"); \"hesapladım\", \"hesaplayalım\" deme, soruyu tekrar etme, \"detay\" yazma, araç çağırma."
 
     /** The model answers from its own knowledge; every scene is shown with the "kaynaksız" badge. */
     const val SOURCELESS_RULE =

@@ -49,9 +49,17 @@ jobs:
     needs: plan
     if: contains(needs.plan.outputs.jobs, '"answers"') || contains(needs.plan.outputs.jobs, '"retrieval"')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
+      # One mirror alone gave 1 MB/s (over an hour): Kiwix's own list of mirrors, several at once. The lock file's SHA-256 decides after.
+      - name: Wikipedia from several mirrors at once
+        run: |
+          sudo apt-get install -y -q aria2 > /dev/null
+          url=$(python3 -c "import json;print(next(i['url'] for i in json.load(open('models.lock.json'))['items'] if i['id']=='wiki-tr-nopic'))")
+          mkdir -p "$RUNNER_TEMP/files"
+          aria2c -d "$RUNNER_TEMP/files" --follow-metalink=mem -x4 -s16 -k8M --file-allocation=none --summary-interval=60 --console-log-level=warn "${url/mirror.download/download}.meta4" || rm -f "$RUNNER_TEMP"/files/*
+          ls -la "$RUNNER_TEMP/files"
       - run: python3 tools/fetch-models.py "$RUNNER_TEMP/files" wiki-tr embed-gemma2
       - uses: actions/upload-artifact@v4
         with:
