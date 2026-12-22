@@ -43,8 +43,25 @@ jobs:
                   raise SystemExit("unknown line: " + line)
           print("jobs=" + json.dumps(jobs))
           PY
-  run:
+  # Fifteen jobs asking Kiwix for the same 3.8 GB at once waited an hour: it is downloaded once and handed on.
+  files:
     needs: plan
+    if: contains(needs.plan.outputs.jobs, '"answers"') || contains(needs.plan.outputs.jobs, '"retrieval"')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/fetch-models.py "$RUNNER_TEMP/files" wiki-tr embed-gemma2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measure-files
+          path: ${{ runner.temp }}/files
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  run:
+    needs: [plan, files]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.files.result != 'failure' }}
     name: ${{ matrix.job.what }} ${{ matrix.job.share }} ${{ matrix.job.exam }} ${{ matrix.job.core && 'old' || 'new' }} ${{ matrix.job.model }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
@@ -75,6 +92,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v5
+        if: matrix.job.what != 'workshop'
+        with:
+          name: measure-files
+          path: ${{ runner.temp }}/measure/files
       - name: Files (locked, SHA-256 checked)
         run: |
           set -eu
