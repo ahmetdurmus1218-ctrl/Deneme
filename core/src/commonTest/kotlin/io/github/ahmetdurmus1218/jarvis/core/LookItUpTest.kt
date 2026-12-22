@@ -44,6 +44,7 @@ class LookItUpTest {
             "Türkiye'nin en uzun nehri hangisi?", "Malazgirt Savaşı hangi yılda yapıldı?", "Güneş sisteminin en büyük gezegeni hangisi?",
             "Nemrut Dağı hangi ilde?", "Kanda oksijeni ne taşır?", "Mimar Sinan'ın ustalık eserim dediği cami hangisi?",
             "Gökyüzü neden mavi?", "Yunuslar nasıl uyur?",
+            "Balinalar memeli mi?", "Van Gölü'nün suyu tuzlu mu?", "Bana Göbeklitepe'yi anlat", "Piramitleri kimler yaptı?", "Mısır'ın para birimi ne?",
         )) assertIs<Route.Knowledge>(Router.route(q), q)
     }
 
@@ -53,7 +54,7 @@ class LookItUpTest {
             "Akşama ne pişireyim?", "Bugün ne yapsam?", "Sence hangi renk güzel?", "Ne yapıyorsun?", "Nasıl yardımcı olabilirsin?",
             "Bu cümleyi nasıl yazarım?", "Ali'nin 12 elması var, 5 daha aldı, kaç elması oldu?", "Çayımı nasıl içerim?", "Neye alerjim vardı?",
             "Kızımın adı ne?", "Ben ne iş yapıyorum?", "1200 liralık ayakkabıda yüzde 25 indirim var, kaç lira öderim?", "Bana ne önerirsin?",
-            "Dün ne yedim?", "Arkadaşıma ne hediye alsam?", "Ne dedin?", "Neden üzgünsün?", "Şimdi ne yapmalıyım?",
+            "Dün ne yedim?", "Bana bir masal anlat", "Bana dünkü toplantıyı anlat", "Ahmet'in mesajı geldi mi?", "Arkadaşlar toplandı mı?", "Bu doğru mu?", "Az önce ne sordum?", "Arkadaşıma ne hediye alsam?", "Ne dedin?", "Neden üzgünsün?", "Şimdi ne yapmalıyım?",
         )) assertIs<Route.Chat>(Router.route(q), q)
     }
 
@@ -73,7 +74,7 @@ class LookItUpTest {
         for (q in listOf(
             "Everest ne kadar yüksek?", "Ay'a ilk ayak basan insan kimdir?", "Işık saniyede kaç kilometre yol alır?", "Fotosentez nasıl olur?",
             "Türkiye'nin en büyük gölü hangisi?", "Çayımı nasıl içerim?", "Kızımın adı ne?", "Neye alerjim vardı?", "Akşama ne pişireyim?",
-            "Türk edebiyatının ilk romanı hangisi?",
+            "Türk edebiyatının ilk romanı hangisi?", "Az önce ne sordum?", "Kızıma isim önerir misin?",
         )) assertFalse(d.isAbout(q), q)
     }
 

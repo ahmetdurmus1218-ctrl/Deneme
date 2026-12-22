@@ -122,7 +122,7 @@ object Router {
         // even when it is about the user's own medicine (D101).
         if (io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(text)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         if (KNOWLEDGE.containsMatchIn(n) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
-        if (WorldQuestion.matches(text) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget), byShape = true)
+        if (WorldQuestion.matches(text) && (WorldQuestion.tells(text) || !PERSONAL.containsMatchIn(n))) return Route.Knowledge(ComplexityScorer.forKnowledge(budget), byShape = true)
         return Route.Chat(budget)
     }
 }
@@ -135,10 +135,10 @@ object Router {
  */
 object WorldQuestion {
     private val ASK = Regex(
-        "\\b(kim|kimdir|kime|kimin|nedir|ne|nerede|neresi|neresidir|nereden|nereye|kac|kactir|kacinci|hangi|hangisi|hangisidir|nasil|neden|niye|nicin)\\b",
+        "\\b(kim|kimdir|kimdi|kimler|kimlerdir|kime|kimin|nedir|ne|nerede|neresi|neresidir|nereden|nereye|kac|kactir|kacinci|hangi|hangisi|hangisidir|nasil|neden|niye|nicin|neler|nelerdir|hangileri)\\b",
     )
     /** Nouns that only look like "-im", "-sek" or "-tin" words of the speaker. */
-    private const val NOUN = "(?!(?:mevsim|iklim|resim|cisim|isim|bilim|egitim|uretim|tuketim|yatirim|devrim|evrim|verim|bolum|olum|dogum|akim|" +
+    private const val NOUN = "(?!(?:birim|mevsim|iklim|resim|cisim|isim|bilim|egitim|uretim|tuketim|yatirim|devrim|evrim|verim|bolum|olum|dogum|akim|" +
         "takim|kurum|yorum|durum|toplum|uzum|olcum|cozum|tarim|iletim|denetim|yonetim|ogretim|dagitim|basim|kasim|" +
         "gerilim|iletisim|gelisim|degisim|secim|yarim|yuksek|kadin|altin|aydin|yakin|butun|dalgin|yardim|sinif|kaldirim|" +
         "esek|orumcek|eserim|kursun|uzum)\\w*\\b)"
@@ -155,9 +155,20 @@ object WorldQuestion {
         "\\b(?:sence|tavsiye\\w*|oner\\w*|fikir|fikri|saka|fikra|siir\\w*|hikaye|masal|yaz|cevir\\w*|ingilizcesi|almancasi|turkcesi|rica|lutfen|bugun|yarin|dun|simdi|hava)\\b",
     )
 
+    /** "Bana Göbeklitepe'yi anlat", "Barış Manço'yu anlat": a named thing to be told about. */
+    private val TELL = Regex("\\p{Lu}\\p{L}+['’]\\p{L}+\\s+(?:kısaca\\s+)?anlat\\p{L}*[.!?]*$")
+
+    /** "Balinalar memeli mi?", "Van Gölü'nün suyu tuzlu mu?": yes or no about a kind or a named thing, not about this moment. */
+    private val YES_NO = Regex("^(?:\\p{L}+l[ae]r\\s|.*\\p{Lu}\\p{L}+['’]\\p{L}+\\s).*\\s(?:mi|mu|mı|mü)(?:dir|dur|dır|dür)?\\s*\\?\\s*$", RegexOption.IGNORE_CASE)
+    private val PAST = Regex("\\w+(?:[dt][iu]|iyor|uyor|mis|mus|acak|ecek)(?:lar|ler)?\\s+(?:mi|mu)\\b")
+
+    /** "Bana X'i anlat": "bana" is only who listens. */
+    fun tells(text: String): Boolean = TELL.containsMatchIn(text.trim())
+
     fun matches(text: String): Boolean {
         val n = Turkish.normalize(text)
-        if (!ASK.containsMatchIn(n) || YOU_AND_ME.containsMatchIn(n) || OWN_WORK.containsMatchIn(n)) return false
+        val asks = ASK.containsMatchIn(n) || tells(text) || (YES_NO.containsMatchIn(text.trim()) && !PAST.containsMatchIn(n))
+        if (!asks || YOU_AND_ME.containsMatchIn(n) || OWN_WORK.containsMatchIn(n)) return false
         // "12 elması var, 5 daha aldı, kaç oldu": a sum, not a fact.
         if (Regex("\\d+").findAll(n).count() >= 2 || (n.contains("yuzde") && n.contains("kac"))) return false
         if (n.length > MAX_LENGTH || ComplexityScorer.budget(text).complexity == Complexity.HARD) return false

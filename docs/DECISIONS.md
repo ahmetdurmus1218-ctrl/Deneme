@@ -3038,3 +3038,24 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   gerçek pencerede takılan program.
 - Riskler: gerçek telefonda, gerçek 12B ile ve gerçek Windows bilgisayarda denenmedi.
 - Kendini geliştirme önerileri kullanıcının isteğiyle bekliyor.
+
+## D143 — Kaliteyi ölçerek artırmak: Atölye, cevaplar, belgeler (kullanıcı 2026-12-22: "Başla", "2 3 4 de yap sonra hemen")
+
+- **Önce ölçüm.** `desktopApp/src/jvmTest/.../measure`: 12 sabit Atölye isteği ve 45 soruluk Türkçe sınav (genel bilgi, belge, hafıza,
+  "bilmiyorum" denmesi gereken, akıl yürütme) gerçek beyinle çalışır. CI'da yalnız `.github/measure-request` değişince koşar.
+  Aynı istekler düzeltmeden önce ve sonra ölçülür. Ekran değişmez.
+- **Kendiliğinden arama.** Rick yalnız belli kalıplarda arıyordu. `WorldQuestion` dünya hakkındaki soruları, `DocumentIndex.isAbout`
+  kullanıcının belgeleriyle ilgili soruları tanır; belge sorusunda yalnız belgeler okunur.
+  Kurallar görülmemiş sorularla da sınanır (`Unseen`): ikinci sette 51 sorunun 40'ı doğru yere gidiyordu, kurallar genişleyince 44'ü.
+- **Atölye: küçük yazım kaymaları.** Beynin sık yaptığı, anlamı belli hatalar çalıştırmadan önce düzeltilir (`FileBlocks`):
+  `const window.app =`, `window.app {`, testlerde `$('#x').val('1')`. Kutunun `expect`'i Testing Library'nin öğe
+  denetimlerini de (`toBeDisabled`, `toBeVisible`…) tanır.
+- **Atölye: program kutuya yaslanmasın.** `$()` yalnız kapalı kutuda vardır; onu kullanan program testleri geçip APK olunca
+  bozuluyordu. `FileBlocks.standalone` hem yazarken hem dışarı verirken düz JavaScript'e çevirir. jQuery yazımı ve programın içinde
+  test aracı kullanımı `CodeSafety` ile bulunup beyne söylenir.
+- **Atölye: tekrarlayan hata.** Aynı sorun geri gelirse beyne söylenir, sıcaklık 0,3'ten 0,8'e çıkar ve düzeltmeden önce
+  düşünür (en çok 1536 parça; telefonun motorunda parça sınırı olmadığından 8 dakika). Bir iki testin kaldığı turlarda da düşünür.
+  Düşünme sonuç vermezse düşünmeden bir kez daha sorulur.
+- Testler: `LookItUpTest`, `WorkshopTest`, kutu örnekleri (`tools/workshop-box-check.cjs`).
+- Riskler: ölçümler bu makinede işlemciyle ve kilitli beyinle aynı aileden bir dosyayla (Gemma 4 E4B QAT) yapıldı, telefonda ya da
+  kullanıcının bilgisayarında değil. Az sayıda programla ölçüldüğü için tek programlık farklar şans olabilir.

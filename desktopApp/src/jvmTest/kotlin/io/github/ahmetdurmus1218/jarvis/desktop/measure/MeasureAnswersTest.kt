@@ -68,10 +68,28 @@ class MeasureAnswersTest {
                 val hits = Regex("\"(?:baslik|belge)\":\"([^\"]*)\"").findAll(out.text).map { it.groupValues[1] }.distinct().take(6).joinToString(" | ")
                 Measuring.record(buildJsonObject {
                     put("kind", "retrieval"); put("group", q.kind.name); put("name", q.id)
-                    put("found", Exam.matches(q, out.text)); put("searched", route is Route.Knowledge)
+                    put("found", Exam.matches(q, out.text)); 
+                    // What the assistant does by itself: the documents when they are about the question, else its route.
+                    put("searched", if (q.kind == Question.Kind.DOCUMENT) lib.documents.isAbout(q.text) else route is Route.Knowledge)
                     put("chars", out.text.length); put("ms", System.currentTimeMillis() - t0); put("hits", hits)
                 })
             }
+            suspend fun place(q: String) = when { lib.documents.isAbout(q) -> "papers"; Router.route(q) is Route.Knowledge -> "world"; else -> "talk" }
+            val sets = listOf("seen" to LookupSet(Seen.world, Seen.papers, Seen.talk), "unseen" to Unseen.set)
+            for ((name, set) in sets) for ((want, list) in listOf("world" to set.world, "papers" to set.papers, "talk" to set.talk)) {
+                // "world" also reads the papers, so a question about them that lands there is still answered.
+                val wrong = list.map { it to place(it) }.filter { it.second != want && !(want == "papers" && it.second == "world") }
+                Measuring.record(buildJsonObject {
+                    put("kind", name); put("group", want); put("right", list.size - wrong.size); put("asked", list.size)
+                    put("wrong", wrong.joinToString(" | ") { "${it.first} -> ${it.second}" })
+                })
+            }
+            // Questions that are not about the user's papers must not be answered from them.
+            val strays = Exam.questions.filter { it.kind != Question.Kind.DOCUMENT && lib.documents.isAbout(it.text) }
+            Measuring.record(buildJsonObject {
+                put("kind", "strays"); put("asked", Exam.questions.count { it.kind != Question.Kind.DOCUMENT })
+                put("intoDocuments", strays.size); put("names", strays.joinToString(",") { it.id })
+            })
         } finally {
             lib.kiwix.close()
         }

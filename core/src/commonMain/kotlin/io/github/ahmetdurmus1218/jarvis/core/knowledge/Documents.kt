@@ -156,7 +156,8 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
                 val covered = asked.count { it in words || it in title }.toDouble() / asked.size
                 when {
                     inTitle > 0 && covered >= (if (own) 0.3 else 0.6) -> true
-                    own -> covered >= 0.4
+                    // "az", "iç": two letters are in every paper and point to none.
+                    own -> covered >= 0.4 && asked.any { it.length > 2 && it in words }
                     else -> covered >= 0.75 && asked.size >= 2
                 }
             }
@@ -279,7 +280,9 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         private val OWN = Regex("\\b(?:benim|bizim|belge\\w*|dosya\\w*)\\b|\\b\\w{2,}(?:[iua]m|em|imiz|umuz|miz|muz)(?:i|u|in|un|a|e|da|de|dan|den|la|le)?\\b")
 
         /** Words that only ask; they say nothing about which document. */
-        private val ASKING = setOf("zaman", "ne", "kim", "kac", "ol", "olmak", "et", "etmek", "yap", "yapmak", "var", "yok", "demek", "de", "ad", "adi", "gun", "ay", "yil", "saat", "iste", "istemek")
+        private val ASKING = setOf("zaman", "ne", "kim", "kac", "ol", "olmak", "et", "etmek", "yap", "yapmak", "var", "yok", "demek", "de", "ad", "adi", "gun", "ay", "yil", "saat", "iste", "istemek",
+            // Said to Rick, not about a paper: "önerir misin", "ne sordum", "ne yazıyor".
+            "onermek", "oner", "onerir", "sormak", "sor", "sordu", "soylemek", "soyle", "anlatmak", "anlat", "yazmak", "yaz", "yaziy", "hatirlamak", "hatir")
 
         const val FILE = "documents.json"
         const val VECTORS = "documents.vectors.json"
