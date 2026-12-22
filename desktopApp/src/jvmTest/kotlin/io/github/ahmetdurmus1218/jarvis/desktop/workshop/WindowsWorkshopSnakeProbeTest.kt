@@ -15,6 +15,7 @@ class WindowsWorkshopSnakeProbeTest {
     @Test
     fun smokeThenSnakeThroughWindowsTestWindow() {
         if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return
+        watchForACrash()
         runBlocking {
             BoxServer(preferredPort = 0).use { server ->
                 val desktop = DesktopBox(server, supported = true)
@@ -74,5 +75,21 @@ class WindowsWorkshopSnakeProbeTest {
                 assertTrue(after.ok, "after a hanging program (${desktop.checkDiagnostic}): " + after.problems().joinToString("; "))
             }
         }
+    }
+
+    /** Temporary (windows-repeat.yml, D143): a debugger writes down where the process ends; RICK_GC makes Java move its objects all the time. */
+    private fun watchForACrash() {
+        System.getenv("RICK_CDB")?.let { cdb ->
+            val log = System.getenv("RICK_CDB_LOG") ?: return@let
+            val where = ".lastevent; r; kn 80; ~*kn 40; lm"
+            ProcessBuilder(
+                cdb, "-logo", log, "-y", "srv*C:\\sym*https://msdl.microsoft.com/download/symbols", "-p", ProcessHandle.current().pid().toString(),
+                "-c", "sxd av; sxd e06d7363; bp ntdll!NtTerminateProcess \".echo ##TERMINATE; $where; g\"; .echo ##ATTACHED; g; .echo ##SECONDCHANCE; $where; q",
+            ).redirectErrorStream(true).redirectOutput(java.io.File("$log.out")).start()
+            val until = System.currentTimeMillis() + 60_000
+            while (System.currentTimeMillis() < until && "##ATTACHED" !in runCatching { java.io.File(log).readText() }.getOrDefault("").substringAfter("Attached", "")) Thread.sleep(200)
+            Thread.sleep(2_000)
+        }
+        if (System.getenv("RICK_GC") != null) Thread { while (true) { System.gc(); Thread.sleep(50) } }.apply { isDaemon = true; start() }
     }
 }
