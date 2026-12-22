@@ -247,6 +247,10 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             else act.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
+    override val location = AndroidLocation(app) { activity }
+
+    override fun openMapFile(path: String) = io.github.ahmetdurmus1218.jarvis.core.map.FileMapBytes(java.io.File(path))
+
     override val speechOutput = PiperSpeechOutput(
         models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled, AndroidSpeechOutput(app),
         mediaMuted = {

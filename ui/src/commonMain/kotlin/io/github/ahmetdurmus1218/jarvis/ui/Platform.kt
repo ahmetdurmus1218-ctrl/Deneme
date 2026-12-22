@@ -34,6 +34,12 @@ interface PlatformBridge {
     /** Offline Wikipedia (ZIM) access; null where the platform has none. */
     val zim: io.github.ahmetdurmus1218.jarvis.core.knowledge.ZimBackend? get() = null
 
+    /** The device's position for the offline map (D146); null where there is none (the PC). */
+    val location: LocationSource? get() = null
+
+    /** Opens the installed map file for reading; null if it cannot be read. */
+    fun openMapFile(path: String): io.github.ahmetdurmus1218.jarvis.core.map.MapBytes? = null
+
     /** Live camera with hand and face tracking (the phone); null where there is none. */
     val camera: VisionCamera? get() = null
 

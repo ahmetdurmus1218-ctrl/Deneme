@@ -37,6 +37,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- "Ekrana bak" (D115): one frame after Android's own per-use screen-share question. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- The offline map (D146): asked when the map is first opened. The position is only used on the phone;
+         Rick has no INTERNET permission. The service keeps the guidance talking with the screen off. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Keeps the CPU (never the screen) on while a picture or a program is made with the screen off (D92). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -128,6 +135,10 @@
             android:name=".android.PocketService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+        <service
+            android:name=".android.NavigationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <!-- Keeps Rick alive during a long approved download (the transfer itself runs in Rick Kapı)
              and while the code workshop writes and tries a program on the device (D90). -->
         <service

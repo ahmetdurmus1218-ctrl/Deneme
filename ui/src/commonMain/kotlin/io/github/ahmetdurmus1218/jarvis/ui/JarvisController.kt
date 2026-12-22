@@ -108,6 +108,8 @@ class JarvisController(
     val workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel? = null,
     /** The installed files, for "dosyaları denetle" (D145); null: not offered (tests). */
     private val installer: ModelInstaller? = null,
+    /** The offline map (D146); null: none (tests). */
+    private val maps: MapHub? = null,
 ) {
     private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
     /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
@@ -2030,7 +2032,61 @@ class JarvisController(
         }
     }
 
-    private fun dispatch(text: String, timing: RequestTiming) {
+    /**
+     * The offline map (D146): "Kızılay'a nasıl giderim", "en yakın eczane", "neredeyim". What the map does not know
+     * and was not clearly meant for it goes on to the chat as any other question.
+     */
+    private fun mapRequest(clean: String, timing: RequestTiming): Boolean {
+        val hub = maps ?: return false
+        val ask = io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.parse(clean) ?: return false
+        if (!hub.ready()) {
+            // Without the file only what is clearly about the map is answered; directions go to the phone's own map app.
+            if (ask != io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Open && ask != io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.WhereAmI &&
+                ask !is io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Nearest) return false
+            newMapTurn(clean).let { finishWith(it, MapHub.NOT_INSTALLED) }
+            _appCommands.tryEmit(QuickCommand.Map)
+            return true
+        }
+        if (ask == io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.HowFar && !hub.desk.state.value.driving) return false
+        val before = _turns.value
+        val id = newMapTurn(clean)
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                val r = hub.answer(ask)
+                if (r == null) {
+                    // Not a place on the map: as if it had never been asked of it.
+                    _turns.value = before
+                    askJob = null
+                    dispatch(clean, timing, askMap = false)
+                    return@launch
+                }
+                if (r.screen) _appCommands.tryEmit(QuickCommand.Map)
+                // While driving the guidance speaks for itself.
+                if (r.drive && hub.desk.state.value.driving) updateTurn(id) { it.copy(scenes = listOf(VerifiedScene(Sahne(r.text))), done = true) }
+                else finishWith(id, r.text)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, "haritayı okuyamadım")
+            } finally {
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+        return true
+    }
+
+    private fun newMapTurn(clean: String): Long {
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, clean, learnable = false)
+        return id
+    }
+
+    private fun dispatch(text: String, timing: RequestTiming, askMap: Boolean = true) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         noteActivity()
@@ -2061,6 +2117,7 @@ class JarvisController(
             }
         }
         if (installer != null && io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.asks(clean)) { checkFiles(clean, installer); return }
+        if (askMap && mapRequest(clean, timing)) return
         if (learnCorrection(clean)) return
         learnImplicitly(clean)
         if (cloneConsentAnswer(clean)) return

@@ -24,6 +24,7 @@ class MainActivity : FragmentActivity() {
     private val folderResult = PendingResult<Uri?>()
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { permissionResult.complete(it) }
+    private val locationLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionResult.complete(it.values.any { given -> given }) }
     private val documentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { documentResult.complete(it) }
     private val folderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folderResult.complete(it) }
 
@@ -86,6 +87,11 @@ class MainActivity : FragmentActivity() {
     suspend fun ensurePermission(permission: String): Boolean {
         if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return true
         return permissionResult.await { permissionLauncher.launch(permission) }
+    }
+
+    /** Android 12 and later ask for the exact and the rough position together; the user may give only the rough one. */
+    suspend fun ensureLocation(): Boolean = permissionResult.await {
+        locationLauncher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
     suspend fun pickDocument(): Uri? = documentResult.await { documentLauncher.launch(arrayOf("*/*")) }

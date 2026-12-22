@@ -106,4 +106,11 @@ class MapAskTest {
         assertEquals("Beşiktaş'ta", RoadWords.on("Beşiktaş")); assertEquals("İzmir'de", RoadWords.on("İzmir")); assertEquals("Bağdat Caddesi'nde", RoadWords.on("Bağdat Caddesi"))
         assertEquals("350 m", RoadWords.distance(351.0)); assertEquals("2,4 km", RoadWords.distance(2_410.0)); assertEquals("1 saat 25 dakika", RoadWords.spokenTime(5_100.0))
     }
+
+    @Test
+    fun homeAndWorkAreKeptHoweverItIsSaid() {
+        for (t in listOf("burayı ev olarak kaydet", "Burayı evim olarak kaydet", "ev adresimi buraya kaydet", "burası benim evim", "burayı ev adresim olarak hatırla")) assertEquals(MapAsk.Keep(Saved.Kind.HOME), MapAsk.parse(t), t)
+        for (t in listOf("burayı iş olarak kaydet", "burayı iş yerim olarak kaydet", "iş yerimi buraya kaydet", "burası iş yerim")) assertEquals(MapAsk.Keep(Saved.Kind.WORK), MapAsk.parse(t), t)
+        assertEquals(null, MapAsk.parse("ev ödevimi kaydet"))
+    }
 }

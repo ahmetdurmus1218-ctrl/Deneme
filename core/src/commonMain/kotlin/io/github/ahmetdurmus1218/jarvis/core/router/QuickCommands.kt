@@ -37,6 +37,8 @@ sealed interface QuickCommand {
     data object Emergency : QuickCommand
     /** In-app: turn the page on screen ("aşağı kaydır" +1, "yukarı kaydır" -1). */
     data class Page(val dir: Int) : QuickCommand
+    /** In-app: the offline map (D146); parsed apart from the router, in the chat, because it needs the map file. */
+    data object Map : QuickCommand
     /** The device itself: torch, volume, music, setting panels, battery, call / message, directions. */
     data class Device(val action: io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction) : QuickCommand
 }

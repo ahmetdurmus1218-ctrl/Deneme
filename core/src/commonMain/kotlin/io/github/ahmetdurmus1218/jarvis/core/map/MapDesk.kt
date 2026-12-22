@@ -296,6 +296,7 @@ class MapDesk(
                 if (here == null) return Reply(NO_FIX)
                 val got = nearest(a.kind, here)
                 val urgent = if (a.urgent) " Acil bir durumsa önce 112'yi arayın." else ""
+                if (a.kind == PlaceKind.ASSEMBLY && (got.firstOrNull()?.second ?: 1e9) > 15_000) { clearFound(); return Reply(NO_ASSEMBLY + urgent) }
                 val (p, d) = got.firstOrNull() ?: return Reply("Yakınınızda ${Turkish.lowercase(a.kind.label)} bulamadım.$urgent")
                 val open = if (a.kind == PlaceKind.PHARMACY) " Nöbetçi olup olmadığını internetsiz bilemem." else ""
                 if (a.go) {
@@ -373,6 +374,7 @@ class MapDesk(
     }
 
     companion object {
+        const val NO_ASSEMBLY = "Haritamda yakınınızda kayıtlı bir toplanma alanı yok; harita bu konuda eksik olabilir. Resmî listeyi internetiniz varken e-Devlet'te \"Acil Toplanma Alanı Sorgulama\" ile öğrenip burada kaydedin. Deprem anında binalardan, direklerden ve duvarlardan uzak açık bir alana gidin."
         const val NO_FIX = "Konumunuzu henüz bilmiyorum. Konum iznini ve telefonun konum ayarını açın ya da başlangıcı haritadan seçin."
         private val COORDINATES = Regex("^(-?\\d{1,2}[.,]\\d{2,})\\s*[,; ]\\s*(-?\\d{1,3}[.,]\\d{2,})$")
         fun coordinatesText(p: LatLon): String { fun f(d: Double): String { val x = kotlin.math.abs(kotlin.math.round(d * 1e5).toLong()); return (if (d < 0) "-" else "") + "${x / 100_000}.${(x % 100_000).toString().padStart(5, '0')}" }; return "${f(p.lat)}, ${f(p.lon)}" }

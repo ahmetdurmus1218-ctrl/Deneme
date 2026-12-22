@@ -157,11 +157,13 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
             if (kind == PlaceKind.TOWN && name in provinces && w.province == name) kind = PlaceKind.CITY
             val people = t["population"]?.filter { it.isDigit() }?.toDoubleOrNull() ?: 0.0
             val base = when (kind) {
-                PlaceKind.CITY -> 92; PlaceKind.DISTRICT -> 76; PlaceKind.TOWN -> 66; PlaceKind.SUBURB -> 58; PlaceKind.QUARTER -> 50; PlaceKind.VILLAGE -> 46; PlaceKind.ISLAND -> 45; else -> 34
+                PlaceKind.CITY -> 92; PlaceKind.DISTRICT -> 76; PlaceKind.TOWN -> 66; PlaceKind.SUBURB -> 58; PlaceKind.QUARTER -> 42; PlaceKind.VILLAGE -> 46; PlaceKind.ISLAND -> 45; else -> 34
             }
             val more = if (people > 0) (ln(people / 5_000) * 1.6).coerceIn(-4.0, 8.0) else 0.0
             if (kind == PlaceKind.DISTRICT) seen += name to w.province
-            add(t, kind, lat, lon, (base + more).toInt())
+            // Dozens of quarters share a name; the one people mean is the one that is written about.
+            val known = if (kind != PlaceKind.VILLAGE && kind != PlaceKind.DISTRICT && kind != PlaceKind.CITY) (if (t.has("wikidata")) 5 else 0) + (if (t.has("wikipedia")) 5 else 0) else 0
+            add(t, kind, lat, lon, (base + more).toInt() + known)
         }
         // A district whose centre has no node of its own ("Merkez" districts carry the city's name).
         for (a in areas.areas.filter { it.level == 6 }) {
@@ -216,7 +218,9 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
                 PlaceKind.BUS_STOP, PlaceKind.TOILETS, PlaceKind.RECYCLING, PlaceKind.SPRING, PlaceKind.PARKING -> 14
                 else -> 24
             }
-            return base + (if (t.has("wikidata")) 9 else 0) - (if (!t.has("name")) 8 else 0)
+            // A great mountain is asked for by its name; the hundreds of hills called the same are not.
+            val high = if (k == PlaceKind.PEAK) ((t["ele"]?.replace(',', '.')?.filter { it.isDigit() || it == '.' }?.toDoubleOrNull() ?: 0.0) / 400).coerceIn(0.0, 10.0).toInt() else 0
+            return base + high + (if (t.has("wikidata")) 9 else 0) + (if (t.has("wikipedia") && k == PlaceKind.PEAK) 6 else 0) - (if (!t.has("name")) 8 else 0)
         }
         for ((n, t) in osm.nodeTags) {
             if (t.has("place")) continue

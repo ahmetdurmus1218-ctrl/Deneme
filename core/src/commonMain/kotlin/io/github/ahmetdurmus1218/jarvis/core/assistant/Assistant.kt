@@ -973,6 +973,7 @@ class Assistant(
 /** Fixed Turkish answers for quick commands. */
 object QuickResponder {
     fun respond(cmd: QuickCommand, now: io.github.ahmetdurmus1218.jarvis.core.time.Now): Sahne = when (cmd) {
+        QuickCommand.Map -> Sahne("Haritayı açıyorum.")
         QuickCommand.TimeNow -> Sahne("Saat ${now.hhmm()}.", Gorsel(GorselTip.SAYI, deger = now.hhmm(), etiket = "Saat"))
         QuickCommand.DateToday -> {
             val d = "${now.day} ${io.github.ahmetdurmus1218.jarvis.core.text.Turkish.monthName(now.month)} ${now.year}"

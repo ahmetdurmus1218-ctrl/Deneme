@@ -123,7 +123,17 @@ class AppGraph(
         engine = engine,
         workshop = workshop,
         installer = installer,
+        maps = maps(scope),
     ).also { it.lanLink = { linkHub } }
+
+    var mapHub: MapHub? = null
+        private set
+
+    /** The offline map (D146), one for the app: the chat and the screen show the same way. */
+    fun maps(scope: kotlinx.coroutines.CoroutineScope): MapHub = mapHub ?: MapHub(
+        bridge, registry.forPlatform(bridge.platform).filter { it.kind == MapHub.KIND },
+        MapHub.TextFiles({ files.read(it) }, { name, text -> files.write(name, text) }), appScope ?: scope, rate = { settings.state.value.speechRate },
+    ).also { mapHub = it }
 
     /** Starts the hotspot / Wi-Fi link (D135) for the app's life (once). */
     fun startLinkHub(fallback: kotlinx.coroutines.CoroutineScope) = linkHub.start(appScope ?: fallback)
@@ -499,6 +509,8 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         var libraryOpen by remember { mutableStateOf(false) }
         var workshopOpen by remember { mutableStateOf(false) }
         var todoOpen by remember { mutableStateOf(false) }
+        // The offline map (D146).
+        var mapOpen by remember { mutableStateOf(false) }
         // Phone ↔ PC link (D58), with what the chat asked for ("PC'ye sor …", "eşitle").
         var linkOpen by remember { mutableStateOf(false) }
         var linkRequest by remember { mutableStateOf<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand?>(null) }
@@ -520,6 +532,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             workshopOpen -> { if (graph.workshop.open.value != null) graph.workshop.hide() else workshopOpen = false; true }
             todoOpen -> { todoOpen = false; true }
             linkOpen -> { linkOpen = false; true }
+            mapOpen -> { mapOpen = false; true }
             sleeping -> { sleeping = false; true }
             controller.mode.value == CoreMode.LISTENING || controller.mode.value == CoreMode.SPEAKING -> { controller.stopEverything(); true }
             tab == Tab.SETTINGS && settingsPage != null -> { settingsPage = null; true }
@@ -535,6 +548,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             workshopOpen = false
             todoOpen = false
             linkOpen = false
+            mapOpen = false
             emergencyOpen = false
             toolsOpen = false
             menuOpen = false
@@ -559,7 +573,8 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         // while a download runs or a picture is drawn: the progress stays in view, and the microphone and
         // speech models the sleep screen loads would only compete with them for memory (D86: on a phone
         // that made Android close Rick when it woke, losing the picture).
-        LaunchedEffect(turnsNow.size, modeNow, tab, toolsOpen, settingsPage, cameraOpen, homeOpen, linkOpen, sleeping, waking, wizard, settings.sleepAfterMin, downloading, drawing) {
+        LaunchedEffect(turnsNow.size, modeNow, tab, toolsOpen, settingsPage, cameraOpen, homeOpen, linkOpen, mapOpen, sleeping, waking, wizard, settings.sleepAfterMin, downloading, drawing) {
+            if (mapOpen) return@LaunchedEffect
             if (!SleepPolicy.mayStartTimer(sleeping, waking, wizard, downloading, drawing, settings.sleepAfterMin)) return@LaunchedEffect
             kotlinx.coroutines.delay(settings.sleepAfterMin * 60_000L)
             if (controller.mode.value == CoreMode.IDLE && !cameraOpen && !linkOpen && approval == null &&
@@ -584,6 +599,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Home -> c.action.notice()?.let { notice = it }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Back -> goBack()
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.MainScreen -> closeAll()
+                    io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Map -> { sleeping = false; toolsOpen = false; menuOpen = false; mapOpen = true }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true; emergencyTopic = io.github.ahmetdurmus1218.jarvis.core.emergency.Emergency.sectionFor(controller.turns.value.lastOrNull()?.user.orEmpty()) }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Page -> io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.pageScroll?.let { sc ->
                         val height = when (sc) {
@@ -737,6 +753,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🌙", "Uyku modu", "İki alkışla uyanır", favourite = true) { sleeping = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📄", "Belge ekle", "PDF, Word, Excel, PowerPoint: Rick onlara dayanarak cevaplar", favourite = true) { tab = Tab.SETTINGS; settingsPage = SettingsPage.DOCS },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🆘", "Acil durum", "112 ve ilk yardım, internetsiz", urgent = true) { emergencyOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🗺", "Harita", "Yerinizi görün, yer arayın, yol tarifi alın: internetsiz", favourite = true) { mapOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖼", "Resim seç", "Bir fotoğrafı Rick'e sorun") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, graph.bridge::pickImageJpeg) },
             if (phone && !graph.bridge.seesScreen) null
             else if (phone) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("👀", "Ekrana bak", "Arkadaki uygulamanın ekranı: Android her seferinde izin sorar") { ask(io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.DEFAULT_QUESTION, graph.bridge::screenshotJpeg) }
@@ -957,6 +974,20 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                 )
             }
             if (toolsOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsSheet(toolCards, toolsHighlight) { toolsOpen = false; toolsHighlight = null }
+            if (mapOpen) {
+                val hub = remember { graph.maps(scope) }
+                val statuses by graph.installer.status.collectAsState()
+                val version by graph.installer.installedVersion.collectAsState()
+                LaunchedEffect(version) { hub.refresh() }
+                val items = hub.items
+                io.github.ahmetdurmus1218.jarvis.ui.map.MapScreen(
+                    hub, phone = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID, formatTime = formatTime, now = { NowProvider.System.now().epochMillis },
+                    install = { graph.installer.installInBackground(items, "Çevrimdışı harita: tüm Türkiye, yol tarifi ve yer arama") },
+                    installing = items.firstNotNullOfOrNull { statuses[it.id] as? ItemStatus.Downloading }?.let { d -> if (d.total > 0) (d.bytes.toFloat() / d.total).coerceIn(0f, 1f) else 0f },
+                    onCall = if (graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) ({ number: String -> scope.launch { graph.bridge.execute(io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Device(io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.Call(number))) }; Unit }) else null,
+                    keepScreenOn = graph.bridge::keepScreenOn,
+                ) { mapOpen = false }
+            }
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
             if (todoOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TodoPanel(graph.todos) { todoOpen = false }
             if (linkOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.LinkPanel(graph, controller, linkRequest) { linkOpen = false; linkRequest = null }

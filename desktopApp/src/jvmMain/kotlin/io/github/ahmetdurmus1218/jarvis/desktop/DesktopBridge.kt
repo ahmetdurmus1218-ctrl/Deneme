@@ -322,6 +322,8 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     )
     override fun memoryUsedMb(): Long = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1_048_576 }
     /** Piper (the same Turkish voice as the phone) once installed; Windows SAPI tr-TR until then. */
+    override fun openMapFile(path: String) = io.github.ahmetdurmus1218.jarvis.core.map.FileMapBytes(java.io.File(path))
+
     override val speechOutput: SpeechOutput = io.github.ahmetdurmus1218.jarvis.desktop.tts.DesktopPiperSpeech(
         models, io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry.bundled, WindowsSapiSpeech.availableOrNull(),
     ).also { it.warmUp() }

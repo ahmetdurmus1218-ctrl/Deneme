@@ -130,6 +130,7 @@ class EveryScreenUiTest {
             add("Uyku modu" to null)
             add("Belge ekle" to "‹ Ayarlar")
             add("Acil durum" to "ACİL DURUM")
+            add("Harita" to "Çevrimdışı harita")
             add("Resim seç" to null)
             if (!phone) add("Ekranı göster" to null)
             add("Kahve falı" to null)

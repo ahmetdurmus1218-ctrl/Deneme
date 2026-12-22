@@ -101,7 +101,10 @@ kotlin {
                 implementation("org.bytedeco:$name:$version:windows-x86_64")
             }
         }
+        // The small real map (Çanakkale) the map tests are made from (D146).
+        jvmTest.get().resources.srcDir(rootProject.file("mapmaker/src/test/resources"))
         jvmTest.dependencies {
+            implementation(project(":mapmaker"))
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(compose.desktop.uiTestJUnit4)

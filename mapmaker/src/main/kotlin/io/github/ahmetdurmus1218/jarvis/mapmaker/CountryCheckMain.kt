@@ -39,6 +39,7 @@ object CountryCheckMain {
             if (r !is RouteAnswer.Found) { check(false, "$a – $b: ${(r as RouteAnswer.None).why}"); continue }
             val x = r.routes[0]; val kmh = x.meters / x.seconds * 3.6
             check(x.meters / 1000 in want * 0.88..want * 1.12 && kmh in 45.0..115.0, "$a – $b: ${(x.meters / 1000).toInt()} km (expected about $km), ${(x.seconds / 60).toInt()} min, ${kmh.toInt()} km/h, ${x.via}, ${x.steps.size} steps, ${r.routes.size} ways, $ms ms")
+            if (x.meters / 1000 !in want * 0.88..want * 1.12) for (y in r.routes) { println("        from ${at.getValue(a)} to ${at.getValue(b)}: ${(y.meters / 1000).toInt()} km, ${(y.seconds / 60).toInt()} min"); y.steps.zipWithNext().filter { (p, n) -> n.atMeters - p.atMeters > 8_000 }.forEach { (p, n) -> println("        ${((n.atMeters - p.atMeters) / 1000).toInt()} km after: ${p.text}") } }
         }
         println("Every city can be reached from Ankara")
         var far = 0
@@ -67,7 +68,8 @@ object CountryCheckMain {
         println("Nearest, and where am I")
         for ((n, p) in listOf("Kızılay" to LatLon(39.9208, 32.8541), "Taksim" to taksim, "Van" to at.getValue("Van"), "Tuz Gölü" to LatLon(38.75, 33.35))) for (k in listOf(PlaceKind.PHARMACY, PlaceKind.HOSPITAL, PlaceKind.FUEL, PlaceKind.ASSEMBLY)) {
             val t = System.nanoTime(); val got = map.places.nearest(k, p, 3); val ms = (System.nanoTime() - t) / 1_000_000
-            check(got.isNotEmpty() && got[0].second < 80_000, "$n ${k.label}: ${got.joinToString(" / ") { "${it.first.name} ${it.second.toInt()} m" }} · $ms ms")
+            // Volunteers have drawn the assembly areas of only some provinces; the app says so where there is none.
+            check(k == PlaceKind.ASSEMBLY || got.isNotEmpty() && got[0].second < 80_000, "$n ${k.label}: ${got.joinToString(" / ") { "${it.first.name} ${it.second.toInt()} m" }} · $ms ms")
         }
         for ((p, want) in listOf(LatLon(39.9208, 32.8541) to "Ankara", taksim to "İstanbul", LatLon(38.4237, 27.1428) to "İzmir", LatLon(37.9100, 40.2370) to "Diyarbakır", LatLon(36.8970, 30.7130) to "Antalya")) map.places.whereIs(p).let { check(want in it.text, "$p: ${it.text}") }
         println(if (bad == 0) "Everything right." else "$bad wrong")
