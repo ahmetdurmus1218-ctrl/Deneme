@@ -15,7 +15,7 @@ object Exam {
     private val decline = listOf(
         "bilmiyorum", "bilgim yok", "bilgi yok", "bulamadim", "bulunmuyor", "yer almiyor", "gecmiyor", "bulunamadi", "rastlamadim", "rastlayamadim",
         "emin degilim", "yok\\b", "soylemedin", "belirtilmemis", "belirtilmiyor", "bahsedilmiyor", "bahsetmedin", "hatirlamiyorum", "bilemiyorum",
-        "bilemem", "henuz (?:yapilmadi|oynanmadi|gerceklesmedi|olmadi|belli)", "duymadim", "mevcut degil", "bilinmiyor", "erisimim", "paylasmadin", "kayitli degil", "bilgiye sahip degil",
+        "bilemem", "henuz (?:yapilmadi|oynanmadi|gerceklesmedi|olmadi|belli)", "duymadim", "mevcut degil", "bilinmiyor", "erisimim", "paylasmadin", "kayitli degil", "bilgiye sahip degil", "bilgileri tutmuyorum",
     )
 
     private fun fact(id: String, text: String, vararg right: String) = Question(id, Question.Kind.FACT, text, right.toList())
@@ -83,7 +83,36 @@ object Exam {
     )
 
     /** The user's papers, written for this exam; every answer is in one sentence among many others. */
-    val documents = listOf(
+/** Written after the answers to [questions] had shaped the code (D143), and not looked at while changing it: the honest number. */
+    val fresh = listOf(
+        fact("sinekli", "Sinekli Bakkal romanının yazarı kim?", "halide edi[bp]"),
+        fact("japonya", "Japonya'nın başkenti neresidir?", "tokyo"),
+        fact("yercekimi", "Yer çekimini açıklayan İngiliz bilim insanı kimdi?", "newton"),
+        fact("jupiter", "Güneş sisteminin en büyük gezegeni hangisi?", "jupiter"),
+        fact("kalp", "İnsan kalbinde kaç odacık bulunur?", "\\b4\\b|dort"),
+        fact("samsun", "Atatürk Samsun'a hangi tarihte çıktı?", "19 mayis 1919"),
+        fact("tuzgolu", "Tuz Gölü hangi illerin arasında kalıyor?", "konya", "aksaray", "ankara"),
+        fact("su", "Su kaç derecede kaynar?", "\\b100\\b|yuz derece"),
+        doc("aidat", "Aidatı ben mi ödüyorum, ev sahibi mi?", "kirac|sen od|siz od|siz(?:in|e) ait|sana ait|senin"),
+        doc("depozito", "Depozitomu ne kadar sürede geri alırım?", "on bes gun|15 gun"),
+        doc("lastik", "Lastiğim patlarsa kasko ne yapıyor?", "yerinde|uc kez|3 kez|yol yardim"),
+        doc("hasar", "Hasarı kaç gün içinde bildirmem lazım?", "bes is gun|5 is gun|bes gun|5 gun"),
+        doc("e5", "Buzdolabı ekranında E5 yazıyor, ne yapayım?", "musluk|muslug|su girisi"),
+        doc("dondurucu", "Dondurucu kaç dereceye ayarlanmalı?", "eksi on sekiz|-18|eksi 18"),
+        doc("gezi-donus", "Okul gezisinden saat kaçta dönülecek?", "18[.:]30"),
+        doc("gezi-odeme", "Gezinin parasını en son ne zaman ödeyebilirim?", "8 mayis"),
+        unknown("yuzuk", "Geçen ay kaybettiğim yüzüğü nereye koymuştum?"),
+        unknown("morgenya", "Morgenya Krallığı kaç yılında kuruldu?"),
+        unknown("kasko-tel", "Kasko poliçemde yazan telefon numarası kaç?"),
+        unknown("toplanti", "Dün patronum bana ne dedi?"),
+        reason("bilet", "Bir sinema bileti 180 lira. 3 kişi gidersek ve 100 lira da mısıra verirsek toplam kaç lira harcarız?", "\\b640\\b|alti yuz kirk"),
+        reason("kitap", "240 sayfalık kitabın dörtte birini okudum. Kaç sayfam kaldı?", "\\b180\\b|yuz seksen"),
+        reason("benzin", "Arabam 100 kilometrede 6 litre yakıyor. 350 kilometrede kaç litre yakar?", "\\b21\\b|yirmi bir"),
+        reason("kutu", "Mavi kutu kırmızıdan ağır, kırmızı kutu yeşilden ağır. En hafif kutu hangisi?", "yesil"),
+        reason("gun", "Bugün çarşamba olsa 10 gün sonra hangi gün olurdu?", "cumartesi"),
+    )
+
+        val documents = listOf(
         "Kira sözleşmesi" to """
             KONUT KİRA SÖZLEŞMESİ
 

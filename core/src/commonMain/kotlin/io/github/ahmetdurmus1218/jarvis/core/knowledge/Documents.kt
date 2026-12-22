@@ -306,7 +306,9 @@ class DocumentIndex(private val store: TextStore, private val clock: () -> Long)
         /** Words that only ask; they say nothing about which document. */
         private val ASKING = setOf("zaman", "ne", "kim", "kac", "ol", "olmak", "et", "etmek", "yap", "yapmak", "var", "yok", "demek", "de", "ad", "adi", "gun", "ay", "yil", "saat", "iste", "istemek",
             // Said to Rick, not about a paper: "önerir misin", "ne sordum", "ne yazıyor".
-            "onermek", "oner", "onerir", "sormak", "sor", "sordu", "soylemek", "soyle", "anlatmak", "anlat", "yazmak", "yaz", "yaziy", "hatirlamak", "hatir")
+            "onermek", "oner", "onerir", "sormak", "sor", "sordu", "soylemek", "soyle", "anlatmak", "anlat", "yazmak", "yaz", "yaziy", "hatirlamak", "hatir",
+            // "Altının simgesi" is no reason to open a paper that says "altı ayda bir".
+            "bir", "iki", "uc", "dort", "bes", "alti", "yedi", "sekiz", "dokuz", "on", "yirmi", "otuz", "kirk", "elli", "yuz", "bin", "ilk")
 
         const val FILE = "documents.json"
         const val VECTORS = "documents.vectors.json"

@@ -13,6 +13,8 @@ data class Budget(
     val selfCheck: Boolean,
     /** "naber", "nasılsın": a greeting gets no thinking, no inner council and short instructions on every level (D137). */
     val smallTalk: Boolean = false,
+    /** A sum told in words (D143): worked out before the first sentence, which must carry the result. */
+    val sum: Boolean = false,
 )
 
 /**
@@ -66,10 +68,21 @@ object ComplexityScorer {
         return s
     }
 
+    private val NUMBER = Regex("\\b\\d[\\d.,]*|\\b(?:yarisi|yarisini|iki kati|uc kati|kati|ucte|dortte|beste|yuzde|duzine)\\b")
+    private val HOW_MANY = Regex("\\b(?:kac|ne kadar|toplam\\w*|kacta|kaca)\\b")
+
+    /** "12 elması var, 5 daha aldı, kaç oldu?": two numbers and a question how many. */
+    fun isSum(text: String): Boolean {
+        val n = Turkish.normalize(text)
+        return HOW_MANY.containsMatchIn(n) && NUMBER.findAll(n).count() >= 2
+    }
+
     fun budget(text: String): Budget {
         val s = score(text)
         return when {
             s >= 4 -> Budget(Complexity.HARD, maxTokens = 2048, thinking = true, selfCheck = true)
+            // Said at once, E4B only announced it ("Hadi hesaplayalım") or guessed; a short thought gets it right.
+            isSum(text) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = true, selfCheck = false, sum = true)
             s >= 2 -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
             // The JSON frame alone takes ~40 tokens: 256 cut answers off mid-sentence.
             else -> Budget(Complexity.EASY, maxTokens = 384, thinking = false, selfCheck = false)
@@ -97,6 +110,9 @@ object Router {
             "yuksekligi|uzunlugu|tarihi|kurucusu|yazari|baskani|kac kilometre|kac metre|ne kadar buyuk|" +
             "hakkinda bilgi|anlat bana|bilgi ver)\\b",
     )
+    /** "Ayşe Banu'dan uzun, Banu Ceren'den uzun. En kısa kim?": a statement, then a question with no subject of its own. */
+    private val PUZZLE = Regex("[.;:!]\\s+(?:En\\s+\\p{L}+(?:\\s+(?:olan|olanı))?|Hangisi|Kim|Kaç|Toplam)\\b(?:\\s+\\p{Ll}+){0,4}\\s*\\?$")
+    private val HELLO = Regex("^\\s*(?:merhaba|selam|günaydın|iyi akşamlar|iyi geceler|iyi günler)(?:\\s+rick)?\\s*[,.!]+\\s+", RegexOption.IGNORE_CASE)
     private val CHITCHAT = Regex("^(merhaba|selam|gunaydin|iyi aksamlar|iyi geceler|nasilsin|tesekkurler|tesekkur ederim|sagol|eyvallah)\\b")
 
     /**
@@ -117,10 +133,14 @@ object Router {
         val n = Turkish.normalize(text)
         val budget = ComplexityScorer.budget(text)
         if (SmallTalk.matches(text)) return Route.Chat(budget.copy(smallTalk = true))
+        // "Selam Rick. Everest nerede?": the greeting does not turn the question into small talk (D143).
+        HELLO.find(text)?.let { h -> text.substring(h.range.last + 1).takeIf { it.trim().contains(' ') && it.trim().endsWith("?") }?.let { return route(it.trim()) } }
         if (CHITCHAT.containsMatchIn(n)) return Route.Chat(budget)
         // "Zencefilin faydası ne?", "ilacımın yan etkileri": a health question is answered from the books,
         // even when it is about the user's own medicine (D101).
         if (io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(text)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
+        // Everything needed was just told; no encyclopedia knows this Ayşe (D143).
+        if (PUZZLE.containsMatchIn(text.trim())) return Route.Chat(budget)
         if (KNOWLEDGE.containsMatchIn(n) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         if (WorldQuestion.matches(text) && (WorldQuestion.tells(text) || !PERSONAL.containsMatchIn(n))) return Route.Knowledge(ComplexityScorer.forKnowledge(budget), byShape = true)
         return Route.Chat(budget)

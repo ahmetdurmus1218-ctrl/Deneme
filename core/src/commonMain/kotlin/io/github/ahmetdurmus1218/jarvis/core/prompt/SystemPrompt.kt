@@ -80,6 +80,7 @@ ${tools.describe()}
         }
         when {
             budget.selfCheck -> appendLine("Bu soru zor: önce adım adım düşün, cevabını bir kez kendin kontrol et, sonra JSON üret.")
+            budget.sum -> appendLine("Bu bir hesap sorusu: önce hesapla. İlk sahnenin ilk cümlesi sonucu sayıyla söylesin (\"Kasada 15 lira kalır.\"); hesabın yolunu \"detay\"a kısaca yaz.")
             // Nothing in the library and the user allows answers from the model's own knowledge (D56).
             knowledge && sourceless != SourcelessMode.OFF -> {
                 appendLine(SOURCELESS_RULE)
@@ -162,9 +163,10 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
 
     /** The model answers from its own knowledge; every scene is shown with the "kaynaksız" badge. */
     const val SOURCELESS_RULE =
-        "Kütüphanede bu soruya kaynak bulunamadı. Kendi genel bilginle cevap ver; cevabın ekranda \"kaynaksız\" diye işaretlenecek. " +
-            "\"kaynaklar\" boş kalsın, \"sayi\" ve \"alinti\" görseli kullanma. Emin olmadığın tarih, sayı ya da adı söyleme; " +
-            "emin değilsen bunu açıkça söyle. Hiç bilmiyorsan bilmediğini söyle, uydurma. 1-3 sahne yeter."
+        "Bu soruyu kendi genel bilginle cevapla: bildiğin cevabı ilk cümlede doğrudan söyle; ekranda \"kaynaksız\" diye işaretlenecek. " +
+            "Wikipedia'dan, kütüphaneden, aramadan ya da araçlardan söz etme, araç çağırma. \"kaynaklar\" boş kalsın, \"sayi\" ve \"alinti\" görseli kullanma. " +
+            "Emin olmadığın ayrıntıyı (tarih, sayı, ad) söyleme ya da emin olmadığını belirt. Gerçekten bilmiyorsan ya da sorulan şey yoksa " +
+            "bilmediğini söyle, uydurma. 1-3 sahne yeter."
     const val SOURCELESS_WEB_HINT =
         "Son sahnenin sonunda kısaca, doğrulamak isterse \"internette bak\" diyebileceğini söyle."
 }

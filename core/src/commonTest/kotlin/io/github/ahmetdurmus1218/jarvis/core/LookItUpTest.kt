@@ -84,12 +84,15 @@ class LookItUpTest {
         val d = papers()
         for (q in listOf("Muafiyeti kim ödüyor?", "Cam hasarları ne olur?", "Aylık kira ne kadar?")) assertTrue(d.isNear(q), q)
         for (q in listOf("Ay'a ilk ayak basan insan kimdir?", "Altının simgesi nedir?", "Everest ne kadar yüksek?", "Fotosentez nasıl olur?")) assertFalse(d.isNear(q), q)
+        assertIs<Route.Chat>(Router.route("Ayşe Banu'dan uzun, Banu Ceren'den uzun. En kısa kim?"))
+        for (q in listOf("Selam Rick. Everest nerede?", "Kitap okuyorum. Atatürk kimdir?", "Merhaba! En uzun nehir hangisi, Nil mi?")) assertIs<Route.Knowledge>(Router.route(q), q)
 
         val memory = InMemoryMemoryStore()
         val engine = Remembering("""{"sahneler":[{"ses":"Neil Armstrong."}]}""")
         val rick = Assistant(engine, DefaultTools.create(memory, documents = d), memory, generalKnowledge = { true })
         assertEquals(listOf("wiki_ara"), rick.ask("Ay'a ilk ayak basan insan kimdir?").toList().filterIsInstance<AssistantEvent.ToolCall>().map { it.name })
         assertTrue(engine.seen.first().content.contains(SystemPrompt.SOURCELESS_RULE), "it may answer from its own knowledge")
+        assertTrue(engine.seen.none { it.role == Role.TOOL }, "and is not told about a missing library")
     }
 
     private class Remembering(val reply: String) : LlmEngine {

@@ -137,7 +137,7 @@ class Assistant(
         }
         const val NO_VISION_TEXT = "Görmek için gerçek bir model gerekiyor. Telefonda Gemma 4'ü, bilgisayarda modelin görme eklentisini Modeller ekranından indirin."
         private const val REPAIR_PROMPT =
-            "Önceki cevabın geçerli JSON değildi. Aynı cevabı yalnızca belirtilen JSON biçiminde, başka hiçbir metin olmadan yeniden yaz."
+            "Önceki cevabın geçerli JSON değildi. Aynı cevabı yalnızca belirtilen JSON biçiminde, başka hiçbir metin olmadan yeniden yaz. Özür dileme, hatadan ya da biçimden söz etme."
     }
 
     /** Timings of the last answers (Settings → "Rick ne kadar hızlı?"). */
@@ -364,6 +364,8 @@ class Assistant(
             if (nothing && engine.id != "mock" && generalKnowledge()) {
                 val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
                 messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall))
+                // "Wikipedia paketi kurulu değil" read back to the user instead of the answer it knew (D143).
+                messages.removeAll { it.role == Role.TOOL }
                 generate(turn, config, knowledge, preparedBy, timing)
                 return@flow
             }

@@ -45,7 +45,7 @@ internal object ToolTalk {
     /** "Bakıyorum", "araştırayım", "bir arama yapmam gerekiyor": what will be done, on a normalized sentence. */
     private val PROMISE = Regex(
         "\\b(?:bakiyorum|bakayim|bakacagim|bakalim|kontrol (?:ediyorum|edeyim|edecegim)|arastiriyorum|arastirayim|arastiracagim|ariyorum|arayayim|arayacagim|" +
-            "sorguluyorum|sorgulayayim|sorgulayacagim|(?:arama|arastirma|sorgu|sorgulama) (?:yapiyorum|yapayim|yapacagim|yapiliyor|yapmam (?:gerek|lazim)\\w*))\\b",
+            "hesapliyorum|hesaplayayim|hesaplayalim|sorguluyorum|sorgulayayim|sorgulayacagim|(?:arama|arastirma|sorgu|sorgulama) (?:yapiyorum|yapayim|yapacagim|yapiliyor|yapmam (?:gerek|lazim)\\w*))\\b",
     )
 
     /** True when an answer only says that Rick will look: every sentence is such a promise or a question back. */

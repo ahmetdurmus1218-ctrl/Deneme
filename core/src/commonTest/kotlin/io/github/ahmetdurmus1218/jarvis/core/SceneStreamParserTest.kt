@@ -68,4 +68,23 @@ class SceneStreamParserTest {
         parser.feed("{\"x\":{\"sahneler\":[{\"ses\":\"yanlış\"}]},\"sahneler\":[{\"ses\":\"doğru\"}]}")
         assertEquals(listOf("doğru"), scenes.map { it.ses })
     }
+
+    @Test
+    fun aReplyWithAForgottenBraceIsReadAsWritten() {
+        fun read(raw: String) = SceneStreamParser { }.apply { feed(raw) }.finish()
+        val open = """{"sahneler":[{"ses":"Aylık kiran 24.500 lira.","gorsel":{"tip":"sayi","deger":"24.500","birim":"TL"},"detay":"Her ayın ilk \"beş\" günü.","kaynaklar":[{"baslik":"Kira sözleşmesi","tur":"belge"}]}"""
+        val reply = assertIs<SceneStreamParser.Outcome.Parsed>(read(open)).reply
+        assertEquals("Aylık kiran 24.500 lira.", reply.sahneler.single().ses)
+        assertEquals("24.500", reply.sahneler.single().gorsel?.deger)
+        assertEquals("Her ayın ilk \"beş\" günü.", reply.detay)
+        assertEquals("Kira sözleşmesi", reply.kaynaklar.single().baslik)
+
+        val two = assertIs<SceneStreamParser.Outcome.Parsed>(read("""{"sahneler":[{"ses":"Bir.","gorsel":{"tip":"yok"},{"ses":"İki."}],"detay":"Uzun bir
+açıklama. Yarıda kal""")).reply
+        assertEquals(listOf("Bir.", "İki."), two.sahneler.map { it.ses })
+        assertEquals("Uzun bir\naçıklama.", two.detay)
+
+        assertIs<SceneStreamParser.Outcome.Broken>(read("""{"arac_cagrilari":[{"ad":"hesapla","girdi":{"ifade":"2+2"}"""))
+        assertIs<SceneStreamParser.Outcome.Broken>(read("Merhaba, düz yazı."))
+    }
 }

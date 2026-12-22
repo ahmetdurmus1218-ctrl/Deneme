@@ -114,4 +114,13 @@ class RouterTest {
         assertEquals(null, QuickCommandRouter.route("Mars'ta hayat var mı?"))
         assertEquals(QuickCommand.Sleep, QuickCommandRouter.route("Rick, uyku moduna geç"))
     }
+
+    @Test
+    fun sumsToldInWordsAreThoughtThrough() {
+        for (q in listOf("Ali'nin 12 elması var, üçte birini verdi. Kaç elması kaldı?", "Saatte 80 kilometre giden araç 2 saatte kaç kilometre yol alır?", "1200 liralık ayakkabıda yüzde 25 indirim var, ne kadar öderim?")) {
+            val b = ComplexityScorer.budget(q)
+            assertTrue(b.sum && b.thinking, q)
+        }
+        for (q in listOf("Kaç yaşındasın?", "Everest kaç metre?", "1923'te ne oldu?", "Aylık kiram ne kadar?")) assertTrue(!ComplexityScorer.budget(q).sum, q)
+    }
 }

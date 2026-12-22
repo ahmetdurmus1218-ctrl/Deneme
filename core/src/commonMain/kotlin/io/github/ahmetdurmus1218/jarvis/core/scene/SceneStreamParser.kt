@@ -106,20 +106,79 @@ class SceneStreamParser(private val onScene: (Sahne) -> Unit) {
         val raw = buf.toString()
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) return Outcome.Broken(raw, emitted)
+        if (start < 0 || end <= start) return broken(raw)
         val candidate = raw.substring(start, end + 1)
         return try {
             val obj: JsonObject = SceneJson.parseToJsonElement(candidate).jsonObject
-            if (!obj.containsKey("sahneler")) return Outcome.Broken(raw, emitted)
+            if (!obj.containsKey("sahneler")) return broken(raw)
             Outcome.Parsed(SceneJson.decodeFromJsonElement(Reply.serializer(), obj))
         } catch (_: SerializationException) {
-            Outcome.Broken(raw, emitted)
+            broken(raw)
         } catch (_: IllegalArgumentException) {
-            Outcome.Broken(raw, emitted)
+            broken(raw)
         }
     }
 
+    /** A tool call is no answer; anything else is read out of the text if a sentence is there. */
+    private fun broken(raw: String): Outcome =
+        (if ("arac_cagrilari" in raw && emitted == 0 && !raw.contains("\"ses\"")) null else salvage(raw))?.let { Outcome.Parsed(it) } ?: Outcome.Broken(raw, emitted)
+
     companion object {
+        private val SES = Regex("\"ses\"\\s*:\\s*(?=\")")
+        private val GORSEL = Regex("\"gorsel\"\\s*:\\s*(?=\\{)")
+        private val DETAY = Regex("\"detay\"\\s*:\\s*(?=\")")
+        private val KAYNAKLAR = Regex("\"kaynaklar\"\\s*:\\s*(?=\\[)")
+
+        /**
+         * The reply in a text whose braces do not add up (D143): one answer in five of Gemma 4 E4B left the scene or its
+         * list open before "detay". Everything it wanted to say is there, so it is read out as written; asking again cost
+         * a second answer's time and brought back apologies about JSON. Null when no sentence is complete.
+         */
+        fun salvage(raw: String): Reply? {
+            val starts = SES.findAll(raw).map { it.range.last + 1 }.toList()
+            val scenes = starts.mapIndexedNotNull { i, at ->
+                val (ses, end) = stringAt(raw, at) ?: return@mapIndexedNotNull null
+                if (ses.isBlank()) return@mapIndexedNotNull null
+                val limit = starts.getOrNull(i + 1) ?: raw.length
+                val gorsel = GORSEL.find(raw, end)?.takeIf { it.range.last < limit }?.let { blockAt(raw, it.range.last + 1) }
+                    ?.let { runCatching { SceneJson.decodeFromString(Gorsel.serializer(), it) }.getOrNull() }
+                Sahne(ses, gorsel)
+            }
+            if (scenes.isEmpty()) return null
+            val detail = DETAY.findAll(raw).lastOrNull()?.let { m ->
+                // Cut off by the length limit: up to its last whole sentence.
+                stringAt(raw, m.range.last + 1)?.first ?: stringAt(raw + "\"", m.range.last + 1)?.first?.let { cut -> cut.take(cut.indexOfLast { it in ".!?\n" } + 1) }
+            }?.ifBlank { null }
+            val sources = KAYNAKLAR.findAll(raw).lastOrNull()?.let { blockAt(raw, it.range.last + 1) }
+                ?.let { runCatching { SceneJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Kaynak.serializer()), it) }.getOrNull() }
+            return Reply(scenes, detail, sources.orEmpty())
+        }
+
+        /** The string that opens at [at] and the index after it; null when it does not close. */
+        private fun stringAt(raw: String, at: Int): Pair<String, Int>? {
+            var i = at + 1
+            while (i < raw.length && raw[i] != '"') i += if (raw[i] == '\\') 2 else 1
+            if (i >= raw.length) return null
+            val json = raw.substring(at, i + 1).replace("\r", "").replace("\n", "\\n").replace("\t", " ")
+            val text = runCatching { SceneJson.decodeFromString(kotlinx.serialization.serializer<String>(), json) }.getOrNull() ?: return null
+            return text to i + 1
+        }
+
+        /** The object or list that opens at [at], when it closes. */
+        private fun blockAt(raw: String, at: Int): String? {
+            var depth = 0
+            var i = at
+            while (i < raw.length) {
+                when (raw[i]) {
+                    '"' -> { i++; while (i < raw.length && raw[i] != '"') i += if (raw[i] == '\\') 2 else 1 }
+                    '{', '[' -> depth++
+                    '}', ']' -> if (--depth == 0) return raw.substring(at, i + 1)
+                }
+                i++
+            }
+            return null
+        }
+
         /** Fallback when the JSON stays broken: show the plain text as a single scene. */
         fun plainTextScene(raw: String): Sahne {
             val cleaned = raw
