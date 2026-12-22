@@ -22,6 +22,9 @@ async function open({ url, token }) {
   const mine = ++run;
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  // Pushed at once, as the app's own windows do (a page stuck in a loop still gets its last words out), and
+  // pulled as well, like DesktopBox. The runner takes each report once.
+  await page.exposeFunction('rickPost', m => { if (run === mine) say({ message: String(m) }); });
   page.goto(url).catch(() => {});
   while (run === mine) {
     const got = await page.evaluate(t => (typeof window.__rickDrain === 'function' ? window.__rickDrain(t) : []), token).catch(() => []);
