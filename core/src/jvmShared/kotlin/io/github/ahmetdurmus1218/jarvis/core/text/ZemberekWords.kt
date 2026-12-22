@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.core.text
 
+import zemberek.core.turkish.SecondaryPos
 import zemberek.morphology.TurkishMorphology
 import zemberek.morphology.ambiguity.AmbiguityResolver
 import zemberek.morphology.lexicon.RootLexicon
@@ -30,6 +31,10 @@ class ZemberekWords private constructor(private val morphology: TurkishMorpholog
         }
         return found
     }
+
+    override fun isName(word: String): Boolean = word.length in 2..MAX_WORD && runCatching {
+        morphology.analyze(word).analysisResults.let { all -> all.isNotEmpty() && all.all { it.dictionaryItem.secondaryPos == SecondaryPos.ProperNoun } }
+    }.getOrDefault(false)
 
     override fun restoreLetters(text: String): String {
         if (text.isEmpty() || text.length > MAX_TEXT) return text

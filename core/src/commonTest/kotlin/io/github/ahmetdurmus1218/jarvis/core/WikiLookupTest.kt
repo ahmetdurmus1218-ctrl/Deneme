@@ -76,6 +76,33 @@ class WikiLookupTest {
         assertEquals("II. Dünya Savaşı", Wikipedia(zim).lookUp("İkinci Dünya Savaşı ne zaman bitti?").lead?.title)
     }
 
+    /** The real library: "ANKARA" and "Ankara" are one page and took two places. */
+    @Test
+    fun theSamePageUnderTwoNamesIsReadOnce() = runTest {
+        val twice = object : ZimBackend {
+            override fun isReady() = true
+            override suspend fun titleSearch(query: String, limit: Int) = zim.titleSearch(query, limit).flatMap { listOf(it.copy(title = it.title.uppercase(), path = "again:" + it.path), it) }
+            override suspend fun fullTextSearch(query: String, limit: Int) = zim.fullTextSearch(query, limit)
+            override suspend fun article(path: String) = zim.article(path.removePrefix("again:"))
+        }
+        val found = Wikipedia(twice).lookUp("Ankara ne zaman başkent oldu?")
+        assertEquals(found.hits.map { it.title }.distinct(), found.hits.map { it.title })
+        assertEquals(found.passages.map { it.text }.distinct(), found.passages.map { it.text })
+        assertTrue("13 Ekim 1923" in found.passages.first().text)
+    }
+
+    /** The real library (exam, "wwii"): other pages spoke more often of "İkinci Dünya Savaşı" than the page "II. Dünya Savaşı" itself. */
+    @Test
+    fun theNumberedPageLeadsAndItsLineAboutTheEndIsRead() = runTest {
+        val library = Zim(
+            "Dünya Savaşı filmleri" to "<p>İkinci Dünya Savaşı filmleri, İkinci Dünya Savaşı üzerine çekilen filmlerdir. Bu filmlerin çekimi 1950'de bitti.</p>",
+            "II. Dünya Savaşı" to "<p>II. Dünya Savaşı küresel bir savaştır. İkinci büyük savaştır.</p>$filler<p>Savaşın bitiş tarihi 2 Eylül 1945 olarak kabul edilir.</p>$filler",
+        )
+        val found = Wikipedia(library).lookUp("İkinci Dünya Savaşı ne zaman bitti?")
+        assertEquals("II. Dünya Savaşı", found.lead?.title)
+        assertTrue(found.passages.any { "2 Eylül 1945" in it.text }, found.passages.joinToString { it.title })
+    }
+
     @Test
     fun aNameThatStandsNowhereIsSaidToBeUnknown() = runTest {
         val wiki = Wikipedia(zim)

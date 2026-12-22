@@ -3137,6 +3137,13 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   kütüphanenin ne başlıklarında ne yazılarında geçiyorsa (`WikiFinder.unknown`) ilgisiz sayfa okunmaz ve beyne bu adın hiç geçmediği,
   yazım hatası değilse uydurmaması söylenir. Yerel denemede altı uydurma adın altısına da "bilmiyorum" dedi, "Enstein"ı Einstein diye
   anladı. "Türkiye" kelimesi bile bulunamıyorsa arama çalışmıyor demektir, kanıt sayılmaz.
+- **Son sorular (`Exam.last`, 34 soru, kod bittikten sonra yazıldı, bir kez soruldu).** Eski Rick 19, yeni Rick 28 doğru. Bu sayı,
+  aşağıdaki dört düzeltmeden önceki kodundur; sonrakiler yalnız bozulma var mı diye bakmak içindir.
+- **Aynı ölçümün eski sorularda gösterdikleri.** "İkinci Dünya Savaşı ne zaman bitti?" cevapsız kaldı; "Ankara ne zaman başkent oldu?"
+  önce yanlış günle ("17.08.1923") doğru sayılmış, sonra tarihsiz kalmıştı. Düzeltilenler: çok kelimeli bir adın kendi sayfası varsa
+  (sıra sayısı Romen rakamıyla yazılmış olsa da) o sayfa başta gelir; cümlenin ilk kelimesi sözlüğe göre yalnızca özel ad olabiliyorsa ad
+  sayılır (`TurkishWords.isName`); iki adla bulunan aynı sayfa bir kez okunur; "bitti" diye sorulunca "bitiş tarihi" de aranır.
+  Ayrıca kendi içinde tam olan hesap ("saatte 80 kilometre… kaç kilometre?") Vikipedi'de aranmaz (`ComplexityScorer.isWholeSum`).
 - **Hangi soru belgelerle ilgili?** 170 soruda anlam yakınlığı ölçüldü: dünya soruları 0,69'un altında, belge soruları çoğunlukla
   0,71'in üstünde. Eski eşik 0,60 olduğundan neredeyse her dünya sorusuna kasko ve kira parçaları da ekleniyordu. Yeni eşikler:
   0,70 (belgeye de bak), 0,715 (soru belgeyle ilgili), kullanıcının kendi şeyi soruluyorsa 0,685 ("Ev sahibimin adı neydi?" ↔

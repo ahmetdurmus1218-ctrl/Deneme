@@ -1,3 +1,7 @@
 # 3: a brain that is still reading is waited for; the older Rick gets the same time
-# 5: the shopping list again, with the hint how to count elements
-workshop 12 from=10
+# 6: named pages lead, whole sums are not looked up
+retrieval
+answers 4
+answers 2 fresh
+answers 3 lookups
+answers 3 last

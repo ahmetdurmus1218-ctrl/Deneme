@@ -21,6 +21,13 @@ class ZemberekWordsTest {
         assertNull(words.root("xqzvbn"))
     }
 
+    /** "Ankara ne zaman başkent oldu?": the first word is a name whatever the capital says; "Kedi" and "Fotosentez" are not (D143). */
+    @Test
+    fun namesAreKnownAtTheStartOfASentence() {
+        for (name in listOf("Ankara", "İstanbul", "Türkiye", "Everest")) assertTrue(words.isName(name), name)
+        for (word in listOf("Kedi", "Fotosentez", "Başkent", "Su", "Deniz", "Xqzvbn")) assertTrue(!words.isName(word), word)
+    }
+
     @Test
     fun turkishLettersComeBack() {
         assertEquals("çok güzel bir gün", words.restoreLetters("cok guzel bir gun"))

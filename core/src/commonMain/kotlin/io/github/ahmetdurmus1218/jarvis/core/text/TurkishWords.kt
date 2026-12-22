@@ -9,6 +9,9 @@ interface TurkishWords {
     /** The dictionary root of one lowercase word ("kitaplarımızdan" → "kitap", "gidiyorduk" → "git"); null when unknown. */
     fun root(word: String): String?
 
+    /** True when [word] can only be a proper name ("Ankara", not "Deniz"): a sentence's first word shows nothing by its capital. */
+    fun isName(word: String): Boolean = false
+
     /** Turkish letters put back into text typed without them ("cok guzel bir gun" → "çok güzel bir gün"). */
     fun restoreLetters(text: String): String
 

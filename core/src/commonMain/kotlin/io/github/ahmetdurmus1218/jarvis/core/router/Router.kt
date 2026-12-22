@@ -84,6 +84,16 @@ object ComplexityScorer {
         return HOW_MANY.containsMatchIn(n) && NUMBER.findAll(n).count() >= 2
     }
 
+    private val YEAR = Regex("(?:1\\d|20)\\d{2}")
+
+    /**
+     * "Saatte 80 kilometre giden bir araç 2 saat 30 dakikada kaç kilometre yol alır?" holds all it needs; "kaç kilometre" sent it to
+     * the encyclopedia (D143). Not so with a name in it, or with years: "1923 ile 1938 arasında kaç seçim yapıldı?".
+     */
+    fun isWholeSum(text: String): Boolean = isSum(text) &&
+        NUMBER.findAll(Turkish.normalize(text)).count { !YEAR.matches(it.value.trimEnd('.', ',')) } >= 2 &&
+        io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiQuestion.names(text).isEmpty()
+
     private val MAKE = Regex(
         "\\b(?:(?:anlat|yaz|hazirla|olustur|oner|listele|sirala|uydur|kisalt|uzat|duzelt|cevir|ozetle|genislet|acikla|planla|karsilastir|tamamla|soyle|devam et|" +
             "(?:ornek|ornegi|fikir|oneri|onerisi|tavsiye|tarif|tarifi|bilgi|liste|listesi|plan|plani|program|programi) (?:ver|yap|cikar|yaz)|(?:bilmece|soru|bulmaca) (?:sor|yap)|" +
@@ -170,7 +180,7 @@ object Router {
         // even when it is about the user's own medicine (D101).
         if (io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(text)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         // Everything needed was just told; no encyclopedia knows this Ayşe (D143).
-        if (isPuzzle(text)) return Route.Chat(budget)
+        if (isPuzzle(text) || ComplexityScorer.isWholeSum(text)) return Route.Chat(budget)
         if (KNOWLEDGE.containsMatchIn(n) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         if (WorldQuestion.matches(text) && (WorldQuestion.tells(text) || !PERSONAL.containsMatchIn(n))) return Route.Knowledge(ComplexityScorer.forKnowledge(budget), byShape = true)
         return Route.Chat(budget)

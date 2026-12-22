@@ -18,17 +18,20 @@ class WikiQuestion(question: String) {
     val words: List<String> = WikiQuery.clean(question).split(' ').filter { w -> w.length > 1 && Turkish.normalize(w) !in EMPTY }
 
     /** Each word by its root, and by the noun of the same thing: "fethetti" is also "fetih". */
-    val roots: List<Set<String>> = words.map { w -> (listOf(w) + forms(w)).flatMap { Terms.roots(it) }.toSet() }.filter { it.isNotEmpty() }.distinct()
+    val roots: List<Set<String>> = words.map { w -> (listOf(w) + forms(w) + sameThing(w)).flatMap { Terms.roots(it) }.toSet() }.filter { it.isNotEmpty() }.distinct()
 
     /** Proper names: "Mona Lisa", "Nemrut Dağı", "15 Temmuz Şehitler Köprüsü". */
     val names: List<String> = names(question)
+
+    /** The names as the pages write them: "II. Dünya Savaşı" for "İkinci Dünya Savaşı". */
+    val numberedNames: List<String> = names.mapNotNull(::numbered)
 
     /** What the answer must look like, when the question says so. */
     val wants: Regex? = WANTS.firstOrNull { it.first.containsMatchIn(Turkish.normalize(question)) }?.second
 
     /** Searches for the pages' titles: the names, then each word by itself, as typed and as its root. */
     val titleSearches: List<String> = buildList {
-        addAll(names.mapNotNull(::numbered))
+        addAll(numberedNames)
         addAll(names)
         // "Atatürk Samsun'a çıktı": two names side by side are also looked up apart.
         names.filter { ' ' in it }.flatMapTo(this) { n -> n.split(' ').filter { it.length > 2 } }
@@ -61,10 +64,23 @@ class WikiQuestion(question: String) {
             return (Terms.owners(word) + listOfNotNull(noun, root)).filter { Turkish.normalize(it) != Turkish.normalize(word) }.distinct()
         }
 
+        /** What a page calls the same event: asked "ne zaman bitti?", it speaks of the "bitiş tarihi". */
+        private fun sameThing(word: String): List<String> = Turkish.normalize(word).let { w -> EVENTS.firstOrNull { it.first.matches(w) }?.second }.orEmpty()
+
+        private val EVENTS = listOf(
+            Regex("bit(?:ti|mis|er)\\w*") to listOf("bitiş", "bitirdi", "sonlandı"),
+            Regex("basla(?:di|mis|r)\\w*") to listOf("başlangıç"),
+            Regex("ol(?:du|mus)") to listOf("ölüm", "vefat"),
+            Regex("dog(?:du|mus)\\w*") to listOf("doğum"),
+            Regex("kurul(?:du|mus)\\w*") to listOf("kuruluş"),
+        )
+
         /** "fethetti", "keşfeden", "reddedildi": the noun before the "etmek". */
         private val DOES = Regex("^(\\p{L}*[aıoueiöü]\\p{L}*)(?:et(?:ti|mi|me)|ed(?:er|en|il|iyor|ecek|ip))\\p{L}*$")
 
         private fun known(word: String): Boolean = runCatching { io.github.ahmetdurmus1218.jarvis.core.text.TurkishWords.installed?.root(word) }.getOrNull() != null
+
+        private fun isName(word: String): Boolean = runCatching { io.github.ahmetdurmus1218.jarvis.core.text.TurkishWords.installed?.isName(word) }.getOrNull() == true
 
         private fun root(word: String): String? = runCatching {
             io.github.ahmetdurmus1218.jarvis.core.text.TurkishWords.installed?.root(Turkish.lowercase(word))
@@ -98,7 +114,8 @@ class WikiQuestion(question: String) {
                 val capital = base.firstOrNull()?.isUpperCase() == true
                 val opensName = base.firstOrNull()?.isDigit() == true && run.isEmpty() && next?.firstOrNull()?.isUpperCase() == true
                 // The first word of a sentence is always written with a capital: it is a name only if something else says so.
-                val sure = i > 0 || base.length < t.length || next?.firstOrNull()?.isUpperCase() == true || base.length > 1 && base.all { it.isUpperCase() }
+                val sure = i > 0 || base.length < t.length || next?.firstOrNull()?.isUpperCase() == true || base.length > 1 && base.all { it.isUpperCase() } ||
+                    capital && isName(base)
                 if (base.isNotEmpty() && ((capital && sure && Turkish.normalize(base) !in ASKS) || opensName)) run += base else close()
                 if (base.length < t.length) close()
             }
@@ -128,15 +145,22 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
         // "Zorvanya'nın başkenti": a page about capitals is no answer. A slip in "yükseklii" is only left out.
         if (unknown.isNotEmpty() && (q.words.isEmpty() || unknown.any { it[0].isUpperCase() })) return WikiLookup(emptyList(), null, emptyList(), unknown)
         val pages = pages(question, q)
-        val read = pages.take(PAGES).mapNotNull { h ->
-            runCatching { backend.article(h.path) }.getOrNull()?.let { (html, title) -> h.copy(title = title) to HtmlText.toText(html) }
+        // "ANKARA" only leads on to "Ankara": the same page twice would take the place of another.
+        val read = mutableListOf<Pair<WikiHit, String>>()
+        for (h in pages.take(PAGES * 2)) {
+            if (read.size >= PAGES) break
+            val (html, title) = runCatching { backend.article(h.path) }.getOrNull() ?: continue
+            if (read.none { it.first.title == title && it.first.source == h.source }) read += h.copy(title = title) to HtmlText.toText(html)
         }
         if (read.isEmpty()) return WikiLookup(pages.take(SHOWN), null, emptyList(), unknown)
         val roots = q.roots
         val english = SearchTerms.toEnglish(question)?.let { Terms.roots(it) }.orEmpty().distinct().map(::setOf)
         val ranked = (rank(q, roots, read) + if (english.isEmpty()) emptyList() else rank(q, english, read.filter { it.first.path.startsWith(ZimLibrary.PREFIX) }))
             .sortedByDescending { it.score }
-        val best = ranked.firstOrNull()?.path?.let { p -> read.first { it.first.path == p } } ?: read.first()
+        // "İkinci Dünya Savaşı", "Mona Lisa": the page called exactly that leads, however often others speak of it. One word is
+        // too little: "Türkiye'nin en uzun nehri" is not answered by the beginning of the page "Türkiye".
+        val called = (q.numberedNames + q.names).filter { ' ' in it }.map(Turkish::normalize)
+        val best = read.firstOrNull { Turkish.normalize(it.first.title) in called } ?: ranked.firstOrNull()?.path?.let { p -> read.first { it.first.path == p } } ?: read.first()
         // "Atatürk kimdir?" asks for the page itself, "Everest ne kadar yüksek?" for one line of it.
         val inTitle = Terms.roots(best.first.title).toSet()
         val topic = roots.all { r -> r.any { it in inTitle } }
@@ -195,7 +219,7 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
         val average = pieces.sumOf { it.terms.size } / n
         val idf = roots.associateWith { r -> val k = pieces.count { p -> p.terms.any { it in r } }; ln(1.0 + (n - k + 0.5) / (k + 0.5)) }
         val asked = pairs(q.text)
-        val named = q.names.map(Turkish::normalize).toSet()
+        val named = (q.names + q.numberedNames).map(Turkish::normalize).toSet()
         return pieces.map { p ->
             var score = 0.0
             var covered = 0

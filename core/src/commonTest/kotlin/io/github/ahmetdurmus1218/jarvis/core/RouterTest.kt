@@ -126,6 +126,16 @@ class RouterTest {
     }
 
     @Test
+    fun aSumThatHoldsAllItNeedsIsNotLookedUp() {
+        for (q in listOf("Saatte 80 kilometre giden bir araç 2 saat 30 dakikada kaç kilometre yol alır?", "Boyu 3 metre, eni 4 metre olan odanın alanı kaç metrekare?")) {
+            assertTrue(assertIs<Route.Chat>(Router.route(q), q).budget.sum, q)
+        }
+        for (q in listOf("1923 ile 1938 arasında kaç kilometre demiryolu yapıldı?", "Ankara ile İstanbul arası 2 şeritli yolda kaç kilometre, 3 şeritlide kaç?", "Işık 1 saniyede kaç kilometre yol alır?")) {
+            assertIs<Route.Knowledge>(Router.route(q), q)
+        }
+    }
+
+    @Test
     fun whatIsAskedForIsMadeNotTalkedAbout() {
         for (q in listOf(
             "Bana kısa bir fıkra anlat.", "Yarın için üç maddelik bir plan yap.", "Birincisini biraz aç.", "Buna bir oyun örneği ver.", "Bir teşekkür mesajı yaz.",
