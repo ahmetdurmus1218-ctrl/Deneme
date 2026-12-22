@@ -383,6 +383,13 @@ class Assistant(
         // A prepared answer from the night (D136) helped: the answer says which brain prepared it.
         val preparedBy = lessons.firstOrNull { it.prepared }?.by?.let { listOf(Kaynak("Önceden hazırladı: $it", "arac", "gece cevap bankası")) }.orEmpty()
 
+        // Without a source: the model's own knowledge, and a warning about names that stand nowhere in the library.
+        suspend fun sourceless(): ChatMessage {
+            val unknown = (tools["wiki_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiAraTool)?.unknownIn(userText).orEmpty()
+            val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
+            return ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall, unknown))
+        }
+
         // Knowledge questions: search local sources first (section 5.1.3).
         if (knowledge) {
             // A question about the user's papers does not need an encyclopedia's article on "kira" to read through.
@@ -397,8 +404,7 @@ class Assistant(
             // Nothing in the library, a real model, and the user allows it: answer from the model's own
             // knowledge. Every scene carries the "kaynaksız" badge (no evidence), numbers and quotes are not shown as facts.
             if (nothing && engine.id != "mock" && generalKnowledge()) {
-                val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
-                messages[0] = ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall))
+                messages[0] = sourceless()
                 // "Wikipedia paketi kurulu değil" read back to the user instead of the answer it knew (D143).
                 messages.removeAll { it.role == Role.TOOL }
                 generate(turn, config, knowledge, preparedBy, timing)
@@ -436,8 +442,7 @@ class Assistant(
         }
         if (generate(turn, config, knowledge, preparedBy, timing, giveUp = mayGuess)) {
             learned?.noteGap(userText)
-            val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
-            val own = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall)))
+            val own = mutableListOf(sourceless())
             own += history.filter { it.role != Role.SYSTEM }
             own += ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.PickedItem.asked(userText, history))
             generate(TurnState(own, mutableListOf()), config, knowledge, preparedBy, timing)

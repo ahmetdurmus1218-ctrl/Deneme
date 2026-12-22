@@ -69,7 +69,9 @@ internal object ToolTalk {
     /** "Elimdeki kaynaklarda bu bilgi yok", "bulamadım": what was looked up does not answer it. */
     private val NOT_THERE = Regex(
         "\\b(?:bulamadim|bulamiyorum|rastlamadim|rastlayamadim|ulasamadim|ulasamiyorum|bilgi(?:m|si|ye|ler)?(?: \\S+){0,3} (?:yok|mevcut degil|bulunmuyor|bulunamadi|yer almiyor|gecmiyor|icermiyor|sahip degilim)|" +
-            "(?:kaynak|belge|cikti|sonuc|arac|kutuphane)\\w*(?: \\S+){0,6} (?:yok|yokmus|yer almiyor|gecmiyor|bulunmuyor|bulunamadi|icermiyor|belirtilmemis|belirtilmiyor))\\b",
+            "(?:kaynak|belge|cikti|sonuc|arac|kutuphane)\\w*(?: \\S+){0,6} (?:yok|yokmus|yer almiyor|gecmiyor|bulunmuyor|bulunamadi|icermiyor|belirtilmemis|belirtilmiyor)|" +
+            // "Buldum, ama doğrudan bir simge belirtmiyor", "köprülerle ilgiliymiş", "daha özel bir arama yapayım mı?"
+            "(?:dogrudan|net|kesin|acik|spesifik)(?: \\S+){0,4} (?:belirtmiyor|belirtilmiyor|vermiyor|soylemiyor|yazmiyor|gecmiyor)|yerine \\S+ ilgili(?:ymis|ler)?|arama yapayim mi|arastirayim mi)\\b",
     )
 
     /** True when a scene says that the sources do not have the answer (D143). */

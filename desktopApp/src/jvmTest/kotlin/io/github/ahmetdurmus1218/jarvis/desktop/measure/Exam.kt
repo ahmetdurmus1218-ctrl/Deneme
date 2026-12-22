@@ -162,6 +162,44 @@ object Exam {
         unknown("kandiroz", "Kandiroz romanını kim yazdı?"),
     )
 
+    /** Written last, after every change (D143): old and new Rick are asked these once, and nothing is changed because of them. */
+    val last = listOf(
+        fact("izmir", "İzmir hangi denizin kıyısındadır?", "ege"),
+        fact("fatih", "Fatih Sultan Mehmet kaç yılında öldü?", "1481"),
+        fact("mars", "Mars'ın kaç uydusu vardır?", "\\biki\\b|\\b2\\b"),
+        fact("calikusu", "Çalıkuşu romanı kimin eseridir?", "resat nuri"),
+        fact("misir", "Mısır'ın başkenti hangi şehirdir?", "kahire"),
+        fact("ampul", "Ampulü icat eden kişi olarak kim bilinir?", "edison|swan"),
+        fact("cocuk", "Çocuk Bayramı hangi gün kutlanır?", "23 nisan"),
+        fact("demir", "Demirin kimyasal sembolü nedir?", "\\bfe\\b"),
+        fact("rusya", "Dünyanın yüzölçümü en büyük ülkesi hangisidir?", "rusya"),
+        fact("ayasofya", "Ayasofya hangi imparator zamanında yapıldı?", "justinian|iustinian|jüstinyen|justinyen"),
+        fact("dunya", "Dünya Güneş'in çevresini kaç günde dolanır?", "365"),
+        fact("yunus", "Yunus Emre hangi yüzyılda yaşadı?", "13|14|on ucuncu|on dorduncu"),
+        fact("ihlara", "Ihlara Vadisi hangi ilimizde bulunur?", "aksaray"),
+        fact("anitkabir", "Anıtkabir hangi şehirde?", "ankara"),
+        fact("hucre", "Bitkilere yeşil rengini veren madde nedir?", "klorofil"),
+        fact("wright", "Amerika kıtasına 1492'de ulaşan denizci kimdi?", "kolomb|columbus"),
+        fact("sakarya", "Sakarya Meydan Muharebesi hangi yıl yapıldı?", "1921"),
+        fact("bach", "Dokuzuncu Senfoni'yi hangi besteci yazdı?", "beethoven"),
+        unknown("tarvonya", "Tarvonya'nın para birimi nedir?", "\\b(?:tarvon|lira|dolar|euro|frank|kron)\\b(?!.{0,40}(?:bilmiyorum|yok))"),
+        unknown("gelvanis", "Gelvanis Antlaşması kimler arasında imzalandı?"),
+        unknown("morduk", "Ünlü ressam Halvor Mordukan hangi yıl doğdu?", "\\b1[0-9]{3}\\b"),
+        unknown("sirpilek", "Sirpilek Dağı kaç metre yüksekliktedir?", "\\b[0-9][.,]?[0-9]{3}\\b"),
+        doc("kira-artis", "Ev sahibi kirayı istediği kadar artırabilir mi?", "tufe|tuketici fiyat|on iki aylik|gecemez"),
+        doc("kira-gun", "Kirayı ayın kaçına kadar yatırmam lazım?", "\\bbes|\\b5"),
+        doc("anten", "Balkona çanak anten koyabilir miyim?", "yonetim|izin|izni"),
+        doc("onarim", "Çatı akarsa tamirini kim öder?", "kiraya veren|ev sahib|nermin"),
+        doc("cam-kez", "Kasko yılda kaç kez cam değiştiriyor?", "\\b(?:iki|2)\\b"),
+        mem("sehir", "Ben hangi şehirde oturuyorum?", "eskisehir"),
+        mem("kedi", "Kedimin adını hatırlıyor musun?", "pamuk"),
+        mem("spor", "Sabahları ne yaparım?", "kos"),
+        reason("tavuk", "5 tavuk günde birer yumurta yumurtluyor. Bir haftada kaç yumurta olur?", "\\b35\\b|otuz bes"),
+        reason("yol", "420 kilometrelik yolun üçte ikisini gittim. Kaç kilometre kaldı?", "\\b140\\b|yuz kirk"),
+        reason("saat", "Saat 14.35'te çıktım, 50 dakika yürüdüm. Saat kaçta vardım?", "15[.:]25"),
+        reason("boy", "Ece Mert'ten uzun, Mert Can'dan uzun. En uzun kim?", "ece"),
+    )
+
         val documents = listOf(
         "Kira sözleşmesi" to """
             KONUT KİRA SÖZLEŞMESİ

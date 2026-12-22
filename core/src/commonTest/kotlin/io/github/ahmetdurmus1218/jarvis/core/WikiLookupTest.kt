@@ -45,7 +45,9 @@ class WikiLookupTest {
     private val filler = (1..60).joinToString("") { "<p>Bu paragraf $it numaralıdır ve kentin parkları ile caddeleri üzerine uzun uzun, sorulanla ilgisi olmayan şeyler anlatır.</p>" }
     private val zim = Zim(
         "2007-08 Süper Lig" to "<p>Ankara takımları o zaman ligde başkent derbisi oynadı; şampiyon ne oldu, hepsi burada.</p>",
-        "Ankara" to "<p>Ankara, Türkiye'nin bir kentidir.</p>$filler<h2>Tarih</h2><p>Ankara 13 Ekim 1923 günü başkent oldu.</p>$filler",
+        "Ankara" to "<p>Ankara, Türkiye'nin bir kentidir. Türkiye buradan yönetilir.</p>$filler<h2>Tarih</h2><p>Ankara 13 Ekim 1923 günü başkent oldu.</p>$filler",
+        "II. Dünya Savaşı" to "<p>II. Dünya Savaşı 1 Eylül 1939'da başladı ve 2 Eylül 1945'te bitti. İkinci büyük savaştır.</p>",
+        "Başkent" to "<p>Başkent, bir ülkenin yönetildiği kenttir. Dünya üzerinde her ülkenin bir başkenti vardır; roman yazarları da oralarda oturur.</p>",
         "Everest Dağı" to "<p>Everest Dağı, Himalayalar'dadır.</p>$filler<p>Everest'in yüksekliği 8.849 metredir.</p>",
     )
 
@@ -70,6 +72,27 @@ class WikiLookupTest {
     }
 
     @Test
+    fun writtenNumbersAreFoundUnderTheirRomanOnes() = runTest {
+        assertEquals("II. Dünya Savaşı", Wikipedia(zim).lookUp("İkinci Dünya Savaşı ne zaman bitti?").lead?.title)
+    }
+
+    @Test
+    fun aNameThatStandsNowhereIsSaidToBeUnknown() = runTest {
+        val wiki = Wikipedia(zim)
+        assertEquals(listOf("Zorvanya"), wiki.unknownIn("Zorvanya'nın başkenti neresi?"))
+        val found = wiki.lookUp("Zorvanya'nın başkenti neresi?")
+        assertTrue(found.hits.isEmpty() && found.unknown == listOf("Zorvanya"), "a page about capitals does not answer it")
+        assertEquals(emptyList(), wiki.unknownIn("Ankara ne zaman başkent oldu?"))
+        assertEquals("Everest Dağı", wiki.lookUp("Everest ne kadar yükseklii?").lead?.title, "a slip of the finger is only left out")
+        assertEquals(emptyList(), Wikipedia(Zim("Burn" to "<p>A burn is an injury.</p>")).unknownIn("Zorvanya nerede?"), "a library that knows nothing of Türkiye proves nothing")
+
+        val engine = Script("""{"sahneler":[{"ses":"Zorvanya diye bir ülke bulamadım."}]}""")
+        val events = rick(engine).ask("Zorvanya'nın başkenti neresi?").toList()
+        assertEquals("Zorvanya diye bir ülke bulamadım.", events.filterIsInstance<AssistantEvent.Completed>().single().reply.scenes.single().sahne.ses)
+        assertTrue(SystemPrompt.unknownRule(listOf("Zorvanya")) in engine.asked.single().first().content)
+    }
+
+    @Test
     fun piecesKeepTheirHeadingAndStayShort() {
         val pieces = WikiFinder.split("Giriş cümlesi burada duruyor.\n## Tarih\n" + "Bir cümle daha yazıldı. ".repeat(80))
         assertTrue(pieces.size > 2 && pieces.drop(1).all { it.startsWith("Tarih: ") })
@@ -82,10 +105,12 @@ class WikiLookupTest {
             "İstiklal Marşı'nın kim tarafından yazıldığını bulamadım. Belki başka bir yerden bakabiliriz?", "Anladım, bu bilgi ne bir araçta ne de belgelerde yok.",
             "İstanbul'un fethini kimin yaptığına dair elimde spesifik bir bilgi yok.", "Hmm, sanki bu bilgi elimde yok gibi.",
             "Tuz Gölü'nün hangi illerin arasında kaldığı bilgisine ulaşamadım.", "Kaynaklarda bu konuda bir şey yer almıyor.",
+            "Altınla ilgili birkaç farklı bilgi buldum ama doğrudan bir simge belirtmiyor. Antik Mısır'da altının özel bir anlamı varmış.",
+            "Türkiye'nin en uzun nehri hakkında bilgi buldum. Ama çıkan sonuçlar nehirler yerine köprülerle ilgiliymiş.",
         )) assertTrue(ToolTalk.saysNotThere(Sahne(s)), s)
         for (s in listOf(
             "Ankara 1923'te başkent oldu.", "Dünyada bundan yüksek dağ yok.", "Penguenler Kuzey Kutbu'nda yaşamaz, orada hiç yoktur.", "Fleming, küfün bakterileri öldürdüğünü buldu.",
-            "Kaynakçaya göre eser 1912'de yazıldı.",
+            "Kaynakçaya göre eser 1912'de yazıldı.", "Su 100 derecede kaynar.", "Einstein, Almanya'nın Ulm kentinde doğdu; kesin tarih 14 Mart 1879.",
         )) assertFalse(ToolTalk.saysNotThere(Sahne(s)), s)
     }
 

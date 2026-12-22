@@ -3122,5 +3122,21 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **İstenen şey hemen yapılır (`Budget.make`, `Budget.advice`).** "Fıkra anlat", "mesaj yaz", "ne pişirsem" sohbet sayılıyor, beyin
   "dinle bakalım" deyip bırakıyor ya da soruyla dönüyordu. "Birincisini biraz aç" da uygulama açmaya çalışıyordu.
 - **Vikipedi'li ölçüm** `.github/workflows/measure.yml`: `core=<commit>` aynı soruları eski sürüme sorar; Vikipedi bir kez indirilir.
+- **Vikipedi araması (`WikiLookup.kt`).** Kiwix her kelimenin aynı sayfada geçmesini ister; "Ankara ne zaman başkent oldu?" bu yüzden buz
+  hokeyi liglerini buluyordu ("zaman", "oldu"). Artık soru okunur: özel adlar, anlamlı kelimeler, kelimenin kökü ve öteki okunuşu
+  ("altının": altı mı, altın mı), fiilin adı ("fethetti" → "fethi"). Her biri ayrı aranır, en iyi 8 sayfa baştan sona okunur ve
+  beyne yalnızca en iyi sayfanın başı ile soruyla ilgili en çok 5 parça verilir (ortalama 5.400 yerine 3.700 karakter). Gerçek
+  Vikipedi'de 58 soruda cevabın beyne ulaşması: 46 → 51. Soru başına ortanca 0,4 sn (GitHub makinesi; telefonda ölçülmedi).
+- **Sayfalar cevabı içermiyorsa** Rick "elimdeki kaynaklarda yok" demek yerine kendi bilgisiyle, "kaynaksız" etiketiyle cevaplar
+  (`ToolTalk.saysNotThere`, `generate(giveUp)`). Özür cümlesi gösterilmez ve okunmaz. Kullanıcının kendi eşyası, evi, belgesi
+  sorulduğunda (`DocumentIndex.isOwn`) ve genel bilgi kapalıyken tahmin yürütülmez. Bu, D56'daki seçimin aynısıdır.
+- **Uydurma adlar.** Kendi bilgisine geçince Rick "Kandiroz romanını Orhan Pamuk yazdı" dedi; böyle bir roman yok. Sorudaki bir kelime
+  kütüphanenin ne başlıklarında ne yazılarında geçiyorsa (`WikiFinder.unknown`) ilgisiz sayfa okunmaz ve beyne bu adın hiç geçmediği,
+  yazım hatası değilse uydurmaması söylenir. Yerel denemede altı uydurma adın altısına da "bilmiyorum" dedi, "Enstein"ı Einstein diye
+  anladı. "Türkiye" kelimesi bile bulunamıyorsa arama çalışmıyor demektir, kanıt sayılmaz.
+- **Hangi soru belgelerle ilgili?** 170 soruda anlam yakınlığı ölçüldü: dünya soruları 0,69'un altında, belge soruları çoğunlukla
+  0,71'in üstünde. Eski eşik 0,60 olduğundan neredeyse her dünya sorusuna kasko ve kira parçaları da ekleniyordu. Yeni eşikler:
+  0,70 (belgeye de bak), 0,715 (soru belgeyle ilgili), kullanıcının kendi şeyi soruluyorsa 0,685 ("Ev sahibimin adı neydi?" ↔
+  "Kiraya veren Nermin Aksoy"). Bu sayılar EmbeddingGemma 2'ye özeldir; model değişirse yeniden ölçülmelidir (`MeasureSearchTest`).
 - Riskler: ölçümler bu makinede işlemciyle ve kilitli beyinle aynı aileden bir dosyayla (Gemma 4 E4B QAT) yapıldı, telefonda ya da
   kullanıcının bilgisayarında değil. Az sayıda programla ölçüldüğü için tek programlık farklar şans olabilir.

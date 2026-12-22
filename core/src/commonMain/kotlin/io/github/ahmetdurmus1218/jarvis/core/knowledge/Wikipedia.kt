@@ -54,6 +54,9 @@ class Wikipedia(private val backend: ZimBackend) {
     /** The pages a question leads to and the pieces of them that speak about it (D143). */
     suspend fun lookUp(question: String): WikiLookup = WikiFinder(backend, ::sourceOf).find(question)
 
+    /** Words of the question that stand nowhere in the library (D143). */
+    suspend fun unknownIn(question: String): List<String> = if (!isReady()) emptyList() else WikiFinder(backend, ::sourceOf).unknown(WikiQuestion(question))
+
     suspend fun read(path: String, part: Int = 1, partChars: Int = PART_CHARS): WikiArticle? {
         val (html, title) = backend.article(path) ?: return null
         val text = HtmlText.toText(html)
@@ -104,11 +107,19 @@ class WikiAraTool(private val wiki: Wikipedia?, private val label: String = "Tü
     override val parameters = "{\"sorgu\": \"metin\"}"
     override val trust = Trust.UNTRUSTED
 
+    /** See [Wikipedia.unknownIn]. */
+    suspend fun unknownIn(question: String): List<String> = wiki?.unknownIn(question).orEmpty()
+
     override suspend fun run(input: JsonObject): ToolOutput {
         val q = input.str("sorgu")?.trim().orEmpty()
         if (wiki == null || !wiki.isReady()) return notInstalled()
         if (q.isEmpty()) return ToolOutput("{\"hata\":\"sorgu eksik\"}", ok = false)
         val found = wiki.lookUp(q)
+        if (found.hits.isEmpty() && found.unknown.isNotEmpty()) {
+            return ToolOutput(buildJsonObject {
+                put("sorgu", q); put("sonuclar", buildJsonArray { }); put("not", "Kütüphanede hiç geçmiyor: ${found.unknown.joinToString(", ")}")
+            }.toString(), ok = false)
+        }
         val hits = found.hits
         return ToolOutput(
             buildJsonObject {

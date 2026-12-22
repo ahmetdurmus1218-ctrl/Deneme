@@ -59,6 +59,8 @@ ${tools.describe()}
         health: Boolean = false,
         /** Notes from earlier chats (D116); here, not before the history, so the kept conversation stays valid (D128). */
         recall: String? = null,
+        /** Words of the question that stand nowhere in the library. */
+        unknown: List<String> = emptyList(),
     ): String = buildString {
         appendLine(io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout.DYNAMIC_MARK)
         appendLine("Şu an: ${now.day} ${Turkish.monthName(now.month)} ${now.year} ${Turkish.dayName(now.isoDayOfWeek)}, saat ${now.hhmm()} (${now.zone}).")
@@ -84,6 +86,7 @@ ${tools.describe()}
             // Nothing in the library and the user allows answers from the model's own knowledge (D56).
             knowledge && sourceless != SourcelessMode.OFF -> {
                 appendLine(SOURCELESS_RULE)
+                if (unknown.isNotEmpty()) appendLine(unknownRule(unknown))
                 if (sourceless == SourcelessMode.WITH_WEB) appendLine(SOURCELESS_WEB_HINT)
             }
             // A question about the world deserves a real answer, not one sentence (the user found answers too thin).
@@ -162,7 +165,8 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         mood: String? = null,
         health: Boolean = false,
         recall: String? = null,
-    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood, health, recall)
+        unknown: List<String> = emptyList(),
+    ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood, health, recall, unknown)
 
     /** Gemma 4 E4B answered "fıkra anlat" with "Tamam, dinle bakalım." and "bir teşekkür mesajı yaz" with "Rica ederim" (D143). */
     const val MAKE_RULE = "Kullanıcı senden bir şey istiyor: istenenin KENDİSİNİ şimdi ver. \"Anlatayım\", \"dinle\", \"hazırlayalım\" deyip bırakma, önce soru sorma; " +
@@ -180,6 +184,10 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
             "Wikipedia'dan, kütüphaneden, aramadan ya da araçlardan söz etme, araç çağırma. \"kaynaklar\" boş kalsın, \"sayi\" ve \"alinti\" görseli kullanma. " +
             "Emin olmadığın ayrıntıyı (tarih, sayı, ad) söyleme ya da emin olmadığını belirt. Gerçekten bilmiyorsan ya da sorulan şey yoksa " +
             "bilmediğini söyle, uydurma. 1-3 sahne yeter."
+    /** "Kandiroz romanını kim yazdı?" was answered with a famous writer's name; the word stands nowhere in Wikipedia (D143). */
+    fun unknownRule(words: List<String>) = words.joinToString(", ") { "\"$it\"" } + " çevrimdışı ansiklopedide HİÇ geçmiyor. Bilinen bir adın yazım hatasıysa " +
+        "(\"Enstein\" gibi) doğrusunu söyleyip cevapla. Değilse böyle bir şey bulamadığını söyle; ad, tarih ya da yer UYDURMA."
+
     const val SOURCELESS_WEB_HINT =
         "Son sahnenin sonunda kısaca, doğrulamak isterse \"internette bak\" diyebileceğini söyle."
 }

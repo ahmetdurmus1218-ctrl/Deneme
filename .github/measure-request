@@ -1,5 +1,7 @@
 # 3: a brain that is still reading is waited for; the older Rick gets the same time
+# 4: made-up names; the last questions, asked once
 answers 4
 answers 2 fresh
 answers 3 lookups
-answers 3 lookups core=208a50907bf79711c56c464cca31e77009aac7aa
+answers 3 last
+answers 3 last core=208a50907bf79711c56c464cca31e77009aac7aa

@@ -35,7 +35,7 @@ jobs:
                   n, exam, core, first = 1, "", "", 1
                   for x in w[1:]:
                       if x.isdigit(): n = int(x)
-                      elif x in ("fresh", "sums", "lookups"): exam = x
+                      elif x in ("fresh", "sums", "lookups", "last"): exam = x
                       elif re.fullmatch(r"from=\d+", x): first = int(x[5:])
                       elif re.fullmatch(r"core=[0-9a-f]{40}", x) and w[0] == "answers": core = x[5:]
                       else: raise SystemExit("unknown word: " + x)

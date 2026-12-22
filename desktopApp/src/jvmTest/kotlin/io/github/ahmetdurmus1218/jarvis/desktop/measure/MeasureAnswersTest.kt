@@ -25,6 +25,7 @@ class MeasureAnswersTest {
             for (q in Measuring.share(when (Measuring.env("RICK_EXAM")) {
                 "fresh" -> Exam.fresh
                 "lookups" -> Exam.lookups
+                "last" -> Exam.last
                 "sums" -> Exam.sums + (Exam.questions + Exam.fresh).filter { it.kind == Question.Kind.REASON }
                 else -> Exam.questions
             })) {

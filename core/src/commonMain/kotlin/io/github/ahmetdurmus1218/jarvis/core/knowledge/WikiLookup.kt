@@ -28,6 +28,7 @@ class WikiQuestion(question: String) {
 
     /** Searches for the pages' titles: the names, then each word by itself, as typed and as its root. */
     val titleSearches: List<String> = buildList {
+        addAll(names.mapNotNull(::numbered))
         addAll(names)
         // "Atatürk Samsun'a çıktı": two names side by side are also looked up apart.
         names.filter { ' ' in it }.flatMapTo(this) { n -> n.split(' ').filter { it.length > 2 } }
@@ -37,6 +38,12 @@ class WikiQuestion(question: String) {
         names.take(2).forEach { n -> rest.take(3).forEach { w -> add("$n ${forms(w).firstOrNull() ?: w}") } }
         rest.forEach { w -> add(w); addAll(forms(w)) }
     }.filter { it.length > 1 }.distinct()
+
+    /** "İkinci Dünya Savaşı" is the page "II. Dünya Savaşı". */
+    private fun numbered(name: String): String? = name.split(' ').let { w ->
+        val n = ORDINALS.indexOf(Turkish.normalize(w[0])).takeIf { it >= 0 && w.size > 1 } ?: return null
+        (listOf(ROMAN[n]) + w.drop(1)).joinToString(" ")
+    }
 
     /** Searches in the text: everything, then the names with one word at a time, then two words at a time. */
     val textSearches: List<String> = buildList {
@@ -68,6 +75,9 @@ class WikiQuestion(question: String) {
             "zaman", "yil", "yilda", "yili", "yillarda", "tarih", "tarihte", "gun", "gunu", "kadar", "en", "ilk", "oldu", "olur", "olan", "olarak", "var", "vardir", "yok",
             "demek", "denir", "ad", "adi", "ismi", "ile", "ve", "veya", "bir", "bu", "su", "o", "icin", "gibi", "daha", "cok", "acaba", "peki", "yapildi", "yapilir", "ettigi", "eden", "etti", "iste",
         ).minus("su")
+
+        private val ORDINALS = listOf("birinci", "ikinci", "ucuncu", "dorduncu", "besinci", "altinci", "yedinci", "sekizinci", "dokuzuncu", "onuncu")
+        private val ROMAN = listOf("I.", "II.", "III.", "IV.", "V.", "VI.", "VII.", "VIII.", "IX.", "X.")
 
         private const val YEAR = "\\b(?:1\\d{3}|20\\d{2})\\b"
         private val WANTS = listOf(
@@ -101,18 +111,27 @@ class WikiQuestion(question: String) {
 }
 
 /** What was found: the pages, best first, and the pieces of them that speak about the question, best first. */
-data class WikiLookup(val hits: List<WikiHit>, val lead: WikiArticle?, val passages: List<WikiPassage>)
+data class WikiLookup(
+    val hits: List<WikiHit>,
+    val lead: WikiArticle?,
+    val passages: List<WikiPassage>,
+    /** Words of the question that stand nowhere in the whole library: "Zorvanya". Made up, or typed wrong. */
+    val unknown: List<String> = emptyList(),
+)
 
 /** Finds the pages a question leads to and the pieces of them that answer it. */
 internal class WikiFinder(private val backend: ZimBackend, private val sourceOf: (String) -> String?) {
 
     suspend fun find(question: String): WikiLookup {
-        val q = WikiQuestion(question)
+        val unknown = unknown(WikiQuestion(question))
+        val q = WikiQuestion(unknown.fold(question) { text, w -> text.replace(w, " ") })
+        // "Zorvanya'nın başkenti": a page about capitals is no answer. A slip in "yükseklii" is only left out.
+        if (unknown.isNotEmpty() && (q.words.isEmpty() || unknown.any { it[0].isUpperCase() })) return WikiLookup(emptyList(), null, emptyList(), unknown)
         val pages = pages(question, q)
         val read = pages.take(PAGES).mapNotNull { h ->
             runCatching { backend.article(h.path) }.getOrNull()?.let { (html, title) -> h.copy(title = title) to HtmlText.toText(html) }
         }
-        if (read.isEmpty()) return WikiLookup(pages.take(SHOWN), null, emptyList())
+        if (read.isEmpty()) return WikiLookup(pages.take(SHOWN), null, emptyList(), unknown)
         val roots = q.roots
         val english = SearchTerms.toEnglish(question)?.let { Terms.roots(it) }.orEmpty().distinct().map(::setOf)
         val ranked = (rank(q, roots, read) + if (english.isEmpty()) emptyList() else rank(q, english, read.filter { it.first.path.startsWith(ZimLibrary.PREFIX) }))
@@ -133,14 +152,21 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
             room -= p.text.length
         }
         val order = (listOf(best.first.path) + passages.map { it.path }).distinct()
-        return WikiLookup(order.mapNotNull { path -> read.firstOrNull { it.first.path == path }?.first }.take(SHOWN), lead, passages)
+        return WikiLookup(order.mapNotNull { path -> read.firstOrNull { it.first.path == path }?.first }.take(SHOWN), lead, passages, unknown)
     }
+
+    suspend fun unknown(q: WikiQuestion): List<String> = q.words.filter { w ->
+        w.length >= 4 && w.all { it.isLetter() } && nowhere { backend.titleSearch(w, 1) } && nowhere { backend.fullTextSearch(w, 1) }
+    }.takeIf { it.isNotEmpty() && !nowhere { backend.fullTextSearch(EVERYWHERE, 1) } }.orEmpty()
+
+    /** A search that failed is no proof. */
+    private suspend fun nowhere(search: suspend () -> List<WikiHit>): Boolean = runCatching { search().isEmpty() }.getOrDefault(false)
 
     /** Pages of every search, the ones several searches agree on first; a page called exactly what was asked about wins. */
     private suspend fun pages(question: String, q: WikiQuestion): List<WikiHit> {
         val score = LinkedHashMap<String, Double>()
         val hit = HashMap<String, WikiHit>()
-        val named = (q.names + q.words.joinToString(" ")).map(Turkish::normalize).toSet()
+        val named = (q.names + q.titleSearches.take(1) + q.words.joinToString(" ")).map(Turkish::normalize).toSet()
         fun add(hits: List<WikiHit>, weight: Double) = hits.forEachIndexed { rank, h ->
             hit.getOrPut(h.path) { h }
             val exact = if (Turkish.normalize(h.title) in named) EXACT else 0.0
@@ -202,6 +228,9 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
         const val TITLE_SEARCHES = 10
         const val TEXT_SEARCHES = 8
         private const val RANK = 4
+
+        /** Stands in every Turkish encyclopedia: when even this is not found, the search itself is not working. */
+        private const val EVERYWHERE = "Türkiye"
         private const val EXACT = 0.5
         private const val PHRASE = 0.4
         private const val WORD = 0.5
