@@ -27,6 +27,9 @@ object WorkshopBox {
     /** Part of a failed test's message when it clicked something nobody listens to (see the page's listens()). */
     const val DEAD_CLICK = "ona bağlı bir tıklama işleyicisi yok"
 
+    /** The same for a button that was switched off when the test needed it. */
+    const val OFF_CLICK = "kapalı (disabled) olduğu için tıklama hiçbir şey yapmadı"
+
     enum class Mode { CHECK, USE }
 
     /** The page's own name and the runtime's folder, both relative to the page. */
@@ -521,11 +524,11 @@ if(MODE==="check"){ try{
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 // A button nobody listens to: the snake's init() was written and never called, and six repair rounds went by with
 // only "gelen false" to go on (D143). The failed test then says what the click met.
-var deadClick=null;
+var deadClick=null, offClick=null;
 function listens(e){ if(/^(A|LABEL|SUMMARY|SELECT|OPTION)$/.test(e.tagName)||(e.tagName==="INPUT"&&/^(checkbox|radio|file|color)$/.test(e.type))||(e.form&&/^(submit|reset)$/.test(e.type))) return true;
   for(var p=e;p;p=p.parentNode){ if((clicks.get(p)||[]).length||p.onclick||p.onmousedown||p.onpointerdown||p.ontouchstart) return true; }
   return !!((clicks.get(window)||[]).length||window.onclick); }
-def("click",function(s){ var e=el(s); if(MODE==="check"&&!deadClick&&!listens(e)) deadClick=String(s); e.click(); });
+def("click",function(s){ var e=el(s); if(MODE==="check"){ if(e.matches(":disabled")) offClick=offClick||String(s); else if(!deadClick&&!listens(e)) deadClick=String(s); } e.click(); });
 def("type",function(s,v){
   var e=el(s); if(e.focus) e.focus();
   var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value");
@@ -592,11 +595,13 @@ function run(){
   function next(){
     if(i>=tests.length) return done();
     if(realNow()-t0>40000){ for(;i<tests.length;i++) res.push({name:tests[i].name,passed:false,message:"Sıra gelmedi (süre doldu)"}); return done(); }
-    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; deadClick=null; cur=t; pend=null;
+    var t=tests[i++], fin=false, tm, pump, c0=checksDone; lastText=null; deadClick=null; offClick=null; cur=t; pend=null;
     function end(ok,m,c){ if(fin) return; fin=true;
       if(pend){ var pd=pend; pend=null; checksDone++; if(ok&&!pd.has){ ok=false; m=pd.neg?"değil bekleniyordu: öğede sınıf var: "+show(pd.n):"öğede sınıf bulunamadı: "+show(pd.n); } }
       // A test that checks nothing proves nothing: an emptied test must not count as passed.
       if(ok&&checksDone===c0){ ok=false; m="Test hiçbir şeyi kontrol etmedi: içinde en az bir expect() ya da assert() olmalı"; c=true; }
+      // A button switched off while it is needed looked like "beklenen tas, gelen null" to the brain (D143).
+      if(!ok&&offClick) m=(m||"")+" — \""+offClick+"\" düğmesi o anda kapalı (disabled) olduğu için tıklama hiçbir şey yapmadı: düğmeyi kapatan koşul yanlış ya da ters olabilir";
       if(!ok&&deadClick) m=(m||"")+" — \""+deadClick+"\" öğesine tıklandı ama ona bağlı bir tıklama işleyicisi yok: addEventListener hiç çalışmıyor olabilir (kurulum fonksiyonu, örneğin init(), app.js'in sonunda çağrılmalı)";
       RCT(tm); RCT(pump); res.push({name:t.name,passed:ok,message:m||"",incompatible:!!c}); cur=null; RT(next,0); }
     tm=RT(function(){ end(false,"Süre doldu (5 sn)"); },5000);

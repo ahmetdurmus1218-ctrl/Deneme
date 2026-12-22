@@ -140,6 +140,12 @@ class WorkshopBoxSamples {
                     "test('Üstü dinliyor', () => { click('#b'); expect(window.app.on).toBeTruthy(); });\n" +
                     "test('onclick', () => { click('#c'); expect(window.app.on).toBeTruthy(); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-off-click", web(
+                "index.html" to "<!doctype html><html><body><button id=\"a\">A</button><script src=\"app.js\"></script></body></html>",
+                "app.js" to "window.app = { choice: null }; const b = document.getElementById('a'); b.addEventListener('click', () => { window.app.choice = 'a'; }); b.disabled = true;",
+                "tests.js" to "test('Seçim', () => { click('#a'); expect(window.app.choice).toBe('a'); });\n" +
+                    "test('Kapalı düğme bir şey yapmaz', () => { click('#a'); expect(window.app.choice).toBe(null); });",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-value-matchers", web(
                 "index.html" to "<!doctype html><html><body><script src=\"app.js\"></script></body></html>",
                 "app.js" to "window.app = { bullets: [1], name: 'Ali', score: 5, data: { a: 1 } }; for (const k in window.app.data) window.app.keys = k;",

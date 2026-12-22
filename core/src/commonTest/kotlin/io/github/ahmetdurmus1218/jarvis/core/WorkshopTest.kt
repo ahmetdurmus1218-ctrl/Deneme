@@ -610,6 +610,8 @@ class WorkshopTest {
         fun report(message: String) = RunReport(tests = listOf(TestResult("VKİ", false, message, incompatible = true)))
         assertTrue(report("gelen null").repairTestsFirst("tests.js"))
         assertFalse(report("gelen null — \"#hesapla\" öğesine tıklandı ama ${WorkshopBox.DEAD_CLICK}").repairTestsFirst("tests.js"))
+        assertFalse(report("gelen null — \"#tas\" düğmesi o anda ${WorkshopBox.OFF_CLICK}").repairTestsFirst("tests.js"))
         assertTrue(WorkshopBox.DEAD_CLICK in WorkshopBox.page(WorkshopProject("p", "", "", CodeLanguage.WEB, listOf(CodeFile("index.html", "<body></body>"))), WorkshopBox.Mode.CHECK, "t"), "the page uses the same words")
+        assertTrue(WorkshopBox.OFF_CLICK in WorkshopBox.page(WorkshopProject("p", "", "", CodeLanguage.WEB, listOf(CodeFile("index.html", "<body></body>"))), WorkshopBox.Mode.CHECK, "t"), "the page uses the same words")
     }
 }

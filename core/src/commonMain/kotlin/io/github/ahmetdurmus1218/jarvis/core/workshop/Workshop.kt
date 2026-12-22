@@ -72,7 +72,7 @@ data class RunReport(
         errors.isEmpty() && blocked.isEmpty() && !timedOut && testEnvironmentError == null &&
             checks.all { it.startsWith("$testFile: ") || it.startsWith(CodeSafety.NO_TESTS) } &&
             // A button nobody listens to is the program's fault, however odd the test's numbers look (D143).
-            tests.none { WorkshopBox.DEAD_CLICK in it.message } &&
+            tests.none { WorkshopBox.DEAD_CLICK in it.message || WorkshopBox.OFF_CLICK in it.message } &&
             (inconclusive > 0 || tests.isEmpty() || checks.isNotEmpty())
 
     /** Everything is fine: no error, no failed check, and at least one test, all passed. */

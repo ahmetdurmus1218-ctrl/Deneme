@@ -99,6 +99,11 @@ const expectations = {
     ok(r.tests.length === 3 && !r.tests[0].passed && r.tests[0].message.includes('tıklama işleyicisi yok'), 'a click nobody listens to is named ' + JSON.stringify(r.tests[0]));
     ok(!r.tests[1].message.includes('işleyicisi') && !r.tests[2].message.includes('işleyicisi'), 'a listening parent or onclick is not blamed ' + JSON.stringify(r.tests.slice(1)));
   },
+  'web-off-click': m => {
+    const r = report(m);
+    ok(r.tests.length === 2 && !r.tests[0].passed && r.tests[0].message.includes('"#a" düğmesi o anda kapalı'), 'a click on a switched-off button is named ' + JSON.stringify(r.tests[0]));
+    ok(r.tests[1].passed && !r.tests[1].message, 'and a test that expects nothing to happen passes ' + JSON.stringify(r.tests[1]));
+  },
   'web-value-matchers': m => {
     const r = report(m);
     ok(r.tests.length === 2 && r.tests[0].passed, 'a matcher on the value itself works, and for...in and JSON are untouched ' + JSON.stringify(r.tests));
