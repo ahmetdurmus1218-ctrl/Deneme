@@ -5,8 +5,8 @@ package io.github.ahmetdurmus1218.jarvis.core.llm
  * message kept a processor busy for eight minutes; Rick gave up after 40 s and said the brain does not answer.
  */
 object LongPaste {
-    /** About twelve pages. */
-    const val MAX_CHARS = 36_000
+    /** About eight pages: a processor without a card reads them in two to three minutes (measured: 58 to 96 tokens a second). */
+    const val MAX_CHARS = 24_000
 
     private const val GAP = "\n\n[… metnin ortası çıkarıldı …]\n\n"
 

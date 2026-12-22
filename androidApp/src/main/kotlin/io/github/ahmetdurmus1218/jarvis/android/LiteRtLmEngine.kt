@@ -293,6 +293,7 @@ class LiteRtLmEngine(
                     if (delta.isNotEmpty()) emit(delta)
                 }
             } finally {
+                runCatching { conversation.cancelProcess() }
                 runCatching { conversation.close() }
             }
         }
@@ -447,8 +448,13 @@ class LiteRtLmEngine(
                 tracker.completed(turn.last?.content.orEmpty(), turn.send, reply.toString())
                 finished = true
             } finally {
-                // Cancelled or failed half-way: what the conversation holds is unknown, so it is not reused.
-                if (!finished) closeLive()
+                // Cancelled or failed half-way: what the conversation holds is unknown, so it is not reused. The library's
+                // flow does nothing when it is left (its awaitClose is empty, 0.20.1), so the brain is told to stop (D143);
+                // else it writes on to the end while the next question waits and the phone gets warm.
+                if (!finished) {
+                    runCatching { live?.takeIf { it.isAlive }?.cancelProcess() }
+                    closeLive()
+                }
                 inUse.decrementAndGet()
             }
         }
@@ -502,6 +508,7 @@ class LiteRtLmEngine(
                     if (delta.isNotEmpty()) emit(delta)
                 }
             } finally {
+                runCatching { conversation.cancelProcess() }
                 runCatching { conversation.close() }
             }
         }

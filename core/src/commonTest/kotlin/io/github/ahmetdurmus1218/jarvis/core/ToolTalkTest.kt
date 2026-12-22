@@ -158,7 +158,7 @@ class ToolTalkTest {
         // The time to read it counts: a short question keeps its limit, a long one gets more.
         val config = GenerationConfig()
         assertEquals(io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.FIRST_MS, io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.firstLimit(config, 3_000))
-        assertTrue(io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.firstLimit(config, 36_000) in 200_000L..300_000L)
+        assertTrue(io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock.firstLimit(config, 24_000) in 180_000L..300_000L)
     }
 
     @Test
