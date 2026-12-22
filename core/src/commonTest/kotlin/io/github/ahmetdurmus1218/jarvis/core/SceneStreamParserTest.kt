@@ -87,4 +87,15 @@ açıklama. Yarıda kal""")).reply
         assertIs<SceneStreamParser.Outcome.Broken>(read("""{"arac_cagrilari":[{"ad":"hesapla","girdi":{"ifade":"2+2"}"""))
         assertIs<SceneStreamParser.Outcome.Broken>(read("Merhaba, düz yazı."))
     }
+
+    @Test
+    fun theWorkingOutBeforeTheScenesIsNotShown() {
+        val scenes = mutableListOf<Sahne>()
+        val parser = SceneStreamParser { scenes += it }
+        parser.feed("""{"dusun":"12/3=4; \"sahneler\" 12-4=8; 8+5=13","sahneler":[{"ses":"13 elması olur."}]""")
+        assertEquals(listOf("13 elması olur."), scenes.map { it.ses }, "said before the text ends")
+        val reply = assertIs<SceneStreamParser.Outcome.Parsed>(parser.finish()).reply
+        assertEquals(listOf("13 elması olur."), reply.sahneler.map { it.ses })
+        assertEquals(null, reply.detay)
+    }
 }

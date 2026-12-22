@@ -187,6 +187,8 @@ object DeviceCommands {
         "^(?:(?:bu|su|son|senin|verdigin|az onceki|onceki)\\s+)*(?:cevab\\w*|yanit\\w*|bunu|sunu|onu|metni|yaziyi)" +
             "\\s+(?:\\S+\\s+)?paylas\\w*(?:\\s+(?:misin|musun|lutfen))?$",
     )
+    /** "Kasko poliçemde yazan telefon numarası kaç?" asks for a paper, not for a person (D143). */
+    private val ON_PAPER = Regex("\\b(?:yazan|gecen|belirtilen|police\\w*|sozlesme\\w*|belge\\w*|fatura\\w*|kilavuz\\w*)\\b")
     private val SHOW_NUMBER = Regex(
         "^(?:bana\\s+)?(.+?)\\s+(telefon\\s+numara\\w*|cep\\s+numara\\w*|numara\\w*|telefonu|tel(?:efon)? no\\w*)" +
             "(?:\\s+(?:goster\\w*|ne|nedir|neydi|kac|kacti|soyle\\w*|ver\\w*|bul\\w*|getir\\w*|yaz\\w*|ac))?" +
@@ -201,7 +203,7 @@ object DeviceCommands {
     private fun showNumber(raw: String, n: String): DeviceAction.ShowNumber? {
         val m = SHOW_NUMBER.matchEntire(n) ?: return null
         val said = m.groupValues[1].trim()
-        if (said.isEmpty() || said.any { it.isDigit() } || said.split(' ').size > 3 || NOT_OWNERS.matches(said)) return null
+        if (said.isEmpty() || said.any { it.isDigit() } || said.split(' ').size > 3 || NOT_OWNERS.matches(said) || ON_PAPER.containsMatchIn(said)) return null
         val word = original(raw, said).trim()
         val apostrophe = Regex("^(.+?)['’]\\S*$").matchEntire(word)
         val keyword = m.groupValues[2].let { it.startsWith("telefon") || it.startsWith("cep") || it.startsWith("tel ") }

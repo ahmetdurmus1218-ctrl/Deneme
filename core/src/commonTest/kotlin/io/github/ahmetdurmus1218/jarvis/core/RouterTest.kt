@@ -116,10 +116,11 @@ class RouterTest {
     }
 
     @Test
-    fun sumsToldInWordsAreThoughtThrough() {
-        for (q in listOf("Ali'nin 12 elması var, üçte birini verdi. Kaç elması kaldı?", "Saatte 80 kilometre giden araç 2 saatte kaç kilometre yol alır?", "1200 liralık ayakkabıda yüzde 25 indirim var, ne kadar öderim?")) {
+    fun sumsToldInWordsAreWorkedOutFirst() {
+        for (q in listOf("Ali'nin 12 elması var, üçte birini verdi. Kaç elması kaldı?", "Saatte 80 kilometre giden araç 2 saatte kaç kilometre yol alır?", "1200 liralık ayakkabıda yüzde 25 indirim var, ne kadar öderim?",
+            "Mavi kutu kırmızıdan ağır, kırmızı kutu yeşilden ağır. En hafif kutu hangisi?", "Bugün çarşamba olsa 10 gün sonra hangi gün olurdu?")) {
             val b = ComplexityScorer.budget(q)
-            assertTrue(b.sum && b.thinking, q)
+            assertTrue(b.sum && !b.thinking, q)
         }
         for (q in listOf("Kaç yaşındasın?", "Everest kaç metre?", "1923'te ne oldu?", "Aylık kiram ne kadar?")) assertTrue(!ComplexityScorer.budget(q).sum, q)
     }

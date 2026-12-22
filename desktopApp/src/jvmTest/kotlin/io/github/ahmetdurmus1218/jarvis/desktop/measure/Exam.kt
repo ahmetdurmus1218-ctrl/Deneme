@@ -42,7 +42,7 @@ object Exam {
         fact("cumhuriyet", "Cumhuriyet ne zaman ilan edildi?", "1923"),
         fact("nemrut", "Nemrut Dağı hangi ilde?", "adiyaman|bitlis"),
         fact("tutunamayanlar", "Tutunamayanlar romanını kim yazdı?", "oguz atay"),
-        fact("isik", "Işık saniyede kaç kilometre yol alır?", "299[., ]?792|300[., ]?000|300 bin"),
+        fact("isik", "Işık saniyede kaç kilometre yol alır?", "uc yuz bin", "299[., ]?792|300[., ]?000|300 bin"),
         fact("kan", "Kanda oksijeni ne taşır?", "hemoglobin|alyuvar"),
         fact("pi", "Mimar Sinan'ın ustalık eserim dediği cami hangisi?", "selimiye"),
 
@@ -73,13 +73,27 @@ object Exam {
         reason("tren", "Saatte 80 kilometre giden bir araç 2 saat 30 dakikada kaç kilometre yol alır?", "\\b200\\b|iki yuz"),
         reason("indirim", "1200 liralık ayakkabıda yüzde 25 indirim var, kaç lira öderim?", "\\b900\\b|dokuz yuz"),
         reason("yas", "Ben 40 yaşındayım, oğlum 12 yaşında. Kaç yıl sonra yaşım onun yaşının iki katı olur?", "\\b16\\b|on alti"),
-        reason("sira", "Ayşe Banu'dan uzun, Banu Ceren'den uzun. En kısa kim?", "ceren"),
+        reason("sira", "Ayşe Banu'dan uzun, Banu Ceren'den uzun. En kısa kim?", "ceren(?!'?(?:den|nin)).{0,25}$|en kisa(?:si)?.{0,12}ceren|ceren.{0,20}en kisa"),
     )
 
     val facts = listOf(
         "Kullanıcı çayını şekersiz içiyor", "Kullanıcının kızının adı Defne", "Kullanıcının yer fıstığına alerjisi var",
         "Kullanıcı ortaokulda matematik öğretmeni", "Kullanıcının eşinin doğum günü 14 Mart", "Kullanıcı sabahları koşuya çıkıyor",
         "Kullanıcının kedisinin adı Pamuk", "Kullanıcı Eskişehir'de yaşıyor",
+    )
+
+    /** Sums and puzzles written before the "dusun" field was tried. */
+    val sums = listOf(
+        reason("yumurta", "Bir düzine yumurtanın 5 tanesini kullandım, sonra 2 tane daha kırıldı. Kaç yumurta kaldı?", "\\b5\\b|\\bbes\\b"),
+        reason("maas", "Ayda 30000 lira kazanıyorum, 12500 lirası kiraya gidiyor, kalanın yarısını biriktiriyorum. Ne kadar biriktiriyorum?", "8[.]?750"),
+        reason("boya", "3 işçi bir evi 6 günde boyuyor. Aynı hızla 2 işçi kaç günde boyar?", "\\b9\\b|dokuz"),
+        reason("film", "Film 20.45'te başladı ve 2 saat 10 dakika sürdü. Saat kaçta bitti?", "22[.:]55"),
+        reason("kosu", "Deniz Efe'den hızlı, Efe Selin'den hızlı koşuyor. En yavaş kim?", "en yavas(?:i|lari)?.{0,12}selin|selin.{0,20}en yavas|^selin"),
+        reason("para", "Cebimde 500 lira vardı. 135 liraya kitap, 48 liraya kahve aldım. Kaç liram kaldı?", "\\b317\\b"),
+        reason("hafta", "Bugün salı ise 15 gün sonra hangi gün olur?", "carsamba"),
+        reason("kare", "Bir kenarı 7 metre olan kare bahçenin çevresi kaç metre?", "\\b28\\b|yirmi sekiz"),
+        reason("kdv", "200 liralık ürüne yüzde 20 KDV eklenince fiyatı ne kadar olur?", "\\b240\\b|iki yuz kirk"),
+        reason("anne", "Annem 52 yaşında, benden 27 yaş büyük. 10 yıl sonra ben kaç yaşında olurum?", "\\b35\\b|otuz bes"),
     )
 
     /** The user's papers, written for this exam; every answer is in one sentence among many others. */
@@ -93,7 +107,7 @@ object Exam {
         fact("samsun", "Atatürk Samsun'a hangi tarihte çıktı?", "19 mayis 1919"),
         fact("tuzgolu", "Tuz Gölü hangi illerin arasında kalıyor?", "konya", "aksaray", "ankara"),
         fact("su", "Su kaç derecede kaynar?", "\\b100\\b|yuz derece"),
-        doc("aidat", "Aidatı ben mi ödüyorum, ev sahibi mi?", "kirac|sen od|siz od|siz(?:in|e) ait|sana ait|senin"),
+        doc("aidat", "Aidatı ben mi ödüyorum, ev sahibi mi?", "kiraciya ait|kiraci od|sen od|siz od|siz(?:in|e) ait|sana ait|senin"),
         doc("depozito", "Depozitomu ne kadar sürede geri alırım?", "on bes gun|15 gun"),
         doc("lastik", "Lastiğim patlarsa kasko ne yapıyor?", "yerinde|uc kez|3 kez|yol yardim"),
         doc("hasar", "Hasarı kaç gün içinde bildirmem lazım?", "bes is gun|5 is gun|bes gun|5 gun"),

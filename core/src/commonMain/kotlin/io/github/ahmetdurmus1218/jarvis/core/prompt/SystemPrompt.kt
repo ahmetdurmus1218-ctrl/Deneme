@@ -80,7 +80,7 @@ ${tools.describe()}
         }
         when {
             budget.selfCheck -> appendLine("Bu soru zor: önce adım adım düşün, cevabını bir kez kendin kontrol et, sonra JSON üret.")
-            budget.sum -> appendLine("Bu bir hesap sorusu: önce hesapla. İlk sahnenin ilk cümlesi sonucu sayıyla söylesin (\"Kasada 15 lira kalır.\"); hesabın yolunu \"detay\"a kısaca yaz.")
+            budget.sum -> appendLine(SUM_RULE)
             // Nothing in the library and the user allows answers from the model's own knowledge (D56).
             knowledge && sourceless != SourcelessMode.OFF -> {
                 appendLine(SOURCELESS_RULE)
@@ -160,6 +160,10 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
         health: Boolean = false,
         recall: String? = null,
     ): String = static(tools) + "\n\n" + dynamic(now, memory, budget, lessons, notes, knowledge, sourceless, mood, health, recall)
+
+    /** The first field is worked out before anything is said and is never shown (the parser skips fields it does not know). */
+    const val SUM_RULE = "Bu bir hesap ya da mantık sorusu; gereken her bilgi sorunun içinde. JSON'un İLK alanı \"dusun\" olsun: soruyu orada kısaca, adım adım çöz " +
+        "(biçim: {\"dusun\":\"12/3=4; 12-4=8; 8+5=13\",\"sahneler\":[...]}). Sonra tek sahnede sonucu doğrudan söyle; \"hesaplayalım\" deme, soruyu tekrar etme, araç çağırma."
 
     /** The model answers from its own knowledge; every scene is shown with the "kaynaksız" badge. */
     const val SOURCELESS_RULE =

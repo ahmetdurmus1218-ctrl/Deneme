@@ -13,7 +13,7 @@ data class Budget(
     val selfCheck: Boolean,
     /** "naber", "nasılsın": a greeting gets no thinking, no inner council and short instructions on every level (D137). */
     val smallTalk: Boolean = false,
-    /** A sum told in words (D143): worked out before the first sentence, which must carry the result. */
+    /** A sum or a small puzzle told in words (D143): worked out in a hidden field before the first sentence. */
     val sum: Boolean = false,
 )
 
@@ -69,11 +69,14 @@ object ComplexityScorer {
     }
 
     private val NUMBER = Regex("\\b\\d[\\d.,]*|\\b(?:yarisi|yarisini|iki kati|uc kati|kati|ucte|dortte|beste|yuzde|duzine)\\b")
+    /** "10 gün sonra hangi gün?" */
+    private val DAYS_ON = Regex("\\b\\d+ (?:gun|hafta|ay|saat|dakika) (?:sonra|once)\\b.*\\b(?:hangi gun|hangi ay|saat kac|gunlerden)\\b")
     private val HOW_MANY = Regex("\\b(?:kac|ne kadar|toplam\\w*|kacta|kaca)\\b")
 
     /** "12 elması var, 5 daha aldı, kaç oldu?": two numbers and a question how many. */
     fun isSum(text: String): Boolean {
         val n = Turkish.normalize(text)
+        if (Router.isPuzzle(text) || DAYS_ON.containsMatchIn(n)) return true
         return HOW_MANY.containsMatchIn(n) && NUMBER.findAll(n).count() >= 2
     }
 
@@ -81,8 +84,9 @@ object ComplexityScorer {
         val s = score(text)
         return when {
             s >= 4 -> Budget(Complexity.HARD, maxTokens = 2048, thinking = true, selfCheck = true)
-            // Said at once, E4B only announced it ("Hadi hesaplayalım") or guessed; a short thought gets it right.
-            isSum(text) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = true, selfCheck = false, sum = true)
+            // Said at once, E4B only announced it ("Hadi hesaplayalım") or guessed. Its thinking mode got it right but took
+            // one to two and a half minutes on a processor; a short working-out in the answer itself takes seconds.
+            isSum(text) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false, sum = true)
             s >= 2 -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
             // The JSON frame alone takes ~40 tokens: 256 cut answers off mid-sentence.
             else -> Budget(Complexity.EASY, maxTokens = 384, thinking = false, selfCheck = false)
@@ -111,7 +115,7 @@ object Router {
             "hakkinda bilgi|anlat bana|bilgi ver)\\b",
     )
     /** "Ayşe Banu'dan uzun, Banu Ceren'den uzun. En kısa kim?": a statement, then a question with no subject of its own. */
-    private val PUZZLE = Regex("[.;:!]\\s+(?:En\\s+\\p{L}+(?:\\s+(?:olan|olanı))?|Hangisi|Kim|Kaç|Toplam)\\b(?:\\s+\\p{Ll}+){0,4}\\s*\\?$")
+    private val PUZZLE = Regex("[.;:!]\\s+(?:En\\s+\\p{L}+|Hangisi|Kim|Kaç|Toplam)\\b(?:\\s+\\p{Ll}+){0,4}\\s*\\?$")
     private val HELLO = Regex("^\\s*(?:merhaba|selam|günaydın|iyi akşamlar|iyi geceler|iyi günler)(?:\\s+rick)?\\s*[,.!]+\\s+", RegexOption.IGNORE_CASE)
     private val CHITCHAT = Regex("^(merhaba|selam|gunaydin|iyi aksamlar|iyi geceler|nasilsin|tesekkurler|tesekkur ederim|sagol|eyvallah)\\b")
 
@@ -128,6 +132,8 @@ object Router {
             "telefonum|anahtarim|arabam|evim|cuzdanim|gozlugum|kitabim|dogum gunum|randevum|toplantim|ilacim|ilaclarim)\\w*)\\b",
     )
 
+    fun isPuzzle(text: String): Boolean = PUZZLE.containsMatchIn(text.trim())
+
     fun route(text: String): Route {
         QuickCommandRouter.route(text)?.let { return Route.Quick(it) }
         val n = Turkish.normalize(text)
@@ -140,7 +146,7 @@ object Router {
         // even when it is about the user's own medicine (D101).
         if (io.github.ahmetdurmus1218.jarvis.core.health.Health.isQuestion(text)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         // Everything needed was just told; no encyclopedia knows this Ayşe (D143).
-        if (PUZZLE.containsMatchIn(text.trim())) return Route.Chat(budget)
+        if (isPuzzle(text)) return Route.Chat(budget)
         if (KNOWLEDGE.containsMatchIn(n) && !PERSONAL.containsMatchIn(n)) return Route.Knowledge(ComplexityScorer.forKnowledge(budget))
         if (WorldQuestion.matches(text) && (WorldQuestion.tells(text) || !PERSONAL.containsMatchIn(n))) return Route.Knowledge(ComplexityScorer.forKnowledge(budget), byShape = true)
         return Route.Chat(budget)

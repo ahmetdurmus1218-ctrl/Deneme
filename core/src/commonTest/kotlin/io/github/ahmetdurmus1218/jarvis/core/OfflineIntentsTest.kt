@@ -100,6 +100,7 @@ class OfflineIntentsTest {
     @Test
     fun showAContactsNumber() {
         assertEquals(DeviceAction.ShowNumber("Ahmet"), device("Ahmet'in numarasını göster"))
+        assertEquals(null, device("Kasko poliçemde yazan telefon numarası kaç?"), "asks for a paper, not a person")
         assertEquals(DeviceAction.ShowNumber("Ayşe"), device("Ayşe'nin telefon numarası ne"))
         assertEquals(DeviceAction.ShowNumber("annem", "annemin"), device("annemin numarası ne"))
         assertEquals(DeviceAction.ShowNumber("babam", "babamın"), device("babamın telefon numarasını söyler misin"))

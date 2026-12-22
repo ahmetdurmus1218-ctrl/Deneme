@@ -101,7 +101,11 @@ class MeasureAnswersTest {
         val lib = library()
         val engine = Measuring.engine()
         try {
-            for (q in Measuring.share(if (Measuring.env("RICK_EXAM") == "fresh") Exam.fresh else Exam.questions)) {
+            for (q in Measuring.share(when (Measuring.env("RICK_EXAM")) {
+                "fresh" -> Exam.fresh
+                "sums" -> Exam.sums + (Exam.questions + Exam.fresh).filter { it.kind == Question.Kind.REASON }
+                else -> Exam.questions
+            })) {
                 val memory = InMemoryMemoryStore(System::currentTimeMillis)
                 Exam.facts.forEach { memory.add(it) }
                 val rick = Assistant(
