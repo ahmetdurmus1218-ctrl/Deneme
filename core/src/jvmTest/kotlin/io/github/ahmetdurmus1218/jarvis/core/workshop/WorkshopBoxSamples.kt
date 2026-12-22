@@ -146,6 +146,11 @@ class WorkshopBoxSamples {
                 "tests.js" to "test('Seçim', () => { click('#a'); expect(window.app.choice).toBe('a'); });\n" +
                     "test('Kapalı düğme bir şey yapmaz', () => { click('#a'); expect(window.app.choice).toBe(null); });",
             ), WorkshopBox.Mode.CHECK),
+            Triple("web-where", web(
+                "index.html" to "<!doctype html><html><body><p>x</p><script src=\"app.js\"></script></body></html>",
+                "app.js" to "window.app = {\n  on: true,\n  go() {\n    this.none();\n  }\n};",
+                "tests.js" to "test('Durum', async () => {\n  expect(window.app).toBeTruthy();\n  await wait(10);\n  expect(window.app.on).toBeFalsy();\n});\ntest('Program', () => {\n  window.app.go();\n});",
+            ), WorkshopBox.Mode.CHECK),
             Triple("web-value-matchers", web(
                 "index.html" to "<!doctype html><html><body><script src=\"app.js\"></script></body></html>",
                 "app.js" to "window.app = { bullets: [1], name: 'Ali', score: 5, data: { a: 1 } }; for (const k in window.app.data) window.app.keys = k;",

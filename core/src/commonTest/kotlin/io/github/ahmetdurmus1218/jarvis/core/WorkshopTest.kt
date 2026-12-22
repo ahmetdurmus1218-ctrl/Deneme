@@ -605,6 +605,40 @@ class WorkshopTest {
         for (js in listOf("navigator.clipboard.writeText(s).then(() => { m.textContent = 'Kopyalandı'; });", "document.execCommand('copy'); m.textContent = 'KOPYALANDI';", "a.download = 'liste.txt'; m.textContent = 'İndirildi';", "m.textContent = 'Kaydedildi';")) assertEquals(emptyList(), found(js), js)
     }
 
+    /** The three programs that were not finished on 2026-12-22 (D143): each stood on one small thing for five or six rounds. */
+    @Test
+    fun whatStandsBetweenMembersIsAComma() {
+        val broken = "window.app = {\n    items: [],\n\n    add: function(x) {\n        const o = {\n            a: 1\n        };\n        this.items.push(o);\n    }\n\n    // draws\n    render: function() {\n        go();\n    };\n};\n\nconst f = () => {\n    if (a) {\n        b();\n    };\n};"
+        val fixed = FileBlocks.tidy("app.js", broken)
+        assertTrue("        this.items.push(o);\n    },\n\n    // draws" in fixed, fixed)
+        assertTrue("        go();\n    },\n};" in fixed, fixed)
+        assertTrue("            a: 1\n        };" in fixed, "an object inside a function keeps its semicolon")
+        assertTrue("        b();\n    };\n};" in fixed, "and so does a function outside")
+        assertEquals(fixed, FileBlocks.tidy("app.js", fixed))
+        val right = "const chars = {\n    upper: \"A-Z\",\n    set: {\n        a: 1\n    }\n};"
+        assertEquals(right, FileBlocks.tidy("app.js", right))
+    }
+
+    @Test
+    fun aHyphenAmongSymbolsIsASymbol() {
+        assertEquals("""expect(/[!@#${'$'}%^&*()\-_=+\[\]{}<>?]/.test(s)).toBeFalsy();""", FileBlocks.tidy("tests.js", """expect(/[!@#${'$'}%^&*()-_=+\[\]{}<>?]/.test(s)).toBeFalsy();"""))
+        for (same in listOf("/[A-Za-z0-9]/", "/[!-~]/", "/[!@#a-z]/", "/[^!@#\\-_]/", "x[(i)-_off]")) assertEquals(same, FileBlocks.tidy("tests.js", same))
+    }
+
+    @Test
+    fun aRepairOfOneTestKeepsTheOthers() {
+        fun t(name: String, body: String = "expect(1).toBe(1);") = "test('$name', () => {\n    $body\n});"
+        val before = listOf(t("Başlar"), t("Durur"), t("Süre", "expect(app.on).toBeFalsy();")).joinToString("\n\n")
+        val passed = setOf("Başlar", "Durur")
+        val one = FileBlocks.keepTests(before, t("Süre", "expect(app.on).toBe(false);"), passed)
+        assertEquals(listOf("Süre", "Başlar", "Durur"), Regex("test\\('(.*?)'").findAll(one).map { it.groupValues[1] }.toList(), one)
+        assertEquals(t("Süre 2") + "\n\n" + t("Başlar") + "\n\n" + t("Durur") + "\n", FileBlocks.keepTests(before, t("Süre 2"), passed), "a failing test may be replaced")
+        assertTrue("'Süre'" in FileBlocks.keepTests(before, t("Başlar") + "\n" + t("Durur"), passed), "but not just dropped")
+        assertEquals(before, FileBlocks.keepTests(before, before, passed))
+        val shared = "const S = 1;\n" + before
+        assertEquals(t("Süre"), FileBlocks.keepTests(shared, t("Süre"), passed), "tests that share something are not taken apart")
+    }
+
     @Test
     fun aClickNobodyListensToIsTheProgramsFault() {
         fun report(message: String) = RunReport(tests = listOf(TestResult("VKİ", false, message, incompatible = true)))

@@ -93,7 +93,7 @@ object FileBlocks {
         if (ext == "css") { trimEnds({ styleOpen.matches(it) }, last = false); trimEnds({ styleClose.matches(it) }, first = false) }
         var out = lines.joinToString("\n")
         if (ext == "js" || ext == "mjs" || ext == "html") out = declaredMember.replace(out, "$1$2")
-        if (ext == "js" || ext == "mjs") out = unassignedObject.replace(out, "$1 = {")
+        if (ext == "js" || ext == "mjs") out = plainSymbolSets(betweenMembers(unassignedObject.replace(out, "$1 = {")))
         if (path == "tests.js") out = plainHelpers(withoutOwnRunner(out))
         return if (text.endsWith("\n") && out.isNotEmpty()) out + "\n" else out
     }
@@ -104,6 +104,85 @@ object FileBlocks {
 
     // "window.app {": the same brain left the "=" out in two of a snake game's rewrites, each a lost round.
     private val unassignedObject = Regex("""(?m)^([ \t]*(?:window|globalThis)\.[\w$]+)[ \t]*\{(?=[ \t]*$)""")
+
+    private val objectOpen = Regex("""^(?:(?:const|let|var)\s+)?[\w$.]+\s*=\s*\{\s*$""")
+    private val memberStart = Regex("""^(?:async\s+)?[\w$]+\s*[:(]""")
+
+    /**
+     * What stands between two members of an object is a comma: "render: function() { ... };" in window.app = { ... } is
+     * never valid, and E4B kept that one semicolon of a shopping list through five repair rounds (D143). Only lines at the
+     * depth of the object's own members are touched.
+     */
+    fun betweenMembers(js: String): String {
+        if ("= {" !in js && "={" !in js) return js
+        val lines = js.split('\n').toMutableList()
+        var i = 0
+        while (i < lines.size) {
+            if (!objectOpen.matches(lines[i])) { i++; continue }
+            val end = (i + 1 until lines.size).firstOrNull { lines[it].startsWith("}") } ?: break
+            val first = (i + 1 until end).firstOrNull { lines[it].isNotBlank() && memberStart.containsMatchIn(lines[it].trim()) }
+            val indent = first?.let { lines[it].takeWhile { c -> c == ' ' || c == '\t' } }.orEmpty()
+            if (indent.isNotEmpty()) for (n in first!! until end) {
+                val line = lines[n].trimEnd()
+                if (line == "$indent};") lines[n] = "$indent},"
+                if (line == "$indent}") {
+                    val next = (n + 1 until end).map { lines[it] }.firstOrNull { it.isNotBlank() && !it.trim().startsWith("//") && !it.trim().startsWith("/*") && !it.trim().startsWith("*") }
+                    if (next != null && next.startsWith(indent) && memberStart.containsMatchIn(next.removePrefix(indent))) lines[n] = "$indent},"
+                }
+            }
+            i = end + 1
+        }
+        return lines.joinToString("\n")
+    }
+
+    private val symbolSet = Regex("""\[(?:\\.|[^\]\\\n])*\]""")
+    private val symbolRange = Regex("""(?<!\\)([^\w\s\\\[])-([^\w\s\\\]~]|_)""")
+
+    /**
+     * /[!@#$%^&*()-_=+]/ means more than its symbols: ")-_" is a range that holds every digit and capital letter, so a right
+     * password maker failed its own test for six rounds (D143). In a list of symbols the hyphen is meant as itself.
+     */
+    fun plainSymbolSets(js: String): String = symbolSet.replace(js) { set ->
+        if ("!@#" !in set.value) set.value
+        else symbolRange.replace(set.value) { r ->
+            val (a, b) = r.destructured
+            val holds = { c: Char -> a[0] < c && c < b[0] }
+            if (holds('5') || holds('M') || holds('m')) "$a\\-$b" else r.value
+        }
+    }
+
+    private val testStart = Regex("""^(?:test|it)\(\s*(["'`])((?:\\.|(?!\1).)*)\1""")
+    private val testEnd = Regex("""\}\s*\)\s*;?\s*$""")
+
+    /** The top-level tests of a file by name, or null when it holds anything else (a helper they may share). */
+    private fun testBlocks(js: String): Map<String, String>? {
+        val lines = js.split('\n')
+        val out = LinkedHashMap<String, String>()
+        var i = 0
+        while (i < lines.size) {
+            val line = lines[i]
+            val name = testStart.find(line)?.groupValues?.get(2)
+            if (name == null) { if (line.isBlank() || line.startsWith("//")) { i++; continue } else return null }
+            val end = if (testEnd.containsMatchIn(line)) i else (i + 1 until lines.size).firstOrNull { lines[it].startsWith("}") } ?: return null
+            if (!testEnd.containsMatchIn(lines[end])) return null
+            out[name] = lines.subList(i, end + 1).joinToString("\n")
+            i = end + 1
+        }
+        return out
+    }
+
+    /**
+     * A repair that sends back only the test it worked on keeps the others: E4B shortened a suite of five tests to that one,
+     * and the program was then checked by it alone (D143). A failing test comes back too, unless a new one took its place.
+     */
+    fun keepTests(before: String, after: String, passed: Set<String>): String {
+        val old = testBlocks(before) ?: return after
+        val now = after.split('\n').mapNotNull { testStart.find(it.trim())?.groupValues?.get(2) }.toSet()
+        if (now.isEmpty()) return after
+        val renamed = now.any { it !in old }
+        val lost = old.filterKeys { it !in now && (it in passed || !renamed) }.values
+        return if (lost.isEmpty()) after else after.trimEnd() + "\n\n" + lost.joinToString("\n\n") + "\n"
+    }
 
     private const val PICKED = """\$\(\s*("[^"\n]*"|'[^'\n]*'|`[^`\n]*`)\s*\)"""
     private val pickedSet = Regex(PICKED + """\.(?:val|type|fill)\(\s*(?=[^)\s])""")

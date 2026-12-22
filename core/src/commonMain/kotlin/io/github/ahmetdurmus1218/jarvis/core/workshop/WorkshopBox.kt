@@ -400,6 +400,15 @@ window.alert=function(m){ log("alert: "+str(m)); toast(m); };
 window.confirm=function(m){ log("confirm: "+str(m)); return true; };
 window.prompt=function(m,d){ log("prompt: "+str(m)); return d===undefined?"":String(d); };
 function fail(m){ var e=new Error(m); e.rick=true; throw e; }
+// Where a test stopped, with that line: "yanlış değer bekleniyordu, gelen true" alone did not say which of a countdown
+// test's four checks had failed, and four repair rounds changed the wrong place (D143).
+function at(e){ try{
+  var st=String(e&&e.stack||""), re=/:(\d+):\d+\)?\s*$/gm, f;
+  while((f=re.exec(st))){ var n=+f[1], r=RICK_LINES.find(function(r){ return n>=r[1]&&n<=r[2]; }); if(!r) continue;
+    var sc=[].find.call(document.querySelectorAll("script[data-file]"),function(x){ return x.getAttribute("data-file")===r[0]; });
+    var code=sc?(sc.textContent.split("\n")[n-r[1]+1]||"").trim():"";
+    return " ("+r[0]+":"+(n-r[1]+1)+(code?": "+code.slice(0,160):"")+")"; }
+}catch(x){} return ""; }
 function show(v){ return v===""?"\"\"":str(v); }
 var lastText=null;
 var contractErrors=new WeakSet();
@@ -609,9 +618,9 @@ function run(){
       if(r&&typeof r.then==="function"){
         // A test awaiting the program's own timers: its clock runs on (faster than real time) until the test ends.
         if(CLOCK){ (function tick(){ if(fin) return; if(!vdepth) advance(25); pump=RT(tick,5); })(); }
-        r.then(function(){ end(true); },function(e){ end(false,msg(e),isIncompatible(e)); });
+        r.then(function(){ end(true); },function(e){ end(false,msg(e)+at(e),isIncompatible(e)); });
       } else end(true); }
-    catch(e){ end(false,msg(e),isIncompatible(e)); }
+    catch(e){ end(false,msg(e)+at(e),isIncompatible(e)); }
   }
   next();
 }

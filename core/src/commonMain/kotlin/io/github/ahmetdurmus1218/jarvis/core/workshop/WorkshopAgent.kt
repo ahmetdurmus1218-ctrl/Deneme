@@ -173,7 +173,10 @@ class WorkshopAgent(
         val temperature = if (stuck) FREER else CAREFUL
         val thought = if (stuck || puzzle) generate(fixing.step(now(), "Düşünülüyor: neden kaldı?").also { fixing = it; save(it) }, ask, p.language, temperature, thinking = true) else null
         val written = thought?.takeIf { it.files.isNotEmpty() } ?: generate(fixing, ask, p.language, temperature)
-        val files = written.files
+        val passed = report.tests.filter { it.passed }.map { it.name }.toSet()
+        val files = written.files.map { f ->
+            if (f.path != p.testFile || p.language != CodeLanguage.WEB) f else f.copy(text = FileBlocks.keepTests(p.file(p.testFile)?.text.orEmpty(), f.text, passed))
+        }
         if (files.isEmpty() && !written.complete) {
             val late = fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi.")
             return escalate(late, "Düzeltme yazılamadı")?.copy(stage = Stage.FIXING) ?: best(late)
@@ -209,10 +212,13 @@ class WorkshopAgent(
         return sameProblems(p)
     }
 
+    /** The same problem a few lines further down is still the same problem. */
+    private val lineNumber = Regex("""(?<=\.(?:js|py)):\d+(?::\d+)?""")
+
     private fun sameProblems(p: WorkshopProject): Boolean {
         val job = p.jobVersions
         if (job.size < 2) return false
-        val (a, b) = job.takeLast(2).map { v -> v.report?.problems()?.toSet() }
+        val (a, b) = job.takeLast(2).map { v -> v.report?.problems()?.map { lineNumber.replace(it, "") }?.toSet() }
         return a != null && a.isNotEmpty() && a == b
     }
 

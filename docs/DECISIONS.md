@@ -3063,6 +3063,14 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   çağrılmayan `init()` programın sonuna eklenir; yalnız testler çağırıyorsa beyne söylenir.
 - **Atölye: kapalı düğme.** Taş-kâğıt-makas'ta düğmeler oyun sürerken kapanıyordu (ters koşul); beyin altı tur boyunca yalnız
   "beklenen tas, gelen null" gördü. Kalan test artık tıklanan düğmenin o anda kapalı olduğunu söyler (`OFF_CLICK`).
+- **Atölye: bitmeyen dört program (22 Aralık, 12 programdan 8'i bitti).** Her biri beş altı tur aynı küçük şeye takıldı:
+  - alışveriş listesi: `window.app = { ... }` içinde bir fonksiyonun `};` ile bitmesi. `FileBlocks.betweenMembers` virgüle çevirir;
+  - şifre üretici: testteki `[...()-_=...]` aralığı rakamları ve büyük harfleri de içeriyordu, program doğruydu.
+    `FileBlocks.plainSymbolSets` sembol listesindeki tireyi tire yapar;
+  - geri sayım: dört kontrolden hangisinin kaldığı söylenmiyordu. Kalan test artık satırını ve kodunu yazar
+    (`tests.js:52: expect(...)`), düzeltme isteğinde o satırın çevresi de gösterilir;
+  - beyin beş testlik dosyayı tek teste indiriyordu. `FileBlocks.keepTests` diğerlerini geri koyar; kalan bir test ancak yerine
+    yenisi yazılırsa kalkar.
 - **Atölye: yapılmayan işin mesajı.** Bir şifre üreticinin "Kopyala" düğmesi 7/7 testle yalnız "Şifre kopyalandı!" yazıyordu.
   "kopyalandı" / "indirildi" deyip kodunda bunu yapmayan program geçmez.
 - **Atölye: tekrarlayan hata.** Aynı sorun geri gelirse beyne söylenir, sıcaklık 0,3'ten 0,8'e çıkar ve düzeltmeden önce

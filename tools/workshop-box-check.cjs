@@ -104,6 +104,11 @@ const expectations = {
     ok(r.tests.length === 2 && !r.tests[0].passed && r.tests[0].message.includes('"#a" düğmesi o anda kapalı'), 'a click on a switched-off button is named ' + JSON.stringify(r.tests[0]));
     ok(r.tests[1].passed && !r.tests[1].message, 'and a test that expects nothing to happen passes ' + JSON.stringify(r.tests[1]));
   },
+  'web-where': m => {
+    const r = report(m);
+    ok(r.tests[0].message.endsWith('(tests.js:4: expect(window.app.on).toBeFalsy();)'), 'a failed check names its line, also after await ' + JSON.stringify(r.tests[0]));
+    ok(r.tests[1].message.endsWith('(app.js:4: this.none();)'), 'a crash inside the program names the line there ' + JSON.stringify(r.tests[1]));
+  },
   'web-value-matchers': m => {
     const r = report(m);
     ok(r.tests.length === 2 && r.tests[0].passed, 'a matcher on the value itself works, and for...in and JSON are untouched ' + JSON.stringify(r.tests));
