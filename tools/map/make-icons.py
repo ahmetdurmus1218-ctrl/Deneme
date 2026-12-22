@@ -25,7 +25,7 @@ def shape(n):
     for m in re.finditer(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"', s):
         cx, cy, r = map(float, m.groups()); out.append(f'M{cx-r} {cy}a{r} {r} 0 1 0 {2*r} 0a{r} {r} 0 1 0 {-2*r} 0z')
     assert out, n
-    return ''.join(out)
+    return ''.join('M0 0' + p if p[0] == 'm' else p for p in out)
 names = sorted(set(KINDS.values()) | set(TURNS.values()) | set(UI))
 k = ['package io.github.ahmetdurmus1218.jarvis.core.map', '',
      '/** Signs of the map: Material icons (Google, Apache License 2.0) as 24 × 24 outlines. Written by tools/map/make-icons.py. */',

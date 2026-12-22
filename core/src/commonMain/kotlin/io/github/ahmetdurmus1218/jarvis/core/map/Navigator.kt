@@ -23,6 +23,8 @@ data class Guidance(
  * and when they arrived. It holds no clock and asks nothing of the platform, so whole drives are tested on paper.
  */
 class Navigator(val route: Route) {
+    private companion object { val LOW = setOf("Sağa", "Sola", "Hafif", "Keskin", "Sağdan", "Soldan", "Dönel", "Feribota", "Feribottan", "Merdivenlerden", "Merdivene", "Düz", "Otoyola", "Yola", "Çıkıştan") }
+
     private var done = 0.0
     private var segment = 0
     private var offCount = 0
@@ -125,5 +127,6 @@ class Navigator(val route: Route) {
         return null
     }
 
-    private fun soft(s: String) = io.github.ahmetdurmus1218.jarvis.core.text.Turkish.lowercase(s.take(1)) + s.drop(1)
+    /** Small first letter after "200 metre sonra", but never of a name ("İzmir yönü"). */
+    private fun soft(s: String) = if (s.substringBefore(' ') in LOW) io.github.ahmetdurmus1218.jarvis.core.text.Turkish.lowercase(s.take(1)) + s.drop(1) else s
 }
