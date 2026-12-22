@@ -375,7 +375,7 @@ class Assistant(
         val notes = learned?.relevantNotes(userText).orEmpty()
         val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = moodLine, health = health, recall = recall)))
         messages += history.filter { it.role != Role.SYSTEM }
-        messages += ChatMessage(Role.USER, userText)
+        messages += ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.PickedItem.asked(userText, history))
         // The user's own corrections and the verbatim research notes may be quoted (section 5.4).
         val evidence = (lessons.mapNotNull { it.correction } + notes.map { "${it.title} ${it.text}" }).toMutableList()
         val turn = TurnState(messages, evidence)

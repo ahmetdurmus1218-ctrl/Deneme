@@ -3086,6 +3086,8 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
     metnin uzunluğuna göre uzar.
   - Sohbet penceresi `ChatCompactor.windowStart` ile altışar kayar. Eskiden her soruda kaydığı için okunan her şey baştan okunuyordu.
   - Cevabın yazılı kısmının (`detay`) başı geçmişe girer; "birincisini biraz aç" onu bulur.
+    Küçük beyin yine de "hangisini?" diye sorduğu için `PickedItem` kastedilen maddeyi son cevabın listesinden bulup soruya ekler;
+    liste ya da o kadar madde yoksa soru değişmez.
   - Cevabın içindeki kaçırılmamış tırnak (`"detay":"Mesaj: "Merhaba..."`) yazının sonu sanılıyor, istenen mesaj ya da bilmece
     kayboluyordu. `SceneStreamParser.stringAt` tırnağın arkasına bakar: alan ya da nesne bitmiyorsa tırnak yazının parçasıdır.
   - Stüdyo'da "Durdur" tam başlangıçta ya da çizim kendisi yarıda bırakılınca motora iletilmeyebiliyordu (CI'da bir kez görüldü).
