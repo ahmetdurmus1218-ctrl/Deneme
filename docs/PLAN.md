@@ -410,10 +410,11 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - [x] Test (BrainChoiceTest, BrainBarUiTest ekran 40), CI yeşil (emülatör yavaş makinede 45 dk sınırına takıldı, aynı
     adımlarla yeniden geçti; sınır 60 dk yapıldı), v1.26.1 yayınlandı ve doğrulandı (imza, 12601, internet izni yok,
     kilit dosyası aynı, MSI `LocalAppData\Rick`).
-- [~] **v1.26.11 — 1.26.4'ten sonraki her şey + denetimde bulunan hatalar (kullanıcı 2026-12-22, D137–D142)**
+- [x] **v1.26.11 — 1.26.4'ten sonraki her şey + denetimde bulunan hatalar (kullanıcı 2026-12-22, D137–D142)**
   - [x] Atölye işleri ve takılan program, yazılı komutlar, Stüdyo komutları, telefon belleği, sayfa işlemi kapanması.
   - [x] Testler (core, ui; emülatör ve Windows'ta takılan program), D142, sürüm notu.
   - [x] CI yeşil: birim testleri, lint, APK, galeri (28/28 onaylı, değişiklik yok), Windows (takılan sayfa çökmesi bulundu ve
     düzeltildi), Android emülatörü baştan sona.
-  - [ ] Yayın ve dosyaların doğrulanması.
+  - [x] v1.26.11 yayınlandı ve indirilen dosyalarda doğrulandı: SHA-256, aynı imza anahtarı, sürüm 12611, izinler 1.26.4 ile
+    aynı (Kale'de internet izni yok), kilit dosyası aynı, MSI `LocalAppData\Rick`. `main` dalına dokunulmadı.
   - Bekliyor (kullanıcının isteği): kendini geliştirme önerileri. Yapılmayacak: Play.
