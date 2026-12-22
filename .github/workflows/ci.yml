@@ -271,6 +271,11 @@ jobs:
         if: always()
         shell: bash
         run: grep -h "Whisper (PC path)\|kiwix-serve\|Piper:\|Whisper heard\|firewall\|DPAPI" desktopApp/build/test-results/jvmTest/*.xml || true
+      - name: Java's report of a crash inside a native library
+        if: failure()
+        shell: bash
+        run: |
+          for f in desktopApp/build/native-crash-*.log; do [ -f "$f" ] && { echo "=== $f"; sed -n 1,140p "$f"; }; done || true
       - name: jpackage logs
         if: failure()
         shell: bash

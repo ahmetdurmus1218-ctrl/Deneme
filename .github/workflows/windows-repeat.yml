@@ -1,0 +1,38 @@
+name: windows repeat (temporary)
+# The Windows tests many times over, to catch a crash that comes only now and then (D143).
+on:
+  push:
+    branches: [claude/wonderful-wozniak-q6wqur]
+    paths: ['.github/workflows/windows-repeat.yml']
+permissions:
+  contents: read
+concurrency:
+  group: windows-repeat
+  cancel-in-progress: true
+jobs:
+  repeat:
+    name: ${{ matrix.what }} ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [all, box]
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - shell: bash
+        run: |
+          if [ "${{ matrix.what }}" = all ]; then times=2; only=""; else times=8; only="--tests *WindowsWorkshop*"; fi
+          for i in $(seq $times); do
+            set -f
+            ./gradlew --no-daemon :desktopApp:jvmTest $only -x jvmTestOrtFirst --rerun > run.log 2>&1 && r=ok || r=BAD
+            set +f
+            echo "##### ${{ matrix.what }} ${{ matrix.n }} round $i: $r"
+            [ $r = ok ] || { grep -n "STARTED\|FAILED\|exit value\|Error\|wrong" run.log | tail -25; bad=1; }
+          done
+          for f in $(find . -name 'native-crash-*.log' -o -name 'hs_err*'); do echo "== $f"; sed -n 1,140p "$f"; done
+          [ -z "$bad" ]

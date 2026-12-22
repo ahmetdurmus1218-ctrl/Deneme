@@ -243,4 +243,10 @@ tasks.named<Test>("jvmTest") {
         isFailOnNoMatchingTests = false
     }
     dependsOn(jvmTestOrtFirst)
+    // A crash inside a native library ends the whole test process without a word (Windows, D143): on CI the log names every
+    // test as it starts and Java's crash report has a known place.
+    if (System.getenv("CI") != null) {
+        testLogging { events("started", "failed") }
+        jvmArgs("-XX:ErrorFile=${layout.buildDirectory.file("native-crash-%p.log").get().asFile.absolutePath}")
+    }
 }
