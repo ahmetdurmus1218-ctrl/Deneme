@@ -29,6 +29,7 @@ jobs:
           wait $A; wait $B
           ls -l; sha256sum *
       - name: Test areas
+        if: ${{ !startsWith(github.event.head_commit.message, 'Build the map') }}
         run: |
           O=$RUNNER_TEMP/osm; D=mapmaker/src/test/resources/map; mkdir -p $D
           unzip -q -o $O/water.zip -d $RUNNER_TEMP/water; SHP=$(find $RUNNER_TEMP/water -name '*.shp' | head -1)
@@ -41,6 +42,7 @@ jobs:
           done
           ls -l $D
       - name: Commit the test areas
+        if: ${{ !startsWith(github.event.head_commit.message, 'Build the map') }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -48,13 +50,15 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "Add small OpenStreetMap test areas [skip ci]"
           git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME}
-      - name: What is in the country
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the country's map
         run: |
-          O=$RUNNER_TEMP/osm
-          osmium fileinfo -e $O/turkey.osm.pbf | tail -40
-          for f in w/highway w/building r/type=restriction r/boundary=administrative n/place n/amenity,shop,tourism w/toll=yes nwr/emergency=assembly_point nwr/amenity=pharmacy nwr/amenity=hospital nwr/amenity=fuel n/addr:housenumber w/addr:housenumber; do
-            osmium tags-filter -R -O -o /tmp/f.osm.pbf $O/turkey.osm.pbf $f && echo "$f $(osmium fileinfo -e -g data.count.nodes /tmp/f.osm.pbf) $(osmium fileinfo -e -g data.count.ways /tmp/f.osm.pbf) $(osmium fileinfo -e -g data.count.relations /tmp/f.osm.pbf)"
-          done
-          osmium tags-filter -R -O -o /tmp/a.osm.pbf $O/turkey.osm.pbf r/boundary=administrative
-          osmium cat /tmp/a.osm.pbf -f opl | grep -o 'admin_level=[0-9]*' | sort | uniq -c
-          osmium cat /tmp/f.osm.pbf -f opl | head -3
+          grep -q '^build' .github/map-request || exit 0
+          O=$RUNNER_TEMP/osm; free -g; nproc
+          unzip -q -o $O/water.zip -d $RUNNER_TEMP/water; SHP=$(find $RUNNER_TEMP/water -name '*.shp' | head -1)
+          ./gradlew -q :mapmaker:installDist
+          DATE=$(osmium fileinfo -g header.option.osmosis_replication_timestamp $O/turkey.osm.pbf | cut -c1-10)
+          /usr/bin/time -v mapmaker/build/install/mapmaker/bin/mapmaker $O/turkey.osm.pbf "$SHP" $RUNNER_TEMP/turkiye.rickmap $DATE 2>&1 | grep -vE "^\s+(Page|Average|Swaps|Signals|Socket|Involuntary|Voluntary|File|Major|Exit|Minor)"
+          ls -l $RUNNER_TEMP/turkiye.rickmap; sha256sum $RUNNER_TEMP/turkiye.rickmap

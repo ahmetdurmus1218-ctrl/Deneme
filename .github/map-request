@@ -1,4 +1,5 @@
-# Lines: "extract <name> <west,south,east,north>" writes a small test area to mapmaker/src/test/resources/map
+# "extract <name> <west,south,east,north>" writes a small test area to mapmaker/src/test/resources/map
+# "build" makes the whole country's map and checks it (commit message starting "Build the map": only that)
 extract canakkale 26.28,40.04,26.74,40.44
-stats
-# 3
+build
+# 4
