@@ -77,6 +77,26 @@ class WindowsWorkshopSnakeProbeTest {
         }
     }
 
+    /** Every page is closed only after its own thread has ended (D143); before that Rick could end with it, now and then. */
+    @Test
+    fun manyPagesOpenAndCloseSafely() {
+        if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return
+        runBlocking {
+            BoxServer(preferredPort = 0).use { server ->
+                val runner = BoxRunner(DesktopBox(server, supported = true).host, webTimeoutMs = 30_000L)
+                val page = WorkshopProject("many", "Many", "Many", CodeLanguage.WEB, listOf(
+                    CodeFile("index.html", "<!doctype html><html><body><p id='probe'>ready</p></body></html>"),
+                    CodeFile("tests.js", "test('page started',()=>expect(text('#probe')).toBe('ready'));"),
+                ))
+                repeat(12) { n ->
+                    val r = withTimeout(45_000L) { runner.run(page) }
+                    assertTrue(r.ok, "page $n: " + r.problems().joinToString("; "))
+                }
+                assertEquals(0, PageClosing.leftAlone, "every page's thread ended in time")
+            }
+        }
+    }
+
     /** Temporary (windows-repeat.yml, D143): a debugger writes down where the process ends; RICK_GC makes Java move its objects all the time. */
     private fun watchForACrash() {
         System.getenv("RICK_CDB")?.let { cdb ->

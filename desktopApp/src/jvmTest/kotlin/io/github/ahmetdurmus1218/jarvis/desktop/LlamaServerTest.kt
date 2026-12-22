@@ -50,6 +50,10 @@ class LlamaServerTest {
         assertNull(LlamaServerClient.parseSseLine(": keep-alive"))
         assertNull(LlamaServerClient.parseSseLine("data: {bozuk"))
         assertNull(LlamaServerClient.parseSseLine(""))
+        // Read on the pinned build b12977 with return_progress: one after each 512 tokens it has read.
+        val reading = """data: {"choices":[{"finish_reason":null,"index":0,"delta":{"role":"assistant","content":null}}],"object":"chat.completion.chunk","prompt_progress":{"total":1187,"cache":0,"processed":512,"time_ms":3980}}"""
+        assertTrue(LlamaServerClient.isReading(reading))
+        assertFalse(LlamaServerClient.isReading("""data: {"choices":[{"delta":{"content":"prompt_progress"}}]}"""))
     }
 
     @Test
@@ -97,6 +101,7 @@ class LlamaServerTest {
             received = ex.requestBody.readBytes().decodeToString()
             val sse = buildString {
                 append("data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n")
+                append("data: {\"choices\":[{\"delta\":{\"content\":null}}],\"prompt_progress\":{\"total\":9,\"processed\":9}}\n\n")
                 append("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hmm\"}}]}\n\n")
                 append("data: {\"choices\":[{\"delta\":{\"content\":\"Merhaba \"}}]}\n\n")
                 append("data: {\"choices\":[{\"delta\":{\"content\":\"efendim.\"}}]}\n\n")
@@ -116,7 +121,7 @@ class LlamaServerTest {
             val client = LlamaServerClient("http://127.0.0.1:${server.address.port}")
             assertTrue(client.healthy())
             val parts = client.stream(listOf(ChatMessage(Role.USER, "Selam")), GenerationConfig()).toList()
-            assertEquals(listOf("Merhaba ", "efendim."), parts)
+            assertEquals(listOf("", "Merhaba ", "efendim."), parts, "an empty piece while it reads")
             assertTrue("Selam" in received)
         } finally {
             server.stop(0)

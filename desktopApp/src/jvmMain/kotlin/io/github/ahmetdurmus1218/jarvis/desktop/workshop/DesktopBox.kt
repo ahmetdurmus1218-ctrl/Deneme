@@ -119,15 +119,14 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         override suspend fun close() = withContext(Dispatchers.Swing + NonCancellable) {
             deliveryPoll?.stop()
             deliveryPoll = null
-            // The page still owes an answer: normally it comes at once. A page stuck in an endless loop never gives it,
-            // and closing it right then brought Rick down with it (an access violation inside the WebView library,
-            // seen on Windows, D142): it is hidden first and closed a little later.
-            if (view != null) {
+            // The page still owes an answer: normally it comes at once. A page stuck in an endless loop never gives it (D142).
+            view?.let { v ->
                 var waited = 0L
                 while (asking && waited < ANSWER_MS) { delay(50); waited += 50 }
-                if (asking) { window?.isVisible = false; delay(STUCK_MS) }
+                if (asking) window?.isVisible = false
+                withContext(Dispatchers.IO) { PageClosing.endThread(v) }
+                runCatching { v.dispose() }
             }
-            runCatching { view?.dispose() }
             runCatching { window?.dispose() }
             id?.let(server::remove)
             view = null; window = null; id = null
@@ -142,12 +141,12 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         SwingPanel(
             factory = {
                 if (!supported) JPanel().apply { background = java.awt.Color(0x0E, 0x0F, 0x11) }
-                else runCatching { create(onMessage).also { it.setUrl(url); shown = it } }
+                else runCatching { PageHolder(create(onMessage).also { it.setUrl(url); shown = it }) }
                     .getOrElse { JPanel().apply { background = java.awt.Color(0x0E, 0x0F, 0x11) } }
             },
             modifier = modifier,
         )
-        DisposableEffect(pageId) { onDispose { runCatching { shown?.dispose() }; server.remove(pageId) } }
+        DisposableEffect(pageId) { onDispose { shown?.let(PageClosing::close); server.remove(pageId) } }
     }
 
     private fun create(onMessage: (String) -> Unit): WebViewComponent = WebViewComponent.create().apply {
@@ -163,6 +162,5 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
     companion object {
         const val MAX_MESSAGE = 200_000
         private const val ANSWER_MS = 1_000L
-        private const val STUCK_MS = 4_000L
     }
 }

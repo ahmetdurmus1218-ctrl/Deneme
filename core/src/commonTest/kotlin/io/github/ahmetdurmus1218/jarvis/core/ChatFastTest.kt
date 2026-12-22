@@ -115,6 +115,18 @@ class ChatFastTest {
     }
 
     @Test
+    fun aBrainThatIsStillReadingIsNotGivenUp() = runTest {
+        val slow = Counting { flow { repeat(5) { delay(25_000); emit("") }; emit(answer) } }
+        assertEquals("İyiyim, sen nasılsın?", spoken(assistant(slow).ask("naber").toList()), "125 seconds of reading, then the answer")
+
+        val endless = Counting { flow { while (true) { delay(25_000); emit("") } } }
+        val start = testScheduler.currentTime
+        val said = spoken(assistant(endless).ask("naber").toList())
+        assertTrue(testScheduler.currentTime - start in 240_000..241_000, "but not for ever")
+        assertTrue(said.contains("4 dakikadır cevap vermiyor"), said)
+    }
+
+    @Test
     fun theLoadDoesNotCountAgainstTheFirstWord() = runTest {
         lateinit var model: Counting
         model = Counting {

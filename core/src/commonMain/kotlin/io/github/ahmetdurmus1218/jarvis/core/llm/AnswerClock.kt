@@ -36,6 +36,10 @@ class AnswerStalled(val stage: Stage, val limitMs: Long) : Exception("model ${st
  * With thinking on, a phone engine says nothing at all while the brain thinks, so the first word gets
  * [THINKING_FIRST_MS] there: 40 s would cut off every hard question on "Yüksek".
  *
+ * An empty piece is a sign of life: the brain is still reading a long message (D143). The PC's brain sends one after each
+ * part it has read, so a slow computer that reads two Wikipedia pages for a minute is not taken for a dead one. It may
+ * read for [READING_MS] at most.
+ *
  * The answer is read in a scope of its own: a native load that cannot be interrupted does not keep Rick
  * waiting after the limit; it finishes in the background and the next question uses it.
  */
@@ -44,6 +48,7 @@ object AnswerClock {
     const val FIRST_MS = 40_000L
     const val THINKING_FIRST_MS = 120_000L
     const val GAP_MS = 40_000L
+    const val READING_MS = 240_000L
     const val TICK_MS = 250L
 
     /** The first word's limit; a message of [chars] beyond a page gets the time to read it (about 33 tokens a second), five minutes at most. */
@@ -81,14 +86,14 @@ object AnswerClock {
         scope.launch { while (true) { delay(tickMs); events.send(Event.Tick) } }
         var loadWaited = 0L
         var waited = 0L
+        var reading = 0L
         var seen = false
         try {
             while (true) {
                 when (val e = events.receive()) {
                     is Event.Piece -> {
                         waited = 0
-                        if (e.text.isNotEmpty()) seen = true
-                        emit(e.text)
+                        if (e.text.isNotEmpty()) { seen = true; emit(e.text) }
                     }
                     is Event.Done -> { e.error?.let { throw it }; return@flow }
                     Event.Tick -> when {
@@ -98,8 +103,10 @@ object AnswerClock {
                         }
                         else -> {
                             waited += tickMs
+                            if (!seen) reading += tickMs
                             val limit = if (seen) gapMs else firstMs
                             if (waited >= limit) throw AnswerStalled(if (seen) AnswerStalled.Stage.GAP else AnswerStalled.Stage.FIRST, limit)
+                            if (!seen && reading >= maxOf(READING_MS, firstMs)) throw AnswerStalled(AnswerStalled.Stage.FIRST, reading)
                         }
                     }
                 }

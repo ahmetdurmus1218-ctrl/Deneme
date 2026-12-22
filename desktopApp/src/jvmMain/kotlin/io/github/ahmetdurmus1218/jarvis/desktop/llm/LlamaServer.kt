@@ -41,6 +41,8 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
 
     fun requestBody(messages: List<ChatMessage>, config: GenerationConfig): String = buildJsonObject {
         put("stream", true)
+        // Says how far it has read, so a slow computer reading a long page is not taken for a dead one (D143).
+        put("return_progress", true)
         // Reuse the unchanged start of the prompt (instructions, tools) between questions.
         put("cache_prompt", true)
         put("max_tokens", config.maxTokens)
@@ -155,7 +157,7 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
                         if (line == "data: [DONE]") break
                         // A failure after the stream began (e.g. the card ran out of memory) comes as {"error": ...}.
                         sseError(line)?.let { error("llama-server: $it") }
-                        parseSseLine(line)?.let { if (it.isNotEmpty()) send(it) }
+                        if (isReading(line)) send("") else parseSseLine(line)?.let { if (it.isNotEmpty()) send(it) }
                     }
                 }
                 close()
@@ -187,6 +189,9 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
             val err = obj["error"] ?: return null
             return ((err as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull ?: err.toString()
         }
+
+        /** The server is still reading the question; passed on as an empty piece, the sign of life [io.github.ahmetdurmus1218.jarvis.core.llm.AnswerClock] knows. */
+        fun isReading(line: String): Boolean = line.startsWith("data:") && "\"prompt_progress\"" in line && parseSseLine(line).isNullOrEmpty()
 
         /** Answer text in one SSE line, or null. Reasoning ("thinking") text is never returned. */
         fun parseSseLine(line: String): String? {
@@ -465,7 +470,7 @@ class LlamaServerEngine(
     private suspend fun kotlinx.coroutines.flow.FlowCollector<String>.withCardRoomOnce(request: (LlamaServerClient) -> Flow<String>) {
         var sent = false
         try {
-            request(ensureStarted()).collect { sent = true; emit(it) }
+            request(ensureStarted()).collect { if (it.isNotEmpty()) sent = true; emit(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {

@@ -91,9 +91,13 @@ jobs:
         run: |
           set -eu
           git fetch --depth 1 origin "$CORE"
-          rm -rf core/src && git checkout "$CORE" -- core/src
           M=desktopApp/src/jvmTest/kotlin/io/github/ahmetdurmus1218/jarvis/desktop/measure
-          rm "$M/MeasureWorkshopTest.kt"
+          mv "$M" "$RUNNER_TEMP/exam"
+          rm -rf core/src ui/src desktopApp/src && git checkout "$CORE" -- core/src ui/src desktopApp/src
+          rm -rf "$M" && mkdir -p "$(dirname "$M")" && mv "$RUNNER_TEMP/exam" "$M" && rm "$M/MeasureWorkshopTest.kt" "$M/MeasureLongUseTest.kt"
+          # This slow machine reads two pages for longer than the 40 s the older Rick waits; a PC with a card does not. It is
+          # given the time here, so the answers are compared and not the machine.
+          sed -i 's/FIRST_MS = 40_000L/FIRST_MS = 240_000L/' core/src/commonMain/kotlin/io/github/ahmetdurmus1218/jarvis/core/llm/AnswerClock.kt
           # Only the retrieval measurement asks this; the older core has no such function.
           grep -rq "fun isAbout" core/src/commonMain || sed -i 's/lib\.documents\.isAbout([^)]*)/false/' "$M/MeasureAnswersTest.kt"
       - uses: actions/setup-java@v5

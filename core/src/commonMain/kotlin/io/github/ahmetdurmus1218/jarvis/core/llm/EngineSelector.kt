@@ -38,8 +38,11 @@ class EngineSelector(
             var first: kotlin.time.Duration? = null
             var pieces = 0
             e.stream(messages, config).collect {
-                if (first == null) first = start.elapsedNow()
-                pieces++
+                // An empty piece only says that the brain is still reading.
+                if (it.isNotEmpty()) {
+                    if (first == null) first = start.elapsedNow()
+                    pieces++
+                }
                 emit(it)
             }
             SpeedSample.of(brain, variant, first, start.elapsedNow(), pieces, cold)?.let { onSpeed.invoke(it) }

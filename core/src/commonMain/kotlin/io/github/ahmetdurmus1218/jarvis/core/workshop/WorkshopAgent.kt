@@ -258,7 +258,7 @@ class WorkshopAgent(
                     }
                     try {
                         engine.stream(messages, GenerationConfig(maxTokens = MAX_TOKENS, thinking = thinking, temperature = temperature, thinkBudget = if (thinking) THINK_TOKENS else -1)).collect { chunk ->
-                            fresh = true
+                            if (chunk.isNotEmpty()) fresh = true
                             sb.append(strip.feed(chunk))
                             if (sb.length - last > 200) { last = sb.length; onWriting(p, sb.length) }
                         }

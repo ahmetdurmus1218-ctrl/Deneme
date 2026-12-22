@@ -33,7 +33,7 @@ class DesktopStudioSurface(private val page: File) : WebStudioSurface() {
             }
             pageStarting()
             setUrl(page.toURI().toString())
-        }.also { view = it }
+        }.also { view = it }.let { io.github.ahmetdurmus1218.jarvis.desktop.workshop.PageHolder(it) }
     }.getOrElse { e ->
         System.err.println("Studio WebView unavailable: ${e.message}")
         SwingUtilities.invokeLater { receive(StudioEvent.Error(NO_WEBVIEW)) }
@@ -46,7 +46,7 @@ class DesktopStudioSurface(private val page: File) : WebStudioSurface() {
         DisposableEffect(Unit) { onDispose { dispose() } }
     }
 
-    override fun dispose() { runCatching { view?.dispose() }; view = null }
+    override fun dispose() { view?.let(io.github.ahmetdurmus1218.jarvis.desktop.workshop.PageClosing::close); view = null }
 
     companion object {
         const val NO_WEBVIEW = "no-webview"
