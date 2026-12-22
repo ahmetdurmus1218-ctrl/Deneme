@@ -63,6 +63,8 @@ class ModelInstallerTest {
         val order = mutableListOf<String>()
         var sessionsEnded = 0
         val stt = FakeStt()
+        val damaged = mutableSetOf<String>()
+        val asideDamaged = mutableListOf<String>()
         val committed = mutableListOf<String>()
         val deletedTemp = mutableListOf<String>()
         val quarantined = mutableListOf<String>()
@@ -103,6 +105,11 @@ class ModelInstallerTest {
             override fun importedUnverifiedFiles() = emptyList<String>()
             override fun keepUnverified(tempPath: String, fileName: String) {}
             override suspend fun pickAndImport(): ImportOutcome = ImportOutcome.Cancelled
+            override suspend fun check(item: LockedItem, onBytes: (Long) -> Unit): io.github.ahmetdurmus1218.jarvis.core.models.FileState {
+                onBytes(item.size)
+                return if (item.id in damaged) io.github.ahmetdurmus1218.jarvis.core.models.FileState.DAMAGED else io.github.ahmetdurmus1218.jarvis.core.models.FileState.SOUND
+            }
+            override fun setAsideDamaged(item: LockedItem) { committed -= item.id; asideDamaged += item.id }
             override suspend fun adoptExisting(items: List<LockedItem>, onCandidate: (LockedItem) -> Unit): Set<String> {
                 val found = items.filter { it.id in onDevice }
                 found.forEach { onCandidate(it); committed += it.id }
@@ -143,6 +150,28 @@ class ModelInstallerTest {
         assertIs<ItemStatus.Done>(inst.status.value["m"])
         assertTrue(log.events.value.isEmpty(), "no network event")
         assertEquals(1, inst.installedVersion.value)
+    }
+
+    /** "Dosyaları denetle" (D145): only what is installed is read; the damaged one stops counting as installed. */
+    @Test
+    fun theFileCheckNamesOnlyTheDamagedFile() = runTest {
+        val bridge = FakeBridge(good)
+        val (inst) = installer(bridge)
+        assertEquals(0, inst.checkFiles().checked)
+        bridge.committed += listOf("m", "w")
+        val seen = mutableListOf<Long>()
+        val fine = inst.checkFiles { _, done, total -> seen += done; assertEquals(item.size + second.size, total) }
+        assertEquals(2, fine.checked)
+        assertTrue(fine.damaged.isEmpty())
+        assertEquals(item.size + second.size, seen.last())
+        assertEquals(0, inst.installedVersion.value)
+        bridge.damaged += "w"
+        val bad = inst.checkFiles()
+        assertEquals(listOf("w"), bad.damaged.map { it.id })
+        assertEquals(listOf("w"), bridge.asideDamaged)
+        assertEquals(listOf("m"), bridge.committed)
+        assertEquals(1, inst.installedVersion.value)
+        assertEquals(0, bridge.downloads, "nothing is downloaded without an approval")
     }
 
     @Test

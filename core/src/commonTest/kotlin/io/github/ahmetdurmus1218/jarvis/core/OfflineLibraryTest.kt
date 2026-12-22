@@ -199,10 +199,28 @@ class OfflineLibraryTest {
 
     @Test
     fun emergencyScreenOpensByVoice() {
-        for (said in listOf("acil durum", "Rick, acil durum", "ilk yardım", "Deprem oldu!", "SOS", "acil durum ekranını aç")) {
+        for (said in listOf("acil durum", "Rick, acil durum", "ilk yardım", "Deprem oldu!", "SOS", "acil durum ekranını aç", "gaz kokusu var", "Rick, gaz kokusu alıyorum!", "karbonmonoksit zehirlenmesi", "sobadan zehirlendik")) {
             assertEquals(QuickCommand.Emergency, QuickCommandRouter.route(said), said)
         }
         assertEquals(null, QuickCommandRouter.route("ilk yardım çantasında ne olmalı"), "a real question still goes to the assistant")
+    }
+
+    /** The rules a wrong word could turn into harm: they are checked, not only written (D144). */
+    @Test
+    fun emergencyTextSaysTheLifeSavingPartsRight() {
+        fun section(word: String) = Emergency.sections.single { it.title.startsWith(word) }.steps.joinToString("\n")
+        for (gas in listOf(section("Gaz kokusu"), section("Deprem sonrası").lines().single { it.startsWith("Gaz kokusu varsa") })) {
+            for (must in listOf("gaz vanasını kapat", "pencereleri aç", "binadan hemen çık", "ibrit", "şalter", "187", "112")) {
+                assertTrue(gas.contains(must, ignoreCase = true), "gas: $must")
+            }
+            assertFalse(Regex("elektriği (de )?kapat").containsMatchIn(gas), "no switch is touched while gas is smelled")
+        }
+        assertTrue(section("Deprem sonrası").lines().single { it.contains("şalterini kapat") }.startsWith("Gaz kokusu yoksa"))
+        val co = section("Karbonmonoksit")
+        for (must in listOf("baş ağrısı", "temiz hava", "112", "havalandırma", "jeneratör", "yatmadan önce")) assertTrue(must in co, "co: $must")
+        val water = section("İçme suyu")
+        for (must in listOf("%5–9", "2 damla", "30 dakika", "kimyasalları temizlemez", "parfümlü")) assertTrue(must in water, "water: $must")
+        assertTrue(Emergency.sections.first().title.startsWith("Deprem"), "the first section is still the earthquake")
     }
 
     @Test

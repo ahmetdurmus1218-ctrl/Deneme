@@ -53,7 +53,9 @@ object QuickCommandRouter {
     private val BACK = Regex("^(?:geri|geri don|geri git|geri gel|bir onceki ekran|onceki ekran|kapat|bunu kapat|ekrani kapat|cik|cikis|disari cik|buradan cik)$")
     private val EMERGENCY = Regex(
         "^(?:acil durum|acil durum ekrani|acil durum ekranini ac|acil durumu ac|acil durum bilgileri|acil yardim|sos|" +
-            "ilk yardim|ilk yardim bilgileri|ilk yardim ekrani|ilk yardimi ac|deprem oldu|deprem oluyor|deprem aninda ne yapmaliyim)$",
+            "ilk yardim|ilk yardim bilgileri|ilk yardim ekrani|ilk yardimi ac|deprem oldu|deprem oluyor|deprem aninda ne yapmaliyim|" +
+            "(?:evde |burada )?(?:gaz kokusu|gaz kacagi) (?:var|aliyorum|aliyoruz|geliyor)|gaz kokuyor|karbonmonoksit(?: zehirlenmesi)?|" +
+            "(?:sobadan|sofbenden|kombiden|gazdan|dumandan) zehirlendi(?:k|m|ler)?)$",
     )
     private val HOME = Regex("^(?:ana ekran|ana ekrana don|ana ekrana git|ana sayfa|ana sayfaya don|sohbete don|basa don|en basa don)$")
     private val PAGE_DOWN = Regex("^(?:asagi|asagi in|asagi kaydir|asagiya kaydir|sayfayi asagi kaydir|kaydir|devamini goster|sayfayi cevir|sonraki sayfa)$")

@@ -42,10 +42,10 @@ import kotlinx.coroutines.launch
  * language model, book or network. [dial] opens the phone's dialer with the number (null on the PC).
  */
 @Composable
-fun EmergencyPanel(dial: (suspend (String) -> String?)?, onClose: () -> Unit) {
+fun EmergencyPanel(dial: (suspend (String) -> String?)?, topic: String? = null, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<String?>(null) }
-    var open by remember { mutableStateOf(setOf(Emergency.sections.first().title)) }
+    var open by remember { mutableStateOf(setOf(topic ?: Emergency.sections.first().title)) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(12.dp)

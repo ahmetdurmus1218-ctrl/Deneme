@@ -106,6 +106,8 @@ class JarvisController(
     /** The app's engine, to let a put-aside brain go (D136). */
     private val engine: io.github.ahmetdurmus1218.jarvis.core.llm.EngineSelector? = null,
     val workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel? = null,
+    /** The installed files, for "dosyaları denetle" (D145); null: not offered (tests). */
+    private val installer: ModelInstaller? = null,
 ) {
     private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
     /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
@@ -314,6 +316,7 @@ class JarvisController(
         val quick = QuickCommandRouter.route(clean)
         if (quick == QuickCommand.Back || quick == QuickCommand.MainScreen || quick is QuickCommand.Page) return true
         if (io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.parse(clean) != null) return true
+        if (installer != null && io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.asks(clean)) return true
         if (io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.parse(clean) != null) return true
         if (io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.parse(clean) != null) return true
         if (io.github.ahmetdurmus1218.jarvis.core.router.Guide.suggest(clean) != null) return true
@@ -1636,6 +1639,36 @@ class JarvisController(
     val paint: StateFlow<PaintJob?> = _paint.asStateFlow()
 
     /** "Bu dolabın kapağı yerinden çıktı": the vision model names the thing, the iFixit book gives the steps. */
+    /** "Dosyaları denetle" (D145): reads every installed file again; a damaged one is offered again behind the usual approval. */
+    private fun checkFiles(clean: String, installer: ModelInstaller) {
+        stopSpeaking()
+        askJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, clean, learnable = false)
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                var shown = ""
+                val report = installer.checkFiles { item, done, total ->
+                    val line = io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.progress(item.title, done, total)
+                    if (line != shown) { shown = line; attachmentProgress(id, line) }
+                }
+                attachmentProgress(id, null)
+                finishWith(id, io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.text(report))
+                if (report.damaged.isNotEmpty()) installer.installInBackground(report.damaged, "Denetimde bozuk çıkan dosyaların sağlam kopyası")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, "dosyaları okuyamadım")
+            } finally {
+                attachmentProgress(id, null)
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+    }
+
     /**
      * A folder of notes the user picks (read-only). Broken links: the scan is the answer, the model is not called.
      * A question about the notes' content: they are narrowed by word roots first, the model reads only those,
@@ -2027,6 +2060,7 @@ class JarvisController(
                 null -> updateTurn(t.id) { it.copy(offerAnswer = false) }
             }
         }
+        if (installer != null && io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.asks(clean)) { checkFiles(clean, installer); return }
         if (learnCorrection(clean)) return
         learnImplicitly(clean)
         if (cloneConsentAnswer(clean)) return

@@ -537,6 +537,16 @@ interface ModelStorage {
      */
     suspend fun adoptExisting(items: List<LockedItem>, onCandidate: (LockedItem) -> Unit = {}): Set<String> = emptySet()
 
+    /**
+     * "Dosyaları denetle" (D145): reads the installed [item] again and compares its SHA-256. [onBytes]: read so far.
+     * Stops when the caller's coroutine is cancelled.
+     */
+    suspend fun check(item: LockedItem, onBytes: (Long) -> Unit = {}): io.github.ahmetdurmus1218.jarvis.core.models.FileState =
+        if (isInstalled(item)) io.github.ahmetdurmus1218.jarvis.core.models.FileState.SOUND else io.github.ahmetdurmus1218.jarvis.core.models.FileState.MISSING
+
+    /** A file [check] found damaged: not installed any more, kept with the "hatalı" files. */
+    fun setAsideDamaged(item: LockedItem) {}
+
     /** Lets the user add a folder to search (remembered); false when cancelled or not supported. */
     suspend fun pickSearchFolder(): Boolean = false
 }

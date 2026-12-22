@@ -122,6 +122,7 @@ class AppGraph(
         brains = brains,
         engine = engine,
         workshop = workshop,
+        installer = installer,
     ).also { it.lanLink = { linkHub } }
 
     /** Starts the hotspot / Wi-Fi link (D135) for the app's life (once). */
@@ -502,6 +503,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         var linkOpen by remember { mutableStateOf(false) }
         var linkRequest by remember { mutableStateOf<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand?>(null) }
         var emergencyOpen by remember { mutableStateOf(false) }
+        var emergencyTopic by remember { mutableStateOf<String?>(null) }
         var notice by remember { mutableStateOf<String?>(null) }
         var sleeping by remember { mutableStateOf(false) }
         var waking by remember { mutableStateOf(false) }
@@ -582,7 +584,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Home -> c.action.notice()?.let { notice = it }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Back -> goBack()
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.MainScreen -> closeAll()
-                    io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true }
+                    io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true; emergencyTopic = io.github.ahmetdurmus1218.jarvis.core.emergency.Emergency.sectionFor(controller.turns.value.lastOrNull()?.user.orEmpty()) }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Page -> io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.pageScroll?.let { sc ->
                         val height = when (sc) {
                             is androidx.compose.foundation.ScrollState -> sc.viewportSize
@@ -972,7 +974,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                         )
                     }
                 } else null
-                io.github.ahmetdurmus1218.jarvis.ui.screens.EmergencyPanel(dial) { emergencyOpen = false }
+                io.github.ahmetdurmus1218.jarvis.ui.screens.EmergencyPanel(dial, emergencyTopic) { emergencyOpen = false; emergencyTopic = null }
             }
             if (sleeping) {
                 // Asked to sleep while drawing ("uyu"): no speech models are loaded next to the picture model.

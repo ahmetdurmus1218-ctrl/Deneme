@@ -450,6 +450,28 @@ class ModelInstaller(
         }
     }
 
+    /**
+     * "Dosyaları denetle" (D145): every installed file is read again and compared with the lock. A damaged one is set
+     * aside, so nothing uses it. [onProgress]: the file being read, bytes read and bytes in all.
+     */
+    suspend fun checkFiles(onProgress: (LockedItem, Long, Long) -> Unit = { _, _, _ -> }): io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.Report {
+        val items = registry.forPlatform(bridge.platform).distinctBy { it.fileName.lowercase() }.filter { it.id !in inFlight.value && runCatching { bridge.models.isInstalled(it) }.getOrDefault(false) }
+        val total = items.sumOf { it.size }
+        val damaged = mutableListOf<LockedItem>()
+        var before = 0L
+        for (item in items) {
+            onProgress(item, before, total)
+            if (bridge.models.check(item) { onProgress(item, before + it, total) } == io.github.ahmetdurmus1218.jarvis.core.models.FileState.DAMAGED) {
+                bridge.models.setAsideDamaged(item)
+                damaged += item
+                setStatus(item.id, ItemStatus.Failed(HASH_MISMATCH, hashMismatch = true))
+                _installedVersion.value++
+            }
+            before += item.size
+        }
+        return io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.Report(items.size, total, damaged)
+    }
+
     fun delete(item: LockedItem) {
         // One file can serve two groups (D125: the Qwen3 text encoder of Z-Image and FLUX.2 klein); it stays while
         // the other group is still installed (any of its own files is there).

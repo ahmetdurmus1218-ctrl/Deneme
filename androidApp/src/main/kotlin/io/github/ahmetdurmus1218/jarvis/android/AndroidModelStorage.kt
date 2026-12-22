@@ -7,6 +7,8 @@ import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.ui.ImportOutcome
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -116,6 +118,15 @@ class AndroidModelStorage(
         // The pieces record described the file that just moved; a new download starts clean.
         piecesFile(item).delete()
     }
+
+    override suspend fun check(item: LockedItem, onBytes: (Long) -> Unit) = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
+        io.github.ahmetdurmus1218.jarvis.core.models.InstalledFile.check(file(item), marker(item), item, onBytes) { job.isActive }
+            ?: throw kotlinx.coroutines.CancellationException("stopped")
+    }
+
+    override fun setAsideDamaged(item: LockedItem) =
+        io.github.ahmetdurmus1218.jarvis.core.models.InstalledFile.setAside(file(item), marker(item), quarantineDir)
 
     override fun quarantinedFiles(): List<Pair<String, Long>> =
         quarantineDir.listFiles()?.filter { it.isFile }?.map { it.name to it.length() }.orEmpty().sortedBy { it.first }

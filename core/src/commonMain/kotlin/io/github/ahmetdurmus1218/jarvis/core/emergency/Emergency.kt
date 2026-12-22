@@ -16,7 +16,7 @@ object Emergency {
 
     const val DISCLAIMER =
         "Genel bilgilendirmedir, sağlık personelinin ya da yetkililerin yerini tutmaz. Hayati tehlike varsa önce 112'yi arayın. " +
-            "Kaynak: AFAD ve Türk Kızılay'ın halka açık önerilerinden özetlenmiştir."
+            "Kaynak: AFAD, Türk Kızılay ve Sağlık Bakanlığı'nın halka açık önerilerinden; suyun arıtılması ABD EPA ve CDC önerilerinden özetlenmiştir."
 
     val numbers: List<EmergencyNumber> = listOf(
         EmergencyNumber("112", "Acil çağrı: ambulans, itfaiye, polis, jandarma"),
@@ -25,6 +25,18 @@ object Emergency {
         EmergencyNumber("187", "Doğal gaz acil"),
         EmergencyNumber("158", "Sahil güvenlik"),
     )
+
+    /** The section the user's words are about ("gaz kokusu var"), opened first; null: the first one. */
+    fun sectionFor(said: String): String? {
+        val n = io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(said)
+        val word = when {
+            "zehirlen" in n || "karbonmonoksit" in n -> "Karbonmonoksit"
+            "gaz" in n -> "Gaz kokusu"
+            "ilk yardim" in n -> "İlk yardım"
+            else -> return null
+        }
+        return sections.first { it.title.startsWith(word) }.title
+    }
 
     val sections: List<EmergencySection> = listOf(
         EmergencySection(
@@ -41,7 +53,8 @@ object Emergency {
             "🧭", "Deprem sonrası",
             listOf(
                 "Önce kendini, sonra çevrendekileri kontrol et.",
-                "Gaz kokusu varsa: kibrit, çakmak yakma, elektrik düğmelerine dokunma; gazı ve elektriği kapat, kapı ve pencereleri aç.",
+                "Gaz kokusu varsa: gaz vanasını kapat, kapı ve pencereleri aç, binadan hemen çık. Kibrit, çakmak yakma; düğme, priz ve şaltere dokunma. 187'yi ya da 112'yi dışarıdan ara.",
+                "Gaz kokusu yoksa: ocağı, gaz ve su vanasını, elektrik şalterini kapat.",
                 "Hasarlı binaya girme; artçı sarsıntılara hazırlıklı ol.",
                 "Telefonu kısa tut, mümkünse mesaj gönder: hatlar kurtarma için gerekli.",
                 "Toplanma alanına git ve yetkililerin duyurularını dinle.",
@@ -54,6 +67,25 @@ object Emergency {
                 "Kibrit ya da çakmak yakma (gaz kaçağı olabilir).",
                 "Borulara ya da duvara vurarak, varsa düdük çalarak sesini duyur.",
                 "Bağırmayı son çare olarak kullan: gücünü ve havanı korur.",
+            ),
+        ),
+        EmergencySection(
+            "👃", "Gaz kokusu",
+            listOf(
+                "Gaz vanasını kapat, kapı ve pencereleri aç, herkesi alıp binadan hemen çık.",
+                "Kibrit, çakmak, sigara yakma. Işık düğmesine, prize, elektrik şalterine, zile ve asansöre dokunma: küçük bir kıvılcım patlatabilir.",
+                "Telefonu içeride kullanma. Dışarı çıkınca 187'yi (doğal gaz acil) ya da 112'yi ara.",
+                "Yetkililer güvenli diyene kadar içeri girme.",
+            ),
+        ),
+        EmergencySection(
+            "🫁", "Karbonmonoksit (soba, şofben, kombi, mangal)",
+            listOf(
+                "Rengi ve kokusu yoktur. Belirtileri: baş ağrısı, baş dönmesi, mide bulantısı, halsizlik, uyku hâli. Evde birkaç kişide birden başlarsa bundan şüphelen.",
+                "Kapı ve pencereleri aç, herkesi hemen temiz havaya çıkar ve 112'yi ara. İyi hissetsen de sağlık ekibine görün.",
+                "Baygın birini almaya girerken kendini tehlikeye atma: giremiyorsan dışarıda kal, 112'ye içeride kimin kaldığını söyle.",
+                "Solumuyorsa temiz havada kalp masajına başla.",
+                "Önlem: bacayı ve cihazları her yıl kontrol ettir, havalandırma deliğini kapatma, yatmadan önce sobaya yakıt atma, lodoslu havada soba yakma. Mangalı, jeneratörü ve çalışan aracı kapalı yerde kullanma. Karbonmonoksit alarmı tak.",
             ),
         ),
         EmergencySection(
@@ -106,7 +138,9 @@ object Emergency {
             listOf(
                 "Şüpheli suyu içmeden önce kaynat: kaynamaya başladıktan sonra en az 1 dakika kaynat, kapalı kapta soğut.",
                 "Bulanık suyu önce temiz bir bezden süz ya da bekletip tortusunu çöktür.",
-                "Kaynatamıyorsan: kokusuz çamaşır suyundan litre başına 2 damla ekle, karıştır, 30 dakika beklet (bulanıksa 4 damla).",
+                "Kaynatamıyorsan: etiketinde %5–9 sodyum hipoklorit yazan, kokusuz ve katkısız çamaşır suyundan litre başına 2 damla ekle (su bulanık ya da çok soğuksa 4 damla), karıştır, en az 30 dakika beklet.",
+                "Etikette oran yazmıyorsa ya da ürün parfümlü, renkli, koyu kıvamlı ya da deterjanlıysa içme suyuna katma. Çamaşır suyunu başka temizlik ürünüyle karıştırma.",
+                "Bu yollar mikropları azaltır; yakıt, ilaç, ağır metal gibi kimyasalları temizlemez. Öyle bir şüphe varsa suyu içme.",
                 "Kapalı, açılmamış ambalajlı su en güvenlisidir.",
             ),
         ),
