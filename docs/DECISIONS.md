@@ -3020,6 +3020,10 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Takılan program.** Rapor gelmezse ve testler hiç başlamadıysa `BoxRunner.whoIsStuck()` küçük, kesin çalışan bir program
   dener: o çalışırsa suç programındır (`HUNG_LOADING`, düzeltme turuna gider), çalışmazsa pencerenindir. Telefonda bütün
   WebView'lar tek işlem paylaşır; sonuç vermeyen sayfanın işlemi kapatılır ki sonraki denemeyi bekletmesin.
+  Windows'ta takılan sayfayı hemen kapatmak bütün Rick'i çökertiyordu (0xC0000005, WebView kitaplığının içinde; CI'da yeni
+  testle bulundu, eski sürümlerde de vardı). Sayfa bir sorunun cevabını borçluysa önce 1 sn beklenir, gelmezse pencere gizlenir
+  ve 4 sn sonra kapatılır. Windows'ta altı kapatma yöntemi yan yana denendi; beklemeden kapatma çöktü, bekleyerek kapatmaların
+  hiçbirinde çökme olmadı.
 - **Yazılı komutlar.** `Addressed`: "Rick," / "lütfen" / "zahmet olmazsa" bütün komut okuyucularında aynı yerde ayıklanır; iki
   noktadan sonrası ("not al: …", "çevir: …") kullanıcının kendi metnidir, dokunulmaz. Tek harf hatası yalnız bilinen kısa
   komut listesinde düzeltilir. Çeviri Türkçe harfsiz de okunur.

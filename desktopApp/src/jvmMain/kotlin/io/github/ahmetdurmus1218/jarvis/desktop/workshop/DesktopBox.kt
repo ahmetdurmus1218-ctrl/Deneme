@@ -116,15 +116,6 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
             }
         }
 
-        private suspend fun closeStuck() {
-            when (System.getenv("RICK_CLOSE")) {
-                "asis" -> {}
-                "hide0" -> window?.isVisible = false
-                "wait" -> delay(STUCK_MS)
-                else -> { window?.isVisible = false; delay(STUCK_MS) }
-            }
-        }
-
         override suspend fun close() = withContext(Dispatchers.Swing + NonCancellable) {
             deliveryPoll?.stop()
             deliveryPoll = null
@@ -134,7 +125,7 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
             if (view != null) {
                 var waited = 0L
                 while (asking && waited < ANSWER_MS) { delay(50); waited += 50 }
-                if (asking) closeStuck()
+                if (asking) { window?.isVisible = false; delay(STUCK_MS) }
             }
             runCatching { view?.dispose() }
             runCatching { window?.dispose() }
@@ -158,9 +149,6 @@ class DesktopBox(private val server: BoxServer, private val supported: Boolean, 
         )
         DisposableEffect(pageId) { onDispose { runCatching { shown?.dispose() }; server.remove(pageId) } }
     }
-
-    internal fun openForProbe(html: String): WebViewComponent =
-        create {}.also { it.setUrl(server.put("p" + BoxRunner.newNonce().take(12), html, "default-src 'self' 'unsafe-inline'")) }
 
     private fun create(onMessage: (String) -> Unit): WebViewComponent = WebViewComponent.create().apply {
         setNavigationHandler { e -> server.allows(e.url()) }
