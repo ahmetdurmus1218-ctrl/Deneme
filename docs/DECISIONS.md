@@ -3144,6 +3144,10 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   (sıra sayısı Romen rakamıyla yazılmış olsa da) o sayfa başta gelir; cümlenin ilk kelimesi sözlüğe göre yalnızca özel ad olabiliyorsa ad
   sayılır (`TurkishWords.isName`); iki adla bulunan aynı sayfa bir kez okunur; "bitti" diye sorulunca "bitiş tarihi" de aranır.
   Ayrıca kendi içinde tam olan hesap ("saatte 80 kilometre… kaç kilometre?") Vikipedi'de aranmaz (`ComplexityScorer.isWholeSum`).
+- **Son kodla sayılar (Vikipedi ve gerçek beyinle, GitHub makinesi; eski = v1.26.11).** 45 karışık soru 24 → 40, 25 soru 14 → 24, 32 bilgi
+  sorusu 24 → 32, 34 son soru 19 → 28 (ikinci kez de 28). Cevabın beyne ulaşması 75 soruda 72; aramanın ortancası 0,3 sn, en uzunu 1,2 sn.
+  Aynı kod iki ölçümde birkaç soru oynar (45 soruda 38-41). Kalan zayıflıklar: "Türkiye'nin en uzun nehri", "altının simgesi", boy ve yaş
+  bilmeceleri. Atölye: 12 programın 11'i; kalan alışveriş listesi kutunun yeni ipucuyla ikinci ölçümde 6/6.
 - **Hangi soru belgelerle ilgili?** 170 soruda anlam yakınlığı ölçüldü: dünya soruları 0,69'un altında, belge soruları çoğunlukla
   0,71'in üstünde. Eski eşik 0,60 olduğundan neredeyse her dünya sorusuna kasko ve kira parçaları da ekleniyordu. Yeni eşikler:
   0,70 (belgeye de bak), 0,715 (soru belgeyle ilgili), kullanıcının kendi şeyi soruluyorsa 0,685 ("Ev sahibimin adı neydi?" ↔

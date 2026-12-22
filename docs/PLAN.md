@@ -420,10 +420,10 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   - Bekliyor (kullanıcının isteği): kendini geliştirme önerileri. Yapılmayacak: Play.
 
 ## v1.26.12 — Dört kalite adımı (kullanıcı: "Başla", "2 3 4 de yap sonra hemen"; ekranların görünüşü değişmez) — sürüyor
-- [~] 1. Atölye: kutudaki hatalar, yalnızca "kopyalandı" diyen düğmeler, unutulan başlatma (D143). Yerelde sifre, yilan, vki 7/7; kalanı GitHub'da ölçülüyor.
-- [x] 2. Cevaplar: soruyu kendiliğinden arama, eksik parantez, kaynaksız cevap, hesap soruları (D143). Vikipedi'siz sınav 19/45 → 35-38/45.
-- [~] 3. Belgeler ve hafıza: belge soruları 1/10 → 8/10, hafıza 5/5. Anlam aramasıyla ve Vikipedi'yle sınav GitHub'da (`measure.yml`).
-- [~] 4. Hız ve dayanıklılık: uzun kullanım testi, vazgeçilen soru, ölen beyin, uzun metin, sohbet penceresi (D143). Son sürümle tekrar ölçülüyor.
+- [x] 1. Atölye: 12 programdan 8 → 11'i bitti; kalan alışveriş listesi son düzeltmeyle ikinci ölçümde 6/6 (D143).
+- [x] 2. Cevaplar (Vikipedi'li sınav, v1.26.11 → yeni): 45 soruda 24 → 40, 25'te 14 → 24, 32'de 24 → 32, son yazılan 34'te 19 → 28.
+- [x] 3. Belgeler ve hafıza: soruyla ilgili belge kendiliğinden açılır, ilgisiz belge karıştırılmaz.
+- [x] 4. Hız ve dayanıklılık: uzun kullanım testi, vazgeçilen soru, ölen beyin, uzun metin, sohbet penceresi, Windows'ta kapanma.
 - [ ] Tam CI (Windows, emülatör) son kodla yeşil.
 - [ ] Değişiklik notu, kullanıcıya sayılar ve **yayın için onay**. Onaysız sürüm çıkmaz.
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
