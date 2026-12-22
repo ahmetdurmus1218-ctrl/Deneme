@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-${{ github.ref }}
-  cancel-in-progress: true
+  # Every request is measured to its end; a new one runs beside it.
+  group: measure-${{ github.ref }}-${{ github.sha }}
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -94,12 +94,10 @@ jobs:
           M=desktopApp/src/jvmTest/kotlin/io/github/ahmetdurmus1218/jarvis/desktop/measure
           mv "$M" "$RUNNER_TEMP/exam"
           rm -rf core/src ui/src desktopApp/src && git checkout "$CORE" -- core/src ui/src desktopApp/src
-          rm -rf "$M" && mkdir -p "$(dirname "$M")" && mv "$RUNNER_TEMP/exam" "$M" && rm "$M/MeasureWorkshopTest.kt" "$M/MeasureLongUseTest.kt"
+          rm -rf "$M" && mkdir -p "$(dirname "$M")" && mv "$RUNNER_TEMP/exam" "$M" && rm "$M/MeasureWorkshopTest.kt" "$M/MeasureLongUseTest.kt" "$M/MeasureSearchTest.kt"
           # This slow machine reads two pages for longer than the 40 s the older Rick waits; a PC with a card does not. It is
           # given the time here, so the answers are compared and not the machine.
           sed -i 's/FIRST_MS = 40_000L/FIRST_MS = 240_000L/' core/src/commonMain/kotlin/io/github/ahmetdurmus1218/jarvis/core/llm/AnswerClock.kt
-          # Only the retrieval measurement asks this; the older core has no such function.
-          grep -rq "fun isAbout" core/src/commonMain || sed -i 's/lib\.documents\.isAbout([^)]*)/false/' "$M/MeasureAnswersTest.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -156,7 +154,7 @@ jobs:
           W="$RUNNER_TEMP/measure"
           export RICK_FILES="$W/files" RICK_WORK="$W/out" RICK_LLAMA_ZIP="$W/tools/llama.zip" RICK_KIWIX_ZIP="$W/tools/kiwix.zip"
           export RICK_MODEL="$(ls "$W"/model/*.gguf 2>/dev/null | head -1)" RICK_BOX_BROWSER="$PWD/tools/box-browser.cjs" NODE_PATH="$W/tools/node_modules"
-          case "$WHAT" in workshop) T='*MeasureWorkshopTest';; *) T='*MeasureAnswersTest';; esac
+          case "$WHAT" in workshop) T='*MeasureWorkshopTest';; retrieval) T='*MeasureSearchTest';; *) T='*MeasureAnswersTest';; esac
           ./gradlew --no-daemon :desktopApp:jvmTest --tests "$T" -x :desktopApp:jvmTestOrtFirst
       - name: Results
         if: always()

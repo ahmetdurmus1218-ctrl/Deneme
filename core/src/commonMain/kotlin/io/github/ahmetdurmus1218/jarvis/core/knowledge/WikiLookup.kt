@@ -127,6 +127,7 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
         var room = (TOTAL_CHARS - lead.text.length)
         for (p in ranked) {
             if (passages.size >= PASSAGES || p.text.length > room) continue
+            if (passages.count { it.path == p.path } >= PER_PAGE) continue
             if (p.path == lead.path && p.text.take(60) in lead.text) continue
             passages += p
             room -= p.text.length
@@ -168,6 +169,7 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
         val average = pieces.sumOf { it.terms.size } / n
         val idf = roots.associateWith { r -> val k = pieces.count { p -> p.terms.any { it in r } }; ln(1.0 + (n - k + 0.5) / (k + 0.5)) }
         val asked = pairs(q.text)
+        val named = q.names.map(Turkish::normalize).toSet()
         return pieces.map { p ->
             var score = 0.0
             var covered = 0
@@ -180,10 +182,11 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
                 score += idf.getValue(r) * tf
             }
             if (roots.isNotEmpty()) score *= covered.toDouble() / roots.size
-            if (q.wants?.containsMatchIn(p.text) == true) score *= 1.3
+            if (q.wants?.containsMatchIn(p.text) == true) score *= WANTED
             if (asked.isNotEmpty() && score > 0) score *= 1.0 + PHRASE * pairs(p.text).count { it in asked }
-            // Lists of names say little about anything.
-            if (p.text.count { it == '•' } > 3) score *= LIST
+            // Lists of names and tables of scores say little about anything.
+            if (p.text.count { it == '•' || it == '|' } > 3 || p.text.count { it == '\n' } > 7) score *= LIST
+            if (Turkish.normalize(p.hit.title) in named) score *= NAMED
             score *= 1.0 + 0.4 / (1 + p.pageRank)
             WikiPassage(p.hit.title, p.hit.path, p.text, sourceOf(p.hit.path) ?: p.hit.source, score)
         }.filter { it.score > 0 }.sortedByDescending { it.score }
@@ -204,6 +207,9 @@ internal class WikiFinder(private val backend: ZimBackend, private val sourceOf:
         private const val WORD = 0.5
         private const val IN_TITLE = 0.6
         private const val LIST = 0.6
+        private const val WANTED = 1.6
+        private const val NAMED = 1.4
+        private const val PER_PAGE = 3
 
         /** "ilan edildi" is said of anything. */
         private val HELPER = Regex("(?:et|ed|ol|yap)\\w*|ne|zaman|kim|hangi|nasil|kac")
