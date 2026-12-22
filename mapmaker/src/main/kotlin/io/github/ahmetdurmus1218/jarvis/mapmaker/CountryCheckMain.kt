@@ -67,8 +67,13 @@ object CountryCheckMain {
         }
         println("Names that many places have: the known one comes first")
         for (q in listOf("Taksim|41.037|28.985", "Kızılay|39.9208|32.8541", "Uludağ|40.07|29.2", "Ayasofya|41.0086|28.9802", "Kapalıçarşı|41.0106|28.968", "Kordon İzmir|38.43|27.14", "Kadıköy|40.99|29.03", "Çankaya|39.9|32.86",
-            "Moda|40.984|29.026", "Alsancak|38.437|27.143", "Bahçelievler Ankara|39.92|32.82", "Ulus|39.941|32.854", "Eminönü|41.017|28.971", "Sultanahmet|41.006|28.977", "Nişantaşı|41.051|28.993", "Erciyes|38.53|35.45")) {
+            "Moda|40.984|29.026", "Alsancak|38.437|27.143", "Bahçelievler Ankara|39.92|32.82", "Eminönü|41.017|28.971", "Sultanahmet|41.006|28.977", "Nişantaşı|41.051|28.993", "Erciyes|38.53|35.45", "Van|38.5|43.38", "Esenboğa Havalimanı|40.128|32.995")) {
             val (n, la, lo) = q.split('|'); val got = map.places.find(n, null).take(3)
+            check(got.isNotEmpty() && Geo.meters(got[0].at, LatLon(la.toDouble(), lo.toDouble())) < 12_000, "$n → ${got.joinToString(" / ") { "${it.name} (${it.kind.label}, ${it.area})" }}")
+        }
+        println("Asked in Kızılay: what is near counts, a famous far place is still found")
+        for (q in listOf("Ulus|39.941|32.854", "Bahçelievler|39.92|32.82", "Kadıköy|40.99|29.03", "Bodrum|37.034|27.43", "Alanya|36.543|32.0", "Taksim|41.037|28.985", "İzmir|38.42|27.14", "Uludağ|40.07|29.2", "Tunalı Hilmi|39.906|32.86")) {
+            val (n, la, lo) = q.split('|'); val got = map.places.find(n, LatLon(39.9208, 32.8541)).take(3)
             check(got.isNotEmpty() && Geo.meters(got[0].at, LatLon(la.toDouble(), lo.toDouble())) < 12_000, "$n → ${got.joinToString(" / ") { "${it.name} (${it.kind.label}, ${it.area})" }}")
         }
         println("Nearest, and where am I")

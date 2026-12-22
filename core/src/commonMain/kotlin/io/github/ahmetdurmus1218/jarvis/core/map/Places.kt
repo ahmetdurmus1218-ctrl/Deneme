@@ -145,6 +145,7 @@ class Places(private val map: RickMap) {
         var s = rankOf(id).toDouble()
         s += when {
             name == asked -> 70.0
+            own.size == words.size + 1 && own.last() in OF_NAME && own.dropLast(1) == words -> 66.0 // "erciyes": Erciyes Dağı, "taksim": Taksim Meydanı
             own.isNotEmpty() && words.containsAll(own) -> 55.0 // "moda caddesi kadıköy": the rest names the area
             name.startsWith(asked) -> 40.0
             words.first() == own.firstOrNull() -> 25.0
@@ -153,7 +154,7 @@ class Places(private val map: RickMap) {
         }
         if (own.size > words.size) s -= (own.size - words.size) * 2.0
         if (kind == PlaceKind.BUS_STOP) s -= 12
-        if (near != null) s -= ln(1 + Geo.meters(near, at(id)) / 1_500) * (if (kind == PlaceKind.CITY || kind == PlaceKind.PROVINCE || kind == PlaceKind.DISTRICT) 3 else 9)
+        if (near != null) s -= ln(1 + Geo.meters(near, at(id)) / 1_500) * (when (kind) { PlaceKind.CITY, PlaceKind.PROVINCE -> 3; PlaceKind.DISTRICT -> 6; else -> 9 })
         return s
     }
 
@@ -237,6 +238,8 @@ class Places(private val map: RickMap) {
     }
 
     companion object {
+        /** What a mountain, a square … is called after its own name; people leave it out. */
+        val OF_NAME = setOf("dagi", "meydani", "golu", "havalimani")
         const val ENTRY_BYTES = 24L
         const val AREA_BYTES = 32L
         private const val MOST = 400_000

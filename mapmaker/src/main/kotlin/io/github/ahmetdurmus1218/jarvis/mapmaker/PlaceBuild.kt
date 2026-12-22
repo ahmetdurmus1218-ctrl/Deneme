@@ -186,8 +186,8 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
             }
             val more = if (people > 0) (ln(people / 5_000) * 1.6).coerceIn(-4.0, 8.0) else 0.0
             if (kind == PlaceKind.DISTRICT) seen += name to w.province
-            // Dozens of quarters share a name; the one people mean is the one that is written about.
-            val known = if (kind != PlaceKind.VILLAGE && kind != PlaceKind.DISTRICT && kind != PlaceKind.CITY) (if (t.has("wikidata")) 5 else 0) + (if (t.has("wikipedia")) 5 else 0) else 0
+            // Dozens of quarters share a name; one that is written about counts a little more (robots linked very many of them).
+            val known = if (kind != PlaceKind.VILLAGE && kind != PlaceKind.DISTRICT && kind != PlaceKind.CITY) (if (t.has("wikidata")) 2 else 0) + (if (t.has("wikipedia")) 3 else 0) else 0
             add(t, kind, lat, lon, (base + more).toInt() + known)
         }
         // A district whose centre has no node of its own ("Merkez" districts carry the city's name).
@@ -244,7 +244,7 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
                 else -> 24
             }
             // A great mountain is asked for by its name; the hundreds of hills called the same are not.
-            val high = if (k == PlaceKind.PEAK) ((t["ele"]?.replace(',', '.')?.filter { it.isDigit() || it == '.' }?.toDoubleOrNull() ?: 0.0) / 400).coerceIn(0.0, 10.0).toInt() else 0
+            val high = if (k == PlaceKind.PEAK) ((t["ele"]?.replace(',', '.')?.filter { it.isDigit() || it == '.' }?.toDoubleOrNull() ?: 0.0) / 300).coerceIn(0.0, 12.0).toInt() else 0
             return base + high + (if (t.has("wikidata")) 9 else 0) + (if (t.has("wikipedia") && k == PlaceKind.PEAK) 6 else 0) - (if (!t.has("name")) 8 else 0)
         }
         for ((n, t) in osm.nodeTags) {
