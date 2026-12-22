@@ -97,7 +97,7 @@ class WorkshopAgent(
             else writing.copy(stage = keptStage).step(now(), "Değişiklik yazılamadı; önceki hâli duruyor")
         }
         val names = files.joinToString(", ") { it.path }
-        return writing.copy(files = FileBlocks.merge(p.files, files), stage = Stage.CHECKING)
+        return writing.copy(files = FileBlocks.standalone(FileBlocks.merge(p.files, files), p.testFile), stage = Stage.CHECKING)
             .step(now(), if (written.complete) "${files.size} dosya yazıldı: $names" else "Model yazmayı zamanında bitiremedi; tamamlanan ${files.size} dosya denenecek: $names")
     }
 
@@ -163,7 +163,10 @@ class WorkshopAgent(
         val testOnly = report.repairTestsFirst(p.testFile)
         var fixing = p.copy(round = p.round + 1).step(now(), (if (testOnly) "Önce test düzeltiliyor" else "Düzeltiliyor") + " (${p.round + 1}/${limit(p)}): " + report.problems().take(2).joinToString("; "))
         save(fixing)
-        val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
+        // Going round in circles: the same words at the same temperature bring the same code back, so the brain is told
+        // and given more freedom (D143: 3 of 3 stuck programs repeated themselves until the rounds ran out).
+        val stuck = p.sameAnswer || sameProblems(p)
+        val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget(), repeated = sameProblems(p)), p.language, if (stuck) FREER else CAREFUL)
         val files = written.files
         if (files.isEmpty() && !written.complete) {
             val late = fixing.step(now(), "Model düzeltmeyi zamanında bitiremedi.")
@@ -177,7 +180,7 @@ class WorkshopAgent(
         if (useOnlyTests && files.any { it.path != p.testFile }) {
             fixing = fixing.step(now(), "Test dışındaki dosya değişiklikleri uygulanmadı.")
         }
-        val revised = FileBlocks.merge(p.files, if (useOnlyTests) files.filter { it.path == p.testFile } else files)
+        val revised = FileBlocks.standalone(FileBlocks.merge(p.files, if (useOnlyTests) files.filter { it.path == p.testFile } else files), p.testFile)
         if (revised == p.files || p.jobVersions.any { it.files == revised }) {
             val same = fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı.")
             escalate(same, "Farklı bir düzeltme bulunamadı")?.let { return it.copy(stage = Stage.FIXING, sameAnswer = false) }
@@ -197,6 +200,10 @@ class WorkshopAgent(
     /** The last two checks of this job showed exactly the same problems: the usual brain is going round in circles. */
     private fun noProgress(p: WorkshopProject): Boolean {
         if (p.escalated || stronger == null || p.round < 1) return false
+        return sameProblems(p)
+    }
+
+    private fun sameProblems(p: WorkshopProject): Boolean {
         val job = p.jobVersions
         if (job.size < 2) return false
         val (a, b) = job.takeLast(2).map { v -> v.report?.problems()?.toSet() }
@@ -221,7 +228,7 @@ class WorkshopAgent(
      * The model's files. When it falls silent for [stallTimeoutMs] or runs past [generationLimitMs], the files it
      * had finished (each closed with its end marker) are kept and checked; only the one cut off is lost.
      */
-    private suspend fun generate(p: WorkshopProject, messages: List<ChatMessage>, language: CodeLanguage): Written {
+    private suspend fun generate(p: WorkshopProject, messages: List<ChatMessage>, language: CodeLanguage, temperature: Float = CAREFUL): Written {
         val strip = ThinkStripper()
         val sb = StringBuilder()
         var last = 0
@@ -244,7 +251,7 @@ class WorkshopAgent(
                         }
                     }
                     try {
-                        engine.stream(messages, GenerationConfig(maxTokens = MAX_TOKENS, thinking = false, temperature = 0.3f)).collect { chunk ->
+                        engine.stream(messages, GenerationConfig(maxTokens = MAX_TOKENS, thinking = false, temperature = temperature)).collect { chunk ->
                             fresh = true
                             sb.append(strip.feed(chunk))
                             if (sb.length - last > 200) { last = sb.length; onWriting(p, sb.length) }
@@ -284,6 +291,10 @@ class WorkshopAgent(
             return (contextTokens - answerRoom - 1500).coerceAtLeast(1500) * 3
         }
         const val MAX_ROUNDS = 6
+
+        /** Writing code: little chance; once an answer repeats itself, more. */
+        const val CAREFUL = 0.3f
+        const val FREER = 0.8f
 
         /** Extra repair rounds for the stronger brain after it takes a job over. */
         const val ESCALATED_ROUNDS = 3

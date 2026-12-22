@@ -19,6 +19,15 @@ object CodeSafety {
     private val ownTools = Regex("""(?m)^(?:function\s+(?:test|it|expect|describe|assert)\s*\(|(?:const|let|var)\s+(?:test|it|expect|describe|assert)\s*=)|(?:^|[^\w.$])window\.(?:test|it|expect|describe|assert)\s*=""")
     /** In the test file any declaration counts, nested too: a test file has no reason to shadow Rick's tools. */
     private val ownToolsInTests = Regex("""(?m)(?:^|[\s;{}(])(?:function\s+(?:test|it|expect|describe|assert)\s*\(|(?:const|let|var)\s+(?:test|it|expect|describe|assert)\s*=|window\.(?:test|it|expect|describe|assert)\s*=)""")
+    const val JQUERY = "jQuery yazımı kullanıyor ama jQuery yok (.val(), .on('click', …), .click(fonksiyon), .addClass() çalışmaz); düz JavaScript kullanın: document.getElementById('x'), .value, .textContent, .classList.add(), addEventListener('click', …)"
+    const val TEST_HELPERS = "Rick'in test araçlarını (click, type, text, val …) programın içinde kullanıyor; bunlar yalnız testlerde var, program dışarı verilince bozulur. document.getElementById(...) ile yazın"
+
+    /** jQuery's own words, which plain elements do not have: a page wired with them does nothing. */
+    private val jquery = Regex("""\.(?:val|html)\(|\.(?:text)\(\s*[^)\s]|\.on\(\s*["'](?:click|input|change|submit|key\w+)["']|\.(?:click|submit|change|keydown|keyup)\(\s*(?:async\s+)?(?:function\b|\(?[\w\s,]*\)?\s*=>)|\.(?:addClass|removeClass|toggleClass|hasClass|fadeIn|fadeOut|slideUp|slideDown)\(""")
+    private val ownWord = Regex("""(?<![.\w])(?:val|html|text|on|click|submit|change|keydown|keyup|addClass|removeClass|toggleClass|hasClass)\s*\([^)]*\)\s*\{|\b(?:val|html|text|on|click|submit|change|keydown|keyup|addClass|removeClass|toggleClass|hasClass)\s*[:=]\s*(?:async\s*)?(?:function|\()""")
+    private val helperCall = Regex("""(?<![\w$.])(?:click|type|text|val|key|setChecked)\(\s*["'`][#.]""")
+    private val ownHelper = Regex("""(?:function\s+|(?:const|let|var)\s+)(?:click|type|text|val|key|setChecked)\b""")
+
     private val testCall = Regex("""(?m)(?:^|[^\w.$])(?:test|it)\s*\(\s*["'`]""")
 
     private data class Rule(val pattern: Regex, val text: String)
@@ -78,6 +87,10 @@ object CodeSafety {
                 val rule = if (f.path == project.testFile) ownToolsInTests else ownTools
                 if (rule.containsMatchIn(f.text)) add("${f.path}: $OWN_TOOLS")
             }
+            // Only the program: Rick's helpers belong to the tests, and jQuery is nowhere (D143).
+            val program = project.programFiles.filter { it.path.endsWith(".js") || it.path.endsWith(".html") }
+            if (program.none { ownWord.containsMatchIn(it.text) }) program.filter { jquery.containsMatchIn(it.text) }.forEach { add("${it.path}: $JQUERY") }
+            if (program.none { ownHelper.containsMatchIn(it.text) }) program.filter { helperCall.containsMatchIn(it.text) }.forEach { add("${it.path}: $TEST_HELPERS") }
             project.file(project.testFile)?.text?.let { t -> if (t.isNotBlank() && !testCall.containsMatchIn(t)) add("${project.testFile}: $NO_TEST_CALLS") }
             val index = project.file("index.html")?.text
             if (index != null && !Regex("(?i)<html|<body|<!doctype").containsMatchIn(index)) add("index.html bir HTML sayfası değil")

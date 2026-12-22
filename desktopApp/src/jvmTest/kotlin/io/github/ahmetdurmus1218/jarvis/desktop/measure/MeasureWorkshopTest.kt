@@ -1,6 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.measure
 
 import io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner
+import io.github.ahmetdurmus1218.jarvis.core.workshop.CodeLanguage
 import io.github.ahmetdurmus1218.jarvis.core.workshop.FileBlocks
 import io.github.ahmetdurmus1218.jarvis.core.workshop.Stage
 import io.github.ahmetdurmus1218.jarvis.core.workshop.WorkshopAgent
@@ -77,6 +78,25 @@ class MeasureWorkshopTest {
             }
         } finally {
             engine.close()
+            box.shutDown()
+            server.close()
+        }
+    }
+
+    /** Programs a measurement left in RICK_REPLAY (its notes.txt), read and run again with today's rules; no brain needed. */
+    @Test
+    fun replay() = runBlocking {
+        assumeTrue(Measuring.wants("replay"))
+        val notes = File(Measuring.env("RICK_REPLAY")!!).readText()
+        val server = BoxServer()
+        val box = ChromiumBox(server)
+        try {
+            for (m in Regex("=== FILES (\\w+)\n(.*?)\n=== END FILES", RegexOption.DOT_MATCHES_ALL).findAll(notes)) {
+                val files = FileBlocks.parse(m.groupValues[2], CodeLanguage.WEB)
+                val r = BoxRunner(box).run(WorkshopProject(m.groupValues[1], "", "", CodeLanguage.WEB, files))
+                Measuring.note("REPLAY ${m.groupValues[1]}: ${r.summary()}\n" + r.problems().joinToString("\n") { "- ${it.take(300)}" })
+            }
+        } finally {
             box.shutDown()
             server.close()
         }

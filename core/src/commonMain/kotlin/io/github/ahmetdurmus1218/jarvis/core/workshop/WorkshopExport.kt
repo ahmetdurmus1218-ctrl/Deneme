@@ -19,7 +19,9 @@ object WorkshopExport {
     }
 
     /** The app's files, by path; index.html is the page that opens. */
-    fun files(p: WorkshopProject): Map<String, ByteArray> {
+    fun files(project: WorkshopProject): Map<String, ByteArray> {
+        // Programs made before D143 may still lean on Rick's `$`, which an app of its own does not have.
+        val p = project.copy(files = FileBlocks.standalone(project.files, project.testFile))
         val index = p.file("index.html")?.text ?: error("no index.html")
         val inlined = WorkshopBox.inline(p, index)
         val used = Regex("data-file=\"([^\"]+)\"").findAll(inlined).map { it.groupValues[1] }.toSet()

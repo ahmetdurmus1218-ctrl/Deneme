@@ -92,8 +92,51 @@ object FileBlocks {
         if (ext == "js" || ext == "mjs") { trimEnds({ scriptOpen.matches(it) }, last = false); trimEnds({ scriptClose.matches(it) }, first = false) }
         if (ext == "css") { trimEnds({ styleOpen.matches(it) }, last = false); trimEnds({ styleClose.matches(it) }, first = false) }
         var out = lines.joinToString("\n")
-        if (path == "tests.js") out = withoutOwnRunner(out)
+        if (ext == "js" || ext == "mjs" || ext == "html") out = declaredMember.replace(out, "$1$2")
+        if (path == "tests.js") out = plainHelpers(withoutOwnRunner(out))
         return if (text.endsWith("\n") && out.isNotEmpty()) out + "\n" else out
+    }
+
+    // "const window.app = {" (E4B, a password maker, D143): never valid JavaScript, the program did not even start, and
+    // six repair rounds kept the line. Without the keyword it is what was meant.
+    private val declaredMember = Regex("""(?m)^([ \t]*)(?:const|let|var)[ \t]+((?:window|globalThis|self|document)\.[\w$.]+[ \t]*=(?!=))""")
+
+    private const val PICKED = """\$\(\s*("[^"\n]*"|'[^'\n]*'|`[^`\n]*`)\s*\)"""
+    private val pickedSet = Regex(PICKED + """\.(?:val|type|fill)\(\s*(?=[^)\s])""")
+    private val pickedVal = Regex(PICKED + """\.val\(\s*\)""")
+    private val pickedText = Regex(PICKED + """\.text\(\s*\)""")
+    private val pickedChecked = Regex(PICKED + """\.prop\(\s*['"]checked['"]\s*,\s*""")
+    private val pickedClass = Regex(PICKED + """\.hasClass\(""")
+
+    /**
+     * Rick's own helpers written the jQuery way in a test: $('#boy').val('1.75') is type('#boy', '1.75'). E4B wrote
+     * the whole suite of a body-mass calculator like that; the calculator was right and never got ready (D143).
+     */
+    fun plainHelpers(js: String): String = js
+        .replace(pickedVal, "val($1)").replace(pickedText, "text($1)")
+        .replace(pickedSet, "type($1, ").replace(pickedChecked, "setChecked($1, ")
+        .replace(pickedClass, "\\$($1).classList.contains(")
+
+    private val ownDollar = Regex("""(?:const|let|var|function)\s+\$\s*(?:=|\()|window\.\$\s*=""")
+    private val dollarReady = Regex("""(?<![\w$.])\$\(\s*(?:document\s*\)\s*\.ready\(\s*)?(?=(?:async\s+)?(?:function\b|\(\s*\)\s*=>))""")
+    private val dollarAll = Regex("""(?<![\w$.])\$\$\(""")
+    private val dollarOne = Regex("""(?<![\w$.])\$\((?=\s*["'`])""")
+
+    /**
+     * The program without Rick's test helpers (D143). `$('#boy')` is Rick's and exists only in the closed box: a
+     * program that used it passed its tests there and would have been dead as an APK. Its page lookups are written
+     * out in plain JavaScript; a program with a `$` of its own is left alone.
+     */
+    fun standalone(files: List<CodeFile>, testFile: String): List<CodeFile> {
+        fun code(f: CodeFile) = f.path != testFile && (f.path.endsWith(".js") || f.path.endsWith(".mjs") || f.path.endsWith(".html"))
+        if (files.any { code(it) && ownDollar.containsMatchIn(it.text) }) return files
+        return files.map { f ->
+            if (!code(f) || '$' !in f.text) return@map f
+            f.copy(text = f.text
+                .replace(dollarReady, "document.addEventListener('DOMContentLoaded', ")
+                .replace(dollarAll, "document.querySelectorAll(")
+                .replace(dollarOne, "document.querySelector("))
+        }
     }
 
     // Rick's helpers too: Gemma 4 12B copied the helper list into tests.js as `function click('#id') { ... }`, which is

@@ -32,6 +32,9 @@ object WorkshopPrompts {
           window.game = { score: 0, over: false, snake: [...] }, and draw the screen from it with a function that is also
           on that object: window.app.render() (window.game.render()). Tests read this object instead of guessing pixels
           on a canvas, and call render() after they change it.
+        - index.html and app.js are plain JavaScript: document.getElementById('x'), .value, .textContent, .classList,
+          addEventListener. No jQuery (.val(), .on(), .click(function...)), and never ${'$'}() or the other test helpers below:
+          they exist only in tests.js. Assign with window.app = {...}, without const or let in front.
         - A game has a start button (id "basla") and also works with the arrow keys; on a phone it has on-screen
           arrow buttons too. It must not start by itself when the page loads.
         - tests.js runs after the page has loaded, in the same page. Rick runs it: use ONLY these helpers, never write
@@ -123,7 +126,7 @@ object WorkshopPrompts {
     )
 
     /** A fix after a failed check. Broken test contracts do not justify rewriting the app. */
-    fun fix(project: WorkshopProject, report: RunReport, budgetChars: Int): List<ChatMessage> {
+    fun fix(project: WorkshopProject, report: RunReport, budgetChars: Int, repeated: Boolean = false): List<ChatMessage> {
         val testOnly = report.repairTestsFirst(project.testFile)
         val current = if (testOnly) testContext(project, budgetChars) else filesWithin(project.files, budgetChars)
         val direction = if (testOnly) {
@@ -152,7 +155,8 @@ object WorkshopPrompts {
                     (if (project.sameAnswer) "\n\nYour last answer gave these files back unchanged, so the same problems would come back: " +
                         "this time something must change. Trace each failing test line by line against the code, counting what " +
                         "earlier lines of the test leave behind (a key still held, a flag still set, a value already changed). " +
-                        "If the app is right, correct the test; otherwise correct the app." else "") +
+                        "If the app is right, correct the test; otherwise correct the app." else if (repeated) "\n\nYour last fix changed the files, but exactly these problems came back: it changed " +
+                        "the wrong thing. Look for another cause before you write." else "") +
                     "\n\n" + direction + " Return each changed file in full in the required file-block format, not a diff. " +
                     "Return only the files you change: leave out every file that stays the same (usually index.html and " +
                     "style.css), because a phone writes every character slowly.",

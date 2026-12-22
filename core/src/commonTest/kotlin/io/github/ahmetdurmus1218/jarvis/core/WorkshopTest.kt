@@ -512,4 +512,65 @@ class WorkshopTest {
         assertEquals("let v = 2 // A", code(end))
         assertEquals(Stage.READY, end.stage)
     }
+
+    // ---- slips put right before anything runs (D143) ----
+
+    @Test
+    fun aDeclaredWindowMemberLosesItsKeyword() {
+        fun app(js: String) = FileBlocks.tidy("app.js", js)
+        assertEquals("window.app = {\n  a: 1\n};", app("const window.app = {\n  a: 1\n};"))
+        assertEquals("  window.game.state = 1;", app("  let window.game.state = 1;"))
+        for (fine in listOf("const app = window.app = {};", "const w = window.innerWidth;", "let windowed = 1;", "if (x) window.app == y;")) assertEquals(fine, app(fine))
+        assertEquals("<p>const window.app = 1</p>", FileBlocks.tidy("index.html", "<p>const window.app = 1</p>"))
+    }
+
+    @Test
+    fun jqueryStyleTestStepsBecomeRicksOwn() {
+        fun t(js: String) = FileBlocks.tidy("tests.js", js)
+        assertEquals("type('#boy', '1.75');", t("$('#boy').val('1.75');"))
+        assertEquals("expect(val('#ad')).toBe('Ali');", t("expect($('#ad').val()).toBe('Ali');"))
+        assertEquals("expect(text(\"#s\")).toContain('x');", t("expect($(\"#s\").text()).toContain('x');"))
+        assertEquals("setChecked('#k', false);", t("$('#k').prop('checked', false);"))
+        assertEquals("expect($('#k').classList.contains('a')).toBe(true);", t("expect($('#k').hasClass('a')).toBe(true);"))
+        for (fine in listOf("$('#b').click();", "$('#b').value = '3';", "val('#b')", "window.app.val(3);")) assertEquals(fine, t(fine))
+        // Only the tests are rewritten: what the program itself does is the program's business.
+        assertEquals("$('#boy').val('1');", FileBlocks.tidy("app.js", "$('#boy').val('1');"))
+    }
+
+    @Test
+    fun aRepeatedProblemIsToldAndGivenMoreFreedom() = runTest {
+        val asked = mutableListOf<Pair<String, Float>>()
+        val answers = ArrayDeque(listOf(page + app("// BUG"), app("// BUG 2"), app("// BUG 3"), app("let v = 1")))
+        val engine = object : LlmEngine {
+            override val id = "test"
+            override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
+                asked += messages.last().content to config.temperature
+                emit(answers.removeFirst())
+            }
+        }
+        val a = agent(engine, Runner())
+        val end = a.run(a.start("p", "oyun"))
+        assertEquals(Stage.READY, end.stage)
+        assertEquals(listOf(WorkshopAgent.CAREFUL, WorkshopAgent.CAREFUL, WorkshopAgent.FREER, WorkshopAgent.FREER), asked.map { it.second })
+        assertFalse("exactly these problems came back" in asked[1].first)
+        assertTrue("exactly these problems came back" in asked[2].first)
+    }
+
+    @Test
+    fun aProgramDoesNotLeanOnRicksTestHelpers() {
+        fun web(js: String) = listOf(CodeFile("index.html", "<body></body>"), CodeFile("app.js", js), CodeFile("tests.js", "test('a', () => { expect($('#a')).toBeTruthy(); });"))
+        fun plain(js: String) = FileBlocks.standalone(web(js), "tests.js")
+        assertEquals("const b = document.querySelector('#boy');", plain("const b = $('#boy');")[1].text)
+        assertEquals("document.querySelectorAll('.kart').forEach(f);", plain("$$('.kart').forEach(f);")[1].text)
+        assertEquals("document.addEventListener('DOMContentLoaded', function() { basla(); });", plain("$(function() { basla(); });")[1].text)
+        assertEquals("document.addEventListener('DOMContentLoaded', () => { basla(); });", plain("$(document).ready(() => { basla(); });")[1].text)
+        assertEquals(web("").last(), plain("$('#a')").last(), "the tests keep Rick's helper")
+        for (own in listOf("const $ = s => document.querySelector(s);\n$('#a').hidden = true;", "const f = `${'$'}{a} ${'$'}(x)`;", "el.$('#a');")) assertEquals(own, plain(own)[1].text)
+
+        fun found(js: String) = CodeSafety.check(WorkshopProject("p", "", "", CodeLanguage.WEB, web(js)))
+        assertEquals(listOf("app.js: ${CodeSafety.JQUERY}"), found("kilo.val('3');"))
+        for (js in listOf("b.click(function() { f(); });", "b.on('click', f);", "k.addClass('a');", "p.text('Merhaba');", "b.click(() => f());")) assertEquals(1, found(js).size, js)
+        assertEquals(listOf("app.js: ${CodeSafety.TEST_HELPERS}"), found("const ad = val('#ad');"))
+        for (js in listOf("b.click();", "b.addEventListener('click', f);", "k.classList.add('a');", "const r = await blob.text();", "function click(s) {}\nclick('#a');", "const app = { change(f) {} };\napp.change(x => x);")) assertEquals(emptyList(), found(js), js)
+    }
 }
