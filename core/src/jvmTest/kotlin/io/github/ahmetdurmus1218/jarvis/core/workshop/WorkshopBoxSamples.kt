@@ -110,7 +110,8 @@ class WorkshopBoxSamples {
                     "test('Sınıfı yok', () => { ${'$'}('#over').toHaveClass('hidden'); });\n" +
                     "test('Sınıfı var', () => { ${'$'}('#over').toHaveClass('shown'); });\n" +
                     "test('Gizli değil (not)', () => { expect(${'$'}('#over').not.toHaveClass('hidden')).toBeTruthy(); });\n" +
-                    "test('Görünür değil (not)', () => { ${'$'}('#over').not.toHaveClass('shown'); });",
+                    "test('Görünür değil (not)', () => { ${'$'}('#over').not.toHaveClass('shown'); });\n" +
+                    "test('classList', () => { expect(document.getElementById('over').classList.toContain('hidden')).toBeFalsy(); document.getElementById('over').classList.toContain('shown'); });",
             ), WorkshopBox.Mode.CHECK),
             Triple("web-val-text", web(
                 "index.html" to "<!doctype html><html><body><span id=\"score\">50</span><input id=\"ad\" value=\"Ali\"></body></html>",

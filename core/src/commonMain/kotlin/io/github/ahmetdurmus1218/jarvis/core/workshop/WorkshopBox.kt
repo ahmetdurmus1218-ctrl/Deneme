@@ -480,6 +480,9 @@ if(MODE==="check"){ try{
     var has=hasClass(this,n); pend={n:n,has:has,neg:false}; return has; }});
   Object.defineProperty(Element.prototype,"not",{configurable:true,enumerable:false,get:function(){ var e=this; return {toHaveClass:function(n){
     var r=!hasClass(e,n); pend={n:n,has:r,neg:true}; return r; }}; }});
+  // el.classList.toContain('hidden') (12B, a snake game) is read the same way.
+  Object.defineProperty(DOMTokenList.prototype,"toContain",{configurable:true,writable:true,enumerable:false,value:function(n){
+    var has=typeof n==="string"&&this.contains(n); pend={n:n,has:has,neg:false}; return has; }});
 }catch(e){} }
 def("$$",function(s){ return [].slice.call(document.querySelectorAll(s)); });
 def("click",function(s){ el(s).click(); });

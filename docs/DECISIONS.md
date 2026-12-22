@@ -2953,7 +2953,7 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - En güçlü beyin düzeltmede dosyaları değiştirmeden geri verirse iş hemen bitmez: tur hakkı varsa aynı kodu verdiği
   söylenip bir kez daha istenir (testi satır satır izle, uygulama doğruysa testi düzelt). İkinci kez aynıysa en iyi hâl
   tutulur. `$('#x').toHaveClass('y')` tek başına kontrol sayılır, `expect(...)` içinde doğru/yanlış cevabı verir.
-  `$('#x').not.toHaveClass('y')` de aynı biçimde çalışır. `val('#x')` değeri olmayan bir öğede (ör. skor yazan `<span>`) öğenin metnini verir.
+  `$('#x').not.toHaveClass('y')` ve `öğe.classList.toContain('y')` de aynı biçimde çalışır. `val('#x')` değeri olmayan bir öğede (ör. skor yazan `<span>`) öğenin metnini verir.
 - Testler: `WorkshopChangeSafetyTest` (değişiklik güvenliği, sarmalayıcılar, FILE'sız dosyalar, satır alıntıları, boş öğe,
   yalnız program düzeltmesi, güçlü beyne geçiş), `WorkshopTestToolsTest`, kutu örnekleri (web-linked-tests, web-smoke,
   web-missing-file, web-empty-text, web-copy) gerçek Chromium'da.
