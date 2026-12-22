@@ -203,6 +203,14 @@ class Probes : Instrumentation() {
         val game = runner.run(snake)
         out.putString("workshop_snake", game.summary())
         check(game.ok && own(game) == 4) { "Android yılan oyunu: " + game.problems().joinToString("; ") }
+        // 1.26.11: a program that loops while it loads is told apart from a broken test window, and the page process
+        // it blocked does not hold up the next test.
+        val stuck = io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner(io.github.ahmetdurmus1218.jarvis.android.AndroidBox(app).host, webTimeoutMs = 20_000L)
+        val hung = stuck.run(project.copy(id = "probe-hang", files = project.files.map { if (it.path == "app.js") it.copy(text = "while (true) {}") else it }))
+        out.putString("workshop_hang", hung.summary())
+        check(hung.errors == listOf(io.github.ahmetdurmus1218.jarvis.core.workshop.BoxRunner.HUNG_LOADING)) { "Android takılan program: " + hung.problems().joinToString("; ") }
+        val after = stuck.run(project)
+        check(after.ok) { "Android, takılan programdan sonra: " + after.problems().joinToString("; ") }
         val exporter = io.github.ahmetdurmus1218.jarvis.android.AppExporter(app)
         val t = System.nanoTime()
         val first = exporter.export(project.copy(report = actual))

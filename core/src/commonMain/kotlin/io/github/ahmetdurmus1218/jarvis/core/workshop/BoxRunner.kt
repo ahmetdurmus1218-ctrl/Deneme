@@ -41,8 +41,29 @@ class BoxRunner(
 
     override suspend fun run(project: WorkshopProject): RunReport = lock.withLock {
         if (!available(project.language)) throw BoxUnavailable("Python çalışma ortamı bu kurulumda yok")
-        val all = runOnce(project, -1)
+        val all = whoIsStuck(project, runOnce(project, -1))
         isolate(project, all) { i -> runOnce(project, i) }
+    }
+
+    /**
+     * No report and the checks never started: a program that loops while it loads looks exactly like a broken test
+     * window. A tiny program that surely works is run in the same window: when it passes, the window is fine and the
+     * user's program is the one that hangs (it then goes to the fix round, and a change that hangs is undone).
+     */
+    private suspend fun whoIsStuck(project: WorkshopProject, r: RunReport): RunReport {
+        if (!r.timedOut || r.testEnvironmentError == null) return r
+        val control = try {
+            runOnce(controlProgram(project.language), -1)
+        } catch (_: BoxUnavailable) {
+            return r
+        }
+        if (!control.ok) return r
+        // The page never even answered: the window may just have failed to open that once, so the program gets a second go.
+        if (r.testEnvironmentError == NO_START) {
+            val again = runOnce(project, -1)
+            if (again.testEnvironmentError == null) return again
+        }
+        return RunReport(timedOut = true, errors = listOf(HUNG_LOADING))
     }
 
     private suspend fun runOnce(project: WorkshopProject, only: Int): RunReport {
@@ -66,8 +87,8 @@ class BoxRunner(
                 // Checks that started and never ended mean the program (or a test) hangs the page: that is the
                 // program's problem, for the fix round, not a broken test window.
                 else -> if (checksStarted.isCompleted) RunReport(timedOut = true, errors = listOf(HUNG)) else RunReport(timedOut = true, testEnvironmentError = when {
-                    pageReady.isCompleted -> "Test sayfası açıldı ama test raporu gelmedi"
-                    else -> "Test penceresinden açılış yanıtı alınamadı"
+                    pageReady.isCompleted -> NO_REPORT
+                    else -> NO_START
                 })
             }
         } finally {
@@ -106,6 +127,18 @@ class BoxRunner(
         }
 
         const val HUNG = "Testler başladı ama bitmedi: program ya da bir test sayfayı donduruyor (bitmeyen döngü ya da bekleme) ya da sayfayı yeniden yüklüyor"
+
+        const val NO_REPORT = "Test sayfası açıldı ama test raporu gelmedi"
+        const val NO_START = "Test penceresinden açılış yanıtı alınamadı"
+
+        const val HUNG_LOADING = "Program açılırken takıldı ve testler hiç başlayamadı: açılışta çalışan kodda bitmeyen bir döngü (while/for) ya da bitmeyen bir bekleme var"
+
+        /** The smallest program with a passing test, to see whether the test window itself works. */
+        fun controlProgram(language: CodeLanguage): WorkshopProject = WorkshopProject(
+            id = "rick-control", title = "Rick", request = "", language = language,
+            files = if (language == CodeLanguage.PYTHON) listOf(CodeFile("main.py", "a = 1\n"), CodeFile("tests.py", "def test_ok():\n    assert 1 == 1\n"))
+            else listOf(CodeFile("index.html", "<!doctype html><html><body></body></html>"), CodeFile("tests.js", "test('ok', () => expect(1).toBe(1));")),
+        )
 
         const val WEB_TIMEOUT_MS = 60_000L
         const val PYTHON_TIMEOUT_MS = 150_000L

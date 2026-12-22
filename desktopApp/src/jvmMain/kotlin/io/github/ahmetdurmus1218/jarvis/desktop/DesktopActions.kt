@@ -136,8 +136,9 @@ class DesktopActions(
 
     // ---- timers and alarms (in the app: they ring while Rick is open) ----
 
-    fun startTimer(seconds: Int, label: String) {
-        timer.schedule(seconds * 1000L) { onReminder("$label bitti efendim.") }
+    /** [about]: what the user asked to be reminded of; said instead of "Zamanlayıcı bitti". */
+    fun startTimer(seconds: Int, label: String, about: String? = null) {
+        timer.schedule(seconds * 1000L) { onReminder(about?.let { "Hatırlatma efendim: $it" } ?: "$label bitti efendim.") }
     }
 
     /** Next occurrence of [hour]:[minute] (today, or tomorrow if that time has passed). Returns minutes until then. */

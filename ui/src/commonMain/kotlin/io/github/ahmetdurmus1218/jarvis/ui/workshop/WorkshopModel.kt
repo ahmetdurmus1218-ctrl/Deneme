@@ -127,7 +127,7 @@ class WorkshopModel(
         val p = store.load(id) ?: return
         val next = when (p.stage) {
             Stage.PAUSED -> p
-            Stage.NEEDS_WORK, Stage.FAILED -> p.copy(stage = if (p.files.isEmpty()) Stage.WRITING else Stage.CHECKING, round = 0)
+            Stage.NEEDS_WORK, Stage.FAILED -> p.retried()
             else -> p
         }
         persist(next.step(now(), "Devam ediliyor"))
@@ -139,7 +139,8 @@ class WorkshopModel(
         val p = store.load(id) ?: return
         if (jobId == id) return
         val v = p.versions.firstOrNull { it.number == number } ?: return
-        persist(p.copy(files = v.files, report = v.report, stage = if (v.report?.ok == true) Stage.READY else Stage.NEEDS_WORK).step(now(), "Sürüm $number geri alındı"))
+        // A new starting point: a later change that fails comes back to this version, not to a newer one.
+        persist(p.copy(files = v.files, report = v.report).newJob().copy(stage = if (v.report?.ok == true) Stage.READY else Stage.NEEDS_WORK).step(now(), "Sürüm $number geri alındı"))
     }
 
     fun delete(id: String) {

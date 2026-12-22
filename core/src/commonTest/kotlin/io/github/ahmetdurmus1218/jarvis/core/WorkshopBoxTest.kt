@@ -131,21 +131,21 @@ class WorkshopBoxTest {
 
     // ---- the runner ----
 
-    private class FakeHost(private val answer: ((String) -> Unit, String) -> Unit) : BoxHost {
+    private class FakeHost(private val answer: ((String) -> Unit, String, String) -> Unit) : BoxHost {
         var opened = 0
         var closed = 0
         override fun pythonInstalled() = false
         override suspend fun open(html: String, csp: String, onMessage: (String) -> Unit) {
             opened++
             val nonce = html.substringAfter("NONCE=\"").substringBefore('"')
-            answer(onMessage, nonce)
+            answer(onMessage, nonce, html)
         }
         override suspend fun close() { closed++ }
     }
 
     @Test
     fun theRunnerReturnsTheReportAndAlwaysClosesTheBox() = runTest {
-        val host = FakeHost { post, nonce ->
+        val host = FakeHost { post, nonce, _ ->
             post("""{"type":"report","nonce":"wrong","tests":[]}""")
             post("""{"type":"report","nonce":"$nonce","tests":[{"name":"a","passed":true}]}""")
         }
@@ -156,16 +156,49 @@ class WorkshopBoxTest {
 
     @Test
     fun noAnswerIsATimeOut() = runTest {
-        val host = FakeHost { _, _ -> }
+        val host = FakeHost { _, _, _ -> }
         val r = BoxRunner(host, webTimeoutMs = 1_000).run(web("index.html" to "<html></html>"))
         assertTrue(r.timedOut)
-        assertEquals("Test penceresinden açılış yanıtı alınamadı", r.summary())
-        assertEquals(1, host.closed)
+        assertEquals("Test penceresinden açılış yanıtı alınamadı", r.summary(), "the control program did not answer either")
+        assertEquals(2, host.closed)
+    }
+
+    /** Answers like a real window: a program with a loop at its start never reports; every other one passes. */
+    private fun window(startsFor: (Int) -> Boolean = { true }): FakeHost {
+        var n = 0
+        return FakeHost { post, nonce, html ->
+            if (startsFor(++n)) {
+                post("""{"type":"ready","nonce":"$nonce"}""")
+                if ("while(true)" !in html.substringAfter("data-file") && "while True" !in html) {
+                    post("""{"type":"report","nonce":"$nonce","tests":[{"name":"ok","passed":true}]}""")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aProgramThatLoopsWhileLoadingIsTheProgramsFault() = runTest {
+        val host = window()
+        val r = BoxRunner(host, webTimeoutMs = 1_000).run(web("index.html" to "<html><body><script src=\"app.js\"></script></body></html>", "app.js" to "while(true){}"))
+        assertNull(r.testEnvironmentError)
+        assertEquals(BoxRunner.HUNG_LOADING, r.summary())
+        assertFalse(r.ok)
+        assertFalse(r.repairTestsFirst("tests.js"), "the program is fixed, not its tests")
+        assertEquals(2, host.opened, "the program, then the control program")
+        assertEquals(2, host.closed)
+    }
+
+    @Test
+    fun aWindowThatFailedToOpenOnceIsNotBlamedOnTheProgram() = runTest {
+        val host = window(startsFor = { it > 1 })
+        val r = BoxRunner(host, webTimeoutMs = 1_000).run(web("index.html" to "<html></html>"))
+        assertTrue(r.ok, r.summary())
+        assertEquals(3, host.opened)
     }
 
     @Test
     fun aStartedTestWithoutReportIsSeparateFromMissingStartup() = runTest {
-        val host = FakeHost { post, nonce ->
+        val host = FakeHost { post, nonce, _ ->
             post("""{"type":"ready","nonce":"$nonce"}""")
             post("""{"type":"check_started","nonce":"$nonce"}""")
         }
@@ -173,15 +206,16 @@ class WorkshopBoxTest {
         assertTrue(r.timedOut)
         assertEquals(BoxRunner.HUNG, r.summary())
         assertNull(r.testEnvironmentError)
+        assertEquals(1, host.opened, "the checks started: no need to ask whether the window works")
         assertEquals(1, host.closed)
     }
 
     @Test
     fun pythonWithoutItsRuntimeIsUnavailable() = runTest {
-        val runner = BoxRunner(FakeHost { _, _ -> })
+        val runner = BoxRunner(FakeHost { _, _, _ -> })
         assertFalse(runner.available(CodeLanguage.PYTHON))
         assertFailsWith<BoxUnavailable> { runner.run(py("main.py" to "print(1)")) }
-        val failing = BoxRunner(FakeHost { post, nonce -> post("""{"type":"unavailable","nonce":"$nonce","message":"no wasm"}""") })
+        val failing = BoxRunner(FakeHost { post, nonce, _ -> post("""{"type":"unavailable","nonce":"$nonce","message":"no wasm"}""") })
         assertFailsWith<BoxUnavailable> { failing.run(web("index.html" to "<html></html>")) }
     }
 

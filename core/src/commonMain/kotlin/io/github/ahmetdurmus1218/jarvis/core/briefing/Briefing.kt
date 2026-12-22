@@ -22,7 +22,7 @@ import io.github.ahmetdurmus1218.jarvis.core.todo.Todo
 object Briefing {
     private val TRIGGER = Regex("^(?:hey )?(?:${AssistantName.WAKE})?[ ,]*(?:brifing(?: ver)?|bana brifing ver|aydinlat beni|gunun ozeti|gunumu ozetle|bugun ne var|sabah ozeti|gunluk ozet)$")
 
-    fun matches(text: String): Boolean = TRIGGER.matches(Turkish.normalize(text).replace(Regex("[?.!]+$"), "").trim())
+    fun matches(text: String): Boolean = TRIGGER.matches(Turkish.normalize(io.github.ahmetdurmus1218.jarvis.core.router.Addressed.command(text)).replace(Regex("[?.!]+$"), "").trim())
 
     data class Input(
         val now: Now,

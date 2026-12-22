@@ -17,7 +17,9 @@ sealed interface LinkCommand {
         private val SYNC = Regex("${J}(?:(?:pc|bilgisayar|telefon)(?: ?(?:ile|la|le|yla|yle))? )?(?:esitle|esitlen|senkronize et|eslestir ve esitle)$")
         private val OPEN = Regex("${J}(?:(?:pc|bilgisayar|telefon) baglantisi(?:ni ac)?|(?:pc ye|pcye|bilgisayara|telefona) baglan)$")
 
-        fun parse(raw: String): LinkCommand? {
+        fun parse(text: String): LinkCommand? {
+            // "PC ile eşitle lütfen", "Rick, …": the question itself ("PC'ye sor: …") keeps its own words.
+            val raw = if (text.contains(':')) io.github.ahmetdurmus1218.jarvis.core.router.Addressed.withoutCall(text) else io.github.ahmetdurmus1218.jarvis.core.router.Addressed.command(text)
             val n = Turkish.normalize(raw).replace("'", " ").replace(Regex("[?.!]+$"), "").replace(Regex(" +"), " ").trim()
             if (ASK.containsMatchIn(n) || ASK_TAIL.containsMatchIn(n)) return question(raw)?.let(::Ask)
             if (SYNC.matches(n)) return Sync

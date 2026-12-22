@@ -205,7 +205,7 @@ object DeviceCommands {
         val apostrophe = Regex("^(.+?)['’]\\S*$").matchEntire(word)
         val keyword = m.groupValues[2].let { it.startsWith("telefon") || it.startsWith("cep") || it.startsWith("tel ") }
         val stripped = apostrophe?.groupValues?.get(1)
-            ?: Regex("^(.{3,}?)(?:nin|nun|nın|nün|in|un|ın|ün)$").matchEntire(word)?.groupValues?.get(1)
+            ?: Regex("^(.{3,}?)(?:[nN]?[iıuüİIUÜ][nN])$").matchEntire(word)?.groupValues?.get(1)
         if (stripped == null && !keyword) return null
         val name = (stripped ?: word).trim()
         return DeviceAction.ShowNumber(name, word.takeIf { apostrophe == null && it != name })

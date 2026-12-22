@@ -11,7 +11,8 @@ sealed interface QuickCommand {
     data object TimeNow : QuickCommand
     data object DateToday : QuickCommand
     data class SetAlarm(val hour: Int, val minute: Int, val label: String? = null) : QuickCommand
-    data class StartTimer(val seconds: Int) : QuickCommand
+    /** [label]: what to remind of, in the user's words ("çayı kapat"). */
+    data class StartTimer(val seconds: Int, val label: String? = null) : QuickCommand
     data class OpenApp(val appName: String) : QuickCommand
     data object StopSpeaking : QuickCommand
     data class Calculate(val expression: String) : QuickCommand
@@ -83,11 +84,20 @@ object QuickCommandRouter {
     internal fun clean(normalized: String): String = normalized
         .replace(Regex("^(?:hey |ey )?$WAKE\\b[ ,]*"), "")
         .replace(Regex("[ ,]*\\b$WAKE$"), "")
-        .replace(Regex("^lutfen "), "")
-        .replace(Regex(" lutfen$"), "")
+        .replace(Regex("^lutfen[ ,]+"), "")
+        .replace(Regex("[ ,]+lutfen$"), "")
+        .replace(Regex("[ ,]*\\b$WAKE$"), "")
         .trim()
 
     fun route(text: String): QuickCommand? {
+        parse(text)?.let { return if (it is QuickCommand.StartTimer) it.copy(label = Addressed.reminder(text)) else it }
+        // Nothing understood: one slip of the finger in a well-known command ("sat kaç").
+        return Addressed.typo(clean(Turkish.normalize(text)).trimEnd('?', '!', '.').trim())?.let(::parse)
+    }
+
+    private fun parse(text: String): QuickCommand? {
+        // Without "Rick," and "lütfen", for the parsers that read the whole sentence.
+        val bare = Addressed.command(text)
         val n = clean(Turkish.normalize(text))
         if (n.isEmpty()) return null
         if (TIME.matches(n)) return QuickCommand.TimeNow
@@ -101,14 +111,15 @@ object QuickCommandRouter {
         PLANET.matchEntire(n)?.let { m -> io.github.ahmetdurmus1218.jarvis.core.vision.PlanetKind.fromSpeech(m.groupValues[1])?.let { return QuickCommand.ShowPlanet(it) } }
         if (SLEEP.matches(n)) return QuickCommand.Sleep
         HAND.matchEntire(n)?.let { m -> return QuickCommand.HandControl(m.groupValues[1] == "ac") }
-        io.github.ahmetdurmus1218.jarvis.core.device.DeviceCommands.parse(text, n.replace(Regex("[?.!]+$"), "").trim())?.let { return QuickCommand.Device(it) }
-        io.github.ahmetdurmus1218.jarvis.core.home.HomeCommands.parse(text)?.let { return QuickCommand.Home(it) }
+        io.github.ahmetdurmus1218.jarvis.core.device.DeviceCommands.parse(if (text.contains(':')) Addressed.withoutCall(text) else bare, n.replace(Regex("[?.!]+$"), "").trim())?.let { return QuickCommand.Device(it) }
+        io.github.ahmetdurmus1218.jarvis.core.home.HomeCommands.parse(bare)?.let { return QuickCommand.Home(it) }
         val nd = TurkishNumbers.wordsToDigits(n)
         timer(nd)?.let { return it }
         if (ALARM.containsMatchIn(nd)) alarm(nd)?.let { return it }
-        unit(text)?.let { return it }
-        calc(text)?.let { return it }
+        unit(bare)?.let { return it }
+        calc(bare)?.let { return it }
         OPEN_APP.matchEntire(n)?.let { m ->
+            if (Addressed.typo(n) != null) return null
             val app = stripAccusative(m.groupValues[1].trim())
             if (app.isNotEmpty() && app.split(' ').size <= 3) return QuickCommand.OpenApp(app)
         }

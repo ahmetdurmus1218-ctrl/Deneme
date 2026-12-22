@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -198,7 +199,10 @@ class AndroidStudioSurface : WebStudioSurface() {
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
     private fun WebPage(modifier: Modifier) {
-        AndroidView(
+        // Android may end the page's own process for memory; without an answer to that it closes Rick too (D142).
+        // The page is opened again (its drawing comes back with "ready"); after a few times the plain sketch is used.
+        var lost by remember { mutableStateOf(0) }
+        key(lost) { AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -213,6 +217,12 @@ class AndroidStudioSurface : WebStudioSurface() {
                         javaScriptCanOpenWindowsAutomatically = false
                     }
                     webViewClient = object : WebViewClient() {
+                        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                            android.util.Log.w(TAG, "page process ended (crashed=${detail.didCrash()})")
+                            if (web === view) { web = null; pageStarting(); have = 0 }
+                            if (lost < MAX_LOST_PAGES) lost++ else receive(StudioEvent.Error("webgl-blank"))
+                            return true
+                        }
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                             if (request.url.toString() == PAGE_URL) null
@@ -226,13 +236,16 @@ class AndroidStudioSurface : WebStudioSurface() {
             },
             modifier = modifier,
             onRelease = { it.removeJavascriptInterface("RickHost"); it.destroy(); if (web === it) web = null },
-        )
+        ) }
     }
 
     override fun dispose() { main.post { web?.destroy(); web = null } }
 
     companion object {
         private const val TAG = "RickStudio"
+
+        /** How often a page whose process Android ended is opened again. */
+        private const val MAX_LOST_PAGES = 3
 
         /** The share of a frame that differs from its corner colour, in percent (a coarse 32×32 look). */
         private fun drawnShare(b: Bitmap): Int = runCatching {

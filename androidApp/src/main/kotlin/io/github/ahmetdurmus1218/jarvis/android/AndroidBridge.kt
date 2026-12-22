@@ -341,14 +341,14 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             Intent(AlarmClock.ACTION_SET_ALARM)
                 .putExtra(AlarmClock.EXTRA_HOUR, command.hour)
                 .putExtra(AlarmClock.EXTRA_MINUTES, command.minute)
-                .putExtra(AlarmClock.EXTRA_MESSAGE, "Rick")
+                .putExtra(AlarmClock.EXTRA_MESSAGE, command.label ?: "Rick")
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, true),
             "Saat uygulaması bulunamadı",
         )
         is QuickCommand.StartTimer -> start(
             Intent(AlarmClock.ACTION_SET_TIMER)
                 .putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
-                .putExtra(AlarmClock.EXTRA_MESSAGE, "Rick")
+                .putExtra(AlarmClock.EXTRA_MESSAGE, command.label ?: "Rick")
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, true),
             "Zamanlayıcı uygulaması bulunamadı",
         )
@@ -613,8 +613,8 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
                 if (confirmTask("Yapılacaklar", preview)) applyNote(action) else cancel
             }
             is PhoneTask.Timer -> {
-                if (!confirmTask("Zamanlayıcı", task.seconds.toString() + " saniye")) return cancel
-                execute(QuickCommand.StartTimer(task.seconds)) ?: "Zamanlayıcı isteğini Saat uygulamasına ilettim."
+                if (!confirmTask("Zamanlayıcı", task.seconds.toString() + " saniye" + task.label?.let { "\n$it" }.orEmpty())) return cancel
+                execute(QuickCommand.StartTimer(task.seconds, task.label)) ?: "Zamanlayıcı isteğini Saat uygulamasına ilettim."
             }
             is PhoneTask.Alarm -> {
                 val time = task.time

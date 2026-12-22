@@ -20,6 +20,7 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout
 import io.github.ahmetdurmus1218.jarvis.core.llm.DeltaTracker
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
+import io.github.ahmetdurmus1218.jarvis.core.llm.PhoneMemory
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
@@ -67,8 +68,8 @@ class LiteRtLmEngine(
         /** A conversation with multi-token prediction is open ([on] true) or was closed (D140). */
         fun speedingLive(item: LockedItem, on: Boolean) {}
 
-        /** Memory got short a moment ago: a sped-up conversation is not kept for the next question (D140). */
-        fun speedUpPaused(): Boolean = false
+        /** Memory is short: [item]'s sped-up conversation is not kept for the next question (D140, D142). */
+        fun dropSpeedUp(item: LockedItem): Boolean = false
 
         object None : LoadGuard {
             override fun starting(item: LockedItem) {}
@@ -409,7 +410,7 @@ class LiteRtLmEngine(
                 }
                 // A conversation opened with the speed-up is not kept once memory got short (D140): the next question
                 // opens a plain one. Nothing that is being written is stopped; this happens between questions only.
-                val kept = live?.takeIf { it.isAlive && tracker.canContinue(key, turn.history) && !(liveMtp && (mtpBroken || loadGuard.speedUpPaused())) }
+                val kept = live?.takeIf { it.isAlive && tracker.canContinue(key, turn.history) && !(liveMtp && (mtpBroken || loadGuard.dropSpeedUp(item))) }
                 val thinking = ThinkingConfig(enableThinking = config.thinking)
                 // Thinking is switched on or off explicitly (as before). A model that refuses the switch
                 // before saying a word is asked again without it, in a fresh conversation (the refused
@@ -506,6 +507,9 @@ class LiteRtLmEngine(
         }
     }.flowOn(Dispatchers.IO)
 
+    /** The model is in memory now. */
+    val inMemory: Boolean get() = engine != null
+
     /**
      * Gives the model's memory (2–4 GB) back to the phone when nothing has asked it for [idleMs] (D104): a
      * phone short of memory otherwise closes other things first, such as a live wallpaper. Never while an
@@ -599,14 +603,13 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
 
         // The drafter is a second model in memory: only where the main model leaves room (D128). Gemma 4 12B on a
         // 16 GB phone already takes ~7 GB; with the drafter beside it Android closed Rick.
-        override fun speedUpAllowed(item: LockedItem) = item.id !in noSpeedUp &&
-            (item.size <= ramGb * GIB * SPEED_UP_MAX_SHARE || roomForBigSpeedUp())
+        override fun speedUpAllowed(item: LockedItem) = item.id !in noSpeedUp && speedUpRoom(item)
         override fun speedUpStarting(item: LockedItem) { guardPrefs.edit().putString("speeding", item.id).commit() }
         override fun speedUpFinished(item: LockedItem, ok: Boolean) {
             if (!ok) noSpeedUp += item.id
             guardPrefs.edit().remove("speeding").putStringSet("no-speed-up", noSpeedUp.toSet()).apply()
         }
-        override fun speedUpPaused() = android.os.SystemClock.uptimeMillis() < speedUpPausedUntil
+        override fun dropSpeedUp(item: LockedItem) = PhoneMemory.dropSpeedUp(item.size, ramGb * GIB, speedUpPaused(), memoryNow()?.lowMemory == true)
         override fun speedingLive(item: LockedItem, on: Boolean) {
             if (on) guardPrefs.edit().putString("speeding-live", item.id).commit() else guardPrefs.edit().remove("speeding-live").apply()
         }
@@ -626,12 +629,15 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val at = guardPrefs.getLong("resident-at", 0L)
         val speeding = guardPrefs.getString("speeding-live", null)
         val edit = guardPrefs.edit().remove("resident").remove("resident-at").remove("speeding-live")
-        if (id != null && speeding == id && killedForMemorySince(at)) {
+        // Closed for memory while Rick was only in the background (D142): Android does that to every app, so neither
+        // the speed-up nor the model is blamed for it.
+        val inUse = id != null && killedInUseSince(at)
+        if (id != null && speeding == id && inUse) {
             // Android closed Rick while this model ran with the speed-up beside it (D140): the speed-up goes for good
             // on this phone, the model the user picked stays; the kill is not counted against the model.
             val off = guardPrefs.getStringSet("no-speed-up", emptySet()).orEmpty() + id
             edit.putStringSet("no-speed-up", off)
-        } else if (id != null && killedForMemorySince(at)) {
+        } else if (id != null && inUse) {
             val kills = guardPrefs.getInt("oom-$id", 0) + 1
             edit.putInt("oom-$id", kills)
             if (kills >= OOM_KILLS_BEFORE_STEP_DOWN) add(id)
@@ -639,12 +645,11 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         edit.putStringSet("too-big", toSet()).commit()
     }
 
-    /** Whether Android's own record says Rick's last end was for lack of memory, after [since] (ms). */
-    private fun killedForMemorySince(since: Long): Boolean = runCatching {
+    /** Whether Android's own record says Rick's last end was for lack of memory while in use, after [since] (ms). */
+    private fun killedInUseSince(since: Long): Boolean = runCatching {
         val am = context.getSystemService(ActivityManager::class.java) ?: return false
         val last = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return false
-        last.timestamp >= since && (last.reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY ||
-            (last.reason == android.app.ApplicationExitInfo.REASON_SIGNALED && last.description.orEmpty().contains("oom", ignoreCase = true)))
+        last.timestamp >= since && PhoneMemory.kill(last.reason, last.description, last.importance) == PhoneMemory.Kill.IN_USE
     }.getOrDefault(false)
 
     /** Models whose multi-token prediction failed or took Rick down on this phone (D120); kept for good. */
@@ -661,7 +666,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         guardPrefs.all.keys.filter { it.startsWith("oom-") }.forEach { edit.remove(it) }
         edit.apply()
     }
-    private var cached: LiteRtLmEngine? = null
+    @Volatile private var cached: LiteRtLmEngine? = null
     private var cachedWindow: Int? = null
     private var benchmarkRunning = false
     private var benchmarkClosing: kotlinx.coroutines.Job? = null
@@ -672,23 +677,34 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     }
 
     /**
-     * Multi-token prediction for a model above [SPEED_UP_MAX_SHARE] (Gemma 4 12B on a 16 GB phone, D140): only while
+     * Multi-token prediction for a model above [PhoneMemory.SPEED_UP_MAX_SHARE] (Gemma 4 12B on a 16 GB phone, D140): only while
      * the phone has real free memory well above Android's own low-memory line right now, and memory has not been short
      * for the last minutes. availMem is real RAM; "extended RAM" on storage is not counted, since a model on the GPU
      * cannot use it. Checked each time a conversation opens; when it says no, the answer is written the normal way.
      */
-    private fun roomForBigSpeedUp(): Boolean = runCatching {
-        if (android.os.SystemClock.uptimeMillis() < speedUpPausedUntil) return false
-        val am = context.getSystemService(ActivityManager::class.java) ?: return false
-        val m = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        !m.lowMemory && m.availMem - m.threshold >= BIG_SPEED_UP_FREE_BYTES
-    }.getOrDefault(false)
+    private fun speedUpRoom(item: LockedItem): Boolean {
+        val m = memoryNow()
+        return PhoneMemory.speedUpAllowed(
+            item.size, ramGb * GIB, speedUpPaused(), lowNow = m == null || m.lowMemory, freeAboveLimit = m?.let { it.availMem - it.threshold } ?: 0,
+        )
+    }
 
-    /** Memory got short (onTrimMemory): no new sped-up conversation for a while; nothing running is stopped. */
+    /** The phone's memory right now, from Android itself; null when it cannot be read. */
+    fun memoryNow(): ActivityManager.MemoryInfo? = runCatching {
+        val am = context.getSystemService(ActivityManager::class.java)
+        ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    }.getOrNull()
+
+    private fun speedUpPaused() = android.os.SystemClock.uptimeMillis() < speedUpPausedUntil
+
+    /** Memory got short: no new sped-up conversation for a while; nothing running is stopped. */
     fun memoryShort() {
         speedUpPausedUntil = android.os.SystemClock.uptimeMillis() + SPEED_UP_PAUSE_MS
     }
     @Volatile private var speedUpPausedUntil = 0L
+
+    /** A model is in memory now. */
+    fun loaded(): Boolean = cached?.inMemory == true
 
     /** Frees the loaded model's memory if no question needs it now (D104). */
     @Synchronized
@@ -742,12 +758,6 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         /** Kills for memory with the same model loaded before a smaller one is used (D128). */
         const val OOM_KILLS_BEFORE_STEP_DOWN = 2
 
-        /** Multi-token prediction for any model up to this share of the phone's RAM (D128); above it, see [BIG_SPEED_UP_FREE_BYTES]. */
-        const val SPEED_UP_MAX_SHARE = 0.3
-
-        /** Real free memory above Android's low-memory line needed to speed up a big model (D140). */
-        const val BIG_SPEED_UP_FREE_BYTES = 3L * 1_073_741_824L
-
         /** After a memory warning, no new sped-up conversation for this long (D140). */
         const val SPEED_UP_PAUSE_MS = 10 * 60_000L
 
@@ -785,7 +795,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
             ?: installed.firstOrNull { it.group == "llm-android-e2b" }
             ?: installed.first()
         // A model taking a large share of the RAM keeps the normal window even with "geniş bağlam" on (D128).
-        val big = choice.size > ramGb * GIB * SPEED_UP_MAX_SHARE
+        val big = PhoneMemory.isBig(choice.size, ramGb * GIB)
         val window = LiteRtLmEngine.windowFor(ramGb, wideContext && !big)
         if (cached?.item?.id != choice.id || cachedWindow != window) {
             val previousClose = cached?.close() ?: benchmarkClosing

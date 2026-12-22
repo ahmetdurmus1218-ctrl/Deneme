@@ -348,6 +348,53 @@ class JarvisControllerTest {
         scope.cancel()
     }
 
+    /** Every request of the chat typed in the Studio goes where it goes when said; what is only named is drawn. */
+    @Test
+    fun theStudioBoxTellsRequestsFromDrawings() = runTest {
+        val scope = controllerScope()
+        val c = studioSetup(scope)
+        c.studioFocus = true
+        val requests = listOf(
+            "neşeli bir şarkı yap", "haberleri oku", "günün haberleri", "brifing ver", "internette ara: hava durumu", "nasılsın", "merhaba",
+            "Ankara nedir", "Atatürk ne zaman doğdu", "12 çarpı 7", "3 dakika sonra haber ver", "feneri aç", "sat kaç", "Rick, saat kaç lütfen",
+            "Fotosentezi açıkla", "bugün hava nasıl?", "kedi mi köpek mi daha akıllı?",
+        )
+        for (r in requests) assertTrue(c.studioCommand(r), "for the chat: $r")
+        val drawings = listOf(
+            "Güneş sistemini çiz", "eski bir kale", "tarihi bir cami", "kırmızı bir araba", "su molekülü", "iki katlı havuzlu ev", "kedi",
+            "elma 3, armut 5 grafiği", "Fotosentez nasıl olur, şemasını göster", "Koşan bir at videosu yap", "gün batımında deniz",
+        )
+        for (d in drawings) assertFalse(c.studioCommand(d), "to draw: $d")
+        // The Studio's own example ideas (StudioSection).
+        for (e in listOf(
+            "Gün batımında sahilde koşan beyaz bir at", "Karlı dağlarda ahşap bir kulübe", "Uzayda süzülen bir astronot",
+            "Yağmurlu gecede İstanbul sokakları", "Kedinin yağlı boya portresi", "Fütüristik bir şehir", "DNA'yı 3D çiz", "Oksijen atomu çiz",
+            "Su molekülünü göster", "Bir ev çiz", "3 kırmızı küp çiz", "Fotosentezi şemayla anlat", "Su döngüsünü şemayla çiz",
+            "fikir -> taslak -> test -> yayın", "elma 3, armut 5, muz 2,5 grafiği", "Pazartesi 12, Salı 18, Çarşamba 9 grafiği",
+        )) assertFalse(c.studioCommand(e), "to draw: $e")
+        // Said and typed take the same way.
+        for (r in listOf("nasılsın", "haberleri oku", "neşeli bir şarkı yap")) {
+            val id = c.studioTyped(r)
+            advanceUntilIdle()
+            assertTrue(id != null && c.turns.value.none { it.user == "🎨 $r" }, r)
+        }
+        scope.cancel()
+    }
+
+    @Test
+    fun overAPictureACommandIsNotTakenForAnEdit() = runTest {
+        val scope = controllerScope()
+        val c = studioSetup(scope)
+        c.studioFocus = true
+        c.studio!!.select(io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene(title = "Kedi", mode = io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE))
+        for (r in listOf("Saat kaç?", "5 dakikalık zamanlayıcı kur", "nasılsın", "Ankara'nın nüfusu kaç", "feneri aç")) assertTrue(c.studioCommand(r), r)
+        for (e in listOf("gece olsun", "başka bir tane", "perdeyi aç", "daha karanlık olsun", "ışığı aç", "yanına bir köpek ekle")) assertFalse(c.studioCommand(e), e)
+        c.send("Saat kaç?")
+        advanceUntilIdle()
+        assertEquals("Saat 14:05.", c.answerOf(c.turns.value.last().id), "the same when it is said")
+        scope.cancel()
+    }
+
     @Test
     fun aLostUserGetsAGuideCardAndCanOpenItByVoice() = runTest {
         val scope = controllerScope()

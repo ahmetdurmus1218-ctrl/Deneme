@@ -179,7 +179,7 @@ object BrainCommands {
     private val BRAIN_WORD = Regex("\\b(gemma|qwen|e2b|e4b|\\d{1,2}b|mtp|pc|bilgisayar)")
 
     fun parse(text: String): BrainCommand? {
-        val n = Turkish.normalize(text).replace(Regex("[^a-z0-9' ]"), " ").replace(Regex("\\s+"), " ").trim()
+        val n = Turkish.normalize(io.github.ahmetdurmus1218.jarvis.core.router.Addressed.command(text)).replace(Regex("[^a-z0-9' ]"), " ").replace(Regex("\\s+"), " ").trim()
         if (n.isEmpty() || n.split(' ').size > 7) return null
         if (RETRY.matches(n)) return BrainCommand.Retry
         if (TOP.matches(n)) return BrainCommand.Top

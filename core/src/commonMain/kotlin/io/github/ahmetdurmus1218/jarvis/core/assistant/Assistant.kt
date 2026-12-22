@@ -142,6 +142,17 @@ class Assistant(
         io.github.ahmetdurmus1218.jarvis.core.library.LibraryCommands.parse(text, it)
     } != null
 
+    /**
+     * [ask] would answer this itself, or it is said to Rick (a greeting, a question): news, "internette ara", the
+     * morning briefing, the to-do list, the library, lab values, live information. Changes nothing (the Studio asks
+     * it to tell a request from something to draw).
+     */
+    fun isForChat(text: String): Boolean =
+        OnlineNews.matches(text) || WebCommand.parse(text) != null ||
+            io.github.ahmetdurmus1218.jarvis.core.briefing.Briefing.matches(text) || noteCommand(text) != null || isLibraryCommand(text) ||
+            io.github.ahmetdurmus1218.jarvis.core.health.Health.spokenResults(text) != null || LiveInfo.matches(text) ||
+            io.github.ahmetdurmus1218.jarvis.core.router.SmallTalk.matches(text) || io.github.ahmetdurmus1218.jarvis.core.router.Questions.asks(text)
+
     fun noteCommand(text: String) = todos?.let { io.github.ahmetdurmus1218.jarvis.core.todo.TodoCommands.parse(text, it) }
 
     fun applyNote(action: TodoAction) = todos?.let { io.github.ahmetdurmus1218.jarvis.core.todo.TodoCommands.apply(it, action) }
@@ -851,7 +862,10 @@ object QuickResponder {
         }
         is QuickCommand.StartTimer -> {
             val text = durationText(cmd.seconds)
-            Sahne("$text zamanlayıcı başlatıyorum.", Gorsel(GorselTip.SAYI, deger = text, etiket = "Zamanlayıcı"))
+            Sahne(
+                cmd.label?.let { "$text sonra hatırlatacağım: $it" } ?: "$text zamanlayıcı başlatıyorum.",
+                Gorsel(GorselTip.SAYI, deger = text, etiket = cmd.label ?: "Zamanlayıcı"),
+            )
         }
         is QuickCommand.OpenApp -> Sahne("${cmd.appName.replaceFirstChar { it.uppercase() }} açılıyor.", Gorsel(GorselTip.BASLIK, baslik = cmd.appName))
         QuickCommand.StopSpeaking -> Sahne("", Gorsel(GorselTip.YOK))

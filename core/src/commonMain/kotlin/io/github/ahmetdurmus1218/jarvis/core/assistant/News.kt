@@ -28,7 +28,7 @@ object OnlineNews {
             "(?: (?:lutfen|rick|bakalim))*$|^(?:dunyada|turkiyede|bugun) (?:neler oluyor|ne oldu|ne var ne yok)$|^neler oluyor$",
     )
 
-    fun matches(text: String): Boolean = TRIGGER.matches(Turkish.normalize(text).replace(Regex("[?.!,]+"), " ").replace(Regex(" +"), " ").trim())
+    fun matches(text: String): Boolean = TRIGGER.matches(Turkish.normalize(io.github.ahmetdurmus1218.jarvis.core.router.Addressed.command(text)).replace(Regex("[?.!,]+"), " ").replace(Regex(" +"), " ").trim())
 
     fun allowed(url: String): Boolean = url == URL
 

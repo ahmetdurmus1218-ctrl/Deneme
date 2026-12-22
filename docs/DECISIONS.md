@@ -3010,3 +3010,27 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   durur, bundan etkilenmez.
 - Test: `LlamaServerTest.speedUpsAndTheSavedCopyGoOnTheCommandLine` (komut satırında 1024).
 - Risk: Windows'ta denenmedi; bellek kazancı ölçülecek.
+
+## D142 — 1.26.11: denetimde bulunan hatalar (kullanıcı 2026-12-22: "tüm bulduklarını düzelt, test et, yayınla")
+
+- **Atölye işleri.** Bir işin sürümleri eskiden isteğin metnine bakılarak ayrılıyordu; aynı istek iki kez verilince iki iş
+  tek iş sayılıyordu. Artık her iş nerede başladığını (`jobStart`) ve hangi sürümden çıktığını (`base`) yazar. Eski kayıtlı
+  projelerde bu bilgi yoktur, onlar eski kurala göre okunur. Sürüm numarası `nextNumber`'dan gelir (30 sürümlük sınırdan sonra
+  tekrar ediyordu). Yazılırken durdurulan değişiklik `resumeStage` ile WRITING'den sürer.
+- **Takılan program.** Rapor gelmezse ve testler hiç başlamadıysa `BoxRunner.whoIsStuck()` küçük, kesin çalışan bir program
+  dener: o çalışırsa suç programındır (`HUNG_LOADING`, düzeltme turuna gider), çalışmazsa pencerenindir. Telefonda bütün
+  WebView'lar tek işlem paylaşır; sonuç vermeyen sayfanın işlemi kapatılır ki sonraki denemeyi bekletmesin.
+- **Yazılı komutlar.** `Addressed`: "Rick," / "lütfen" / "zahmet olmazsa" bütün komut okuyucularında aynı yerde ayıklanır; iki
+  noktadan sonrası ("not al: …", "çevir: …") kullanıcının kendi metnidir, dokunulmaz. Tek harf hatası yalnız bilinen kısa
+  komut listesinde düzeltilir. Çeviri Türkçe harfsiz de okunur.
+- **Stüdyo.** `studioCommand()` sohbetin bütün komutlarını tanır; ekranda resim varken komut ve sorular düzenleme sayılmaz.
+- **Telefon belleği** (`PhoneMemory`, çekirdekte, testli). `onTrimMemory`'nin 20'si (UI_HIDDEN) bellek uyarısı değildir. API
+  34'ten beri 10/15/80 gelmiyor; model bellekteyken 15 sn'de bir `MemoryInfo.lowMemory` okunur, iki kez üst üste azsa eski
+  "kritik" yol izlenir. Küçük modeller (RAM'in %30'una kadar) hızlandırıcıyı hiç bırakmaz: bırakmak yalnız talimatları baştan
+  okutuyordu. Arka planda (importance > 230) bellekten kapanma ne hızlandırıcıya ne modele yazılır. Android 17'nin bellek
+  sınırı kapanışları ("MemoryLimiter", 17) da bellek sayılır.
+- **Sayfa işlemi.** `onRenderProcessGone` cevaplanır; yoksa Android Rick'i de kapatıyordu.
+- Testler: `WorkshopTest`, `WorkshopBoxTest`, `TypedCommandTest`, `PhoneMemoryTest`, `JarvisControllerTest`; emülatörde ve Windows'ta
+  gerçek pencerede takılan program.
+- Riskler: gerçek telefonda, gerçek 12B ile ve gerçek Windows bilgisayarda denenmedi.
+- Kendini geliştirme önerileri kullanıcının isteğiyle bekliyor.

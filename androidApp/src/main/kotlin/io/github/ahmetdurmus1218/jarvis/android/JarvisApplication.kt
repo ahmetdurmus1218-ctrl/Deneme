@@ -1,6 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.android
 
 import android.app.Application
+import io.github.ahmetdurmus1218.jarvis.core.llm.PhoneMemory
 import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
 import io.github.ahmetdurmus1218.jarvis.ui.workshop.label
 import kotlinx.coroutines.flow.collectLatest
@@ -10,6 +11,7 @@ class JarvisApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ExitLog.install(this)
+        kotlinx.coroutines.MainScope().launch { watchMemory() }
         // Rick out of sight for a while: the language model's memory goes back to the phone (D104). Back in
         // front: the model is loaded again at once, so the next question does not wait for it (D126).
         kotlinx.coroutines.MainScope().launch {
@@ -42,27 +44,54 @@ class JarvisApplication : Application() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Memory is getting short: the big model's speed-up is not started again for a while (D140). Nothing running
-        // is stopped; the next question is answered the normal way.
-        if (llmLazy.isInitialized() && level >= TRIM_MEMORY_RUNNING_LOW) llm.memoryShort()
-        if (BubbleService.appInFront.value) {
-            // On screen but the phone is about to close apps, Rick included (D128): give the model back if no question
-            // needed it for a while. Never in the middle of a conversation.
-            if (level >= TRIM_MEMORY_RUNNING_CRITICAL) freeMemory("trim $level (front, idle)", FRONT_IDLE_MS)
-            return
+        when (PhoneMemory.trim(level)) {
+            // Rick's window left the screen: not a memory warning (D142).
+            PhoneMemory.Trim.NONE, PhoneMemory.Trim.HIDDEN -> {}
+            PhoneMemory.Trim.SHORT -> memoryShort()
+            PhoneMemory.Trim.CRITICAL -> memoryCritical("trim $level")
+            PhoneMemory.Trim.BACKGROUND -> {
+                val away = hiddenSince != 0L && android.os.SystemClock.uptimeMillis() - hiddenSince >= HIDDEN_BEFORE_TRIM_MS
+                if (!BubbleService.appInFront.value && !BubbleService.running.value && away) freeMemory("trim $level")
+            }
         }
-        val away = hiddenSince != 0L && android.os.SystemClock.uptimeMillis() - hiddenSince >= HIDDEN_BEFORE_TRIM_MS
-        val critical = level >= TRIM_MEMORY_COMPLETE
-        if (BubbleService.running.value) {
-            if (critical) freeMemory("trim $level (floating)")
-        } else if ((level >= TRIM_MEMORY_BACKGROUND && away) || critical) {
-            freeMemory("trim $level")
+    }
+
+    /**
+     * Memory is getting short: the big model's speed-up is not started again for a while (D140). Nothing running is
+     * stopped; the next question is answered the normal way.
+     */
+    private fun memoryShort() {
+        if (llmLazy.isInitialized()) llm.memoryShort()
+    }
+
+    /** The phone is about to close apps, Rick included. */
+    private fun memoryCritical(why: String) {
+        memoryShort()
+        // On screen (D128): give the model back only if no question needed it for a while, never in the middle of a
+        // conversation. The floating Rick and Rick in the background give it back when it is not in use.
+        if (BubbleService.appInFront.value) freeMemory("$why (front, idle)", FRONT_IDLE_MS)
+        else freeMemory(if (BubbleService.running.value) "$why (floating)" else why)
+    }
+
+    /**
+     * Since Android 14 the system no longer sends its "memory is low" warnings to apps (D142), so the phone's own
+     * low-memory flag is read now and then while a model is in memory. Two readings in a row, so that a short dip
+     * (another app opening) changes nothing.
+     */
+    private suspend fun watchMemory() {
+        var low = 0
+        while (true) {
+            kotlinx.coroutines.delay(MEMORY_WATCH_MS)
+            if (!llmLazy.isInitialized() || !llm.loaded()) { low = 0; continue }
+            val now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { llm.memoryNow()?.lowMemory == true }
+            low = if (now) low + 1 else 0
+            if (low >= 2) { low = 0; memoryCritical("low memory") }
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        if (!BubbleService.appInFront.value) freeMemory("low")
+        memoryCritical("low")
     }
 
     /**
@@ -134,5 +163,8 @@ private const val HIDDEN_BEFORE_TRIM_MS = 60_000L
 
 /** On screen, critical memory frees the model only after this long without a question (D128). */
 private const val FRONT_IDLE_MS = 120_000L
+
+/** How often the phone's low-memory flag is read while a model is in memory (D142). */
+private const val MEMORY_WATCH_MS = 15_000L
 
 private data class Keep(val downloading: Boolean, val coding: Boolean, val drawing: Boolean)

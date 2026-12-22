@@ -417,4 +417,99 @@ class WorkshopTest {
         assertEquals(4500, WorkshopAgent.codeBudgetChars(1000))
         assertTrue(WorkshopAgent.codeBudgetChars(32768) > WorkshopAgent.codeBudgetChars(8192))
     }
+
+    // ---- 1.26.11: a job never mixes its versions with an earlier one's ----
+
+    private fun app(code: String) = "<<<FILE app.js>>>\n$code\n<<<END>>>"
+    private fun code(p: WorkshopProject) = p.file("app.js")!!.text.trim()
+
+    @Test
+    fun aFailedChangeComesBackToTheLatestWorkingProgramNotTheFirst() = runTest {
+        // v1 works, change A works, change B is broken and the brain repeats itself: A must stay.
+        val a = agent(Scripted(page + app("let v = 1"), app("let v = 2 // A"), app("// BUG"), app("// BUG"), app("// BUG")), Runner())
+        val v1 = a.run(a.start("p", "oyun"))
+        val v2 = a.run(a.change(v1, "A"))
+        assertEquals(Stage.READY, v2.stage)
+        val end = a.run(a.change(v2, "B"))
+        assertEquals("let v = 2 // A", code(end))
+        assertEquals(Stage.READY, end.stage)
+        assertTrue("sürüm 2" in end.steps.last().text, end.steps.last().text)
+    }
+
+    @Test
+    fun aFailedChangeComesBackToTheVersionTheUserWentBackTo() = runTest {
+        val a = agent(Scripted(page + app("let v = 1"), app("let v = 2 // A"), app("// BUG 1"), app("// BUG 2")), Runner(), rounds = 1)
+        val v2 = a.run(a.change(a.run(a.start("p", "oyun")), "A"))
+        // "Geri al" to version 1 (WorkshopModel.restore), then a change that fails.
+        val back = v2.versions.first().let { v2.copy(files = it.files, report = it.report).newJob().copy(stage = Stage.READY) }
+        val end = a.run(a.change(back, "B"))
+        assertEquals("let v = 1", code(end))
+        assertEquals(Stage.READY, end.stage)
+    }
+
+    @Test
+    fun aHangingChangeGivesTheWorkingProgramBack() = runTest {
+        val hangs = object : CodeRunner {
+            override fun available(language: CodeLanguage) = true
+            override suspend fun run(project: WorkshopProject) =
+                if ("while(true)" in project.file("app.js")!!.text) RunReport(timedOut = true, errors = listOf(BoxRunner.HUNG_LOADING)) else Runner().run(project)
+        }
+        val loops = (1..3).map { app("while(true){} // $it") }.toTypedArray()
+        val a = agent(Scripted(page + app("let v = 1"), *loops), hangs, rounds = 2)
+        val end = a.run(a.change(a.run(a.start("p", "oyun")), "hızlansın"))
+        assertEquals("let v = 1", code(end))
+        assertEquals(Stage.READY, end.stage)
+        assertTrue(end.playable)
+    }
+
+    @Test
+    fun sameAnswerIsForgottenForTheNextChange() = runTest {
+        val a = agent(Scripted(page + app("let v = 1"), app("// BUG"), app("// BUG"), app("// BUG")), Runner())
+        val end = a.run(a.change(a.run(a.start("p", "oyun")), "B"))
+        assertFalse(a.change(end, "C").sameAnswer)
+    }
+
+    @Test
+    fun theRoundCounterNeverPassesItsMaximum() = runTest {
+        val answers = (1..12).map { app("// BUG $it") }.toTypedArray()
+        var t = 0L
+        val a = WorkshopAgent(Scripted(page + app("// BUG 0"), *answers), Runner(), { }, { t++ }, maxRounds = 2, stronger = { "Gemma 4 12B" })
+        val end = a.run(a.start("p", "oyun"))
+        val rounds = end.steps.mapNotNull { Regex("""üzeltiliyor \((\d+)/(\d+)\)""").find(it.text)?.destructured?.let { (n, of) -> n.toInt() to of.toInt() } }
+        assertTrue(rounds.size > 2 && rounds.all { (n, of) -> n <= of }, rounds.toString())
+    }
+
+    @Test
+    fun aChangeStoppedWhileItWasWrittenIsWrittenWhenItGoesOn() = runTest {
+        val a = agent(Scripted(page + app("let v = 1"), app("let v = 2 // A")), Runner())
+        val stopped = a.change(a.run(a.start("p", "oyun")), "A").copy(stage = Stage.PAUSED)
+        val end = a.run(WorkshopProject.decode(stopped.encode())!!)
+        assertEquals("let v = 2 // A", code(end))
+        // The same after "Tekrar dene" when the brain gave nothing.
+        assertEquals(Stage.WRITING, a.change(end, "B").copy(stage = Stage.NEEDS_WORK).retried().stage)
+        assertEquals(Stage.CHECKING, end.copy(stage = Stage.NEEDS_WORK).retried().stage)
+    }
+
+    @Test
+    fun versionNumbersGoOnAfterTheListIsTrimmed() = runTest {
+        val n = WorkshopProject.MAX_VERSIONS + 5
+        val a = agent(Scripted(page + app("let v = 0"), *(1..n).map { app("let v = $it") }.toTypedArray()), Runner())
+        var p = a.run(a.start("p", "oyun"))
+        for (i in 1..n) p = a.run(a.change(p, "değişiklik $i"))
+        assertEquals(WorkshopProject.MAX_VERSIONS, p.versions.size)
+        assertEquals(p.versions.size, p.versions.map { it.number }.toSet().size, "each version can be told apart")
+        assertEquals(n + 1, p.versions.last().number)
+        val end = agent(Scripted(app("// BUG"), app("// BUG 2")), Runner(), rounds = 1).let { it.run(it.change(p, "son")) }
+        assertEquals("let v = $n", code(end))
+    }
+
+    @Test
+    fun aProjectSavedByAnOlderRickKeepsItsLatestWorkingProgram() = runTest {
+        val a = agent(Scripted(page + app("let v = 1"), app("let v = 2 // A"), app("// BUG"), app("// BUG"), app("// BUG")), Runner())
+        val v2 = a.run(a.change(a.run(a.start("p", "oyun")), "A"))
+        // Closed in the middle of change B, saved without the new fields.
+        val end = a.run(a.change(v2, "B").copy(jobStart = null, base = null))
+        assertEquals("let v = 2 // A", code(end))
+        assertEquals(Stage.READY, end.stage)
+    }
 }

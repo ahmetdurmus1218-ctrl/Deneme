@@ -50,7 +50,7 @@ class WorkshopAgent(
 
     /** The same project with a change to make; [run] then makes it. */
     fun change(project: WorkshopProject, text: String): WorkshopProject =
-        project.copy(stage = Stage.WRITING, round = 0, escalated = false, change = text.trim(), changes = project.changes + text.trim())
+        project.newJob().copy(stage = Stage.WRITING, change = text.trim(), changes = project.changes + text.trim())
             .step(now(), "Değişiklik istendi: ${text.trim()}")
 
     /** Runs until the job is done (READY / NEEDS_WORK / FAILED), saving after every step. */
@@ -71,7 +71,8 @@ class WorkshopAgent(
 
     /** Where a paused job continues: checking if it has files that were not checked yet, else writing. */
     private fun resumeStage(p: WorkshopProject): Stage = when {
-        p.files.isEmpty() -> Stage.WRITING
+        // Stopped while a change was being written: the old program is still there and passes, but the change is not made.
+        p.files.isEmpty() || p.changeUnwritten -> Stage.WRITING
         p.report == null || p.versions.lastOrNull()?.files != p.files -> Stage.CHECKING
         p.report.ok -> Stage.READY
         else -> Stage.FIXING
@@ -117,7 +118,7 @@ class WorkshopAgent(
         val retained = if (removed.isEmpty()) emptyList() else
             listOf("${p.testFile}: Önceki kontroller kayboldu: ${removed.joinToString(", ")}. Aynı adlarla gerçek doğrulamayı koruyun.")
         val report = ran.copy(checks = checks + ran.checks + retained)
-        val version = Version(p.versions.size + 1, p.change ?: "İlk sürüm", p.files, report)
+        val version = Version(p.nextNumber, p.note, p.files, report)
         val checked = p.copy(report = report, versions = (p.versions + version).takeLast(WorkshopProject.MAX_VERSIONS))
             .step(now(), "Denendi: ${report.summary()}")
         return when {
@@ -146,8 +147,8 @@ class WorkshopAgent(
      * a working one was (the user asked for a small change, not for losing the program).
      */
     private fun best(p: WorkshopProject): WorkshopProject {
-        val job = p.versions.takeLast(p.round + 1)
-        val before = if (p.change != null) p.versions.dropLast(job.size).lastOrNull { it.report?.ok == true } else null
+        val job = p.jobVersions
+        val before = p.beforeChange()
         if (before != null && job.none { it.report?.ok == true }) {
             return p.copy(files = before.files, report = before.report, stage = Stage.READY)
                 .step(now(), "İstenen değişiklik testlerden geçemedi; çalışan önceki hâli (sürüm ${before.number}) geri kondu. Değişikliği başka sözlerle tekrar isteyebilirsin.")
@@ -160,7 +161,7 @@ class WorkshopAgent(
     private suspend fun fix(p: WorkshopProject): WorkshopProject {
         val report = p.report ?: return p.copy(stage = Stage.CHECKING)
         val testOnly = report.repairTestsFirst(p.testFile)
-        var fixing = p.copy(round = p.round + 1).step(now(), (if (testOnly) "Önce test düzeltiliyor" else "Düzeltiliyor") + " (${p.round + 1}/$maxRounds): " + report.problems().take(2).joinToString("; "))
+        var fixing = p.copy(round = p.round + 1).step(now(), (if (testOnly) "Önce test düzeltiliyor" else "Düzeltiliyor") + " (${p.round + 1}/${limit(p)}): " + report.problems().take(2).joinToString("; "))
         save(fixing)
         val written = generate(fixing, WorkshopPrompts.fix(fixing, report, budget()), p.language)
         val files = written.files
@@ -177,7 +178,7 @@ class WorkshopAgent(
             fixing = fixing.step(now(), "Test dışındaki dosya değişiklikleri uygulanmadı.")
         }
         val revised = FileBlocks.merge(p.files, if (useOnlyTests) files.filter { it.path == p.testFile } else files)
-        if (revised == p.files || p.versions.takeLast(p.round + 1).any { it.files == revised }) {
+        if (revised == p.files || p.jobVersions.any { it.files == revised }) {
             val same = fixing.step(now(), "Model farklı bir düzeltme yazamadı; aynı hatalar tekrar çalıştırılmadı.")
             escalate(same, "Farklı bir düzeltme bulunamadı")?.let { return it.copy(stage = Stage.FIXING, sameAnswer = false) }
             // The strongest brain gave the same files back once: it is told so and asked again while rounds are left
@@ -196,7 +197,7 @@ class WorkshopAgent(
     /** The last two checks of this job showed exactly the same problems: the usual brain is going round in circles. */
     private fun noProgress(p: WorkshopProject): Boolean {
         if (p.escalated || stronger == null || p.round < 1) return false
-        val job = p.versions.takeLast(p.round + 1)
+        val job = p.jobVersions
         if (job.size < 2) return false
         val (a, b) = job.takeLast(2).map { v -> v.report?.problems()?.toSet() }
         return a != null && a.isNotEmpty() && a == b

@@ -63,6 +63,7 @@ object ExitLog {
         ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "bağlı olduğu süreç kapandı"
         ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "açılamadı"
         ApplicationExitInfo.REASON_FREEZER -> "Android dondurdu"
+        io.github.ahmetdurmus1218.jarvis.core.llm.PhoneMemory.REASON_MEMORY_LIMITER -> "Rick'in bellek sınırı doldu, Android kapattı"
         else -> "diğer ($r)"
     }
 }

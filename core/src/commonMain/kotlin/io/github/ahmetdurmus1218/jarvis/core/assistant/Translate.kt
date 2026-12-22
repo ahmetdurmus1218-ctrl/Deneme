@@ -12,23 +12,23 @@ object Translate {
     data class Ask(val text: String?, val to: String)
 
     private val LANGS = linkedMapOf(
-        "ingilizce" to "İngilizce", "almanca" to "Almanca", "fransızca" to "Fransızca", "ispanyolca" to "İspanyolca",
-        "italyanca" to "İtalyanca", "rusça" to "Rusça", "arapça" to "Arapça", "japonca" to "Japonca", "çince" to "Çince",
-        "korece" to "Korece", "türkçe" to "Türkçe", "yunanca" to "Yunanca", "hollandaca" to "Hollandaca",
-        "portekizce" to "Portekizce", "azerice" to "Azerice", "farsça" to "Farsça", "lehçe" to "Lehçe",
-        "bulgarca" to "Bulgarca", "ukraynaca" to "Ukraynaca", "kürtçe" to "Kürtçe", "gürcüce" to "Gürcüce",
+        "ingilizce" to "İngilizce", "almanca" to "Almanca", "fransizca" to "Fransızca", "ispanyolca" to "İspanyolca",
+        "italyanca" to "İtalyanca", "rusca" to "Rusça", "arapca" to "Arapça", "japonca" to "Japonca", "cince" to "Çince",
+        "korece" to "Korece", "turkce" to "Türkçe", "yunanca" to "Yunanca", "hollandaca" to "Hollandaca",
+        "portekizce" to "Portekizce", "azerice" to "Azerice", "farsca" to "Farsça", "lehce" to "Lehçe",
+        "bulgarca" to "Bulgarca", "ukraynaca" to "Ukraynaca", "kurtce" to "Kürtçe", "gurcuce" to "Gürcüce",
     )
     private val LANG = LANGS.keys.joinToString("|")
     private const val DAT = "(?:'?(?:ye|ya|e|a))"
-    private const val VERB = "(?:çevir|çevirir misin|çevirsene|çevirebilir misin|çevirir misiniz|çeviriver|tercüme et|tercüme eder misin)"
-    private const val POINT = "(?:bunu|şunu|onu|bunları|şunları|cevabı|cevabını|son cevabı)"
+    private const val VERB = "(?:cevir|cevirir misin|cevirsene|cevirebilir misin|cevirir misiniz|ceviriver|tercume et|tercume eder misin)"
+    private const val POINT = "(?:bunu|sunu|onu|bunlari|sunlari|cevabi|cevabini|son cevabi)"
 
     private val END = Regex("^(.+?)\\s*[,:]?\\s+(?:$POINT\\s+)?($LANG)$DAT\\s+$VERB\\W*$")
-    private val START = Regex("^(?:$POINT\\s+)?($LANG)$DAT\\s+$VERB(?![a-zçğıöşü])\\s*[:,]?\\s*(.*)$")
+    private val START = Regex("^(?:$POINT\\s+)?($LANG)$DAT\\s+$VERB(?![a-z])\\s*[:,]?\\s*(.*)$")
     private val ONLY_POINT = Regex("^$POINT\\s+($LANG)$DAT\\s+$VERB\\W*$")
-    private val MEANS = Regex("^(.+?)\\s+($LANG)\\s+(?:ne demek|ne demektir|nasıl denir|nasıl söylenir|karşılığı ne)\\W*$")
-    private val MEANS_FRONT = Regex("^($LANG)\\s+(?:'?(?:de|da)\\s+)?(.+?)\\s+(?:ne demek|nasıl denir|nasıl söylenir)\\W*$")
-    private val BARE = Regex("^(?:çevir|tercüme et)\\s*[:,]\\s*(.+)$")
+    private val MEANS = Regex("^(.+?)\\s+($LANG)\\s+(?:ne demek|ne demektir|nasil denir|nasil soylenir|karsiligi ne)\\W*$")
+    private val MEANS_FRONT = Regex("^($LANG)\\s+(?:'?(?:de|da)\\s+)?(.+?)\\s+(?:ne demek|nasil denir|nasil soylenir)\\W*$")
+    private val BARE = Regex("^(?:cevir|tercume et)\\s*[:,]\\s*(.+)$")
 
     fun parse(text: String): Ask? {
         val ask = find(text) ?: return null
@@ -40,20 +40,23 @@ object Translate {
     private val THING = Regex("^(?:bu|su|o)\\s.*(?:ekran|dosya|belge|video|fotograf|resim|altyazi|pdf|sayfa|yazi|metin|mesaj|goruntu)")
 
     private fun find(text: String): Ask? {
-        val original = text.trim()
-        val low = Turkish.lowercase(original)
+        // "Rick, …" and "… lütfen" are not part of the text; after a colon the words are the user's own.
+        val called = io.github.ahmetdurmus1218.jarvis.core.router.Addressed.withoutCall(text)
+        val original = (if (':' in called) called else io.github.ahmetdurmus1218.jarvis.core.router.Addressed.command(called)).trim().replace(Regex("[ \\t]{2,}"), " ")
+        // Typed without Turkish letters too ("almancaya cevir"): folded one letter for one, so places stay the same.
+        val low = fold(Turkish.lowercase(original))
         // Indexes of the lowercase text point into the original (kept when the lengths match).
         fun take(m: MatchResult, g: Int): String =
             (if (low.length == original.length) original.substring(m.groups[g]!!.range) else m.groupValues[g]).trim()
         ONLY_POINT.find(low)?.let { return Ask(null, LANGS.getValue(it.groupValues[1])) }
         START.find(low)?.let { m ->
             val body = take(m, 2)
-            return Ask(cleanText(body).ifBlank { null }, LANGS.getValue(m.groupValues[1]))
+            return Ask(cleanText(body).takeIf { t -> t.any(Char::isLetterOrDigit) }, LANGS.getValue(m.groupValues[1]))
         }
         END.find(low)?.let { m ->
             val body = cleanText(take(m, 1))
             if (body.isBlank()) return null
-            return Ask(if (Turkish.lowercase(body) in POINTS) null else body, LANGS.getValue(m.groupValues[2]))
+            return Ask(if (fold(Turkish.lowercase(body)) in POINTS) null else body, LANGS.getValue(m.groupValues[2]))
         }
         MEANS.find(low)?.let { m -> return Ask(cleanText(take(m, 1)).ifBlank { return null }, LANGS.getValue(m.groupValues[2])) }
         MEANS_FRONT.find(low)?.let { m -> return Ask(cleanText(take(m, 2)).ifBlank { return null }, LANGS.getValue(m.groupValues[1])) }
@@ -64,7 +67,11 @@ object Translate {
         return null
     }
 
-    private val POINTS = setOf("bunu", "şunu", "onu", "bunları", "şunları", "cevabı", "cevabını", "son cevabı")
+    private val POINTS = setOf("bunu", "sunu", "onu", "bunlari", "sunlari", "cevabi", "cevabini", "son cevabi")
+
+    private fun fold(low: String): String = buildString(low.length) {
+        for (c in low) append(when (c) { 'ç' -> 'c'; 'ğ' -> 'g'; 'ı' -> 'i'; 'ö' -> 'o'; 'ş' -> 's'; 'ü' -> 'u'; else -> c })
+    }
 
     /** Quotes and the accusative ending ("…'yı", "…'i") are not part of the text. */
     private fun cleanText(s: String): String {

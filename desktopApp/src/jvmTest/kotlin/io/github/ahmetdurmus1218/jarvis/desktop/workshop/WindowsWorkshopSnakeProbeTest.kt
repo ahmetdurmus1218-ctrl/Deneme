@@ -60,6 +60,18 @@ class WindowsWorkshopSnakeProbeTest {
                 val result = withTimeout(45_000L) { runner.run(snake) }
                 assertTrue(result.ok, "Snake in WebView (${desktop.checkDiagnostic}): " + result.problems().joinToString("; "))
                 assertEquals(4, result.tests.count { it.name != WorkshopBox.SMOKE_TEST })
+                // 1.26.11: a program that loops while it loads is its own fault, not the window's, and the next test still runs.
+                val short = BoxRunner(desktop.host, webTimeoutMs = 20_000L)
+                val hung = withTimeout(120_000L) {
+                    short.run(smoke.copy(id = "hang", files = listOf(
+                        CodeFile("index.html", "<!doctype html><html><body><p id='probe'>ready</p><script src=\"app.js\"></script></body></html>"),
+                        CodeFile("app.js", "while (true) {}"),
+                        CodeFile("tests.js", "test('page started',()=>expect(text('#probe')).toBe('ready'));"),
+                    )))
+                }
+                assertEquals(listOf(BoxRunner.HUNG_LOADING), hung.errors, "a hanging program (${desktop.checkDiagnostic}): " + hung.problems().joinToString("; "))
+                val after = withTimeout(45_000L) { short.run(smoke) }
+                assertTrue(after.ok, "after a hanging program (${desktop.checkDiagnostic}): " + after.problems().joinToString("; "))
             }
         }
     }

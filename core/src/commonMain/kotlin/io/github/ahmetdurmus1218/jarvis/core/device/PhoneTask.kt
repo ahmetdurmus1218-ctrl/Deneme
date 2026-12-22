@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.core.device
 
+import io.github.ahmetdurmus1218.jarvis.core.router.Addressed
 import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand
 import io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter
 import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
@@ -11,7 +12,7 @@ sealed class PhoneTask(val kind: String) {
     data class Draft(val mail: Boolean, val target: String?, val body: String, val whatsApp: Boolean = false) :
         PhoneTask(if (whatsApp) "WhatsApp" else if (mail) "Gmail" else "SMS")
     data class Alarm(val time: QuickCommand.SetAlarm?, val ambiguous: Boolean, val dayOffset: Int? = null) : PhoneTask("Alarm")
-    data class Timer(val seconds: Int) : PhoneTask("Zamanlayıcı")
+    data class Timer(val seconds: Int, val label: String? = null) : PhoneTask("Zamanlayıcı")
     data class Calendar(val request: String) : PhoneTask("Takvim")
     data class Note(val action: TodoAction) : PhoneTask("Not")
     data object Unsupported : PhoneTask("Desteklenmiyor")
@@ -19,7 +20,6 @@ sealed class PhoneTask(val kind: String) {
     companion object {
         private val channel = Regex("""\b(gmail|e-?posta|e posta|mail|sms|mesaj)(?:dan|den|tan|ten|la|le|i|ini)?\b""")
         private val verb = Regex("""\b(at|yaz|gonder|yolla|hazirla|ilet|gondersene|atsana|atar|yazar|gonderir|yollar|olustur|yazsana|gonderebilir|atabilir|yazabilir|hazirlar|yollasana)\b""")
-        private val prefix = Regex("""^(?:(?:hey )?rick[ ,]+)?(?:lütfen |lutfen )?""", RegexOption.IGNORE_CASE)
         private val direct = Regex("""^(?:(.+?)\s+)?(?:sms|mesaj|e[ -]?posta|mail|gmail)\s+(?:gönder|gonder|yolla|yaz|at|hazırla|hazirla|ilet)(?:[,: ]+(.+))?$""", RegexOption.IGNORE_CASE)
         private val quoted = Regex("""^(.+?(?:['’][ayen]+| kişisine| kisisine)|\S+)\s+(.+?)\s+diye\s+""", RegexOption.IGNORE_CASE)
 
@@ -37,9 +37,27 @@ sealed class PhoneTask(val kind: String) {
             }
             val bare = Regex("""^(\S+?['’][ayen]+|\S+\s+ki[şs]isine)\s+(?:mesaj\s+)?(?:yaz|at|gönder|gonder|yolla|hazırla|hazirla)\w*$""", RegexOption.IGNORE_CASE)
                 .matchEntire(source)
+            if (bare == null) plain.matchEntire(source)?.let { m ->
+                val who = m.groupValues[1].replace(Regex("""\s+ki[şs]isine$""", RegexOption.IGNORE_CASE), "").trim()
+                val body = m.groupValues[2].trim().trim('“', '”', '"')
+                if (Turkish.normalize(who) !in notAName && !noWords.matches(Turkish.normalize(body))) return Draft(false, who, body, whatsApp = true)
+            }
             val who = bare?.groupValues?.get(1)?.replace(Regex("""\s+ki[şs]isine$""", RegexOption.IGNORE_CASE), "")?.trim()
             return Draft(false, who, "", whatsApp = true)
         }
+
+        /** "… mesaj at lütfen": the politeness after the verb is not the message. A dictated text keeps its own "lütfen". */
+        private fun withoutPolite(raw: String): String {
+            if (raw.contains(':')) return raw
+            // Also "… mesaj at." / "… mesaj at?": the sentence ends with the verb, not with the message.
+            val cut = Addressed.command(raw).trimEnd('.', '!', '?', ' ')
+            return if (cut != raw && verb.containsMatchIn(Turkish.normalize(cut).substringAfterLast(' '))) cut else raw
+        }
+
+        // "WhatsApp'tan Ahmet'e geliyorum yaz": to whom, the words, the verb (no "diye").
+        private val plain = Regex("""^((?:\S+\s+){0,2}?\S+['’][yn]?[ae]|\S+\s+ki[şs]isine|\S+[ae])\s+(.+?)\s+(?:yaz|at|gönder|gonder|yolla|ilet|yazsana|atsana|göndersene|gondersene|yollasana)$""", RegexOption.IGNORE_CASE)
+        private val notAName = setOf("aksama", "sabaha", "yarina", "haftaya", "eve", "ise", "okula", "oraya", "buraya", "sana", "bana", "hala", "daha", "sadece")
+        private val noWords = Regex("""^(?:bir |yeni |hemen )*(?:mesaj\w*|sey|bir|hemen)?$""")
 
         /** WhatsApp wants the number with the country code and no "+": 0532… and 532… become 90532…. */
         fun whatsAppNumber(raw: String): String? {
@@ -55,7 +73,7 @@ sealed class PhoneTask(val kind: String) {
         }
 
         fun parse(text: String, quick: QuickCommand? = QuickCommandRouter.route(text)): PhoneTask? {
-            val raw = text.trim().replaceFirst(prefix, "")
+            val raw = withoutPolite(Addressed.withoutCall(text))
             val n = Turkish.normalize(raw).trimEnd('?', '!', '.')
             if (Regex("""\b(nasil (?:yazilir|gonderilir|kurulur)|ne demek|nedir)$""").containsMatchIn(n) && quick == null) return null
             if (Regex("""^(?:bir )?not (?:al|et|yaz)[: ,]+""").containsMatchIn(n)) {
@@ -81,7 +99,7 @@ sealed class PhoneTask(val kind: String) {
                 return Draft(mail, null, "")
             }
             if (message != null) return Draft(false, message.target, message.text)
-            if (quick is QuickCommand.StartTimer) return Timer(quick.seconds)
+            if (quick is QuickCommand.StartTimer) return Timer(quick.seconds, quick.label)
             if (n.contains("takvim") && Regex("""\b(ekle|yaz|kaydet|koy|olustur)\w*""").containsMatchIn(n)) return Calendar(raw)
             if (quick is QuickCommand.SetAlarm || (n.contains("alarm") && Regex("""\b(kur|ayarla|koy)\w*""").containsMatchIn(n)) || n.contains("uyandir")) {
                 if (Regex("""\b(pazartesi|sali|carsamba|persembe|cuma|cumartesi|pazar|her|hafta|sonra|sil|iptal|kapat)\b""").containsMatchIn(n)) return Unsupported

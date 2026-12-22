@@ -317,7 +317,30 @@ class JarvisController(
         if (io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.parse(clean) != null) return true
         if (io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.parse(clean) != null) return true
         if (io.github.ahmetdurmus1218.jarvis.core.router.Guide.suggest(clean) != null) return true
-        return !forStudio(clean) && quick != null
+        // A program for the Workshop, a job on the given file, a look at the screen, a song: what [dispatch] does
+        // before it reaches the drawing, in the same order.
+        if (workshop != null && WorkshopChat.parse(clean, _turns.value.any { it.workshopId != null }) != null) return true
+        if (givenFile?.let { io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.parse(clean, it.kind) } != null) return true
+        if (bridge.seesScreen && io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.parse(clean) != null) return true
+        if (io.github.ahmetdurmus1218.jarvis.core.media.MusicPlan.parse(clean) != null) return true
+        if (cloneConsent != null && io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.answer(clean) != null) return true
+        if (bridge.voiceCloner != null && (io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.isForget(clean) ||
+                io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.speakRequest(clean) != null)) return true
+        if (forStudio(clean)) return false
+        return quick != null || (brains != null && io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.parse(clean) != null) ||
+            (learning != null && settings.state.value.selfLearning && io.github.ahmetdurmus1218.jarvis.core.learning.CorrectionDetector.parse(clean) != null) ||
+            io.github.ahmetdurmus1218.jarvis.core.router.Guide.isOverview(clean) || assistant.isForChat(clean)
+    }
+
+    /**
+     * Said over a picture, where any words change the picture ("gece olsun"): what is clearly meant for Rick instead
+     * ("saat kaç", "alarm kur", "nasılsın", a question). Opening an app or a lamp may be meant for the picture.
+     */
+    private fun notForPicture(text: String): Boolean = when (val q = QuickCommandRouter.route(text)) {
+        null -> assistant.isForChat(text) || (brains != null && io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.parse(text) != null)
+        is QuickCommand.OpenApp, is QuickCommand.Home, is QuickCommand.ShowPlanet -> false
+        is QuickCommand.Device -> q.action !is io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.Torch || "fener" in io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(text)
+        else -> true
     }
 
     /** The words of turn [id]'s answer once it is done (for the Studio, which shows it outside the chat). */
@@ -330,7 +353,7 @@ class JarvisController(
         if (!studioFocus) return false
         val now = st.scene.value ?: return false
         // A picture on the canvas: what is said changes it ("gece olsun", "başka bir tane") (D69).
-        if (now.mode == io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE) return text.isNotBlank()
+        if (now.mode == io.github.ahmetdurmus1218.jarvis.core.studio.StudioScene.MODE_PICTURE) return text.isNotBlank() && !notForPicture(text)
         return io.github.ahmetdurmus1218.jarvis.core.studio.StudioEdits.apply(now, text) != null
     }
 

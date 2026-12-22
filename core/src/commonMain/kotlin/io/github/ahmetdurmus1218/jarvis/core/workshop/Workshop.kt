@@ -157,6 +157,10 @@ data class WorkshopProject(
     val escalated: Boolean = false,
     /** The last fix round gave the files back unchanged; the next one is told so. */
     val sameAnswer: Boolean = false,
+    /** Number of the last version made before this job; the ones after it are this job's own (null: saved before 1.26.11). */
+    val jobStart: Int? = null,
+    /** The working version a change started from: what comes back when the change never passes (null: it did not work then). */
+    val base: Int? = null,
     val steps: List<Step> = emptyList(),
     val versions: List<Version> = emptyList(),
     val createdAt: Long = 0,
@@ -171,6 +175,39 @@ data class WorkshopProject(
     val playable: Boolean get() = stage == Stage.READY && report?.ok == true && file(entry) != null
 
     val testFile: String get() = if (language == CodeLanguage.PYTHON) "tests.py" else "tests.js"
+
+    /** The versions this job made. A project saved before 1.26.11 has no [jobStart]: the last ones with its note are used. */
+    val jobVersions: List<Version> get() = jobStart?.let { from -> versions.filter { it.number > from } }
+        ?: versions.takeLastWhile { it.note == note }
+
+    /** What the versions of this job are called in the list. */
+    val note: String get() = change ?: "İlk sürüm"
+
+    /** The next version's number: the list is trimmed to [MAX_VERSIONS], so its length does not count them. */
+    val nextNumber: Int get() = (versions.lastOrNull()?.number ?: 0) + 1
+
+    /** Marks where a new job starts, so that its versions are never mixed with those of an earlier one. */
+    fun newJob(): WorkshopProject = copy(
+        round = 0, escalated = false, sameAnswer = false, jobStart = versions.lastOrNull()?.number ?: 0,
+        base = if (report?.ok == true) versions.lastOrNull { it.files == files && it.report?.ok == true }?.number else null,
+    )
+
+    /** The change of this job has not been written yet (stopped, or the brain gave nothing): the files are still the old ones. */
+    val changeUnwritten: Boolean get() = change != null && files.isNotEmpty() && jobVersions.isEmpty() && versions.lastOrNull()?.files == files
+
+    /** "Tekrar dene": the same job with fresh rounds, from the step it needs. */
+    fun retried(): WorkshopProject = copy(
+        stage = if (files.isEmpty() || changeUnwritten) Stage.WRITING else Stage.CHECKING,
+        round = 0, escalated = false, sameAnswer = false,
+    )
+
+    /** The working program from before this change, if there was one. */
+    fun beforeChange(): Version? {
+        if (change == null) return null
+        val own = jobVersions
+        val earlier = versions.dropLast(own.size)
+        return earlier.lastOrNull { it.number == base && it.report?.ok == true } ?: earlier.lastOrNull { it.report?.ok == true }
+    }
 
     /** The program without its tests (what is shown and what is packaged). */
     val programFiles: List<CodeFile> get() = files.filter { it.path != testFile }

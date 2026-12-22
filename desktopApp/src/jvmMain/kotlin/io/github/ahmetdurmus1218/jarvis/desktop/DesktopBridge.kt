@@ -381,7 +381,7 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
                 "Alarm $t için kuruldu (${minutes / 60} saat ${minutes % 60} dakika sonra). Rick açık kaldığı sürece çalar."
             }
             is QuickCommand.StartTimer -> {
-                actions.startTimer(command.seconds, "Zamanlayıcı")
+                actions.startTimer(command.seconds, "Zamanlayıcı", command.label)
                 null
             }
             is QuickCommand.OpenApp -> actions.openApp(command.appName)
