@@ -67,6 +67,9 @@ class MapHub(
     /** After the file was installed, deleted or found damaged. */
     fun refresh() { opened = true; desk.reopen() }
 
+    /** [item] is about to be deleted: the open file is let go first (Windows does not delete an open file). */
+    fun leave(item: LockedItem) { if (items.any { it.id == item.id }) { endDrive(); desk.shut(); opened = false } }
+
     private fun speak(text: String) {
         val out = bridge.speechOutput ?: return
         // The newest instruction matters; an older one still being said is cut.

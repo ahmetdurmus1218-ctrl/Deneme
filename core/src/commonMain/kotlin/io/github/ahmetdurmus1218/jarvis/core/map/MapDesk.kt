@@ -98,6 +98,14 @@ class MapDesk(
     private var lastReroute = -100_000L
 
     /** Looks for the map file (again): at the start, and after it was installed or removed. */
+    /** Lets go of the file (it is about to be deleted). */
+    fun shut() {
+        planning?.cancel(); planned++
+        if (_state.value.driving) endDrive()
+        map = null; planner = null; navigator = null
+        _state.update { MapState(saved = places.all(), fix = it.fix) }
+    }
+
     fun reopen() {
         val bytes = runCatching(open).getOrNull()
         if (bytes == null) { map = null; planner = null; navigator = null; _state.update { MapState(saved = places.all(), fix = it.fix) }; return }

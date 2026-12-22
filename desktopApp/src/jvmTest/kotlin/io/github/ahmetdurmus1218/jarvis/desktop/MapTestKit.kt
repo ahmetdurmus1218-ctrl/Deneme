@@ -82,7 +82,7 @@ object MapTestKit {
         return LatLon(a.lat + (b.lat - a.lat) * k, a.lon + (b.lon - a.lon) * k) to Geo.bearing(a, b)
     }
 
-    class Phone(val gps: Gps?, val installed: Boolean = true, override val platform: Platform = Platform.ANDROID) : PlatformBridge {
+    class Phone(val gps: Gps?, val installed: Boolean = true, override val platform: Platform = Platform.ANDROID, private val opens: File? = null) : PlatformBridge {
         val voice = Voice()
         val executed = mutableListOf<QuickCommand>()
         override val appVersion = "map-test"
@@ -101,7 +101,7 @@ object MapTestKit {
         }
         override val models = object : ModelStorage {
             override fun isInstalled(item: LockedItem) = installed && item.kind == "map"
-            override fun pathOf(item: LockedItem) = file.path
+            override fun pathOf(item: LockedItem) = (opens ?: file).path
             override fun commit(item: LockedItem, tempPath: String) {}
             override fun delete(item: LockedItem) {}
             override fun deleteTemp(tempPath: String) {}

@@ -118,8 +118,12 @@ class DesktopModelStorage(
     }
 
     override fun delete(item: LockedItem) {
-        file(item).delete()
         marker(item).delete()
+        val f = file(item)
+        // A file mapped into memory (the map) stays "in use" on Windows until Java has cleaned the mapping up.
+        var tries = 0
+        while (!f.delete() && f.exists() && tries++ < 6) { System.gc(); Thread.sleep(60) }
+        if (f.exists()) f.deleteOnExit()
     }
 
     override fun deleteTemp(tempPath: String) {

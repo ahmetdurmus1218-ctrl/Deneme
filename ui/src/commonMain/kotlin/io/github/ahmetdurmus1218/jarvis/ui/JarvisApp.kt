@@ -432,7 +432,7 @@ class AppGraph(
             a is io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.Navigate ||
             a == io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.Volume(io.github.ahmetdurmus1218.jarvis.core.device.VolumeChange.SILENT_PHONE)
     }
-    val installer = ModelInstaller(bridge, registry, settings, netLog)
+    val installer = ModelInstaller(bridge, registry, settings, netLog).also { it.beforeDelete = { item -> mapHub?.leave(item) } }
     val engineLabel: String get() = engine.id.let { if (it == "mock") "temel komutlar · dil modeli kurulu değil" else it }
 
     /** The recommended language model (and on the PC its llama.cpp) while none is installed; null once one is. */

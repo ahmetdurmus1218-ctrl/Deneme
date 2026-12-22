@@ -76,6 +76,9 @@ class ModelInstaller(
     /** Downloads live here, not in a screen's scope: leaving the screen must not cancel them. */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
+    /** Told before a file is deleted, so that whoever has it open lets it go. */
+    var beforeDelete: (LockedItem) -> Unit = {}
+
     private val _approval = MutableStateFlow<ApprovalRequest?>(null)
     val approval: StateFlow<ApprovalRequest?> = _approval.asStateFlow()
     private var approvalAnswer: CompletableDeferred<Boolean>? = null
@@ -479,7 +482,7 @@ class ModelInstaller(
         val shared = items.filter { it.id != item.id && it.fileName.equals(item.fileName, ignoreCase = true) }.any { other ->
             items.any { g -> g.group == other.group && !g.fileName.equals(item.fileName, ignoreCase = true) && runCatching { bridge.models.isInstalled(g) }.getOrDefault(false) }
         }
-        if (!shared) bridge.models.delete(item)
+        if (!shared) { beforeDelete(item); bridge.models.delete(item) }
         _status.value = _status.value - item.id
         _installedVersion.value++
     }
