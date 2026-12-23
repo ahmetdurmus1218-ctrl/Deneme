@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T17:11:50Z",
+  "generatedAt": "2026-12-23T06:19:32Z",
   "generator": "tools/lock-models.py",
   "items": [
     {
@@ -447,6 +447,25 @@
       "revision": "f8782a9b237fee68587ce91ba802dfbb2f1513bb",
       "origin": "hf:ozgurguler/ahenk-cep-tr@f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx/decoder.onnx",
       "host": "huggingface.co"
+    },
+    {
+      "id": "map-tr",
+      "kind": "map",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Çevrimdışı Türkiye haritası",
+      "group": "map-tr",
+      "license": "ODbL 1.0",
+      "about": "Bütün Türkiye: yollar, sokaklar, eczane, hastane, akaryakıt ve daha fazlası; araç, yaya ve bisiklet için sesli yol tarifi. Bir kez indirilir, sonra internet gerekmez. © OpenStreetMap katkıcıları (ODbL).",
+      "url": "https://github.com/ahmetdurmus1218-ctrl/Deneme/releases/download/harita-2026-12-23/turkiye-2026-12-23.rickmap",
+      "fileName": "turkiye-2026-12-23.rickmap",
+      "size": 1169680464,
+      "sha256": "96ad33783e3e23b0a32d1cb69ff0b1041b0a7543c4bb859f4f390fd521a1d8c5",
+      "revision": "harita-2026-12-23",
+      "origin": "github:ahmetdurmus1218-ctrl/Deneme@harita-2026-12-23/turkiye-2026-12-23.rickmap",
+      "host": "github.com"
     },
     {
       "id": "wiki-tr-nopic",
