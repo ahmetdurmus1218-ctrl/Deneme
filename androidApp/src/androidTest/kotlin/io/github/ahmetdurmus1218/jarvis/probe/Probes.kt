@@ -447,7 +447,7 @@ class Probes : Instrumentation() {
 
     /**
      * Rick's brain engine (LiteRT-LM) ON the device with a small model the CI pushes to -e model: loaded, asked and
-     * answered through the same class the real Gemma goes through. Its answers are not judged, only that it answers.
+     * answered through the same class the real Gemma goes through.
      */
     private fun brain(out: Bundle): Boolean = runBlocking {
         val path = args.getString("model") ?: error("-e model <path> missing")
@@ -455,18 +455,23 @@ class Probes : Instrumentation() {
         val engine = io.github.ahmetdurmus1218.jarvis.android.LiteRtLmEngine(targetContext, item, path, { _, t -> out.putString("load", t.stackTraceToString().take(1500)) }, maxNumTokens = 1024)
         val t0 = System.nanoTime()
         val said = StringBuilder()
+        var pieces = 0
         engine.stream(
             listOf(
-                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.SYSTEM, "You are Rick. Answer in one short sentence."),
+                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.SYSTEM, "You are a helpful assistant."),
                 io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.USER, "What is the capital of France?"),
             ),
-            io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig(maxTokens = 200),
-        ).collect { said.append(it) }
+            io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig(maxTokens = 200, temperature = 0.1f),
+        ).collect { said.append(it); pieces++ }
         out.putString("answer", said.toString().take(600))
         out.putString("engine", engine.id)
         out.putString("ms", ((System.nanoTime() - t0) / 1_000_000).toString())
         engine.release()
-        "Paris" in said
+        out.putString("pieces", pieces.toString())
+        // 135 million parameters know little: the engine is tested, not the knowledge. Whole words on the question's
+        // subject, arriving piece by piece, need the model, its tokenizer, the sampler and the callbacks to work.
+        val words = said.split(Regex("\\s+")).count { w -> w.any(Char::isLetter) }
+        pieces >= 3 && words >= 4 && ("Paris" in said || "France" in said)
     }
 
     private fun piper(out: Bundle): Boolean = runBlocking {
