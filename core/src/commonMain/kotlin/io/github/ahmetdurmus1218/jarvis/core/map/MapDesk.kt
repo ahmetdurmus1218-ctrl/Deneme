@@ -243,6 +243,9 @@ class MapDesk(
 
     fun mute(on: Boolean) = _state.update { it.copy(muted = on) }
 
+    /** The position is too old to be "here". */
+    fun forgetFix() = _state.update { it.copy(fix = null) }
+
     /** A position from the phone, on the caller's thread; the caller sends them one after the other. */
     fun onFix(fix: Fix) {
         _state.update { it.copy(fix = fix) }

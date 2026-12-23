@@ -4,6 +4,7 @@ import io.github.ahmetdurmus1218.jarvis.core.assistant.Assistant
 import io.github.ahmetdurmus1218.jarvis.core.assistant.DefaultTools
 import io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction
 import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
+import io.github.ahmetdurmus1218.jarvis.core.map.Fix
 import io.github.ahmetdurmus1218.jarvis.core.map.Geo
 import io.github.ahmetdurmus1218.jarvis.core.map.LatLon
 import io.github.ahmetdurmus1218.jarvis.core.memory.InMemoryMemoryStore
@@ -138,6 +139,32 @@ class MapChatTest {
         val t = answer("beni eve götür")
         assertTrue("dakika" in t, t)
         assertTrue(Geo.meters(hub.desk.state.value.route!!.to, MapTestKit.clockTower) < 200)
+    }
+
+    /** The phone first hands over where it was a while ago; the answer waits for where it is. */
+    @Test
+    fun anOldPositionIsNotHere() = world(MapTestKit.Phone(MapTestKit.Gps())) {
+        val gps = phone.gps!!
+        answer("burayı ev olarak kaydet")
+        hub.desk.forgetFix()
+        for (old in listOf(40_000L, 110_000L)) {
+            gps.at = MapTestKit.clockTower; gps.age = old
+            val moved = CoroutineScope(kotlin.coroutines.coroutineContext).launch { delay(400); gps.go(LatLon(40.1130, 26.4180), System.currentTimeMillis(), 0.0, 0.0) }
+            answer("beni eve götür")
+            moved.join()
+            assertTrue(hub.desk.state.value.route!!.meters > 1_000, "from $old ms ago: ${hub.desk.state.value.route!!.meters} m")
+            hub.endDrive(); hub.desk.closeWay(); hub.desk.forgetFix()
+        }
+    }
+
+    /** No new position at all (indoors): Rick says so and does not answer from where the user was. */
+    @Test
+    fun withoutANewPositionTheOldPlaceIsNotGiven() = world(MapTestKit.Phone(MapTestKit.Gps().apply { age = 3_600_000L })) {
+        hub.desk.onFix(Fix(MapTestKit.clockTower, System.currentTimeMillis() - 3_600_000L, 6.0))
+        val t = answer("neredeyim")
+        assertTrue("bulamadı" in t, t)
+        assertNull(hub.desk.state.value.fix)
+        assertFalse(phone.gps!!.on)
     }
 
     @Test

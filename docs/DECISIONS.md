@@ -3222,3 +3222,6 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Geç kalan 3B sayfa:** v1.26.13'ün emülatör turu Stüdyo'da kırıldı. Sayfa 10 saniyede hazır olmazsa Rick onu ekrandan kaldırıp basit
   çizimde kalıyordu; sayfa bir saniye sonra hazır olsa da dönemezdi. Artık basit çizim yalnız bekler, sayfa arkada yaşar ve hazır olunca
   yerini alır (`StudioGuideUiTest.aLate3dPageTakesOverFromThePlainSketch`). WebView yoksa ya da hiç çizemiyorsa basit çizim kalır.
+- **Eski konum "burası" sayılmaz:** Güncelleme testi 1,5 km uzaktaki eve "0 metre" dedi. Android önce son bilinen konumu verir; Rick iki
+  dakikaya kadar eskisini, yeni konum gelmezse saatler öncekini bile kullanıyordu. Artık en çok 15 saniyelik konum beklenir, 60 saniyeden eskisi
+  unutulur; yeni konum gelmezse Rick bulamadığını söyler (`MapChatTest.anOldPositionIsNotHere`, `withoutANewPositionTheOldPlaceIsNotGiven`).

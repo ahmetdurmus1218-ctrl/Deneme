@@ -40,7 +40,7 @@ class AndroidLocation(private val app: Context, private val activity: () -> Main
                 // The fused position (satellites, steps and Wi-Fi together) is steadier; the plain GPS only fills in while it is silent.
                 if (x.provider == LocationManager.FUSED_PROVIDER) fusedAt = now else if (now - fusedAt < 4_000) return
                 onFix(Fix(
-                    LatLon(x.latitude, x.longitude), System.currentTimeMillis() - (now - x.elapsedRealtimeNanos / 1_000_000).coerceIn(0, 60_000),
+                    LatLon(x.latitude, x.longitude), System.currentTimeMillis() - (now - x.elapsedRealtimeNanos / 1_000_000).coerceAtLeast(0),
                     if (x.hasAccuracy()) x.accuracy.toDouble() else 30.0, if (x.hasSpeed()) x.speed.toDouble() else null, if (x.hasBearing()) x.bearing.toDouble() else null,
                 ))
             }
@@ -56,7 +56,7 @@ class AndroidLocation(private val app: Context, private val activity: () -> Main
         listener = l
         // Where the phone was a moment ago, until the first new position comes.
         listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER).firstNotNullOfOrNull { p -> runCatching { m.getLastKnownLocation(p) }.getOrNull() }
-            ?.takeIf { SystemClock.elapsedRealtime() - it.elapsedRealtimeNanos / 1_000_000 < 120_000 }?.let { l.onLocationChanged(it); fusedAt = 0 }
+            ?.takeIf { SystemClock.elapsedRealtime() - it.elapsedRealtimeNanos / 1_000_000 < 60_000 }?.let { l.onLocationChanged(it); fusedAt = 0 }
         return null
     }
 

@@ -52,11 +52,13 @@ object MapTestKit {
     class Gps(var allowed: Boolean = true, var at: LatLon? = clockTower) : LocationSource {
         override var permitted = allowed
         var asked = 0
+        /** How old the position is that the phone hands over first (its last known one). */
+        var age = 0L
         private var sink: ((Fix) -> Unit)? = null
         val on get() = sink != null
         val notes = mutableListOf<String?>()
         override suspend fun request(): Boolean { asked++; permitted = allowed; return allowed }
-        override fun start(onFix: (Fix) -> Unit): String? { sink = onFix; at?.let { onFix(Fix(it, System.currentTimeMillis(), 6.0)) }; return null }
+        override fun start(onFix: (Fix) -> Unit): String? { sink = onFix; at?.let { onFix(Fix(it, System.currentTimeMillis() - age, 6.0)) }; return null }
         override fun stop() { sink = null }
         override fun keepDriving(text: String?) { notes += text }
         /** The same for a screen: every position is given through [on] (the screen's own thread). */

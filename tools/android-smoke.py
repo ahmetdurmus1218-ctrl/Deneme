@@ -1186,6 +1186,9 @@ def update_walk(old_dir, new_dir):
     shot("61b-guncelleme-eski-sohbet")
     stand_at(39.92500, 32.83690)  # about 1.5 km away from the home kept before
     ask("Eve gotur")
+    for _ in range(6):  # the emulator's GPS tells a place only while somebody listens
+        stand_at(39.92500, 32.83690)
+        time.sleep(1.5)
     # The guidance may start at once: Android then asks for the notification permission.
     allow = lambda n: label(n) in ("Allow", "İzin ver")
     way = lambda n: any(w in label(n) for w in ("Başlat", "başlat", "Bitir", "bitir"))
@@ -1193,7 +1196,10 @@ def update_walk(old_dir, new_dir):
     if allow(seen):
         tap(seen)
         wait_for(way, "the way home on the map", timeout=60)
-    print("way home:", " | ".join(t for t in screen_texts() if " dk" in t or " km" in t or " m" in t)[:300], flush=True)
+    said = next((t for t in screen_texts() if t.startswith("Ev:")), "")
+    print("way home:", said, flush=True)
+    if "kilometre" not in said:
+        raise SystemExit("the way home does not start where the phone is now (1.5 km away): " + said)
     shot("62-guncelleme-eve")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     after = big_files()

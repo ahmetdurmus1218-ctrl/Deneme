@@ -82,7 +82,10 @@ class MapHub(
     private fun begin(): String? {
         val l = location ?: return NO_LOCATION
         if (watchers++ > 0) return null
-        val why = l.start { fix ->
+        if (!known(OLD_MS)) desk.forgetFix()
+        val why = l.start start@{ fix ->
+            // Phones hand over their last position first, however old: that is not where the user is.
+            if (nowMs() - fix.timeMs > OLD_MS) return@start
             desk.onFix(fix)
             val s = desk.state.value
             if (s.driving) {
@@ -105,16 +108,21 @@ class MapHub(
 
     fun unwatch() = end()
 
-    /** The position now, for a question in the chat: waits a little for the first one. */
+    /** The position now, for a question in the chat: waits a little for a fresh one. */
     suspend fun here(): String? {
         if (location == null) return NO_LOCATION
-        desk.state.value.fix?.let { if (nowMs() - it.timeMs < 30_000) return null }
-        val before = desk.state.value.fix
+        if (known(FRESH_MS)) return null
         val why = watch()
         if (why != null) return why
-        try { withTimeoutOrNull(WAIT_MS) { desk.state.first { it.fix != null && it.fix != before } } } finally { end() }
-        return null
+        try { withTimeoutOrNull(WAIT_MS) { desk.state.first { known(FRESH_MS) } } } finally { end() }
+        // Nothing new came (indoors, a tunnel): a position from a while ago is never given as "here".
+        if (known(OLD_MS)) return null
+        desk.forgetFix()
+        return NO_SIGNAL
     }
+
+    /** Whether the position is at most [ms] old. */
+    private fun known(ms: Long) = desk.state.value.fix?.let { nowMs() - it.timeMs < ms } == true
 
     private fun nowMs() = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().epochMillis
 
@@ -149,6 +157,11 @@ class MapHub(
         const val KIND = "map"
         const val PLACES = "map-places.txt"
         private const val WAIT_MS = 12_000L
+        /** A position this young is where the user is. */
+        private const val FRESH_MS = 15_000L
+        /** An older one than this is forgotten: a car is already a kilometre or two away. */
+        private const val OLD_MS = 60_000L
+        const val NO_SIGNAL = "Telefon şu an konumunuzu bulamadı. Açık havada ya da pencere kenarında yeniden sorun; başlangıcı haritadan da seçebilirsiniz."
         const val NO_LOCATION = "Bu cihazda konum yok; başlangıcı haritadan seçin."
         const val NOT_INSTALLED = "Çevrimdışı harita henüz kurulu değil. Açılan ekrandan bir kez indirin; sonra tüm Türkiye internetsiz çalışır."
     }
