@@ -950,6 +950,13 @@ def stand_at(lat, lon):
     adb("emu", "geo", "fix", str(lon), str(lat))
 
 
+def gps_says():
+    """The phone's last known positions with their times (et: since the phone was started), and the time now."""
+    out = adb("shell", "dumpsys", "location", check=False)
+    seen = sorted(set(re.findall(r"last location=(Location\[[^\]]*)", out)))
+    return " | ".join(seen)[:600] + " | up " + adb("shell", "cat", "/proc/uptime", check=False).split(" ")[0]
+
+
 def ask(text):
     type_into(lambda n: n.get("class") == "android.widget.EditText", text)
     tap(wait_for(text_is("Gönder"), "send button"))
@@ -1184,11 +1191,20 @@ def update_walk(old_dir, new_dir):
     tap(wait_for(text_has("Burasi evim"), "the chat held with the published Rick, in the list"))
     wait_for(text_has("eviniz olarak kaydettim"), "that chat opens with its answer")
     shot("61b-guncelleme-eski-sohbet")
-    stand_at(39.92500, 32.83690)  # about 1.5 km away from the home kept before
-    ask("Eve gotur")
-    for _ in range(6):  # the emulator's GPS tells a place only while somebody listens
+    # The emulator's GPS learns a new place only while somebody listens, and until then hands out the old one with a
+    # new time (printed here). A real phone gives such a position its true age, and Rick then waits (MapChatTest). So the
+    # map is opened first, as the phone "drives" 1.5 km away from the home kept before.
+    print("GPS before:", gps_says(), flush=True)
+    ask("Haritayi ac")
+    wait_for(text_has("Haritada ara"), "the map screen")
+    print("GPS when asked:", gps_says(), flush=True)
+    for _ in range(8):
         stand_at(39.92500, 32.83690)
         time.sleep(1.5)
+    print("GPS after the move:", gps_says(), flush=True)
+    shot("61c-guncelleme-harita")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    ask("Eve gotur")
     # The guidance may start at once: Android then asks for the notification permission.
     allow = lambda n: label(n) in ("Allow", "İzin ver")
     way = lambda n: any(w in label(n) for w in ("Başlat", "başlat", "Bitir", "bitir"))
