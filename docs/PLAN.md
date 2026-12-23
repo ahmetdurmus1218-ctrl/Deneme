@@ -428,12 +428,12 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
-## v1.26.14 — R8 ile daha küçük uygulama (D149) — sürüyor
+## v1.26.14 — R8 ile daha küçük uygulama (D149) — yayında
 - [x] R8 iki uygulamada açık, eksik sınıf yok: Rick 136,4 → 104,8 MB, Kapı 10,8 → 0,8 MB (ölçüldü).
 - [x] Yeni denetimler: `libraries`, `brain`, `depth`, `meaning`, yayınlanan sürümün üstüne güncelleme, adıyla aranan sınıflar (`check-shrunk-names.py`).
 - [x] Küçültmenin bozduğu el kontrolü bulundu ve düzeltildi (Flogger); bütün sanal telefon adımları küçültülmüş uygulamada geçti (5635a41).
-- [ ] Sürüm adayının (1.26.14) tam CI'ı yeşil.
-- [ ] Kullanıcı onayı, yayın. Geri dönüş: `v1.26.13` etiketi, `-Pjarvis.shrink=false` ile daha yüksek numaralı sürüm.
+- [x] Sürüm adayının (1.26.14) tam CI'ı yeşil (856a2bb), resimlere bakıldı.
+- [x] Kullanıcı onayı ("Evet, yayınla", 2026-12-23), v1.26.14 yayını. Geri dönüş: `v1.26.13` etiketi, `-Pjarvis.shrink=false` ile daha yüksek numaralı sürüm.
 
 ## v1.26.13 — Acil durum metni, dosya denetimi, çevrimdışı harita — yayında
 - [x] Acil durum metni (D144).
