@@ -3207,3 +3207,18 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   (`MapScreenUiTest.openedAnewWhileItIsDrawn` eski kodda ilk turda kırılır).
 - Varış saati, zaman metninin son beş harfinden alınıyordu ("15:07" saniyeydi). Test de saniyesiz bir metin verdiği için görmemişti.
 - Onay ekranının değerleri renksiz yazılıyordu ve koyu zeminde siyah kalıyordu. Neye izin verildiği okunmalıdır.
+
+## D149 — R8: kullanılmayan kütüphane kodu APK'ya girmez (v1.26.14)
+- Rick'in APK'sında 51 MB kod vardı, 3 MB'ı Rick'in kendisi. R8 iki uygulamada da açıldı (`isMinifyEnabled`), kod adları değiştirilmiyor
+  (`-dontobfuscate`): hata kayıtları okunur kalır, adıyla aranan sınıflar bulunur, kayıtlı dosyaların biçimi değişmez.
+- Bütün hâlde kalanlar: Rick'in kendi kodu; C++ tarafından geri çağrılan motorlar (LiteRT-LM, LiteRT, sherpa-onnx, ONNX Runtime, Kiwix,
+  Tesseract/JavaCPP, MediaPipe, protobuf); parçalarını adıyla bulanlar (PdfBox, apksig, Zemberek, ANTLR). Kurallar `androidApp/proguard-rules.pro`.
+- **Geri dönüş:** `-Pjarvis.shrink=false` uygulamayı eskisi gibi derler. Android daha düşük sürüm numarasını üste kurmaz, silip kurmak ise
+  indirilen modelleri de siler. Bu yüzden geri dönüş eski APK ile değil, **daha yüksek numaralı küçültülmemiş bir sürümle** yapılır.
+- **Güncelleme testi:** CI, `tools/update-from.txt` içindeki yayını derler, sanal telefonda onunla ses ve haritayı indirir, ev konumunu kaydeder,
+  üstüne bu sürümü kurar ve interneti keser. Dosyalar aynı kalmalı, yeni sürüm onları indirmeden kullanmalıdır.
+- **Yeni denetimler:** PDF yazısı, fotoğraftaki yazı, karekod ve Türkçe kökler cihaz üzerinde hiç denenmiyordu; `libraries` denetimi eklendi.
+  Beyin motoru da (LiteRT-LM) ilk kez cihaz üzerinde küçük bir modelle denenir (`brain`).
+- **Geç kalan 3B sayfa:** v1.26.13'ün emülatör turu Stüdyo'da kırıldı. Sayfa 10 saniyede hazır olmazsa Rick onu ekrandan kaldırıp basit
+  çizimde kalıyordu; sayfa bir saniye sonra hazır olsa da dönemezdi. Artık basit çizim yalnız bekler, sayfa arkada yaşar ve hazır olunca
+  yerini alır (`StudioGuideUiTest.aLate3dPageTakesOverFromThePlainSketch`). WebView yoksa ya da hiç çizemiyorsa basit çizim kalır.

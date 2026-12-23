@@ -222,6 +222,76 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+  # The Rick people have now (its tag, same test key as this build), for the update test below. Built once a release.
+  published:
+    name: The published Rick, for the update test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: tag
+        run: echo "tag=$(cat tools/update-from.txt)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: published
+          key: published-${{ steps.tag.outputs.tag }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          path: old
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y patchelf
+          (cd old && ./gradlew --no-daemon :androidApp:assembleRelease :gate:assembleRelease)
+          mkdir -p published
+          cp old/androidApp/build/outputs/apk/release/androidApp-x86_64-release.apk old/gate/build/outputs/apk/release/gate-release.apk published/
+
+  update:
+    name: Update over the published Rick
+    needs: [build, published]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: apks
+          key: apks-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: apks-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: published
+          key: published-${{ needs.published.outputs.tag }}
+          fail-on-cache-miss: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: pip install --quiet pillow
+      - name: Downloads with the published Rick, then this one over it, without internet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/android-smoke.py apks --update-from published
+
   windows:
     name: Windows MSI
     runs-on: windows-latest

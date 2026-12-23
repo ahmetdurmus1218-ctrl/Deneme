@@ -546,12 +546,16 @@ def studio_on_screen():
                 raise
     # The software-rendered emulator is slow, and the keyboard closing resizes the canvas (the frame loop
     # starts again), so the drawing is watched for a while instead of judged at one fixed moment.
-    end = time.time() + 40
+    end = time.time() + 90
     while True:
         time.sleep(5)
         shot("19-studio-ev")
         if any("basit görünüm" in t for t in screen_texts()):
-            raise SystemExit("the Studio fell back to the plain sketch: the 3D page drew nothing here")
+            # The page is late: the sketch stands in for it, but the 3D view must come by itself (D149).
+            if time.time() > end:
+                raise SystemExit("the Studio stayed on the plain sketch: the 3D page never came here")
+            print("the 3D page is late: the plain sketch meanwhile", flush=True)
+            continue
         drawn, before = canvas_stats("smoke-shots/19-studio-ev.png")
         print(f"canvas: {drawn:.1%} of the middle is drawing", flush=True)
         if drawn >= 0.04:
@@ -938,6 +942,11 @@ def ask(text):
 def offline_map():
     """The whole map on the phone (D146): download through Kapı, the location permission, "where am I", the
     nearest pharmacy, a way, and the guidance going on with Rick in the background."""
+    map_download()
+    map_questions()
+
+
+def map_download():
     adb("shell", "cmd", "location", "set-location-enabled", "true", check=False)
     stand_at(39.92080, 32.85410)  # Kızılay, Ankara
     go("Rick")
@@ -971,6 +980,8 @@ def offline_map():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "the chat again")
 
+
+def map_questions():
     ask("neredeyim")
     stand_at(39.92081, 32.85411)
     wait_for(text_has("Haritada ara"), "the map opens with the answer", timeout=60)
@@ -1069,6 +1080,101 @@ def wait_for_piper_verified(timeout=300):
             adb("shell", "input", "swipe", "540", a, "540", b, "300")
         time.sleep(1.5)
     raise SystemExit(f"timeout waiting for verified install; screen shows: {seen[:80]}")
+
+
+def piper_download():
+    step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")
+    adb("shell", "locksettings", "set-pin", PIN)
+    # The tour above ends in the chat: back to Modeller, where the Piper row is.
+    open_tab("Modeller")
+    wait_for(text_has("İndirme yolu: Rick Kapı"), "Modeller again")
+    target = None
+    for _ in range(8):
+        root = dump()
+        ns = nodes(root)
+        idx = next((i for i, n in enumerate(ns) if label(n).startswith("Piper Türkçe ses")), None)
+        if idx is not None:
+            after = [n for n in ns[idx + 1:] if label(n) == "İndir"]
+            nav = nav_bar(root)
+            nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
+            if after and bounds(after[0])[3] < nav_top:
+                target = after[0]
+                break
+        adb("shell", "input", "swipe", "540", "1600", "540", "900", "400")
+        time.sleep(1)
+    if target is None:
+        raise SystemExit("could not find the download button for the Piper voice")
+    tap(target)
+    wait_for(text_is("İnternet erişimi onayı"), "approval screen")
+    wait_for(text_has("github.com"), "target host on approval screen")
+    shot("04-kale-onay")
+    tap(wait_for(text_is("Onayla"), "approve button"))
+    time.sleep(4)
+    shot("05-pin")
+    enter_pin()
+    wait_for_piper_verified()
+
+
+def ask_for(text, answer, what, timeout=60):
+    ask(text)
+    n = wait_for(text_has(answer), what, timeout=timeout)
+    print("answer:", label(n)[:200], flush=True)
+
+
+def big_files():
+    """Every file of 1 MB and more that Rick keeps, with its size and time: an update may not touch or lose one."""
+    out = adb("shell", f"find /data/data/{KALE}/files /data/data/{KALE}/no_backup /sdcard/Android/data/{KALE} -type f -size +1000k -exec stat -c '%s %Y %n' {{}} + 2>/dev/null", check=False)
+    return sorted(l.strip() for l in out.splitlines() if l.strip())
+
+
+def update_walk(old_dir, new_dir):
+    """The published Rick downloads a voice and the whole map and is told where home is. Then this Rick is installed
+    over it, as the user does, and the phone loses its internet: everything must still be there and work (D149)."""
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    step("the published Rick: install, download the voice and the map, keep a place and a chat")
+    adb("install", "-r", find_apk(old_dir, "androidApp-x86_64-release.apk"))
+    adb("install", "-r", find_apk(old_dir, "gate-release.apk"))
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    wait_for(text_is("Kurulum sihirbazı"), "wizard")
+    tap(wait_for(text_is("Sonra kur"), "skip button"))
+    piper_download()
+    open_tab("Sohbet")
+    map_download()
+    ask_for("Burasi evim", "eviniz olarak kaydettim", "home is kept")
+    ask_for("pil yuzde kac", "Pil yüzde", "an answer that must stay in the history")
+    before = big_files()
+    print("\n".join(before))
+    if len(before) < 2:
+        raise SystemExit("the downloaded files were not found on the phone")
+
+    step("this Rick is installed over it; from here on the phone has no internet")
+    adb("install", "-r", find_apk(new_dir, "androidApp-x86_64-release.apk"))
+    adb("install", "-r", find_apk(new_dir, "gate-release.apk"))
+    adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    time.sleep(8)
+    wake_if_asleep()
+    if any(t == "Kurulum sihirbazı" for t in screen_texts()):
+        raise SystemExit("the update started the first set-up again: Rick forgot everything")
+    shot("60-guncelleme-acilis")
+    open_tab("Modeller")
+    wait_for_piper_verified(timeout=90)
+    shot("61-guncelleme-modeller")
+    open_tab("Sohbet")
+    stand_at(39.92500, 32.83690)  # about 1.5 km away from the home kept before
+    ask_for("Eve gotur", "Başlat", "the way to the home kept by the published Rick, on the map it downloaded")
+    shot("62-guncelleme-eve")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    after = big_files()
+    lost = [f for f in before if f not in after]
+    if lost:
+        raise SystemExit("the update lost or changed downloaded files:\n" + "\n".join(lost))
+    print(f"all {len(before)} downloaded files are untouched")
+    check_no_crash()
+    print("\nUPDATE TEST PASSED", flush=True)
 
 
 # Steps that tools/smoke-first.txt can move to right after the app opens.
@@ -1171,6 +1277,11 @@ def main():
     print(out)
     if "INSTRUMENTATION_RESULT: result=PASS" not in out:
         raise SystemExit("file jobs probe failed")
+    step("libraries that find their parts by name, after R8 (D149): PDF text, text in a photo, QR code, Turkish roots")
+    out = adb("shell", "am", "instrument", "-w", "-e", "probe", "libraries", PROBES, check=False)
+    print(out)
+    if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+        raise SystemExit("libraries probe failed")
     small_map = os.path.join(apk_dir, "canakkale.rickmap")
     if os.path.exists(small_map):
         step("the offline map ON the device: a small real map is opened, searched and asked for ways (D146)")
@@ -1192,36 +1303,7 @@ def main():
         check_no_crash()
 
     if download:
-        step("real download through Kapı: approval → PIN → pinned HTTPS → SHA-256 x2")
-        adb("shell", "locksettings", "set-pin", PIN)
-        # The tour above ends in the chat: back to Modeller, where the Piper row is.
-        open_tab("Modeller")
-        wait_for(text_has("İndirme yolu: Rick Kapı"), "Modeller again")
-        target = None
-        for _ in range(8):
-            root = dump()
-            ns = nodes(root)
-            idx = next((i for i, n in enumerate(ns) if label(n).startswith("Piper Türkçe ses")), None)
-            if idx is not None:
-                after = [n for n in ns[idx + 1:] if label(n) == "İndir"]
-                nav = nav_bar(root)
-                nav_top = bounds(nav)[1] if nav is not None else 10 ** 6
-                if after and bounds(after[0])[3] < nav_top:
-                    target = after[0]
-                    break
-            adb("shell", "input", "swipe", "540", "1600", "540", "900", "400")
-            time.sleep(1)
-        if target is None:
-            raise SystemExit("could not find the download button for the Piper voice")
-        tap(target)
-        wait_for(text_is("İnternet erişimi onayı"), "approval screen")
-        wait_for(text_has("github.com"), "target host on approval screen")
-        shot("04-kale-onay")
-        tap(wait_for(text_is("Onayla"), "approve button"))
-        time.sleep(4)
-        shot("05-pin")
-        enter_pin()
-        wait_for_piper_verified()
+        piper_download()
         shot("06-kale-kuruldu")
         open_tab("Ağ")
         wait_for(text_has("Sonuç: tamam"), "network log entry")
@@ -1553,7 +1635,10 @@ def dump_diagnostics():
 
 if __name__ == "__main__":
     try:
-        main()
+        if "--update-from" in sys.argv:
+            update_walk(sys.argv[sys.argv.index("--update-from") + 1], sys.argv[1])
+        else:
+            main()
     except SystemExit as e:
         if e.code not in (0, None):
             dump_diagnostics()

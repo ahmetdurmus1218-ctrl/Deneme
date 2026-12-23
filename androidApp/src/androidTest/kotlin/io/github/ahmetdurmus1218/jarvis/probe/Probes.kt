@@ -32,6 +32,8 @@ import java.nio.ByteOrder
  * whisper: a Turkish recording ("Merhaba Rick, bugün hava nasıl?", 0.8 s noise before, 2 s after)
  *   goes through the SAME capture loop and Whisper decoder the microphone uses, with the model files
  *   the app installed and verified through Kapı.
+ * libraries: PDF text, text in a photo, a QR code and Turkish roots, which R8 (D149) could break.
+ * brain: a small LiteRT-LM model answers through the engine class the real Gemma uses.
  * wiki: a real Wikipedia ZIM is opened with the app's AndroidZim (libzim on the device) and searched
  *   and read through the shared core Wikipedia logic, as wiki_ara / wiki_oku do.
  */
@@ -59,6 +61,8 @@ class Probes : Instrumentation() {
                 "files" -> files(out)
                 "app" -> app(out)
                 "onnx" -> onnx(out)
+                "libraries" -> libraries(out)
+                "brain" -> brain(out)
                 else -> error("unknown probe $probe")
             }
         } catch (t: Throwable) {
@@ -376,6 +380,95 @@ class Probes : Instrumentation() {
         true
     }
 
+    /**
+     * What no other step of the walk touches and R8 (D149) could break: libraries that find their own parts by name.
+     * Every one goes through Rick's own code: PDF text, text in a photo, QR codes, Turkish roots and letters.
+     */
+    private fun libraries(out: Bundle): Boolean = runBlocking {
+        val app = targetContext
+        val log = StringBuilder()
+        val wrong = ArrayList<String>()
+        fun part(name: String, right: Boolean, got: String) {
+            log.append(if (right) "OK " else "WRONG ").append(name).append(": ").append(got.replace('\n', ' ').take(160)).append('\n')
+            if (!right) wrong += name
+        }
+        fun page(w: Int, h: Int, draw: (android.graphics.Canvas) -> Unit): ByteArray {
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.WHITE)
+            draw(android.graphics.Canvas(bmp))
+            val bytes = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+            bmp.recycle()
+            return bytes.toByteArray()
+        }
+        val black = android.graphics.Paint().apply { color = android.graphics.Color.BLACK; textSize = 56f; isAntiAlias = true }
+
+        val pdf = File(app.cacheDir, "libraries-probe.pdf")
+        try {
+            val doc = android.graphics.pdf.PdfDocument()
+            val sheet = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
+            sheet.canvas.drawText("Çalışma saatleri dokuz", 60f, 100f, android.graphics.Paint().apply { textSize = 18f })
+            doc.finishPage(sheet)
+            pdf.outputStream().use { doc.writeTo(it) }
+            doc.close()
+            val read = io.github.ahmetdurmus1218.jarvis.android.AndroidDocuments.javaClass
+                .getDeclaredMethod("pdfText", android.content.Context::class.java, File::class.java).apply { isAccessible = true }
+            val text = read.invoke(io.github.ahmetdurmus1218.jarvis.android.AndroidDocuments, app, pdf) as String
+            part("PDF text", "Çalışma saatleri dokuz" in text, text)
+        } catch (t: Throwable) {
+            part("PDF text", false, (t.cause ?: t).stackTraceToString().take(900))
+        } finally {
+            pdf.delete()
+        }
+
+        val photo = page(1200, 500) { c -> c.drawText("Toplam tutar 1453 lira", 60f, 160f, black); c.drawText("Güneşli bir gün", 60f, 300f, black) }
+        val seen = runCatching { io.github.ahmetdurmus1218.jarvis.android.AndroidTextReader(app).read(photo) }
+        val words = seen.getOrNull()?.text.orEmpty()
+        part("text in a photo", "1453" in words && "Güneşli" in words, seen.exceptionOrNull()?.stackTraceToString()?.take(900) ?: words)
+
+        val dots = QR.trim().lines()
+        val code = page(dots.size * 12 + 120, dots.size * 12 + 120) { c ->
+            for ((y, row) in dots.withIndex()) for ((x, dot) in row.withIndex()) {
+                if (dot == '#') c.drawRect(60f + x * 12, 60f + y * 12, 72f + x * 12, 72f + y * 12, android.graphics.Paint())
+            }
+        }
+        val codes = runCatching { io.github.ahmetdurmus1218.jarvis.android.AndroidCodes.read(code) }
+        part("QR code", codes.getOrNull()?.any { "Merhaba Rick 1453" in it.toString() } == true, codes.toString())
+
+        val turkish = runCatching {
+            val z = io.github.ahmetdurmus1218.jarvis.core.text.ZemberekWords.load()
+            listOf(z.root("kitaplarımızdan"), z.root("gidiyorduk"), z.restoreLetters("aksam yemegi")).joinToString(" ")
+        }
+        part("Turkish roots and letters", turkish.getOrNull() == "kitap git akşam yemeği", turkish.toString())
+
+        out.putString("log", log.toString())
+        wrong.isEmpty()
+    }
+
+    /**
+     * Rick's brain engine (LiteRT-LM) ON the device with a small model the CI pushes to -e model: loaded, asked and
+     * answered through the same class the real Gemma goes through. Its answers are not judged, only that it answers.
+     */
+    private fun brain(out: Bundle): Boolean = runBlocking {
+        val path = args.getString("model") ?: error("-e model <path> missing")
+        val item = ModelRegistry.bundled.forPlatform(io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID).first { it.id == "llm-gemma4-e2b-litertlm" }.copy(id = "llm-probe", title = "Probe")
+        val engine = io.github.ahmetdurmus1218.jarvis.android.LiteRtLmEngine(targetContext, item, path, { _, t -> out.putString("load", t.stackTraceToString().take(1500)) }, maxNumTokens = 1024)
+        val t0 = System.nanoTime()
+        val said = StringBuilder()
+        engine.stream(
+            listOf(
+                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.SYSTEM, "You are Rick. Answer in one short sentence."),
+                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.USER, "What is the capital of France? /no_think"),
+            ),
+            io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig(maxTokens = 200),
+        ).collect { said.append(it) }
+        out.putString("answer", said.toString().take(600))
+        out.putString("engine", engine.id)
+        out.putString("ms", ((System.nanoTime() - t0) / 1_000_000).toString())
+        engine.release()
+        "Paris" in said
+    }
+
     private fun piper(out: Bundle): Boolean = runBlocking {
         val app = targetContext
         val storage = AndroidModelStorage(app) { null }
@@ -582,5 +675,36 @@ class Probes : Instrumentation() {
             p += 8 + len + (len and 1)
         }
         error("no data chunk")
+    }
+
+    private companion object {
+        /** "Merhaba Rick 1453". */
+        val QR = """
+            #######.###...#...#######
+            #.....#..####...#.#.....#
+            #.###.#..#.#.#..#.#.###.#
+            #.###.#.###...##..#.###.#
+            #.###.#.#.#..###..#.###.#
+            #.....#.####.##.#.#.....#
+            #######.#.#.#.#.#.#######
+            ........##.#..##.........
+            #...#.###.#####.######..#
+            ####.#..#.#....#....#..#.
+            .#..#.##.###.######.##...
+            ...#...#...###.#......#..
+            ##############..###.#.###
+            #####...#.#..###....#.#..
+            ..#.###.##.....#.#...##..
+            ..#..#.#.##.#.###.#...#..
+            ##.##.####.#.##.#####.##.
+            ........###.#..##...#...#
+            #######.#######.#.#.#.#..
+            #.....#....#.#.##...#.#..
+            #.###.#.#.#.##..#####.#.#
+            #.###.#...#..##..###...##
+            #.###.#..#.....####..#.#.
+            #.....#...#.#.##.###..##.
+            #######.####.##..#.##.###
+        """.trimIndent()
     }
 }

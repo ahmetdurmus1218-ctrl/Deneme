@@ -1,0 +1,37 @@
+name: shrink
+# Builds the shrunk APKs alone (D149), when a shrinking rule changes: which classes R8 misses, what is left, how large.
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['**/*.pro', '.github/workflows/shrink.yml']
+permissions:
+  contents: read
+concurrency:
+  group: shrink-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shrink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: sudo apt-get install -y -qq patchelf
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Rick Kapı
+        run: ./gradlew --no-daemon -q :gate:assembleRelease
+      - name: Rick
+        run: ./gradlew --no-daemon -q :androidApp:assembleRelease
+      - name: What R8 misses, and what is left
+        if: always()
+        run: |
+          for f in $(find . -path '*/outputs/mapping/*/missing_rules.txt'); do echo "== $f"; cat "$f"; done
+          for a in $(find . -path '*/outputs/apk/release/*.apk' -not -path './appshell/*'); do ls -l "$a"; python3 -I tools/dex-size.py "$a" 3; done
+      - name: Brain engine for the emulator, and a small model for its probe
+        if: always()
+        run: |
+          for a in androidApp/build/outputs/apk/release/*.apk; do unzip -l "$a" | grep "\.so"; done
+          for r in Qwen3-0.6B gemma3-270m-it Qwen2.5-0.5B-Instruct SmolLM2-135M-Instruct SmolLM-135M-Instruct; do
+            echo "== $r"; curl -sL "https://huggingface.co/api/models/litert-community/$r?blobs=true" | jq -c '{sha,gated,license:.cardData.license,f:[.siblings[]?|select(.rfilename|test("litertlm$"))|[.rfilename,.size,.lfs.sha256]]}' || true
+          done

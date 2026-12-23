@@ -138,7 +138,10 @@ fun StudioScreen(
     }
 
     val surface = remember { bridge.studioSurface() }
-    var sketch by remember { mutableStateOf(surface == null) }
+    var noPage by remember { mutableStateOf(surface == null) }
+    // The page is slow to come (a busy or old phone): the plain sketch meanwhile, and the 3D view as soon as it is ready.
+    var late by remember { mutableStateOf(false) }
+    val sketch = noPage || late
     DisposableEffect(surface) { onDispose { surface?.dispose() } }
     val accent = JarvisColors.Cyan
     val theme = """{"accent":"${accent.hex()}","bg":"${JarvisColors.Background.hex()}","text":"${JarvisColors.Text.hex()}","dim":"${JarvisColors.TextDim.hex()}","surface":"${JarvisColors.SurfaceHigh.hex()}"}"""
@@ -157,14 +160,14 @@ fun StudioScreen(
         launch {
             s.events.collect { e ->
                 when (e) {
-                    is StudioEvent.Ready -> ready = true
+                    is StudioEvent.Ready -> { ready = true; late = false }
                     is StudioEvent.Stats -> fps = e.fps
                     is StudioEvent.Png -> message = bridge.saveExport("rick-cizim-${stamp()}.png", "image/png", e.bytes)?.let { "Kaydedildi: $it" } ?: "Kaydedilemedi."
                     is StudioEvent.Glb -> message = bridge.saveExport("rick-model-${stamp()}.glb", "model/gltf-binary", e.bytes)?.let { "3D model kaydedildi: $it" } ?: "Kaydedilemedi."
                     is StudioEvent.Error -> when (e.message) {
-                        "no-webview" -> sketch = true
+                        "no-webview" -> noPage = true
                         // The phone's WebView draws nothing, or lost its GPU: the plain sketch instead of an empty box.
-                        "webgl-blank", "webgl-lost" -> { sketch = true; message = "Bu telefonda 3D görünüm boş kaldı; basit görünüme geçtim." }
+                        "webgl-blank", "webgl-lost" -> { noPage = true; message = "Bu telefonda 3D görünüm boş kaldı; basit görünüme geçtim." }
                         "glb-2d" -> message = "GLB yalnızca 3D çizimler için; şema ve grafik PNG olarak kaydedilir."
                         else -> message = "Çizimde hata: ${e.message.take(120)}"
                     }
@@ -172,9 +175,9 @@ fun StudioScreen(
                 }
             }
         }
-        // The page did not answer: draw with the plain sketch instead of an empty box.
+        // The page has not answered yet: draw with the plain sketch instead of an empty box.
         delay(10_000)
-        if (!ready) sketch = true
+        if (!ready) late = true
     }
     LaunchedEffect(message) { if (message != null) { delay(6_000); message = null } }
 
@@ -213,10 +216,12 @@ fun StudioScreen(
                 } else {
                     Text("Bu resim bu cihazda açılamadı.", color = JarvisColors.TextDim, modifier = Modifier.align(Alignment.Center))
                 }
-            } else if (sketch || surface == null) {
+            } else if (noPage || surface == null) {
                 StudioSketch(scene, accent, JarvisColors.Text, JarvisColors.TextDim, JarvisColors.Background, Modifier.fillMaxSize())
             } else {
-                surface.Content(Modifier.fillMaxSize())
+                // While it is late the page stays alive, tiny, under the sketch: taken away it could never get ready.
+                surface.Content(if (late) Modifier.size(1.dp) else Modifier.fillMaxSize())
+                if (late) StudioSketch(scene, accent, JarvisColors.Text, JarvisColors.TextDim, JarvisColors.Background, Modifier.fillMaxSize())
             }
             if (scene == null && !busy) {
                 Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {

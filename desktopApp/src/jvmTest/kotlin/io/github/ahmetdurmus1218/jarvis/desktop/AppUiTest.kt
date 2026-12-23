@@ -83,6 +83,9 @@ class AppUiTest {
         /** The workshop's closed box in a test (null: none, as on a PC without WebView2). */
         var box: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopBoxPlatform? = null
         override val workshopBox get() = box
+        /** The Studio's 3D page in a test (null: none, the plain sketch is used). */
+        var studio: io.github.ahmetdurmus1218.jarvis.ui.studio.StudioSurface? = null
+        override fun studioSurface() = studio
         /** The microphone in a test (null: none). */
         var mic2: io.github.ahmetdurmus1218.jarvis.ui.MicStream? = null
         override val micStream get() = mic2

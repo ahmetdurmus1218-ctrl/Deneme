@@ -2,6 +2,9 @@ package io.github.ahmetdurmus1218.jarvis.desktop
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
@@ -24,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
 import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
 import io.github.ahmetdurmus1218.jarvis.ui.JarvisApp
+import io.github.ahmetdurmus1218.jarvis.ui.studio.StudioEvent
+import io.github.ahmetdurmus1218.jarvis.ui.studio.WebStudioSurface
 import org.junit.Rule
 import java.awt.image.BufferedImage
 import java.io.File
@@ -105,6 +110,37 @@ class StudioGuideUiTest {
         rule.onNodeWithText("Çiz").performClick()
         rule.waitUntil(5_000) { graph.studio.scene.value?.bars?.size == 3 }
         shot("22-studyo-grafik")
+    }
+
+    /** A 3D page that answers only when told to; [gone] when Rick has given it up. */
+    private class SlowPage : WebStudioSurface() {
+        var gone = false
+        override fun evalJs(script: String) {}
+        override fun dispose() {}
+        @Composable
+        override fun Content(modifier: Modifier) {
+            DisposableEffect(Unit) { onDispose { gone = true } }
+            BasicText("3D", modifier)
+        }
+    }
+
+    @Test
+    fun aLate3dPageTakesOverFromThePlainSketch() {
+        val page = SlowPage()
+        val graph = graph(AppUiTest.UiTestBridge().apply { studio = page })
+        rule.setContent { Box(Modifier.size(420.dp, 800.dp).testTag("app")) { JarvisApp(graph) { "" } } }
+        waitForText("Hazır · internetsiz")
+        rule.chatBox().performTextInput("Güneş sistemini çiz")
+        rule.onNodeWithText("Gönder").performClick()
+        waitForText("🎨 Stüdyo'da aç")
+        rule.onNodeWithText("🎨 Stüdyo'da aç").performClick()
+        waitForText("Güneş sistemi")
+        // Nothing from the page for ten seconds: the plain sketch stands in, but the page is kept.
+        waitForText("basit görünüm", timeoutMs = 30_000)
+        assertEquals(false, page.gone)
+        page.receive(StudioEvent.Ready("r"))
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("basit görünüm").fetchSemanticsNodes().isEmpty() }
+        assertEquals(false, page.gone)
     }
 
     @Test

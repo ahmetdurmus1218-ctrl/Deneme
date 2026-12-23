@@ -2,3 +2,4 @@
 # Put here the place fixed last, so a fix that still fails shows in minutes. Known: studio, handoff, floating, app, onnx
 onnx
 app
+studio
