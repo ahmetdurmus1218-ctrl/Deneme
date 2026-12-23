@@ -19,19 +19,9 @@
 -keep class org.antlr.v4.runtime.** { *; }
 
 # The emulator probes borrow Kotlin's basics from the app under test (the app that is shipped is the app that is
-# tested), so these stay whole: about 1 MB.
--keep class kotlin.* { *; }
--keep class kotlin.collections.** { *; }
--keep class kotlin.text.** { *; }
--keep class kotlin.io.** { *; }
--keep class kotlin.ranges.** { *; }
--keep class kotlin.sequences.** { *; }
--keep class kotlin.math.** { *; }
--keep class kotlin.comparisons.** { *; }
--keep class kotlin.enums.** { *; }
--keep class kotlin.jvm.functions.** { *; }
--keep class kotlin.jvm.internal.** { *; }
--keep class kotlin.coroutines.** { *; }
+# tested), so these stay whole.
+# tools/check-probe-refs.py names whatever is still missing, at build time.
+-keep class !kotlin.reflect.**,kotlin.** { *; }
 -keep class kotlinx.coroutines.BuildersKt* { *; }
 -keep class kotlinx.coroutines.CoroutineScope { *; }
 -keep class kotlinx.coroutines.flow.Flow { *; }
