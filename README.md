@@ -240,7 +240,7 @@ Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin
 
 ## 4b-2a. 🗺 Çevrimdışı harita ve yol tarifi
 
-Sohbet ekranında **＋ → 🗺 Harita**. İlk açılışta **"Haritayı indir"** düğmesine basın (yaklaşık 1,1 GB, bir kez). Sonrası
+Sohbet ekranında **＋ → 🗺 Harita**. İlk açılışta **"Haritayı indir"** düğmesine basın (yaklaşık 1,2 GB, bir kez). Sonrası
 tümüyle internetsizdir: bütün Türkiye'nin yolları, sokakları, mahalleleri, eczaneleri, hastaneleri, benzinlikleri cihazınızdadır.
 
 - Telefonda indirmek için Rick Kapı'nın 1.26.13 ya da daha yeni sürümü gerekir; eski Kapı harita dosyasını tanımaz.
