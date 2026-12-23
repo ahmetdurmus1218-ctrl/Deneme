@@ -458,7 +458,7 @@ class Probes : Instrumentation() {
         engine.stream(
             listOf(
                 io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.SYSTEM, "You are Rick. Answer in one short sentence."),
-                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.USER, "What is the capital of France? /no_think"),
+                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.USER, "What is the capital of France?"),
             ),
             io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig(maxTokens = 200),
         ).collect { said.append(it) }

@@ -421,6 +421,22 @@ def fetch_yazgi():
     return paths
 
 
+# A small brain for the emulator (Apache-2.0, checked on Hugging Face 2026-12-23); only this test uses it.
+BRAIN_URL = "https://huggingface.co/litert-community/SmolLM2-135M-Instruct/resolve/f7e76881373410af03873a1d92e939495ba98f7b/SmolLM2_135M_Instruct.litertlm"
+BRAIN_SHA = "ccdc5c85735743f081b7d44ca309cab569f76c0f2f0e8e163449a63721969c37"
+
+
+def brain_probe():
+    path = fetch_pinned(BRAIN_URL, BRAIN_SHA, "brain.litertlm")
+    adb("push", path, "/data/local/tmp/brain.litertlm")
+    out = adb("shell", "am", "instrument", "-w", "-e", "probe", "brain", "-e", "model", "/data/local/tmp/brain.litertlm", PROBES, check=False)
+    print(out)
+    adb("shell", "rm", "-f", "/data/local/tmp/brain.litertlm")
+    if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+        print(adb("logcat", "-d", check=False)[-6000:])
+        raise SystemExit("brain probe failed")
+
+
 def fetch_test_zim():
     import hashlib
     import tempfile
@@ -1282,6 +1298,8 @@ def main():
     print(out)
     if "INSTRUMENTATION_RESULT: result=PASS" not in out:
         raise SystemExit("libraries probe failed")
+    step("the brain engine (LiteRT-LM) ON the device: a small model is loaded and answers (D149)")
+    brain_probe()
     small_map = os.path.join(apk_dir, "canakkale.rickmap")
     if os.path.exists(small_map):
         step("the offline map ON the device: a small real map is opened, searched and asked for ways (D146)")
