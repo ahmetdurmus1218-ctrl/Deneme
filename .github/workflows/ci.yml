@@ -164,8 +164,12 @@ jobs:
       - run: find apks -name '*.apk' -print0 | xargs -0 bash tools/virus-scan.sh
 
   android-smoke:
-    name: Android emulator end-to-end
+    name: Android emulator end-to-end (${{ matrix.part }})
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [screens, downloads]
     runs-on: ubuntu-latest
     # The walk took 33-44 minutes; the whole country's map (1.2 GB to download, D146) comes on top.
     timeout-minutes: 85
@@ -184,6 +188,15 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Pillow (the smoke test looks at the Studio's pixels)
         run: pip install --quiet pillow
+      - name: Test files from outside, kept between runs
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/brain.litertlm
+            /tmp/test.zim
+          key: smoke-files-1
+      - name: Test files, before the emulator starts
+        run: python3 tools/android-smoke.py --fetch
       - name: Install, check permissions, run, download through Kapı
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -193,7 +206,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/android-smoke.py apks --download
+          script: python3 tools/android-smoke.py apks --download --part ${{ matrix.part }}
       - name: Emulator screenshots as text (base64, small; for reviewing from the log)
         if: always()
         continue-on-error: true
@@ -219,7 +232,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: smoke-shots
+          name: smoke-shots-${{ matrix.part }}
           path: smoke-shots/
           if-no-files-found: ignore
           retention-days: 1

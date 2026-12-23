@@ -381,15 +381,37 @@ TRACKING_PHOTOS = {
 
 
 def fetch_pinned(url, sha, name):
+    """A test file with a known hash: kept from an earlier run when it is right; a server's hiccup is asked again."""
     import hashlib
     import tempfile
+    import urllib.error
     import urllib.request
     path = os.path.join(tempfile.gettempdir(), name)
-    urllib.request.urlretrieve(url, path)
-    got = hashlib.sha256(open(path, "rb").read()).hexdigest()
-    if got != sha:
-        raise SystemExit(f"{name}: SHA-256 mismatch {got}")
+    got = lambda: hashlib.sha256(open(path, "rb").read()).hexdigest()
+    if os.path.isfile(path) and got() == sha:
+        return path
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r, open(path, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            break
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if attempt == 5:
+                raise SystemExit(f"{name}: could not be downloaded: {e}")
+            print(f"{name}: {e}; again in {10 * (attempt + 1)} s", flush=True)
+            time.sleep(10 * (attempt + 1))
+    if got() != sha:
+        raise SystemExit(f"{name}: SHA-256 mismatch {got()}")
     return path
+
+
+def fetch_all():
+    """Every file the walk needs from outside, before the emulator starts."""
+    fetch_pinned(BRAIN_URL, BRAIN_SHA, "brain.litertlm")
+    fetch_yazgi()
+    fetch_test_zim()
+    for name, sha in TRACKING_PHOTOS.items():
+        fetch_pinned(f"https://storage.googleapis.com/mediapipe-assets/{name}", sha, name)
 
 
 def fetch_yazgi():
@@ -438,16 +460,7 @@ def brain_probe():
 
 
 def fetch_test_zim():
-    import hashlib
-    import tempfile
-    import urllib.request
-    path = os.path.join(tempfile.gettempdir(), "test.zim")
-    if not (os.path.isfile(path) and hashlib.sha256(open(path, "rb").read()).hexdigest() == TEST_ZIM_SHA):
-        urllib.request.urlretrieve(TEST_ZIM_URL, path)
-    got = hashlib.sha256(open(path, "rb").read()).hexdigest()
-    if got != TEST_ZIM_SHA:
-        raise SystemExit(f"test ZIM SHA-256 mismatch: {got}")
-    return path
+    return fetch_pinned(TEST_ZIM_URL, TEST_ZIM_SHA, "test.zim")
 
 
 def pin_prompt_shown():
@@ -1254,46 +1267,8 @@ def read_first():
 APK_DIR = "apks"
 
 
-def main():
-    global APK_DIR
-    apk_dir = sys.argv[1]
-    APK_DIR = apk_dir
-    download = "--download" in sys.argv
-
-    step("install")
-    adb("install", "-r", find_apk(apk_dir, "androidApp-x86_64-release.apk"))  # the emulator is x86_64
-    adb("install", "-r", find_apk(apk_dir, "gate-release.apk"))
-
-    step("permissions as granted by Android")
-    kale = adb("shell", "dumpsys", "package", KALE)
-    requested = section(kale, "requested permissions:", "install permissions:")
-    print(requested)
-    if "android.permission.INTERNET" in requested or "android.permission.INTERNET" in section(kale, "install permissions:", "runtime permissions:"):
-        raise SystemExit("Kale must not have android.permission.INTERNET")
-    if not re.search(re.escape(KALE) + r"\.permission\.GATE: granted=true", kale):
-        raise SystemExit("Kale was not granted the signature-level GATE permission")
-    gate = adb("shell", "dumpsys", "package", GATE)
-    if "android.permission.INTERNET" not in gate:
-        raise SystemExit("Kapı should hold android.permission.INTERNET")
-    print("OK: Kale has no INTERNET permission; GATE permission granted; Kapı has INTERNET")
-
-    step("launch Kale")
-    adb("logcat", "-c")
-    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
-    wait_for(text_is("Kurulum sihirbazı"), "wizard")
-    shot("01-kale-sihirbaz")
-    tap(wait_for(text_is("Sonra kur"), "skip button"))
-
-    # The place fixed last goes first (tools/smoke-first.txt): a fix that still fails shows in minutes, not after
-    # the whole tour. Each one runs once; its usual place later is skipped.
-    first_steps = read_first()
-    for key in first_steps:
-        title, run = FIRST_STEPS[key]
-        step(title + " (first: tools/smoke-first.txt)")
-        run()
-        check_no_crash()
-        go("Rick")
-
+def screens_tour(apk_dir, first_steps):
+    """Everything that needs no download."""
     step("quick command")
     type_into(lambda n: n.get("class") == "android.widget.EditText", "saat kac")
     tap(wait_for(text_is("Gönder"), "send button"))
@@ -1353,6 +1328,57 @@ def main():
         step(FIRST_STEPS["studio"][0])
         studio_on_screen()
         check_no_crash()
+
+
+def main():
+    global APK_DIR
+    apk_dir = sys.argv[1]
+    APK_DIR = apk_dir
+    # CI runs the two parts side by side, each on its own phone; without --part everything runs in one go.
+    part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else None
+    if part not in (None, "screens", "downloads"):
+        raise SystemExit(f"unknown part {part}")
+    download = "--download" in sys.argv and part != "screens"
+
+    step("install")
+    adb("install", "-r", find_apk(apk_dir, "androidApp-x86_64-release.apk"))  # the emulator is x86_64
+    adb("install", "-r", find_apk(apk_dir, "gate-release.apk"))
+
+    step("permissions as granted by Android")
+    kale = adb("shell", "dumpsys", "package", KALE)
+    requested = section(kale, "requested permissions:", "install permissions:")
+    print(requested)
+    if "android.permission.INTERNET" in requested or "android.permission.INTERNET" in section(kale, "install permissions:", "runtime permissions:"):
+        raise SystemExit("Kale must not have android.permission.INTERNET")
+    if not re.search(re.escape(KALE) + r"\.permission\.GATE: granted=true", kale):
+        raise SystemExit("Kale was not granted the signature-level GATE permission")
+    gate = adb("shell", "dumpsys", "package", GATE)
+    if "android.permission.INTERNET" not in gate:
+        raise SystemExit("Kapı should hold android.permission.INTERNET")
+    print("OK: Kale has no INTERNET permission; GATE permission granted; Kapı has INTERNET")
+
+    step("launch Kale")
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    wait_for(text_is("Kurulum sihirbazı"), "wizard")
+    shot("01-kale-sihirbaz")
+    tap(wait_for(text_is("Sonra kur"), "skip button"))
+
+    # The place fixed last goes first (tools/smoke-first.txt): a fix that still fails shows in minutes, not after
+    # the whole tour. Each one runs once; its usual place later is skipped.
+    first_steps = read_first()
+    for key in first_steps if part != "downloads" else ():
+        title, run = FIRST_STEPS[key]
+        step(title + " (first: tools/smoke-first.txt)")
+        run()
+        check_no_crash()
+        go("Rick")
+
+    if part != "downloads":
+        screens_tour(apk_dir, first_steps)
+    else:
+        step("microphone: tap → permission → visible feedback (never silent)")
+        mic_feedback()
 
     if download:
         piper_download()
@@ -1687,7 +1713,9 @@ def dump_diagnostics():
 
 if __name__ == "__main__":
     try:
-        if "--update-from" in sys.argv:
+        if "--fetch" in sys.argv:
+            fetch_all()
+        elif "--update-from" in sys.argv:
             update_walk(sys.argv[sys.argv.index("--update-from") + 1], sys.argv[1])
         else:
             main()
