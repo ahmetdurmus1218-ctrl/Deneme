@@ -423,6 +423,24 @@
       }
     },
     {
+      "id": "map-tr",
+      "kind": "map",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "title": "Çevrimdışı Türkiye haritası",
+      "group": "map-tr",
+      "license": "ODbL 1.0",
+      "source": {
+        "type": "github",
+        "repo": "ahmetdurmus1218-ctrl/Deneme",
+        "tag": "harita-2026-12-23",
+        "asset": "turkiye-2026-12-23.rickmap"
+      },
+      "about": "Bütün Türkiye: yollar, sokaklar, eczane, hastane, akaryakıt ve daha fazlası; araç, yaya ve bisiklet için sesli yol tarifi. Bir kez indirilir, sonra internet gerekmez. © OpenStreetMap katkıcıları (ODbL)."
+    },
+    {
       "id": "wiki-tr-nopic",
       "kind": "zim",
       "platforms": [

@@ -3193,4 +3193,6 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   adlar alınmaz; telefonlar yalnız rakamdır (`*21*…#` gibi kodlar alınmaz). Haritadan arama yine onay ister, yabancı numarada tuşa kullanıcı basar.
 - **Bozuk dosya:** 600 rastgele bozulmuş harita denendi. Eski okuyucu belleği doldurup çöküyordu; artık her uzunluk, sayı ve döngü sınırlıdır ve
   bozuk harita hata sayılır (`MapSafetyTest`).
+- **Sonuç (2026-12-23, `turkiye-2026-12-23.rickmap`):** 102 bilgi kontrolü geçti, denetim "yalnız harita verisi" dedi, ClamAV (3,6 milyon imza) kaynakta,
+  dosyada ve açılmış içerikte 0 bulgu verdi. İlk denetimin takıldığı üç kayıt, haritanın 50 km'den fazla dışında kalan yerlerdi; artık alınmıyor.
 - İndirmede SHA-256 yine iki kez (Kapı, Rick) doğrulanır; Kale'nin internet izni yoktur; konum yalnız bellektedir ve kayda yazılmaz.
