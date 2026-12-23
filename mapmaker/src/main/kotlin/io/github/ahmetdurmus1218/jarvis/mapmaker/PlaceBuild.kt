@@ -123,6 +123,8 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
         crowded()
         // Important first: the number of an entry is also its order, so a list of numbers is a ranking.
         entries.sortWith(compareByDescending<Entry> { it.rank }.thenBy { it.kind }.thenBy { it.lat }.thenBy { it.lon })
+        log("mountains: " + entries.filter { it.kind == PlaceKind.PEAK }.take(20).joinToString { "${it.name} ${it.rank}" } +
+            "; " + entries.filter { it.name in setOf("Uludağ", "Erciyes", "Erciyes Dağı") }.joinToString { "${it.name} ${it.kind} ${it.area} ${it.rank}" })
         log("places: ${entries.size}; " + entries.groupingBy { it.kind }.eachCount().entries.sortedByDescending { it.value }.take(14).joinToString { "${it.key} ${it.value}" })
     }
 
@@ -244,8 +246,9 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
                 else -> 24
             }
             // A great mountain is asked for by its name; the hundreds of hills called the same are not.
-            val high = if (k == PlaceKind.PEAK) ((t["ele"]?.replace(',', '.')?.filter { it.isDigit() || it == '.' }?.toDoubleOrNull() ?: 0.0) / 300).coerceIn(0.0, 12.0).toInt() else 0
-            return base + high + (if (t.has("wikidata")) 9 else 0) + (if (t.has("wikipedia") && k == PlaceKind.PEAK) 6 else 0) - (if (!t.has("name")) 8 else 0)
+            val meters = if (k == PlaceKind.PEAK) t["ele"]?.replace(',', '.')?.filter { it.isDigit() || it == '.' }?.toDoubleOrNull() ?: 0.0 else 0.0
+            val high = (meters / 300).coerceIn(0.0, 12.0).toInt() + (if (meters >= 2_400) 10 else 0)
+            return base + high + (if (t.has("wikidata")) 9 else 0) + (if (t.has("wikipedia") && k == PlaceKind.PEAK) 16 else 0) - (if (!t.has("name")) 8 else 0)
         }
         for ((n, t) in osm.nodeTags) {
             if (t.has("place")) continue

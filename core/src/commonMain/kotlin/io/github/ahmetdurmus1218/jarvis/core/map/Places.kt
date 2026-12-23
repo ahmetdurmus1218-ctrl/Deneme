@@ -154,7 +154,7 @@ class Places(private val map: RickMap) {
         }
         if (own.size > words.size) s -= (own.size - words.size) * 2.0
         if (kind == PlaceKind.BUS_STOP) s -= 12
-        if (near != null) s -= ln(1 + Geo.meters(near, at(id)) / 1_500) * (when (kind) { PlaceKind.CITY, PlaceKind.PROVINCE -> 3; PlaceKind.DISTRICT -> 6; else -> 9 })
+        if (near != null) s -= ln(1 + Geo.meters(near, at(id)) / 1_500) * (when (kind) { PlaceKind.CITY, PlaceKind.PROVINCE -> 3; PlaceKind.DISTRICT, PlaceKind.PEAK -> 6; else -> 9 })
         return s
     }
 
