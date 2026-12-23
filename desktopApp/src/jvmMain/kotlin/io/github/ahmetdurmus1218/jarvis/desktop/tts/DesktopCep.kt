@@ -1,7 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.tts
 
+import io.github.ahmetdurmus1218.jarvis.desktop.quietOnnx
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
@@ -38,7 +38,7 @@ object CepFiles {
 
 /** The four graphs on the official ONNX Runtime (CPU). */
 class OrtCepGraphs(paths: Map<String, String>, threads: Int) : CepGraphs {
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = quietOnnx()
     private val options = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setInterOpNumThreads(1)

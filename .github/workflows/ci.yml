@@ -146,12 +146,27 @@ jobs:
           path: apks
           key: apks-${{ github.run_id }}-${{ github.run_attempt }}
 
+  virus-scan:
+    name: Virus scan of the apps
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: apks
+          key: apks-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: apks-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - run: find apks -name '*.apk' -print0 | xargs -0 bash tools/virus-scan.sh
+
   android-smoke:
     name: Android emulator end-to-end
     needs: build
     runs-on: ubuntu-latest
-    # The whole walk takes 33-44 minutes; a slow runner went past 45 on its last step (2026-12-17).
-    timeout-minutes: 60
+    # The walk took 33-44 minutes; the whole country's map (1.2 GB to download, D146) comes on top.
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache/restore@v4

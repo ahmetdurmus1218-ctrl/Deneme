@@ -1,7 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.desktop
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.EmbeddingGemma
 import io.github.ahmetdurmus1218.jarvis.core.knowledge.GemmaTokenizer
@@ -40,7 +39,7 @@ class GemmaEmbedder(private val files: () -> Files?) : TextEmbedder {
         return runCatching {
             val s = open(f)
             val ids = tokenizer!!.encode(text, EmbeddingGemma.MAX_TOKENS).map { it.toLong() }.toLongArray()
-            val env = OrtEnvironment.getEnvironment()
+            val env = quietOnnx()
             val feeds = LinkedHashMap<String, OnnxTensor>()
             try {
                 for (name in s.inputNames) {
@@ -75,7 +74,7 @@ class GemmaEmbedder(private val files: () -> Files?) : TextEmbedder {
         }
         val graph = OnnxWeights.renamed(File(f.graph).readBytes(), EmbeddingGemma.ORIGINAL_WEIGHTS, EmbeddingGemma.STORED_WEIGHTS)
         tokenizer = GemmaTokenizer.fromJson(File(f.tokenizer).readBytes())
-        val s = OrtEnvironment.getEnvironment().createSession(graph, opts)
+        val s = quietOnnx().createSession(graph, opts)
         session = s
         loaded = f
         timer // starts the idle check

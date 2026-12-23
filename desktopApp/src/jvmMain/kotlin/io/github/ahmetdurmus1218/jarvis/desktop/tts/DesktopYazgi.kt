@@ -1,7 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.tts
 
+import io.github.ahmetdurmus1218.jarvis.desktop.quietOnnx
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
@@ -45,7 +45,7 @@ object YazgiFiles {
  * external data in [folder]. A cache stays inside ONNX Runtime between steps (no copy to Java).
  */
 class OrtYazgiGraphs(folder: File, talker: ByteArray, levels: ByteArray, decoder: ByteArray, threads: Int) : YazgiGraphs {
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = quietOnnx()
     private val options = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setInterOpNumThreads(1)

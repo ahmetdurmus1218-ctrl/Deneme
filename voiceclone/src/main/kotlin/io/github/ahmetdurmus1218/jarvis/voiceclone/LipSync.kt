@@ -1,7 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.voiceclone
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.FloatBuffer
@@ -27,7 +26,7 @@ class LipSync(
         val height get() = y2 - y1
     }
 
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = quietOnnx()
     private val options = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)

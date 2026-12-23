@@ -162,5 +162,10 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/rick_accessibility" />
         </service>
+        <!-- MediaPipe (hand and face tracking) brings Google's usage-statistics sender along. Without INTERNET it could
+             never send; without these parts it does not even collect (D147, tools/check-no-internet.sh). -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />
+        <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove" />
     </application>
 </manifest>

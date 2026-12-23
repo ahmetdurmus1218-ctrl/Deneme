@@ -1,7 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.stt
 
+import io.github.ahmetdurmus1218.jarvis.desktop.quietOnnx
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
@@ -37,7 +37,7 @@ class BalbalOnnx(private val files: () -> Files?) {
         val f = files() ?: return null
         return runCatching {
             val s = open(f)
-            val env = OrtEnvironment.getEnvironment()
+            val env = quietOnnx()
             Balbal.transcribe(samples, pieces) { wave ->
                 OnnxTensor.createTensor(env, FloatBuffer.wrap(wave), longArrayOf(1, wave.size.toLong())).use { input ->
                     s.run(mapOf(s.inputNames.first() to input)).use { out ->
@@ -64,7 +64,7 @@ class BalbalOnnx(private val files: () -> Files?) {
         }
         val graph = Balbal.renamedGraph(File(f.graph).readBytes())
         pieces = Balbal.pieces(File(f.vocab).readText())
-        return OrtEnvironment.getEnvironment().createSession(graph, opts).also { session = it; loaded = f }
+        return quietOnnx().createSession(graph, opts).also { session = it; loaded = f }
     }
 
     @Synchronized

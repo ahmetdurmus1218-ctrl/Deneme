@@ -1,8 +1,8 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.picture
 
+import io.github.ahmetdurmus1218.jarvis.desktop.quietOnnx
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
@@ -295,7 +295,7 @@ object SdCli {
  * the PC (the Java API is identical); the steps around it live in :core's [PicturePipeline].
  */
 class OrtNet(path: String, threads: Int) : Net {
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = quietOnnx()
     private val options = OrtSession.SessionOptions().apply {
         // Basic: the full set takes ~15 s more to load each time for ~20% faster steps.
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)

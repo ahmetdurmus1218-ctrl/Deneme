@@ -77,17 +77,8 @@ jobs:
           D=$RUNNER_TEMP/unpacked
           java -Xmx4g -Dstdout.encoding=UTF-8 -cp "mapmaker/build/install/mapmaker/lib/*" io.github.ahmetdurmus1218.jarvis.mapmaker.MapAuditMain $RUNNER_TEMP/turkiye.rickmap $D
           ls -l $D
-          sudo apt-get install -y -qq clamav >/dev/null 2>&1
-          sudo systemctl stop clamav-freshclam 2>/dev/null || true
-          for i in 1 2 3 4; do sudo freshclam --quiet && break; sleep 30; done
-          clamscan --version
-          LIMITS="--max-filesize=2047M --max-scansize=3900M --max-scantime=0 --alert-exceeds-max=yes"
-          # The scanner must find the harmless standard test virus first, or its "clean" means nothing.
-          mkdir -p $RUNNER_TEMP/eicar; printf '%s%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-' 'STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > $RUNNER_TEMP/eicar/test.txt
-          RC=0; clamscan --no-summary $LIMITS $RUNNER_TEMP/eicar || RC=$?
-          [ $RC = 1 ] || { echo "the scanner does not work ($RC)"; exit 1; }
           # The source data, the finished file and its unpacked tiles and texts. Any finding or error stops here.
-          printf '%s\n' $RUNNER_TEMP/osm/turkey.osm.pbf $RUNNER_TEMP/osm/water.zip $RUNNER_TEMP/turkiye.rickmap $D/tiles.bin $D/texts.txt | xargs -P 3 -n 1 clamscan $LIMITS
+          bash tools/virus-scan.sh $RUNNER_TEMP/osm/turkey.osm.pbf $RUNNER_TEMP/osm/water.zip $RUNNER_TEMP/turkiye.rickmap $D/tiles.bin $D/texts.txt
           sha256sum $RUNNER_TEMP/turkiye.rickmap
       # "publish <tag>" puts the checked file on a release of its own (never the "latest" one: that is the app's).
       # tools/models.select.json then names it, and lock-models.yml writes its size and SHA-256 to models.lock.json.

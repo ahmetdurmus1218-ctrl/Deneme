@@ -41,6 +41,12 @@ for p in "${FORBIDDEN[@]}"; do
   fi
 done
 
+# A library may bring a usage-statistics sender along; none of its parts may be in the final manifest.
+if "$AAPT2" dump xmltree --file AndroidManifest.xml "$KALE_APK" | grep -iE "datatransport|firebase|analytics|crashlytics|measurement"; then
+  echo "::error::Kale APK contains a statistics sender"
+  fail=1
+fi
+
 # Conversations and memory must never leave through Android's cloud backup either. Libraries can
 # declare allowBackup=true in their manifest; the merged value in the final APK is what counts.
 if "$AAPT2" dump xmltree --file AndroidManifest.xml "$KALE_APK" | grep -q "android:allowBackup([^)]*)=true"; then

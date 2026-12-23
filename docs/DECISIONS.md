@@ -3196,3 +3196,7 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Sonuç (2026-12-23, `turkiye-2026-12-23.rickmap`):** 102 bilgi kontrolü geçti, denetim "yalnız harita verisi" dedi, ClamAV (3,6 milyon imza) kaynakta,
   dosyada ve açılmış içerikte 0 bulgu verdi. İlk denetimin takıldığı üç kayıt, haritanın 50 km'den fazla dışında kalan yerlerdi; artık alınmıyor.
 - İndirmede SHA-256 yine iki kez (Kapı, Rick) doğrulanır; Kale'nin internet izni yoktur; konum yalnız bellektedir ve kayda yazılmaz.
+- **Uygulamaların kendisi (kullanıcı 2026-12-23: "Kapı ya da proje veri toplayabilir mi?"):** Yayındaki APK'lar incelendi. Kapı'da izleme kodu yok.
+  Rick'te MediaPipe (el ve yüz) Google'ın kullanım istatistiği göndericisini (`datatransport`) yanında getiriyordu; internet izni olmadığı için
+  gönderemezdi. Parçaları artık manifest'ten çıkarılır ve `check-no-internet.sh` geri gelirse derlemeyi kırar. ONNX Runtime'ın kullanım olayları
+  her iki platformda kapatılır (`quietOnnx`). APK'lar her CI'da, bütün sürüm dosyaları yayından önce ClamAV ile taranır (`tools/virus-scan.sh`).

@@ -1,7 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.android
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.stt.TurnEnd
@@ -26,10 +25,10 @@ class SmartTurn(private val storage: io.github.ahmetdurmus1218.jarvis.ui.ModelSt
                 setIntraOpNumThreads(1)
                 setInterOpNumThreads(1)
             }
-            OrtEnvironment.getEnvironment().createSession(path, opts).also { session = it; loadedPath = path }
+            quietOnnx().createSession(path, opts).also { session = it; loadedPath = path }
         }
         val features = TurnEnd.input(samples, size)
-        OnnxTensor.createTensor(OrtEnvironment.getEnvironment(), FloatBuffer.wrap(features), longArrayOf(1, 80, features.size / 80L)).use { t ->
+        OnnxTensor.createTensor(quietOnnx(), FloatBuffer.wrap(features), longArrayOf(1, 80, features.size / 80L)).use { t ->
             s.run(mapOf(s.inputNames.first() to t)).use { r ->
                 @Suppress("UNCHECKED_CAST")
                 (r[0].value as Array<FloatArray>)[0][0]

@@ -43,7 +43,7 @@ fun main() {
     }
     // ONNX Runtime's own onnxruntime.dll (1.32) is loaded before sherpa-onnx loads its older copy (1.28.2):
     // Windows then binds ONNX Runtime's Java bridge to the right one, and the newer one also serves sherpa (D109).
-    runCatching { ai.onnxruntime.OrtEnvironment.getEnvironment() }.onFailure { System.err.println("ONNX Runtime: ${it.message}") }
+    runCatching { quietOnnx() }.onFailure { System.err.println("ONNX Runtime: ${it.message}") }
     val version = DesktopBridge::class.java.`package`?.implementationVersion ?: System.getProperty("jarvis.version") ?: "dev"
     val bridge = DesktopBridge(version)
     val llm = DesktopLlm(bridge.models, File(dataDir(), "bin"))

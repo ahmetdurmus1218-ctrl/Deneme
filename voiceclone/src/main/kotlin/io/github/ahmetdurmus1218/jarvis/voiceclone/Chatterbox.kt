@@ -1,7 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.voiceclone
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -62,7 +61,7 @@ class Chatterbox(
         }
     }
 
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = quietOnnx()
 
     private fun open(name: String): OrtSession {
         val file = File(dir, name)

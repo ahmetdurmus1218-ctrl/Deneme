@@ -172,6 +172,8 @@ jobs:
         run: |
           cp dist-android/* dist/
           ls -la dist
+      - name: Virus scan of every file (a finding stops the release)
+        run: bash tools/virus-scan.sh dist/*
       - name: Checksums and release notes
         env:
           SIGNING: ${{ needs.android.outputs.signing }}

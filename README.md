@@ -431,7 +431,7 @@ basılacak sekmeyi parlatır ve adımları söyler. "Ne yapabilirim burada?" der
 - **Konumunuz cihazdan çıkmaz.** Konum izni yalnız haritayı ilk kullandığınızda sorulur. Rick konumu yalnız harita açıkken,
   siz "neredeyim" gibi bir şey sorduğunuzda ve yol tarifi sürerken okur; geçmişini tutmaz. Yol tarifi sürerken telefonun
   bildirim çubuğunda bir bildirim durur, oradaki **Bitir** ile kapanır. Kaydettiğiniz ev, iş ve park yeri şifreli saklanır.
-- **Telemetri, analitik, reklam ve çökme raporu yoktur.** Yedekleme/cihazlar arası aktarım da kapalıdır.
+- **Telemetri, analitik, reklam ve çökme raporu yoktur.** Hazır bileşenlerin yanında gelen istatistik kodu da sökülür ya da kapatılır, dosyalar yayından önce virüs taramasından geçer. Yedekleme/cihazlar arası aktarım da kapalıdır.
 - **Hafıza, belgeler, kitaplık, ayarlar ve ağ kaydı şifrelidir** (AES-256-GCM). Telefonda anahtar Android Keystore'da
   üretilir ve dışarı çıkamaz; bilgisayarda anahtar Windows hesabınıza bağlı (DPAPI). Kamera görüntüleri hiçbir yere
   kaydedilmez; yüz kilidi tanıma değil yalnızca yüz algılamadır.
