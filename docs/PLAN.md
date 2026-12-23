@@ -433,7 +433,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] "Dosyaları denetle" (D145).
 - [x] Harita (D146): dosya üretici, yol, arama, sesli tarif, sohbet komutları, telefon ve bilgisayar ekranı, Android konumu.
 - [x] Harita ekranının çizimleri kullanıcıya gönderildi (2026-12-22).
-- [ ] Türkiye denetimi (81 il, uzaklıklar, yerler) yeşil.
-- [ ] Harita dosyasının yayını ve kilit dosyası (yayın için kullanıcı onayı gerekir).
+- [x] Türkiye denetimi (81 il, uzaklıklar, yerler) yeşil.
+- [x] Harita dosyası denetlendi (kaynak özeti, her bayt, ClamAV: temiz), yayınlandı (`harita-2026-12-23`) ve kilit dosyasına yazıldı.
 - [ ] Emülatörde baştan sona: indirme, konum izni, "neredeyim", eczane, rota, arka planda sürüş.
 - [ ] Tam CI yeşil, kullanıcı onayı, yayın.
