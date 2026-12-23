@@ -429,7 +429,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
 ## v1.26.14 — R8 ile daha küçük uygulama (D149) — sürüyor
-- [ ] R8 iki uygulamada açık, eksik sınıf yok, boyut ölçüldü.
+- [x] R8 iki uygulamada açık, eksik sınıf yok: Rick 136 → ~103 MB, Kapı 10,8 → 0,8 MB (ölçüldü).
 - [ ] Yeni denetimler: `libraries`, `brain`, yayınlanan sürümün üstüne güncelleme.
 - [ ] Tam CI yeşil, resimlere bakıldı.
 - [ ] Kullanıcı onayı, yayın. Geri dönüş: `v1.26.13` etiketi, `-Pjarvis.shrink=false` ile daha yüksek numaralı sürüm.
