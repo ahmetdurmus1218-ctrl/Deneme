@@ -3183,3 +3183,14 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Bilerek olmayanlar:** canlı trafik, nöbetçi eczane, yol kapanması (internet ister). Toplanma alanları OpenStreetMap'te yalnız bazı illerde
   çizili; 15 km içinde yoksa Rick bunu söyler, uzaktakini göstermez.
 - **Lisans:** veri © OpenStreetMap katkıcıları, ODbL 1.0; haritada her zaman yazar. Üretilen dosya da ODbL ile sunulur.
+
+## D147 — Harita dosyasının güvenliği (kullanıcı 2026-12-23: "virüs ya da sıkıntı var mı, iyice test et")
+- **Dosyada ne var?** Yalnız veri: içinde çalıştırılan hiçbir şey yok. `MapAuditMain` her baytı uygulamanın okuduğu gibi okur: bölümlerin arasında
+  ya da sonunda gizli bayt, sınır dışı sayı, program başlangıcı, gizli karakter, adres ya da modele seslenen yazı varsa dosya reddedilir.
+- **Virüs taraması:** ClamAV kaynağı (OpenStreetMap, su sınırları), bitmiş dosyayı ve açılmış içeriğini tarar. Önce zararsız deneme virüsünü (EICAR)
+  bulması gerekir. Kaynağın özeti Geofabrik'in yayımladığıyla karşılaştırılır. Bulgu varsa yayın adımına geçilmez.
+- **Yazılar (`SafeText`):** OpenStreetMap'i herkes değiştirebilir. Gizli ve yön değiştiren karakterler atılır; web adresi, betik ya da modele komut içeren
+  adlar alınmaz; telefonlar yalnız rakamdır (`*21*…#` gibi kodlar alınmaz). Haritadan arama yine onay ister, yabancı numarada tuşa kullanıcı basar.
+- **Bozuk dosya:** 600 rastgele bozulmuş harita denendi. Eski okuyucu belleği doldurup çöküyordu; artık her uzunluk, sayı ve döngü sınırlıdır ve
+  bozuk harita hata sayılır (`MapSafetyTest`).
+- İndirmede SHA-256 yine iki kez (Kapı, Rick) doğrulanır; Kale'nin internet izni yoktur; konum yalnız bellektedir ve kayda yazılmaz.

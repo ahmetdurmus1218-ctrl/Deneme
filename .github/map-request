@@ -3,4 +3,5 @@
 # "publish harita-<date>" puts the checked map on a release of its own (only after the user said yes)
 extract canakkale 26.28,40.04,26.74,40.44
 build
-# 9
+publish harita-2026-12-23
+# 10

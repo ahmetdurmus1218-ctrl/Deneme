@@ -24,10 +24,13 @@ class MapCursor(private val b: ByteArray, var at: Int = 0) {
             r = r or ((x and 0x7f) shl shift)
             if (x >= 0) return r
             shift += 7
+            if (shift > 28) throw RickMap.Broken("Harita dosyası bozuk")
         }
     }
+    /** How many things follow, each at least [each] bytes long: a damaged number never asks for more memory than the file has. */
+    fun count(each: Int = 1): Int = uint().also { if (it < 0 || it > (b.size - at) / each) throw RickMap.Broken("Harita dosyası bozuk") }
     fun sint(): Int = uint().let { (it ushr 1) xor -(it and 1) }
-    fun text(): String { val n = uint(); return b.decodeToString(at, at + n).also { at += n } }
+    fun text(): String { val n = count(); return b.decodeToString(at, at + n).also { at += n } }
 }
 
 /** The writing side of [MapCursor], a growing byte array. */

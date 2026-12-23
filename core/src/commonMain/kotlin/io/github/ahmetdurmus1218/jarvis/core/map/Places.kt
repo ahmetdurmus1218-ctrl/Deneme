@@ -60,7 +60,7 @@ class Places(private val map: RickMap) {
     }
 
     private fun postings(i: Int, into: MutableCollection<Int>, most: Int) {
-        val n = minOf(map.int(Section.TOKEN_INDEX, i * 3 + 2), most)
+        val n = map.sane(minOf(map.int(Section.TOKEN_INDEX, i * 3 + 2), most), MOST)
         val c = MapCursor(map.part(Section.POSTINGS, map.int(Section.TOKEN_INDEX, i * 3 + 1), n * 5))
         var id = 0
         repeat(n) { id += c.uint(); into += id }

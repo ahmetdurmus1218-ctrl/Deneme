@@ -160,7 +160,7 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
         for (k in listOf("alt_name", "short_name", "old_name", "brand", "name", "iata")) t[k]?.let { words += PlaceWords.tokens(it) }
         words += PlaceWords.tokens(area)
         kind.words.firstOrNull()?.let { words += PlaceWords.tokens(it) }
-        val phone = (t["phone"] ?: t["contact:phone"] ?: "").substringBefore(';').trim()
+        val phone = SafeText.phone(t["phone"] ?: t["contact:phone"] ?: "")
         val street = listOfNotNull(t["addr:street"], t["addr:housenumber"]?.let { "No: $it" }.takeIf { t.has("addr:street") }).joinToString(" ")
         val extra = listOf(phone, t["opening_hours"] ?: "", street).joinToString("\u0001") { it.replace('\u0001', ' ') }.trimEnd('\u0001')
         if (kind != PlaceKind.PROVINCE) dots += Dot(kind, name, lat, lon, rank)

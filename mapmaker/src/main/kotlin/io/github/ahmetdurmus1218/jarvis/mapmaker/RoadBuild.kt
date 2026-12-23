@@ -271,5 +271,5 @@ class RoadBuild(private val osm: Osm, private val texts: TextPool, private val l
 class TextPool {
     val sink = MapSink(1 shl 16).apply { u8(0) }
     private val known = HashMap<String, Int>().apply { put("", 0) }
-    @Synchronized fun add(s: String): Int = known.getOrPut(s) { sink.size.also { sink.text(s) } }
+    @Synchronized fun add(s: String): Int = known.getOrPut(s) { SafeText.packed(s).let { c -> if (c.isEmpty()) 0 else sink.size.also { sink.text(c) } } }
 }

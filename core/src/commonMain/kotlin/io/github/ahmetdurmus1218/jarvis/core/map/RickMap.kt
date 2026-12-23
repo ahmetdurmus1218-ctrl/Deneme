@@ -24,7 +24,7 @@ class RickMap(val bytes: MapBytes) {
             val at = 16L + s.ordinal * 16
             from[s.ordinal] = long(at)
             length[s.ordinal] = long(at + 8)
-            if (from[s.ordinal] < 0 || length[s.ordinal] < 0 || from[s.ordinal] + length[s.ordinal] > bytes.size) throw Broken("Harita dosyası bozuk")
+            if (from[s.ordinal] < 0 || length[s.ordinal] < 0 || length[s.ordinal] > bytes.size || from[s.ordinal] > bytes.size - length[s.ordinal]) throw Broken("Harita dosyası bozuk")
         }
     }
 
@@ -35,8 +35,15 @@ class RickMap(val bytes: MapBytes) {
     fun ints(s: Section): Int = (length[s.ordinal] / 4).toInt()
     fun int(s: Section, index: Int): Int = bytes.i32(from[s.ordinal] + index.toLong() * 4)
     fun all(s: Section): ByteArray = bytes.read(from[s.ordinal], length[s.ordinal].toInt())
-    fun part(s: Section, at: Int, count: Int): ByteArray =
-        bytes.read(from[s.ordinal] + (at.toLong() and 0xffffffffL), minOf(count.toLong(), length[s.ordinal] - (at.toLong() and 0xffffffffL)).toInt())
+    fun part(s: Section, at: Int, count: Int): ByteArray {
+        val p = at.toLong() and 0xffffffffL
+        val n = minOf(count.toLong(), length[s.ordinal] - p)
+        if (n < 0 || n > MOST) throw Broken("Harita dosyası bozuk")
+        return bytes.read(from[s.ordinal] + p, n.toInt())
+    }
+
+    /** A number read from the file that says how much follows: a damaged one is refused instead of filling the memory. */
+    fun sane(n: Int, most: Int): Int = if (n in 0..most) n else throw Broken("Harita dosyası bozuk")
 
     /** A variable-length number inside [s], with the place after it. */
     inline fun <T> varint(s: Section, at: Long, use: (Int, Long) -> T): T {
@@ -48,13 +55,14 @@ class RickMap(val bytes: MapBytes) {
             r = r or ((x and 0x7f) shl shift)
             if (x < 0x80) return use(r, p - start(s))
             shift += 7
+            if (shift > 28) throw Broken("Harita dosyası bozuk")
         }
     }
 
     /** The text [ref] points at; 0 is no text. */
     fun text(ref: Int): String {
         if (ref == 0) return ""
-        return varint(Section.TEXT, ref.toLong() and 0xffffffffL) { n, at -> bytes.read(start(Section.TEXT) + at, n).decodeToString() }
+        return varint(Section.TEXT, ref.toLong() and 0xffffffffL) { n, at -> part(Section.TEXT, at.toInt(), sane(n, 4_000)).decodeToString() }
     }
 
     val date: String
@@ -77,6 +85,8 @@ class RickMap(val bytes: MapBytes) {
         const val MAGIC = "RICKMAP1"
         const val VERSION = 1
         const val HEADER = 1024L
+        /** No single piece read at once is larger (bytes). */
+        const val MOST = 64 shl 20
         const val CREDIT = "© OpenStreetMap katkıcıları (ODbL)"
     }
 }

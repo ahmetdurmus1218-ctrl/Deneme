@@ -47,6 +47,7 @@ class CarRouter(private val map: RickMap, private val atSection: Section, privat
             val u = s.heap.take()
             if (c > s.cost.get(u, Int.MAX_VALUE) || !s.done.add(u)) continue
             val i0 = map.int(atSection, u); val i1 = map.int(atSection, u + 1)
+            if (i1 - i0 !in 0..Roads.MOST_AT_ONE) throw RickMap.Broken("Harita dosyası bozuk")
             // A higher junction reaches this one faster: nothing good continues from here.
             var stalled = false
             for (k in i0 until i1) {
@@ -107,7 +108,7 @@ class CarRouter(private val map: RickMap, private val atSection: Section, privat
         val head = ArrayList<Int>() // arcs from the start, in reverse order
         val out = Codes()
         var n = meet
-        while (true) { val k = f.by.get(n, 0); if (k < 0) { out.add(starts[-1 - k].code); break }; head += k; n = f.from.get(n, 0) }
+        while (true) { val k = f.by.get(n, 0); if (k < 0) { out.add(starts[-1 - k].code); break }; head += k; if (head.size > LONGEST) throw RickMap.Broken("Harita dosyasında dönen yol"); n = f.from.get(n, 0) }
         var u = n
         for (k in head.asReversed()) { open(u, k, true, out); u = target(k) }
         n = meet
@@ -122,7 +123,7 @@ class CarRouter(private val map: RickMap, private val atSection: Section, privat
     }
 
     private class Codes { private var a = IntArray(256); private var n = 0
-        fun add(x: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = x }
+        fun add(x: Int) { if (n > LONGEST) throw RickMap.Broken("Harita dosyasında dönen yol"); if (n == a.size) a = a.copyOf(n * 2); a[n++] = x }
         fun array() = a.copyOf(n)
     }
 
@@ -140,6 +141,7 @@ class CarRouter(private val map: RickMap, private val atSection: Section, privat
                 out.add(if (up || w and FORWARD == 0) l else l xor 1)
                 continue
             }
+            if (arcs.size > LONGEST) throw RickMap.Broken("Harita dosyasında dönen kısayol")
             val mid = -1 - l
             val from = if (up) low else target(k)
             val to = if (up) target(k) else low
@@ -167,5 +169,7 @@ class CarRouter(private val map: RickMap, private val atSection: Section, privat
         const val BACKWARD = 1 shl 29
         const val COST = BACKWARD - 1
         const val STRETCH = 1.3
+        /** More pieces than the longest way over the whole country has. */
+        private const val LONGEST = 2_000_000
     }
 }

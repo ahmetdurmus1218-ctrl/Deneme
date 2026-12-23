@@ -132,6 +132,7 @@ class Roads(private val map: RickMap) {
     inline fun around(node: Int, use: (Int) -> Unit) {
         val i = edgesAt(node)
         val end = edgesAt(node + 1)
+        if (end - i !in 0..MOST_AT_ONE) throw RickMap.Broken("Harita dosyası bozuk")
         for (k in i until end) use(edgeAt(k))
     }
     fun edgesAt(node: Int): Int = map.int(Section.NODE_EDGES_AT, node)
@@ -141,7 +142,8 @@ class Roads(private val map: RickMap) {
     fun shape(e: Int): IntArray {
         val at = field(e, 2).toLong() and 0xffffffffL
         val na = a(e); val nb = b(e)
-        return map.varint(Section.SHAPES, at) { n, next ->
+        return map.varint(Section.SHAPES, at) { n0, next ->
+            val n = map.sane(n0, 2_000_000)
             val out = IntArray((n + 2) * 2)
             var lat = nodeLat(na); var lon = nodeLon(na)
             out[0] = lat; out[1] = lon
@@ -165,7 +167,8 @@ class Roads(private val map: RickMap) {
             val m = (lo + hi) ushr 1
             when { snapKeys[m] < key -> lo = m + 1; snapKeys[m] > key -> hi = m - 1; else -> {
                 val at = map.int(Section.SNAP_INDEX, m * 2 + 1)
-                return map.varint(Section.SNAP, at.toLong() and 0xffffffffL) { n, next ->
+                return map.varint(Section.SNAP, at.toLong() and 0xffffffffL) { n0, next ->
+                    val n = map.sane(n0, 2_000_000)
                     val c = MapCursor(map.part(Section.SNAP, next.toInt(), n * 5))
                     var e = 0
                     IntArray(n) { e += c.uint(); e }
@@ -230,7 +233,7 @@ class Roads(private val map: RickMap) {
     val bans: List<Ban> by lazy {
         val c = MapCursor(map.all(Section.BANS))
         val out = ArrayList<Ban>()
-        while (c.left) out += Ban(c.uint(), c.uint(), c.uint(), IntArray(c.uint()) { c.uint() })
+        while (c.left) out += Ban(c.uint(), c.uint(), c.uint(), IntArray(c.count()) { c.uint() })
         out
     }
     val bansByArrival: Map<Int, Ban> by lazy { bans.associateBy { it.arrive } }
@@ -238,6 +241,8 @@ class Roads(private val map: RickMap) {
 
     companion object {
         const val EDGE_BYTES = 24L
+        /** No junction has more roads or shortcuts than this. */
+        const val MOST_AT_ONE = 100_000
         /** Cells of the "what is near" index: about 550 × 430 m. */
         const val CELL_LAT = 5_000
         const val CELL_LON = 5_000

@@ -42,8 +42,9 @@ class MapTiles(private val map: RickMap) {
     init {
         val n = map.int(Section.TILE_INDEX, 0)
         var at = 1
-        levels = List(n) {
-            val zoom = map.int(Section.TILE_INDEX, at); val extent = map.int(Section.TILE_INDEX, at + 1); val count = map.int(Section.TILE_INDEX, at + 2)
+        val all = map.ints(Section.TILE_INDEX)
+        levels = List(map.sane(n, 20)) {
+            val zoom = map.int(Section.TILE_INDEX, at); val extent = map.int(Section.TILE_INDEX, at + 1); val count = map.sane(map.int(Section.TILE_INDEX, at + 2), (all - at - 3) / 2)
             val keys = IntArray(count) { i -> map.int(Section.TILE_INDEX, at + 3 + i) }
             Level(zoom, extent, keys, at + 3 + count).also { at += 3 + count * 2 }
         }
@@ -58,7 +59,7 @@ class MapTiles(private val map: RickMap) {
         if (i < 0) return null
         val at = map.int(Section.TILE_INDEX, l.from + i)
         return map.varint(Section.TILES, at.toLong() and 0xffffffffL) { raw, p1 ->
-            map.varint(Section.TILES, p1) { packed, p2 -> decode(zoom, x, y, l.extent, map.bytes.inflate(map.part(Section.TILES, p2.toInt(), packed), raw)) }
+            map.varint(Section.TILES, p1) { packed, p2 -> decode(zoom, x, y, l.extent, map.bytes.inflate(map.part(Section.TILES, p2.toInt(), packed), map.sane(raw, RickMap.MOST))) }
         }
     }
 
@@ -67,15 +68,15 @@ class MapTiles(private val map: RickMap) {
     companion object {
         fun decode(zoom: Int, x: Int, y: Int, extent: Int, data: ByteArray): Tile {
             val c = MapCursor(data)
-            val names = IntArray(c.uint()) { c.uint() }
+            val names = IntArray(c.count()) { c.uint() }
             val out = ArrayList<Drawn>()
             while (c.left) {
                 val kind = DrawKind.entries[c.u8()]
                 val detail = c.u8(); val flags = c.u8()
                 val name = c.uint().let { if (it == 0) 0 else names[it - 1] }
                 var px = 0; var py = 0
-                val rings = List(if (kind.type == DrawType.AREA) c.uint() else 1) {
-                    val n = if (kind.type == DrawType.POINT) 1 else c.uint()
+                val rings = List(if (kind.type == DrawType.AREA) c.count() else 1) {
+                    val n = if (kind.type == DrawType.POINT) 1 else c.count(2)
                     val r = IntArray(n * 2)
                     for (i in 0 until n) { px += c.sint(); py += c.sint(); r[i * 2] = px; r[i * 2 + 1] = py }
                     r
