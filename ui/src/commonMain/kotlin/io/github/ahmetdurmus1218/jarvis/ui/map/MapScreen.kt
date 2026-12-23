@@ -143,7 +143,7 @@ private sealed interface Seeking { data object Place : Seeking; data class End(v
 fun MapScreen(
     hub: MapHub,
     phone: Boolean,
-    /** Local clock for "varış 14.35": time in milliseconds → text ending in HH:mm. */
+    /** The local date and time of a time in milliseconds; [clock] takes the "14:35" out of it. */
     formatTime: (Long) -> String,
     now: () -> Long,
     install: () -> Unit,
@@ -500,7 +500,7 @@ private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> 
                     .border(1.dp, if (on) GO else JarvisColors.Glass, RoundedCornerShape(12.dp)).clickable { desk.choose(i) }.padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Text(RoadWords.time(x.seconds), color = if (on) Color(0xFF4CC38A) else JarvisColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(RoadWords.distance(x.meters) + (if (on) " · varış " + formatTime(now() + (x.seconds * 1000).toLong()).takeLast(5) else ""), color = JarvisColors.TextDim, fontSize = 13.sp, maxLines = 1)
+                Text(RoadWords.distance(x.meters) + (if (on) " · varış " + clock(formatTime(now() + (x.seconds * 1000).toLong())) else ""), color = JarvisColors.TextDim, fontSize = 13.sp, maxLines = 1)
                 val note = listOfNotNull("paralı yol".takeIf { x.toll }, "feribot".takeIf { x.ferry }, x.via.ifEmpty { null }).joinToString(" · ")
                 if (note.isNotEmpty()) Text(note, color = JarvisColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -556,7 +556,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Driving(s: MapState, des
                 Column(Modifier.weight(1f)) {
                     if (g != null && !g.arrived) {
                         Text(RoadWords.time(g.secondsLeft), color = Color(0xFF4CC38A), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("${RoadWords.distance(g.metersLeft)} · varış ${formatTime(now() + (g.secondsLeft * 1000).toLong()).takeLast(5)}", color = JarvisColors.TextDim, fontSize = 14.sp)
+                        Text("${RoadWords.distance(g.metersLeft)} · varış ${clock(formatTime(now() + (g.secondsLeft * 1000).toLong()))}", color = JarvisColors.TextDim, fontSize = 14.sp)
                     } else Text(s.ends.lastOrNull()?.name.orEmpty(), color = JarvisColors.Text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(Modifier.size(46.dp).clip(CircleShape).background(JarvisColors.SurfaceHigh).clickable { desk.mute(!s.muted) }.semantics { contentDescription = if (s.muted) "Sesi aç" else "Sesi kapat" }, contentAlignment = Alignment.Center) { MapIcon(if (s.muted) "volume_off" else "volume_up", JarvisColors.Text) }
@@ -584,3 +584,6 @@ private fun Missing(s: MapState, hub: MapHub, install: () -> Unit, installing: F
 }
 
 private fun size(bytes: Long): String = (bytes / 100_000_000).let { "${it / 10},${it % 10} GB" }
+
+/** "22 Ara 2026 14:35:07" → "14:35". */
+internal fun clock(time: String): String = Regex("""\d{1,2}:\d{2}""").find(time)?.value ?: time

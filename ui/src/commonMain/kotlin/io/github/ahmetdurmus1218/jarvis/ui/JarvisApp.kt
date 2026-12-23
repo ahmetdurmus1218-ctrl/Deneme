@@ -978,7 +978,9 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                 val hub = remember { graph.maps(scope) }
                 val statuses by graph.installer.status.collectAsState()
                 val version by graph.installer.installedVersion.collectAsState()
-                LaunchedEffect(version) { hub.refresh() }
+                val first = remember { version }
+                // Looked at again only when a file came or went: a way being worked out is not thrown away.
+                LaunchedEffect(version) { if (!hub.ready() || version != first) hub.refresh() }
                 val items = hub.items
                 io.github.ahmetdurmus1218.jarvis.ui.map.MapScreen(
                     hub, phone = graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID, formatTime = formatTime, now = { NowProvider.System.now().epochMillis },

@@ -144,7 +144,8 @@ fun MapCanvas(
 ) {
     val density = LocalDensity.current.density
     val fonts = LocalFontFamilyResolver.current
-    val painter = remember(fonts) { ComposePainter(TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, 0)) }
+    // One painter for one scene: a picture begun is finished, so for a moment the old scene and the new one are both drawn.
+    val painter = remember(fonts, scene) { ComposePainter(TextMeasurer(fonts, Density(1f), LayoutDirection.Ltr, 0)) }
     var drawn by remember(scene) { mutableStateOf<Drawn?>(null) }
     val now by viewState
     val view = viewState.value

@@ -3200,3 +3200,10 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
   Rick'te MediaPipe (el ve yüz) Google'ın kullanım istatistiği göndericisini (`datatransport`) yanında getiriyordu; internet izni olmadığı için
   gönderemezdi. Parçaları artık manifest'ten çıkarılır ve `check-no-internet.sh` geri gelirse derlemeyi kırar. ONNX Runtime'ın kullanım olayları
   her iki platformda kapatılır (`quietOnnx`). APK'lar her CI'da, bütün sürüm dosyaları yayından önce ClamAV ile taranır (`tools/virus-scan.sh`).
+
+## D148 — Bütün Türkiye haritasıyla ilk emülatör gezisi (2026-12-23)
+- Gezi "geçti" dedi, resimlere bakınca üç hata çıktı. Harita açılırken dosya bir kez daha açılıyor, eski ve yeni sahne aynı `ComposePainter` ile
+  aynı anda çiziliyordu; yollar birbirine karışıyordu. Her sahnenin artık kendi çizicisi var, dosya yalnız değiştiyse yeniden açılıyor
+  (`MapScreenUiTest.openedAnewWhileItIsDrawn` eski kodda ilk turda kırılır).
+- Varış saati, zaman metninin son beş harfinden alınıyordu ("15:07" saniyeydi). Test de saniyesiz bir metin verdiği için görmemişti.
+- Onay ekranının değerleri renksiz yazılıyordu ve koyu zeminde siyah kalıyordu. Neye izin verildiği okunmalıdır.

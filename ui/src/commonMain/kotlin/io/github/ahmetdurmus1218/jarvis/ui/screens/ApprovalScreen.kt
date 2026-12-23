@@ -50,7 +50,7 @@ fun ApprovalScreen(req: ApprovalRequest, authLabel: String, onAnswer: (Boolean) 
         Text("Dosyalar ve beklenen SHA-256", color = JarvisColors.TextDim, fontSize = 13.sp)
         req.lines.forEach { l ->
             Column(Modifier.fillMaxWidth().background(JarvisColors.SurfaceHigh, RoundedCornerShape(10.dp)).padding(10.dp)) {
-                Text(l.name + (l.size?.let { "  ·  " + formatBytes(it) } ?: ""), fontWeight = FontWeight.SemiBold)
+                Text(l.name + (l.size?.let { "  ·  " + formatBytes(it) } ?: ""), color = JarvisColors.Text, fontWeight = FontWeight.SemiBold)
                 l.sha256?.let { Text(it, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = JarvisColors.TextDim) }
             }
         }
@@ -72,6 +72,6 @@ fun ApprovalScreen(req: ApprovalRequest, authLabel: String, onAnswer: (Boolean) 
 private fun Field(label: String, value: String) {
     Column {
         Text(label, color = JarvisColors.TextDim, fontSize = 13.sp)
-        Text(value, fontSize = 16.sp)
+        Text(value, color = JarvisColors.Text, fontSize = 16.sp)
     }
 }

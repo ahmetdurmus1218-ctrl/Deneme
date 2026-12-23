@@ -91,7 +91,7 @@ class MapScreenUiTest {
                 val scope = rememberCoroutineScope()
                 val h = remember { MapHub(phone, listOf(MapTestKit.item), MapHub.TextFiles(phone.files::read, phone.files::write), scope).also { hub = it } }
                 Box(Modifier.size(width.dp, height.dp).testTag("app")) {
-                    MapScreen(h, phone.platform == Platform.ANDROID, { "22 Ara 2026 14:35" }, { 0L }, {}, null, if (phone.platform == Platform.ANDROID) ({ _ -> }) else null, {}) {}
+                    MapScreen(h, phone.platform == Platform.ANDROID, { "22 Ara 2026 14:35:07" }, { 0L }, {}, null, if (phone.platform == Platform.ANDROID) ({ _ -> }) else null, {}) {}
                 }
             }
         }
@@ -116,6 +116,7 @@ class MapScreenUiTest {
         press("Yol tarifi")
         wait("ways") { hub.desk.state.value.route != null && sees("Başlat") }
         shot("60-harita-d-rota")
+        assertTrue(sees("varış 14:35"), "the time of arrival, not its seconds")
         press("Adımlar")
         shot("60-harita-e-adimlar")
         press("Yolları göster")
@@ -168,6 +169,23 @@ class MapScreenUiTest {
         assertFalse(sees("Başlat"), "a PC does not drive")
         rule.onNodeWithTag("app").performTouchInput { down(Offset(820f, 420f)); advanceEventTime(900); up() }
         wait("a held point is chosen") { hub.desk.state.value.picked != null }
+    }
+
+    /** The file is looked at again just when the map opens (2026-12-23): two drawings at once drew each other's roads. */
+    @Test
+    fun openedAnewWhileItIsDrawn() {
+        show(MapTestKit.Phone(MapTestKit.Gps()), 411, 760)
+        wait("position") { hub.desk.state.value.fix != null }
+        val calm = shot("60-harita-j-sakin")
+        fun differ(now: BufferedImage) = (0 until now.width step 3).sumOf { x -> (0 until now.height step 3).count { y -> now.getRGB(x, y) != calm.getRGB(x, y) } }
+        repeat(14) { round ->
+            repeat(2) { i -> rule.runOnUiThread { hub.refresh(); hub.desk.show(emptyList(), "$round $i") }; rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); Thread.sleep(round * 2L) }
+            // Finished when it looks as before; a picture with foreign roads would stay as it is.
+            val until = System.currentTimeMillis() + 3_000
+            while (differ(picture()) >= calm.width * calm.height / 900 && System.currentTimeMillis() < until) Thread.sleep(60)
+            val now = picture()
+            if (differ(now) >= calm.width * calm.height / 900) { ImageIO.write(now, "jpg", File(outDir, "fail-harita-k.jpg")); fail("round $round: ${differ(now)} points differ") }
+        }
     }
 
     @Test

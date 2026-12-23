@@ -986,7 +986,13 @@ def offline_map():
     start = lambda n: "Başlat" in label(n) or "başlat" in label(n)
     wait_for(start, "the way on the map", timeout=60)
     shot("55-harita-rota")
-    print("way:", " | ".join(t for t in screen_texts() if " dk" in t or " km" in t or " sa" in t)[:300])
+    ways = " | ".join(t for t in screen_texts() if " dk" in t or " km" in t or " sa" in t)
+    print("way:", ways[:300])
+    arrival = re.search(r"varış (\d+):(\d+)", ways)
+    now = adb("shell", "date", "+%H:%M").strip().split(":")
+    late = (int(arrival[1]) * 60 + int(arrival[2]) - int(now[0]) * 60 - int(now[1])) % 1440 if arrival else -1
+    if not arrival or int(arrival[1]) > 23 or not 10 <= late <= 90:
+        raise SystemExit(f"the time of arrival is wrong: {ways[:200]} (now {now})")
     check_no_crash()
     tap(wait_for(start, "start"))
     time.sleep(2)

@@ -435,5 +435,6 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Harita ekranının çizimleri kullanıcıya gönderildi (2026-12-22).
 - [x] Türkiye denetimi (81 il, uzaklıklar, yerler) yeşil.
 - [x] Harita dosyası denetlendi (kaynak özeti, her bayt, ClamAV: temiz), yayınlandı (`harita-2026-12-23`) ve kilit dosyasına yazıldı.
-- [ ] Emülatörde baştan sona: indirme, konum izni, "neredeyim", eczane, rota, arka planda sürüş.
+- [x] Emülatör resimlerinde bulunan üç hata düzeltildi: karışan yollar (iki çizim tek kalemle), varış saati (dakika:saniye), onay ekranında koyu zeminde siyah yazı.
+- [ ] Emülatörde baştan sona (düzeltmelerden sonra yeniden): indirme, konum izni, "neredeyim", eczane, rota, arka planda sürüş.
 - [ ] Tam CI yeşil, kullanıcı onayı, yayın.
