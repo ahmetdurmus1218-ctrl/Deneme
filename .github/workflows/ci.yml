@@ -194,7 +194,11 @@ jobs:
           path: |
             /tmp/brain.litertlm
             /tmp/test.zim
-          key: smoke-files-1
+            /tmp/depth.tflite
+            /tmp/meaning.onnx
+            /tmp/eg2-q4-w.onnx_data
+            /tmp/meaning.json
+          key: smoke-files-2
       - name: Test files, before the emulator starts
         run: python3 tools/android-smoke.py --fetch
       - name: Install, check permissions, run, download through Kapı

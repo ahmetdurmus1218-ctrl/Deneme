@@ -13,6 +13,7 @@
 Screenshots are written to smoke-shots/ (PNG + small JPEG).
 Usage: python3 tools/android-smoke.py <dir-with-apks> [--download]
 """
+import json
 import os
 import re
 import shutil
@@ -410,6 +411,8 @@ def fetch_all():
     fetch_pinned(BRAIN_URL, BRAIN_SHA, "brain.litertlm")
     fetch_yazgi()
     fetch_test_zim()
+    for files in MODEL_PROBES.values():
+        files()
     for name, sha in TRACKING_PHOTOS.items():
         fetch_pinned(f"https://storage.googleapis.com/mediapipe-assets/{name}", sha, name)
 
@@ -457,6 +460,34 @@ def brain_probe():
     if "INSTRUMENTATION_RESULT: result=PASS" not in out:
         print(adb("logcat", "-d", check=False)[-6000:])
         raise SystemExit("brain probe failed")
+
+
+def locked(item_id, name):
+    """A model of the app's own lock file."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models.lock.json"), encoding="utf-8") as f:
+        item = next(i for i in json.load(f)["items"] if i["id"] == item_id)
+    return fetch_pinned(item["url"], item["sha256"], name)
+
+
+# probe → the files it finds in /data/local/tmp
+MODEL_PROBES = {
+    "depth": lambda: [locked("vision-depth-da3-small", "depth.tflite"),
+                      fetch_pinned("https://storage.googleapis.com/mediapipe-assets/portrait.jpg", TRACKING_PHOTOS["portrait.jpg"], "portrait.jpg")],
+    "meaning": lambda: [locked("embed-gemma2", "meaning.onnx"), locked("embed-gemma2-data", "eg2-q4-w.onnx_data"),
+                        locked("embed-gemma2-tokenizer", "meaning.json")],
+}
+
+
+def model_probe(probe):
+    files = MODEL_PROBES[probe]()
+    for path in files:
+        adb("push", path, "/data/local/tmp/" + os.path.basename(path))
+    out = adb("shell", "am", "instrument", "-w", "-e", "probe", probe, "-e", "dir", "/data/local/tmp", PROBES, check=False)
+    print(out)
+    adb("shell", "rm", "-f", *("/data/local/tmp/" + os.path.basename(p) for p in files))
+    if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+        print(adb("logcat", "-d", check=False)[-6000:])
+        raise SystemExit(probe + " probe failed")
 
 
 def fetch_test_zim():
@@ -1309,6 +1340,10 @@ def screens_tour(apk_dir, first_steps):
         raise SystemExit("libraries probe failed")
     step("the brain engine (LiteRT-LM) ON the device: a small model is loaded and answers (D149)")
     brain_probe()
+    step("the Studio's depth model (LiteRT) ON the device: a person is nearer than what is behind (D149)")
+    model_probe("depth")
+    step("the document search's model ON the device: a question lies near its answer (D149)")
+    model_probe("meaning")
     small_map = os.path.join(apk_dir, "canakkale.rickmap")
     if os.path.exists(small_map):
         step("the offline map ON the device: a small real map is opened, searched and asked for ways (D146)")

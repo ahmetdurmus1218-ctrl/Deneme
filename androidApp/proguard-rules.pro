@@ -9,6 +9,8 @@
 -keep class org.kiwix.** { *; }
 -keep class org.bytedeco.** { *; }
 -keep class com.google.mediapipe.** { *; }
+# MediaPipe's logger looks for its caller by class and method names on the stack (hand control broke without this).
+-keep class com.google.common.flogger.** { *; }
 # Generated messages are read and written through their fields' names.
 -keep class com.google.protobuf.** { *; }
 

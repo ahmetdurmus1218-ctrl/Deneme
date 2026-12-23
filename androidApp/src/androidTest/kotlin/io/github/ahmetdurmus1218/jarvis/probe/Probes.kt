@@ -34,6 +34,8 @@ import java.nio.ByteOrder
  *   the app installed and verified through Kapı.
  * libraries: PDF text, text in a photo, a QR code and Turkish roots, which R8 (D149) could break.
  * brain: a small LiteRT-LM model answers through the engine class the real Gemma uses.
+ * depth: the Studio's depth model on a real portrait: the person must come out nearer than the corners behind it.
+ * meaning: the document search's model: a question must lie closer to its answer than to another sentence.
  * wiki: a real Wikipedia ZIM is opened with the app's AndroidZim (libzim on the device) and searched
  *   and read through the shared core Wikipedia logic, as wiki_ara / wiki_oku do.
  */
@@ -63,6 +65,8 @@ class Probes : Instrumentation() {
                 "onnx" -> onnx(out)
                 "libraries" -> libraries(out)
                 "brain" -> brain(out)
+                "depth" -> depth(out)
+                "meaning" -> meaning(out)
                 else -> error("unknown probe $probe")
             }
         } catch (t: Throwable) {
@@ -472,6 +476,45 @@ class Probes : Instrumentation() {
         // subject, arriving piece by piece, need the model, its tokenizer, the sampler and the callbacks to work.
         val words = said.split(Regex("\\s+")).count { w -> w.any(Char::isLetter) }
         pieces >= 3 && words >= 4 && ("Paris" in said || "France" in said)
+    }
+
+    private fun depth(out: Bundle): Boolean = runBlocking {
+        val dir = args.getString("dir") ?: error("-e dir <path> missing")
+        val storage = AndroidModelStorage(targetContext) { null }
+        val item = ModelRegistry.bundled.lock.items.first { it.id == io.github.ahmetdurmus1218.jarvis.android.AndroidDepth.MODEL }
+        val copy = File(targetContext.cacheDir, "depth-probe").also { File(dir, "depth.tflite").copyTo(it, overwrite = true) }
+        check(io.github.ahmetdurmus1218.jarvis.android.Hashing.sha256(copy).first == item.sha256) { "not the locked depth model" }
+        storage.commit(item, copy.absolutePath)
+        try {
+            val t0 = System.nanoTime()
+            val map = io.github.ahmetdurmus1218.jarvis.android.AndroidDepth(storage, ModelRegistry.bundled)
+                .estimate(File(dir, "portrait.jpg").readBytes()) ?: error("no depth came out (logcat: RickDepth)")
+            out.putString("ms", ((System.nanoTime() - t0) / 1_000_000).toString())
+            val w = map.width
+            val h = map.height
+            fun mean(xs: IntRange, ys: IntRange) = ys.flatMap { y -> xs.map { x -> map.near[y * w + x] } }.average()
+            val person = mean(w * 2 / 5..w * 3 / 5, h * 2 / 5..h * 3 / 5)
+            val behind = (mean(0..w / 10, 0..h / 10) + mean(w * 9 / 10 until w, 0..h / 10)) / 2
+            out.putString("size", "$w x $h")
+            out.putString("near", "person $person, behind $behind")
+            person > behind + 0.1
+        } finally {
+            storage.delete(item)
+        }
+    }
+
+    private fun meaning(out: Bundle): Boolean {
+        val dir = args.getString("dir") ?: error("-e dir <path> missing")
+        val stored = io.github.ahmetdurmus1218.jarvis.core.knowledge.EmbeddingGemma.STORED_WEIGHTS
+        val embedder = io.github.ahmetdurmus1218.jarvis.android.GemmaEmbedder {
+            io.github.ahmetdurmus1218.jarvis.android.GemmaEmbedder.Files("$dir/meaning.onnx", "$dir/$stored", "$dir/meaning.json")
+        }
+        fun of(text: String, query: Boolean = false) = embedder.embed(text, query) ?: error("no vector for: $text")
+        val question = of("Kedim neden sürekli uyuyor?", query = true)
+        val near = io.github.ahmetdurmus1218.jarvis.core.knowledge.MeaningVectors.cosine(question, of("Evcil kediler günün büyük bölümünü uykuda geçirir."))
+        val far = io.github.ahmetdurmus1218.jarvis.core.knowledge.MeaningVectors.cosine(question, of("Kira sözleşmesi her yıl ocak ayında yenilenir."))
+        out.putString("cosine", "answer $near, other $far")
+        return near > far + 0.05
     }
 
     private fun piper(out: Bundle): Boolean = runBlocking {

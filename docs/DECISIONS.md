@@ -3225,3 +3225,11 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 - **Eski konum "burası" sayılmaz:** Güncelleme testi 1,5 km uzaktaki eve "0 metre" dedi. Android önce son bilinen konumu verir; Rick iki
   dakikaya kadar eskisini, yeni konum gelmezse saatler öncekini bile kullanıyordu. Artık en çok 15 saniyelik konum beklenir, 60 saniyeden eskisi
   unutulur; yeni konum gelmezse Rick bulamadığını söyler (`MapChatTest.anOldPositionIsNotHere`, `withoutANewPositionTheOldPlaceIsNotGiven`).
+
+**Found by the full walk on the shrunk app:** hand control failed. MediaPipe's logger (Flogger) finds its caller by class
+and method names on the stack, and R8 had folded those methods into others; `com.google.common.flogger` is kept whole now.
+Because this kind of fault shows only when the feature is used, every place in the app's libraries that looks something up
+by name or reads the stack was listed and read (343, most ask for Android's own classes). `tools/check-shrunk-names.py`
+compares the shrunk app with the last published one and names any class that is gone though a text, a C++ library or a
+service file still names it. Two engines that no device test had ever run got one: the Studio's depth model and the
+document search's model. The walk runs in two parts side by side (`--part screens`, `--part downloads`).
