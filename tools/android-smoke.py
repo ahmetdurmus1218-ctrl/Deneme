@@ -1180,8 +1180,20 @@ def update_walk(old_dir, new_dir):
     wait_for_piper_verified(timeout=90)
     shot("61-guncelleme-modeller")
     open_tab("Sohbet")
+    tap(wait_for(menu_button, "☰ menu"))
+    tap(wait_for(text_has("Burasi evim"), "the chat held with the published Rick, in the list"))
+    wait_for(text_has("eviniz olarak kaydettim"), "that chat opens with its answer")
+    shot("61b-guncelleme-eski-sohbet")
     stand_at(39.92500, 32.83690)  # about 1.5 km away from the home kept before
-    ask_for("Eve gotur", "Başlat", "the way to the home kept by the published Rick, on the map it downloaded")
+    ask("Eve gotur")
+    # The guidance may start at once: Android then asks for the notification permission.
+    allow = lambda n: label(n) in ("Allow", "İzin ver")
+    way = lambda n: any(w in label(n) for w in ("Başlat", "başlat", "Bitir", "bitir"))
+    seen = wait_for(lambda n: allow(n) or way(n), "the way to the home kept by the published Rick, on the map it downloaded", timeout=60)
+    if allow(seen):
+        tap(seen)
+        wait_for(way, "the way home on the map", timeout=60)
+    print("way home:", " | ".join(t for t in screen_texts() if " dk" in t or " km" in t or " m" in t)[:300], flush=True)
     shot("62-guncelleme-eve")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     after = big_files()
