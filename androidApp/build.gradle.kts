@@ -191,7 +191,7 @@ android {
         getByName("release") {
             // Unused library code is left out (D149); -Pjarvis.shrink=false builds the whole app as before.
             isMinifyEnabled = providers.gradleProperty("jarvis.shrink").orNull != "false"
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), rootProject.file("gradle/shrink-common.pro"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), rootProject.file("gradle/shrink-common.pro"), "proguard-rules.pro", "absent-classes.pro")
             signingConfig = signingConfigs.getByName("jarvis")
         }
     }

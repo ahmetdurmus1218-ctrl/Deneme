@@ -27,11 +27,14 @@ jobs:
         if: always()
         run: |
           for f in $(find . -path '*/outputs/mapping/*/missing_rules.txt'); do echo "== $f"; cat "$f"; done
-          for a in $(find . -path '*/outputs/apk/release/*.apk' -not -path './appshell/*'); do ls -l "$a"; python3 -I tools/dex-size.py "$a" 3; done
-      - name: Brain engine for the emulator, and a small model for its probe
-        if: always()
+          for a in $(find . -path '*/outputs/apk/release/*.apk' -not -path './appshell/*'); do ls -l "$a"; python3 -I tools/dex-size.py "$a" 3; unzip -l "$a" | grep '\.so' || true; done
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Small models that could stand in for Gemma in the brain probe
         run: |
-          for a in androidApp/build/outputs/apk/release/*.apk; do unzip -l "$a" | grep "\.so"; done
+          curl -s "https://huggingface.co/api/models?author=litert-community&limit=300" | jq -r '.[].id' | grep -i "qwen\|smol\|270m\|0.5b\|0.6b\|tiny" || true
           for r in Qwen3-0.6B gemma3-270m-it Qwen2.5-0.5B-Instruct SmolLM2-135M-Instruct SmolLM-135M-Instruct; do
             echo "== $r"; curl -sL "https://huggingface.co/api/models/litert-community/$r?blobs=true" | jq -c '{sha,gated,license:.cardData.license,f:[.siblings[]?|select(.rfilename|test("litertlm$"))|[.rfilename,.size,.lfs.sha256]]}' || true
           done
