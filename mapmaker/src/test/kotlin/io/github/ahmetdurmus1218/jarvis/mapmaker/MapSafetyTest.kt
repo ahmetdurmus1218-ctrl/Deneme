@@ -82,6 +82,8 @@ class MapSafetyTest {
         }
         assertTrue(bad { it + "MZ this is a program".encodeToByteArray() } > 0, "bytes after the end")
         assertTrue(bad { it[900] = 1; it } > 0, "bytes in the header")
+        val places = ByteBuffer.wrap(good).getLong(16 + Section.ENTRIES.ordinal * 16).toInt()
+        assertTrue(bad { ByteBuffer.wrap(it).putInt(places, 60_000_000); it } > 0, "a place far outside the map")
         val text = ByteBuffer.wrap(good).getLong(16 + Section.TEXT.ordinal * 16).toInt()
         assertTrue(bad { it[text + 3] = 0x1b; it } > 0, "a control character in a text")
     }
@@ -121,6 +123,7 @@ class MapSafetyTest {
         assertEquals(SafeText.LONGEST, SafeText.clean("a".repeat(5_000)).length)
         assertEquals("A\u0001\u0001İzmir", SafeText.packed("A\u0001\u0001İzmir"))
         assertEquals("+90 286 217 10 98", SafeText.phone("+90 286 217 10 98; +90 555"))
+        assertEquals("+90 286 217 10 98", SafeText.phone("(+90) 286 217 10 98"))
         assertEquals("0286 217 10 98", SafeText.phone("0286.217.10.98"))
         for (x in listOf("*21*05551112233#", "#31#5551112233", "tel:112", "0900+12", "abc", "", "12345678901234567890")) assertEquals("", SafeText.phone(x), x)
     }

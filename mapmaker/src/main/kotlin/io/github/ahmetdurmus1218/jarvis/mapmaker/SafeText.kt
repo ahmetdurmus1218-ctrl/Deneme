@@ -32,7 +32,7 @@ object SafeText {
 
     /** The first number written there, when it is one that can be dialled: digits only, never a code with * or #. */
     fun phone(s: String): String {
-        val first = s.split(';', ',', '/').first().trim()
+        val first = s.split(';', ',', '/').first().trim().replace("(+90)", "+90")
         if (!first.all { it.isDigit() || it in "+ ()-." }) return ""
         val digits = first.filter { it in '0'..'9' }
         if (digits.length !in 3..15 || '+' in first.drop(1)) return ""

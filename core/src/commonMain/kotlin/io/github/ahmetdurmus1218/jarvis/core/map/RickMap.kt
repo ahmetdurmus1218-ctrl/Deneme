@@ -75,7 +75,7 @@ class RickMap(val bytes: MapBytes) {
         box = List(4) { m.sint() / 1e6 }
     }
 
-    fun covers(p: LatLon): Boolean = p.lon in box[0]..box[2] && p.lat in box[1]..box[3]
+    fun covers(p: LatLon, margin: Double = 0.0): Boolean = p.lon in box[0] - margin..box[2] + margin && p.lat in box[1] - margin..box[3] + margin
 
     val tiles: MapTiles by lazy { MapTiles(this) }
     val roads: Roads by lazy { Roads(this) }

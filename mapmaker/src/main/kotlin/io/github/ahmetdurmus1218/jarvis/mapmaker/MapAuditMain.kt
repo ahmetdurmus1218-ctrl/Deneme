@@ -93,13 +93,14 @@ object MapAuditMain {
             for (k in 0 until total) { val t = map.bytes.i32(map.start(arcs) + k * 12); val l = map.bytes.i32(map.start(arcs) + k * 12 + 8); if (t !in 0 until c || (if (l >= 0) l / 2 >= roads.edgeCount else -1 - l >= c)) off++ }
             r.check(off == 0L && before.toLong() == total, "$total shortcuts ($arcs) lead only to junctions of this map")
         }
-        var phones = 0; var strange = 0
+        var phones = 0; var strange = 0; var outside = 0
         for (i in 0 until map.places.count) {
             val x = map.places[i]
-            if (x.phone.isNotEmpty()) { phones++; if (SafeText.phone(x.phone) != x.phone) strange++ }
-            if (!map.covers(x.at) && !(x.at.lat in 34.0..44.0 && x.at.lon in 24.0..46.0)) strange++
+            if (x.phone.isNotEmpty()) { phones++; if (SafeText.phone(x.phone) != x.phone) { if (strange++ < 10) r.lines += "        number: ${x.phone.take(60)}" } }
+            if (!map.covers(x.at, PlaceBuild.BEYOND / 1e6 + 1e-6)) { if (outside++ < 10) r.lines += "        outside: ${x.kind} \"${x.name}\" ${x.at}" }
         }
-        r.check(strange == 0, "${map.places.count} places; $phones phone numbers, only digits (no * or # codes)")
+        r.check(outside == 0, "${map.places.count} places, all on this map")
+        r.check(strange == 0, "$phones phone numbers, only digits (no * or # codes)")
         r.check(map.roads.bans.all { b -> b.at in 0 until nodes && b.banned.all { it / 2 < roads.edgeCount } }, "${map.roads.bans.size} turn bans")
         MapCursor(map.all(Section.META)).let { it.text(); repeat(4) { _ -> it.sint() }; r.check(!it.left, "the description holds only the date and the borders") }
         r.check(programs.isEmpty(), "no unpacked tile begins like a program" + programs.take(5).joinToString(prefix = " "))

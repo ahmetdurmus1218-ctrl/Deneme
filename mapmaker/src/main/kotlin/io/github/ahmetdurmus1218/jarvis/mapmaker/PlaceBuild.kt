@@ -148,12 +148,19 @@ class PlaceBuild(private val osm: Osm, private val roads: RoadBuild, private val
         }
     }
 
-    private companion object {
-        val OWN_RANK = setOf(PlaceKind.CITY, PlaceKind.PROVINCE, PlaceKind.DISTRICT, PlaceKind.TOWN, PlaceKind.VILLAGE, PlaceKind.ISLAND, PlaceKind.PEAK, PlaceKind.WATER, PlaceKind.AIRPORT)
+    companion object {
+        /** How far outside the roads a place may lie (millionths of a degree; about 50 km: capes, islands, bays). */
+        const val BEYOND = 500_000
+        private val OWN_RANK = setOf(PlaceKind.CITY, PlaceKind.PROVINCE, PlaceKind.DISTRICT, PlaceKind.TOWN, PlaceKind.VILLAGE, PlaceKind.ISLAND, PlaceKind.PEAK, PlaceKind.WATER, PlaceKind.AIRPORT)
     }
+
+    // The source also holds the far ends of things that only touch the country (a whole sea, say).
+    private val lats by lazy { (roads.nodeLat.min() - BEYOND)..(roads.nodeLat.max() + BEYOND) }
+    private val lons by lazy { (roads.nodeLon.min() - BEYOND)..(roads.nodeLon.max() + BEYOND) }
 
     private fun add(t: Tags, kind: PlaceKind, lat: Int, lon: Int, rank: Int) {
         val name = (t["name:tr"] ?: t["name"] ?: t["brand"] ?: "").trim()
+        if (lat !in lats || lon !in lons) { log("left out, far outside the map: $kind \"$name\" at ${lat / 1e6}, ${lon / 1e6}"); return }
         val w = areas.where(lon.toDouble(), lat.toDouble())
         val area = if (kind == PlaceKind.CITY || kind == PlaceKind.PROVINCE) "" else if (kind.settlement) w.above.split(", ").filter { it != name }.joinToString(", ") else w.text
         val words = HashSet(PlaceWords.tokens(name))
