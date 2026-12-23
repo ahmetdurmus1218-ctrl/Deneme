@@ -1,0 +1,49 @@
+# Classes R8 took away although their name is still in a text of the app: looked at one by one, nothing looks them up.
+# Used by tools/check-shrunk-names.py. A new name must be looked at before it is added here.
+
+# Notes for compilers and editors (annotations), never read by the running app
+androidx.annotation.NonNull
+androidx.annotation.Nullable
+androidx.compose.ui.UiComposable
+org.checkerframework.checker.nullness.compatqual.NonNullDecl
+org.checkerframework.checker.nullness.compatqual.NullableDecl
+org.jetbrains.annotations.NotNull
+org.jetbrains.annotations.Nullable
+org.jetbrains.annotations.Unmodifiable
+org.jetbrains.annotations.UnmodifiableView
+org.jspecify.annotations.NonNull
+org.jspecify.annotations.NullMarked
+org.jspecify.annotations.NullUnmarked
+org.jspecify.annotations.Nullable
+
+# Named only in the text of a null check ("@NotNull method … must not return null")
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$2
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$3
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$4
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$5
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$6
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$7
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$8
+kotlin.reflect.jvm.internal.impl.descriptors.DescriptorVisibilities$9
+kotlin.reflect.jvm.internal.impl.descriptors.annotations.AnnotatedImpl
+kotlin.reflect.jvm.internal.impl.descriptors.impl.AbstractReceiverParameterDescriptor
+kotlin.reflect.jvm.internal.impl.descriptors.impl.VariableDescriptorWithInitializerImpl
+kotlin.reflect.jvm.internal.impl.load.java.DescriptorsJvmAbiUtil
+kotlin.reflect.jvm.internal.impl.load.java.JavaDescriptorVisibilities$1
+kotlin.reflect.jvm.internal.impl.load.java.JavaDescriptorVisibilities$2
+kotlin.reflect.jvm.internal.impl.load.java.JavaDescriptorVisibilities$3
+kotlin.reflect.jvm.internal.impl.load.java.components.DescriptorResolverUtils
+kotlin.reflect.jvm.internal.impl.load.java.components.JavaResolverCache$1
+kotlin.reflect.jvm.internal.impl.load.java.components.SignaturePropagator$1
+kotlin.reflect.jvm.internal.impl.load.java.components.SignaturePropagator$PropagatedSignature
+kotlin.reflect.jvm.internal.impl.resolve.scopes.receivers.AbstractReceiverValue
+kotlin.reflect.jvm.internal.impl.storage.LockBasedStorageManager$CacheWithNotNullValuesBasedOnMemoizedFunction
+kotlin.reflect.jvm.internal.impl.storage.LockBasedStorageManager$LockBasedNotNullLazyValueWithPostCompute
+kotlin.reflect.jvm.internal.impl.types.DescriptorSubstitutor
+kotlin.reflect.jvm.internal.impl.types.TypeProjectionImpl
+kotlin.reflect.jvm.internal.impl.types.checker.TypeCheckerProcedureCallbacksImpl
+kotlin.reflect.jvm.internal.impl.types.checker.TypeCheckingProcedure
+
+# Others
+androidx.core.app.NotificationCompat$BigTextStyle  # folded into another class; the name is only a label written into the notification
+com.google.common.base.Strings  # the name of a log

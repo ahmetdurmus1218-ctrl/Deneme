@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Which classes did R8 (D149) take away although something still names them in a text?
 Usage: python3 -I tools/check-shrunk-names.py <whole.apk> <shrunk.apk> [known.txt]
+The whole app is v1.26.13, the last one published without R8.
 
 R8 follows code, not texts. A class looked up by its name (Class.forName, JNI's FindClass in a C++ library, a
 META-INF/services file) can be removed without a word, and the feature breaks on the phone only when it is used.

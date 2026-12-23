@@ -33,5 +33,5 @@ jobs:
       - name: Nothing that is still named somewhere was taken away
         if: always()
         run: |
-          curl -fsSL -o whole.apk "https://github.com/${{ github.repository }}/releases/download/$(cat tools/update-from.txt)/rick.apk"
-          python3 -I tools/check-shrunk-names.py whole.apk androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk
+          curl -fsSL -o whole.apk "https://github.com/${{ github.repository }}/releases/download/v1.26.13/rick.apk"
+          python3 -I tools/check-shrunk-names.py whole.apk androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk tools/shrunk-names-known.txt

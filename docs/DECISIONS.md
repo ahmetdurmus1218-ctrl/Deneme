@@ -3230,6 +3230,6 @@ buffer`, `Compute error`. Görev Yöneticisi'nde sistem belleği de %98.
 and method names on the stack, and R8 had folded those methods into others; `com.google.common.flogger` is kept whole now.
 Because this kind of fault shows only when the feature is used, every place in the app's libraries that looks something up
 by name or reads the stack was listed and read (343, most ask for Android's own classes). `tools/check-shrunk-names.py`
-compares the shrunk app with the last published one and names any class that is gone though a text, a C++ library or a
+compares the shrunk app with v1.26.13, the last whole one, on every build and names any class that is gone though a text, a C++ library or a
 service file still names it. Two engines that no device test had ever run got one: the Studio's depth model and the
 document search's model. The walk runs in two parts side by side (`--part screens`, `--part downloads`).
