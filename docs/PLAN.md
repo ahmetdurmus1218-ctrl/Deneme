@@ -432,7 +432,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Karar çekirdeği: komutlar, adla bulma, risk sözleri, kendi komutlar, günlük, geri alma, çok adımlı iş (`core/pc`).
 - [x] Windows yardımcısı (`desktopApp/hands/RickHands.cs`) ve Kotlin tarafı; ekrandaki yazıyı okuyup basma; dosya bulma; oyun kipi.
 - [x] Sohbet, onay düğmeleri, ayar satırları, yerel beynin anahtarı.
-- [ ] GitHub'ın Windows makinesinde Edge, Chrome ve Not Defteri ile deneme yeşil.
+- [x] GitHub'ın Windows makinesinde Edge, Chrome ve Not Defteri ile deneme yeşil (`WindowsHandsTest`). Çok adımlı işin adım seçimi Gemma 4 E4B ile 10 örnekte 10 doğru.
 - [ ] Resimler kullanıcıya gösterildi, yayın onayı alındı.
 - [ ] Kullanıcının bilgisayarında: YouTube'da "reklamı geç", çok adımlı işin hızı, oyun açılınca belleğin boşalması.
 
