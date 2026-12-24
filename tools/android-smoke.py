@@ -1375,7 +1375,7 @@ def hands_elsewhere():
     wait_for(text_has("dokunmuyorum"), "refusal in the settings app")
 
     print("-- the phone's own state")
-    ask_for("telefonda ne kadar yer var", "GB", "free space")
+    ask_for("telefonda ne kadar yer var", "boş yer var", "free space")
     shot("hands-durum")
 
     adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")

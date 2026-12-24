@@ -154,6 +154,16 @@ object PcCommands {
     private val STATE_ALL = rx("$PC_WORD (?:durumu(?:nu)?(?: ne| nasil| nedir| soyle| goster)?|ne durumda|nasil|kasiyor mu|neden (?:yavas|kasiyor)|yavas mi)|sistem durumu(?:nu)?(?: ne| nasil| goster| soyle)?")
     private const val STATE_ASK = "(?: durumu| durumunu| kullanimi| kullanimini)?(?: ne kadar| yuzde kac| kac gb| ne durumda| nasil| ne| kac)?(?: dolu| bos| yer var| yer kaldi| bos yer var| kullaniliyor| kullaniyor| kaldi| var| goster| soyle| dolu mu| bos mu)*"
     private val DISK = rx("(?:$PC_WORD )?(?:c |d )?(?:disk|diskte|diskim|diskimde|diskler|disklerde|diskin|hard disk|harddisk|harddiskte|depolama|depolamada|ssd|ssdde)$STATE_ASK|$PC_WORD(?:da|de)? (?:ne kadar|kac gb) (?:bos )?yer (?:var|kaldi)|(?:ne kadar|kac gb) (?:bos )?(?:disk )?yerim (?:var|kaldi)")
+    private const val DEVICE = "(?:telefon|bilgisayar|cihaz|pc|tablet)[a-z]{0,6}"
+    private const val HOW_MUCH = "(?:ne kadar|kac gb|kac giga|kac gigabayt)"
+    private const val LEFT = "(?:var mi|var|kaldi mi|kaldi|kalmis|kalmadi mi|yok mu)"
+
+    /** The room left on the device, however it is asked; read before "telefonda" is taken off the front. */
+    private val ROOM = rx(
+        "$DEVICE (?:$HOW_MUCH )?(?:bos )?(?:yer|alan)(?:im|imiz)? (?:$LEFT|$HOW_MUCH(?: $LEFT)?)|$HOW_MUCH (?:bos )?(?:yer|alan)(?:im|imiz)? $LEFT $DEVICE|" +
+            "$HOW_MUCH bos (?:yer|alan)(?:im|imiz)? $LEFT|$HOW_MUCH (?:yer|alan)im $LEFT|bos (?:yer|alan)(?:im)? $HOW_MUCH(?: $LEFT)?|" +
+            "(?:$DEVICE )?(?:hafiza|depolama|depolama alani)(?:si|sinda|nda|da)? (?:$HOW_MUCH (?:dolu|bos|(?:bos )?(?:yer|alan) $LEFT)|doldu mu|dolu mu|dolmus mu|yuzde kac(?: dolu)?)|(?:$DEVICE )?depolama alani(?:m)? $HOW_MUCH",
+    )
     private val MEMORY = rx("(?:$PC_WORD )?(?:ram|ramim|ramin|rami|bellek|bellegim|bellegin|bellegi|ramde|bellekte)$STATE_ASK")
     private val GPU = rx("(?:$PC_WORD )?(?:ekran karti|ekran kartim|ekran kartinin|ekran kartimin|ekran kartinda|gpu|vram)(?: bellegi)?$STATE_ASK")
 
@@ -280,7 +290,7 @@ object PcCommands {
         if (DESKTOP.matches(n)) return p(PcCommand.Desktop)
 
         if (STATE_ALL.matches(n)) return p(PcCommand.State(PcStateKind.entries.toSet()))
-        if (DISK.matches(n)) return p(PcCommand.State(setOf(PcStateKind.DISK)))
+        if (DISK.matches(n) || ROOM.matches(whole)) return p(PcCommand.State(setOf(PcStateKind.DISK)))
         if (MEMORY.matches(n)) return p(PcCommand.State(setOf(PcStateKind.MEMORY)))
         if (GPU.matches(n)) return p(PcCommand.State(setOf(PcStateKind.GPU)))
 

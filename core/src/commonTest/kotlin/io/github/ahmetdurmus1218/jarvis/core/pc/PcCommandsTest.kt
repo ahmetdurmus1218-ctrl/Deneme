@@ -107,6 +107,8 @@ class PcCommandsTest {
         assertEquals(PcCommand.State(PcStateKind.entries.toSet()), cmd("bilgisayarın durumu nasıl"))
         assertEquals(PcCommand.State(setOf(PcStateKind.DISK)), cmd("diskte ne kadar yer kaldı"))
         assertEquals(PcCommand.State(setOf(PcStateKind.DISK)), cmd("C diskinde ne kadar yer var").let { it ?: cmd("diskimde ne kadar yer var") })
+        assertEquals(PcCommand.State(setOf(PcStateKind.DISK)), cmd("bilgisayarda ne kadar yer var"))
+        assertEquals(PcCommand.State(setOf(PcStateKind.DISK)), cmd("bilgisayarımda kaç GB yer kaldı"))
         assertEquals(PcCommand.State(setOf(PcStateKind.MEMORY)), cmd("ram ne kadar dolu"))
         assertEquals(PcCommand.State(setOf(PcStateKind.GPU)), cmd("ekran kartı ne durumda"))
     }

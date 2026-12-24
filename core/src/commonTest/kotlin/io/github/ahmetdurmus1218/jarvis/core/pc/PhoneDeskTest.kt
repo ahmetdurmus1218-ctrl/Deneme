@@ -217,4 +217,16 @@ class PhoneDeskTest {
         assertEquals(listOf("Reklamı atla", "Paylaş"), p.map { it.text })
         assertEquals(io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Place("Reklamı atla", 20, 98, 120, 22), p[0])
     }
+
+    @Test
+    fun howMuchRoomIsLeftIsAnsweredHoweverItIsAsked() = runTest {
+        val missed = listOf(
+            "telefonda ne kadar yer var", "telefonda ne kadar yer kaldı", "telefonumda ne kadar boş yer var", "ne kadar yerim kaldı", "kaç GB yerim var", "telefonda kaç GB yer var",
+            "depolama ne kadar dolu", "hafızada ne kadar yer var", "telefonun hafızası ne kadar dolu", "telefonda yer var mı", "telefonda ne kadar yer var?", "ne kadar boş yer var telefonda",
+            "telefonda ne kadar yer kalmış", "boş alan ne kadar", "ne kadar boş alan var", "telefonun hafızası doldu mu", "depolama alanı ne kadar", "telefonda boş yer ne kadar",
+        ).filter { say(it)?.text?.contains("boş yer var") != true }
+        assertEquals(emptyList(), missed)
+        // Rick's own memory, and room in other senses, are not the phone's.
+        for (t in listOf("hafızanda ne var", "hafızamda ne kayıtlı", "arabada kaç kişilik yer var", "sinemada yer var mı", "Ankara'da ne kadar yer gezdim", "dünyada ne kadar yer kaplıyoruz")) assertNull(say(t), t)
+    }
 }
