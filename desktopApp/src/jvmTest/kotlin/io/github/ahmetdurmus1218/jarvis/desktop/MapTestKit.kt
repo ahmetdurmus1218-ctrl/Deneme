@@ -85,6 +85,8 @@ object MapTestKit {
     }
 
     class Phone(val gps: Gps?, val installed: Boolean = true, override val platform: Platform = Platform.ANDROID, private val opens: File? = null) : PlatformBridge {
+        var fronts = 0
+        override fun bringToFront() { fronts++ }
         val voice = Voice()
         val executed = mutableListOf<QuickCommand>()
         override val appVersion = "map-test"

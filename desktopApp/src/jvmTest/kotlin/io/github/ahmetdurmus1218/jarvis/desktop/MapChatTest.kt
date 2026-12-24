@@ -116,6 +116,20 @@ class MapChatTest {
         assertFalse(hub.desk.state.value.driving)
     }
 
+    /** Asked through the floating face, over another app: the way was drawn and "yol haritada" said, but nobody saw it. */
+    @Test
+    fun aWayAskedOverAnotherAppBringsTheMapForward() = world(MapTestKit.Phone(MapTestKit.Gps())) {
+        c.setAppVisible(true)
+        answer("Kepez'den Eceabat'a gitmek istiyorum")
+        assertEquals(0, phone.fronts, "Rick is in front already")
+        c.setAppVisible(false)
+        commands.clear()
+        answer("Kepez'den Eceabat'a gitmek istiyorum")
+        assertEquals(1, phone.fronts)
+        assertTrue(QuickCommand.Map in commands)
+        assertNull(c.takeWaitingScreen(), "the window heard it itself")
+    }
+
     /** "başlat" after a way between two other places drives from where the user is. */
     @Test
     fun startingAWayFromElsewhereBeginsHere() = world(MapTestKit.Phone(MapTestKit.Gps())) {

@@ -72,6 +72,11 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- Which app is the home screen (D151: "geri" and "ana ekran" are not done in it). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

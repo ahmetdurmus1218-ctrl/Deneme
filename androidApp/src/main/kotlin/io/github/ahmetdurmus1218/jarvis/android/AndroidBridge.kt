@@ -220,8 +220,10 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override val textReader: io.github.ahmetdurmus1218.jarvis.ui.TextReader = letters
 
     /** Rick's hands in other apps (D151); works once the user switched "Rick ekran kontrolü" on in Android's settings. */
-    private val hands = AndroidHands(app, letters, launcher = { name -> findLauncherApp(Turkish.normalize(name)) }) {
-        (RickScreenAccess.instance ?: app).startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    private val hands = AndroidHands(app, letters, launcher = { name -> findLauncherApp(Turkish.normalize(name)) }) { bringToFront() }
+
+    override fun bringToFront() {
+        runCatching { (RickScreenAccess.instance ?: app).startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
     }
     override val pcHands: io.github.ahmetdurmus1218.jarvis.core.pc.PcHands get() = hands
     override fun stopHands() = hands.stop()

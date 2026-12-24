@@ -145,6 +145,9 @@ interface PlatformBridge {
      */
     suspend fun screenshotJpeg(): ByteArray? = null
 
+    /** Rick's own window comes to the front (the phone, when something asked through the floating face is to be seen, D151). */
+    fun bringToFront() {}
+
     /** The phone's permission for [pcHands] and the folders it may look in (D151); null on the PC, which needs none. */
     val screenAccess: ScreenAccess? get() = null
 

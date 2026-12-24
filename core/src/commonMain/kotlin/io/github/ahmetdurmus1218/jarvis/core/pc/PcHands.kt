@@ -112,7 +112,7 @@ interface PcHands {
     fun openPermission() {}
 
     /** The work asked for is over and [text] is the answer. [needed]: the user has to see Rick (a question, a page's summary). */
-    suspend fun done(text: String, needed: Boolean) {}
+    suspend fun done(text: String, needed: Boolean, byHand: Boolean = false) {}
 
     /** Rick's own window is the one the user works in: "aşağı kaydır" then means Rick's page. */
     fun rickInFront(): Boolean

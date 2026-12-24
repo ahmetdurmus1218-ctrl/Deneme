@@ -99,7 +99,7 @@ class PcDesk(
     suspend fun handle(text: String, progress: suspend (String) -> Unit = {}): PcReply? = finished(work(text, progress))
 
     private suspend fun finished(r: PcReply?): PcReply? {
-        if (r != null) hands.done(r.text, needed = r.ask != null || r.detail != null || waiting != null || learned != null)
+        if (r != null) hands.done(r.text, needed = r.ask != null || r.detail != null || waiting != null || learned != null, byHand = r.ask?.byHand == true)
         return r
     }
 

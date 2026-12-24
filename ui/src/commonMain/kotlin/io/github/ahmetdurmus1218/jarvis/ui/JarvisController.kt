@@ -378,6 +378,20 @@ class JarvisController(
     private val _appCommands = kotlinx.coroutines.flow.MutableSharedFlow<QuickCommand>(extraBufferCapacity = 8)
     /** Commands for the app itself (hand control, planets), handled by the screens. */
     val appCommands: kotlinx.coroutines.flow.SharedFlow<QuickCommand> = _appCommands
+    private var waitingScreen: QuickCommand? = null
+
+    /** The screen asked for while Rick's window did not exist; opened as soon as it does (D151). */
+    fun takeWaitingScreen(): QuickCommand? = waitingScreen.also { waitingScreen = null }
+
+    /**
+     * Opens one of Rick's own screens. Asked through the floating face Rick is behind another app: the map was drawn and
+     * "yol haritada" said, but nobody saw it. So Rick comes to the front with it.
+     */
+    private fun openScreen(c: QuickCommand) {
+        if (_appCommands.subscriptionCount.value == 0) waitingScreen = c
+        _appCommands.tryEmit(c)
+        if (phone && !appVisible) bridge.bringToFront()
+    }
 
     private val _linkRequests = kotlinx.coroutines.flow.MutableSharedFlow<io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand>(extraBufferCapacity = 4)
     /** "PC'ye sor …", "PC ile eşitle", "PC bağlantısı": the app opens the link panel (D58). */
@@ -2052,7 +2066,7 @@ class JarvisController(
                 // "Kadıköy'den Taksim'e gitmek istiyorum": the brain could only say "tamam"; what is missing is said instead.
                 !(ask is io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Go && ask.sure && io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter.route(clean) == null)) return false
             newMapTurn(clean).let { finishWith(it, MapHub.NOT_INSTALLED) }
-            _appCommands.tryEmit(QuickCommand.Map)
+            openScreen(QuickCommand.Map)
             return true
         }
         if (ask == io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.HowFar && !hub.desk.state.value.driving) return false
@@ -2069,7 +2083,7 @@ class JarvisController(
                     dispatch(clean, timing, askMap = false, askPc = false)
                     return@launch
                 }
-                if (r.screen) _appCommands.tryEmit(QuickCommand.Map)
+                if (r.screen) openScreen(QuickCommand.Map)
                 // While driving the guidance speaks for itself.
                 if (r.drive && hub.desk.state.value.driving) updateTurn(id) { it.copy(scenes = listOf(VerifiedScene(Sahne(r.text))), done = true) }
                 else finishWith(id, r.text)
@@ -2575,7 +2589,7 @@ class JarvisController(
                 val inApp = ev.command is QuickCommand.ShowPlanet || ev.command is QuickCommand.HandControl || ev.command is QuickCommand.Home ||
                     ev.command == QuickCommand.Sleep || ev.command == QuickCommand.Back || ev.command == QuickCommand.MainScreen || ev.command is QuickCommand.Page ||
                     ev.command == QuickCommand.Emergency
-                if (inApp) _appCommands.tryEmit(ev.command)
+                if (ev.command == QuickCommand.Map || ev.command is QuickCommand.Emergency) openScreen(ev.command) else if (inApp) _appCommands.tryEmit(ev.command)
                 // "Önce sor" for this kind of task (Ayarlar): the question first, the action after "evet".
                 if (!inApp && io.github.ahmetdurmus1218.jarvis.core.assistant.AskFirst.asks(ev.command, settings.state.value.askFirst)) {
                     val said = _turns.value.firstOrNull { it.id == id }?.user.orEmpty()

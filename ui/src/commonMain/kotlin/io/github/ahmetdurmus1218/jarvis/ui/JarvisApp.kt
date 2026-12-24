@@ -609,7 +609,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         }
         LaunchedEffect(Unit) { graph.startLinkHub(scope) }
         LaunchedEffect(controller) {
-            controller.appCommands.collect { c ->
+            kotlinx.coroutines.flow.merge(controller.appCommands, kotlinx.coroutines.flow.flow { controller.takeWaitingScreen()?.let { emit(it) } }).collect { c ->
                 when (c) {
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.HandControl -> if (c.on) cameraOpen = true
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Home -> c.action.notice()?.let { notice = it }

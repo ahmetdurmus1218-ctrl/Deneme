@@ -466,10 +466,10 @@ class AndroidHands(
 
     fun stop() { stopped = true }
 
-    override suspend fun done(text: String, needed: Boolean) {
+    override suspend fun done(text: String, needed: Boolean, byHand: Boolean) {
         val was = aside
         aside = false
-        if (needed && was) { withContext(Dispatchers.Main) { runCatching(showRick) }; return }
+        if (needed && was || byHand && !rickInFront()) { withContext(Dispatchers.Main) { runCatching(showRick) }; return }
         if (!rickInFront()) service?.let { s ->
             s.note(text.take(260))
             scope.launch { delay((2_500L + text.length * 45L).coerceAtMost(9_000)); s.note(null) }

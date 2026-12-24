@@ -58,7 +58,7 @@ class PhoneDeskTest {
         override suspend fun end() {}
         override suspend fun watchStart() = true
         override suspend fun watchEnd() = emptyList<PcSeen>()
-        override suspend fun done(text: String, needed: Boolean) { last = text to needed }
+        override suspend fun done(text: String, needed: Boolean, byHand: Boolean) { last = text to needed }
     }
 
     private val phone = FakePhone()

@@ -42,10 +42,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class RickScreenAccess : AccessibilityService() {
     private var homes: Set<String> = emptySet()
+    /** Keyboards have an icon of their own too, and tell of their window when it opens. */
+    private var keyboards: Set<String> = emptySet()
 
     override fun onServiceConnected() {
         instance = this
         homes = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }.toSet()
+        keyboards = runCatching { getSystemService(android.view.inputmethod.InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }.toSet() }.getOrDefault(emptySet())
         Log.i(TAG, "connected")
     }
 
@@ -59,7 +62,7 @@ class RickScreenAccess : AccessibilityService() {
     }
 
     private fun isApp(pkg: String): Boolean =
-        pkg != "com.android.systemui" && pkg != "android" && pkg !in homes && packageManager.getLaunchIntentForPackage(pkg) != null
+        pkg != "com.android.systemui" && pkg != "android" && pkg !in homes && pkg !in keyboards && packageManager.getLaunchIntentForPackage(pkg) != null
 
     /** The app behind Rick, when the user left it not long ago. */
     fun behind(): String? = lastApp?.takeIf { android.os.SystemClock.elapsedRealtime() - lastAppAt < BEHIND_MS }

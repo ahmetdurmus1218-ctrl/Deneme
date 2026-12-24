@@ -542,7 +542,7 @@ private fun AppControlSettings(floating: io.github.ahmetdurmus1218.jarvis.ui.Flo
     Text("DİĞER UYGULAMALARDA EL KONTROLÜ", color = JarvisColors.Cyan, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     Text(
         "Seçtiğiniz uygulamalarda (ör. YouTube): 🤏 dokundur = dokun · 🤏 çek = kaydır · ✋ yukarı/aşağı savur = sayfa · " +
-            "✌️ beklet = geri · ✋✋ = ana ekran. Rick ekrandaki yazıları okumaz; telefon kilitliyken çalışmaz. " +
+            "✌️ beklet = geri · ✋✋ = ana ekran. El kontrolü ekrandaki yazıları okumaz; telefon kilitliyken çalışmaz. " +
             "Banka, ödeme, mesajlaşma (WhatsApp dahil), şifre ve ayar uygulamaları listede hiç yer almaz.",
         color = JarvisColors.TextDim, fontSize = 11.sp,
     )
