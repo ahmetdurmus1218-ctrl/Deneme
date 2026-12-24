@@ -1061,7 +1061,8 @@ def map_questions():
     shot("54-harita-eczane")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     ask("Esenboga havalimanina nasil giderim")
-    start = lambda n: "Başlat" in label(n) or "başlat" in label(n)
+    # Not the chat behind the map, whose last words are "Başlatayım mı?".
+    start = lambda n: label(n) in ("Başlat", "Yol tarifini başlat")
     wait_for(start, "the way on the map", timeout=60)
     shot("55-harita-rota")
     ways = " | ".join(t for t in screen_texts() if " dk" in t or " km" in t or " sa" in t)

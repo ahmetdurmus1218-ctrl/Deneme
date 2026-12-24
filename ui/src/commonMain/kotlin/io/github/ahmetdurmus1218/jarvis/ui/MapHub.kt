@@ -144,14 +144,19 @@ class MapHub(
         location?.keepDriving(null)
     }
 
+    /** Brings Rick's window to the front and waits for it: Android gives the position only to the app on the screen (D151). */
+    var forward: suspend () -> Unit = {}
+
     /** The answer to a map question from the chat; null: not one for the map after all. */
     suspend fun answer(ask: MapAsk): MapDesk.Reply? {
         // What may not be a place at all is looked up before the position is waited for.
         if (ask is MapAsk.Go && !desk.knows(ask)) return null
+        val needs = desk.needsPlace(ask) && location != null
+        if (needs && !known(FRESH_MS)) forward()
         val why = if (desk.needsPlace(ask)) here() else null
         val r = desk.answer(ask) ?: return null
         if (ask == MapAsk.EndDrive) endDrive()
-        if (r.drive) beginDrive()
+        if (r.drive) { forward(); beginDrive() }
         if (why != null && MapDesk.NO_FIX in r.text) return MapDesk.Reply(r.text.replace(MapDesk.NO_FIX, why), r.screen)
         // The way is drawn; what to say to set off.
         val s = desk.state.value

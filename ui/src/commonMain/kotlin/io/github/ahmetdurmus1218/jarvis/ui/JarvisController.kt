@@ -2073,6 +2073,12 @@ class JarvisController(
         val before = _turns.value
         val id = newMapTurn(clean)
         _mode.value = CoreMode.THINKING
+        hub.forward = {
+            if (phone && !appVisible) {
+                bridge.bringToFront()
+                kotlinx.coroutines.withTimeoutOrNull(FORWARD_MS) { while (!appVisible) delay(50) }
+            }
+        }
         askJob = scope.launch {
             try {
                 val r = hub.answer(ask)
@@ -3120,6 +3126,8 @@ class JarvisController(
     companion object {
         /** Under a drawing request while it is being drawn (D102). */
         const val DRAWING = "🎨 Çiziyorum…"
+        /** How long the map waits for Rick's window to come to the front (a locked phone never brings it). */
+        const val FORWARD_MS = 2_500L
         /** While a game is in front, how often the brain is let go again (a question may have loaded it). */
         const val GAME_AGAIN_MS = 60_000L
         const val MUSIC_PC_ONLY = "Şarkı ve müzik yapmak şimdilik yalnızca bilgisayarda (Rick PC) var: aynı isteği orada söyleyin."

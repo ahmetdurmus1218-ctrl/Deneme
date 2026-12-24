@@ -47,7 +47,9 @@ class RickScreenAccess : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
-        homes = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }.toSet()
+        homes = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }
+            // Android's settings app calls itself a home screen too (its FallbackHome); taken for one, the app before it was acted on.
+            .filterNot { it == "com.android.settings" }.toSet()
         keyboards = runCatching { getSystemService(android.view.inputmethod.InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }.toSet() }.getOrDefault(emptySet())
         Log.i(TAG, "connected")
     }

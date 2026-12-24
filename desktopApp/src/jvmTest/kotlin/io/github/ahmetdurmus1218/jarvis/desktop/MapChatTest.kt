@@ -59,6 +59,7 @@ class MapChatTest {
                 val c = JarvisController(scope, phone, Assistant(MockLlmEngine(tokenDelayMs = 0), DefaultTools.create(memory, now), memory, now), memory, settings, maps = hub)
                 val w = World(phone, c, hub)
                 scope.launch(start = CoroutineStart.UNDISPATCHED) { c.appCommands.collect { w.commands += it } }
+                c.setAppVisible(true) // Rick is on the screen, as when somebody writes to it
                 w.block()
             }
         } finally { scope.cancel(); main.close() }
@@ -128,6 +129,18 @@ class MapChatTest {
         assertEquals(1, phone.fronts)
         assertTrue(QuickCommand.Map in commands)
         assertNull(c.takeWaitingScreen(), "the window heard it itself")
+    }
+
+    /** Android tells the position only to the app on the screen: from the floating face Rick comes forward first, then looks. */
+    @Test
+    fun aWayFromHereAskedOverAnotherAppFindsThePosition() = world(MapTestKit.Phone(MapTestKit.Gps(at = null))) {
+        c.setAppVisible(false)
+        phone.onFront = { c.setAppVisible(true); phone.gps!!.at = MapTestKit.clockTower }
+        val from = System.currentTimeMillis()
+        val t = answer("Kepez'e nasıl giderim")
+        assertTrue(t.endsWith(MapHub.START_NOW), t)
+        assertTrue(phone.fronts == 1 && System.currentTimeMillis() - from < 8_000, "${phone.fronts}")
+        assertTrue(hub.desk.state.value.ends.first().here)
     }
 
     /** "başlat" after a way between two other places drives from where the user is. */
