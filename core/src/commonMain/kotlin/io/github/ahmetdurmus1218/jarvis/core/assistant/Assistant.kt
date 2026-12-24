@@ -339,6 +339,8 @@ class Assistant(
             return@flow
         }
         val moodLine = heard?.let { io.github.ahmetdurmus1218.jarvis.core.kompi.RickKompi.moodLine(it.mood) }
+        val hint = io.github.ahmetdurmus1218.jarvis.core.prompt.TalkHints.of(userText, history.lastOrNull { it.role == Role.USER }?.content)
+        val manner = listOfNotNull(moodLine, hint).joinToString("\n").ifEmpty { null }
         val routed: Budget
         val knowledge: Boolean
         // The user's own documents answer it: they are read at once, instead of waiting for the brain to think of it (D143).
@@ -373,7 +375,7 @@ class Assistant(
         }
         val lessons = learned?.relevantLessons(userText).orEmpty()
         val notes = learned?.relevantNotes(userText).orEmpty()
-        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = moodLine, health = health, recall = recall)))
+        val messages = mutableListOf(ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mood = manner, health = health, recall = recall)))
         messages += history.filter { it.role != Role.SYSTEM }
         messages += ChatMessage(Role.USER, io.github.ahmetdurmus1218.jarvis.core.chat.PickedItem.asked(userText, history))
         // The user's own corrections and the verbatim research notes may be quoted (section 5.4).
@@ -387,7 +389,7 @@ class Assistant(
         suspend fun sourceless(): ChatMessage {
             val unknown = (tools["wiki_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.WikiAraTool)?.unknownIn(userText).orEmpty()
             val mode = if (webOffer()) SourcelessMode.WITH_WEB else SourcelessMode.ON
-            return ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, moodLine, health, recall, unknown))
+            return ChatMessage(Role.SYSTEM, SystemPrompt.build(tools, now.now(), facts, budget, lessons, notes, knowledge, mode, manner, health, recall, unknown))
         }
 
         // Knowledge questions: search local sources first (section 5.1.3).

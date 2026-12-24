@@ -494,7 +494,7 @@ class AndroidHands(
         const val MAX_FILES = 6_000
 
         val CHANGED = PcResult.Refused("Ekran bu arada değişti, o yüzden dokunmadım. Bir daha söyler misiniz?")
-        const val NO_FOLDER = "Dosyalarınızı görmem için önce bir klasör göstermeniz gerekiyor: Rick'te Ayarlar → Gizlilik → “Dosya klasörü ekle”. Yalnız seçtiğiniz klasöre bakarım."
+        const val NO_FOLDER = "Dosyalarınızı görmem için önce bir klasör göstermeniz gerekiyor: Rick'te Ayarlar → İnternet ve güvenlik → “Dosya klasörü ekle”. Yalnız seçtiğiniz klasöre bakarım."
         const val NOT_ON = "Bunun için Android'in bir iznini elinizle açmanız gerekiyor: “Rick ekran kontrolü”. Yalnız siz isteyince ekrana bakarım; okuduğum telefondan çıkmaz, banka ve şifre uygulamalarına hiç bakmam. İzin ekranını açayım mı?"
     }
 }

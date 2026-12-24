@@ -263,6 +263,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override fun lastExits(): List<String> = ExitLog.entries(app)
 
     override fun modelNotice(): String? = AndroidLlm.takeNotice()
+    override fun retryModels() = AndroidLlm.tryAgain()
 
     override fun clearExits() = ExitLog.clear(app)
 

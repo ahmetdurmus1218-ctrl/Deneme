@@ -55,6 +55,27 @@ class BrainChoiceTest {
     }
 
     @Test
+    fun aPickedBrainThatCouldNotBeOpenedIsNeverReplacedInSilence() {
+        val (b, _) = choice(Platform.ANDROID, phoneBrains, 15.5)
+        var again = 0
+        b.onPicked = { again++ }
+        b.pick("llm-gemma4-12b-litertlm")
+        assertEquals(1, again)
+        assertNull(b.answered("llm-gemma4-12b-litertlm"))
+        assertNull(b.standIn.value)
+        val told = b.answered("llm-gemma4-e2b-litertlm")!!
+        assertTrue("12B" in told && "E2B" in told && "açılamadı" in told, told)
+        assertEquals("llm-gemma4-e2b-litertlm", b.standIn.value?.id)
+        assertNull(b.answered("llm-gemma4-e2b-litertlm"), "said once")
+        assertNull(b.answered(null))
+        b.pick("llm-gemma4-12b-litertlm")
+        assertEquals(2, again, "the same brain picked again is tried again")
+        assertNull(b.standIn.value)
+        b.pick(null)
+        assertNull(b.answered("llm-gemma4-e2b-litertlm"), "Otomatik: Rick's own choice")
+    }
+
+    @Test
     fun aHardQuestionStepsUpAndThreeQuietMinutesStepDown() {
         val (b, _) = choice(Platform.DESKTOP, pcBrains, 15.9)
         assertEquals("llm-gemma4-12b-qat", b.raiseForHardQuestion()?.id)

@@ -259,7 +259,7 @@ resmî yeri e-Devlet'ten önceden öğrenin.
 
 ## 4b-2b. 🖱 Bilgisayarda: Rick açık programları kullansın
 
-Yalnızca bilgisayardaki Rick'te vardır. Komutu yazabilir ya da mikrofona söyleyebilirsiniz. Rick, kendi penceresi dışında **en öndeki** pencerede çalışır.
+Telefon için bir sonraki bölüme bakın. Komutu yazabilir ya da mikrofona söyleyebilirsiniz. Rick, kendi penceresi dışında **en öndeki** pencerede çalışır.
 
 | Ne istiyorsunuz? | Örnek |
 |---|---|
@@ -283,6 +283,32 @@ Yalnızca bilgisayardaki Rick'te vardır. Komutu yazabilir ya da mikrofona söyl
 - Tamamen kapatmak: Ayarlar → İnternet ve güvenlik → **Ekran kontrolü**, ya da "ekran kontrolünü kapat".
 - Oyun açılınca Rick ekran kartının belleğini oyuna bırakır (Ayarlar → Beyin).
 - Adıyla çağırmak ("Rick, aşağı kaydır"): Ayarlar → Ses ve dinleme → **Sürekli dinleme**. Kapalı gelir.
+
+## 4b-2c. 🖱 Telefonda: Rick açık uygulamayı kullansın
+
+Aynı komutlar telefonda da çalışır. Rick, **en son kullandığınız** uygulamada iş yapar; Rick'i açıp yazmanız ya da baloncuğa söylemeniz yeter.
+
+**Bir kez izin verin** (Android bunu yalnız sizin elinizle açtırır):
+1. Rick → Ayarlar → **İnternet ve güvenlik** → **"Ekran kontrolü iznini aç"**.
+2. Listede (bazı telefonlarda "Yüklü uygulamalar" içinde) **"Rick ekran kontrolü"** → Aç.
+3. "Kısıtlanmış ayar" uyarısı çıkarsa: Rick'teki **"Rick'in uygulama sayfası"** düğmesi → sağ üstteki **⋮** → **"Kısıtlanmış ayarlara izin ver"**, sonra 1. adımı yineleyin.
+
+| Ne istiyorsunuz? | Örnek |
+|---|---|
+| Basmak, yazmak | "Paylaş düğmesine bas", "başlık alanına alışveriş listesi yaz" |
+| Gezinmek | "yorumlara in", "aşağı kaydır", "geri", "ana ekrana dön", "YouTube'a geç" |
+| YouTube reklamı | "reklamı geç" (ekranda "Atla" düğmesi varken) |
+| Yerini görmek | "Ayarlar düğmesi nerede göster" (halka çizer, basmaz) |
+| Sayfayı anlatmak | "bu sayfayı özetle" |
+| İki uygulama birden | "YouTube ile Notlar'ı yan yana aç" (telefon izin veriyorsa) |
+| Dosya açmak | "kira sözleşmesi dosyasını aç"; önce Ayarlar'da **"Dosya klasörü ekle"**. Android, İndirilenler klasörünün tamamını seçtirmez; içinde bir klasör seçin |
+| Telefonun durumu | "telefonda ne kadar yer var", "telefonun durumu nasıl" |
+
+- **Durdurmak:** ekrandaki **"Rick'i durdur"** düğmesi ya da "dur".
+- **Sorar:** gönderme ve arama. **Ödeme ve silme** için **Evet** düğmesine elinizle basmanız gerekir.
+- **Hiç bakmaz ve dokunmaz:** banka, ödeme, yatırım, şifre, e-Devlet, e-Nabız, telefonun ayarları, uygulama mağazası, şifre alanları. Telefon kilitliyken çalışmaz.
+- Rick ekrana yalnız siz bir şey isteyince bakar; okuduğu telefondan çıkmaz.
+- Bazı banka uygulamaları, bu izin açıkken uyarı gösterebilir ya da açılmayabilir. O zaman izni aynı yerden kapatın.
 
 ## 4b-3. 📱 ↔ 💻 Telefonu bilgisayara bağlamak (internetsiz)
 

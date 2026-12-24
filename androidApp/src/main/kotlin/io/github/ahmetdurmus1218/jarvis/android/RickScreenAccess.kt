@@ -41,10 +41,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Banks, payment, password, state and settings apps are never read ([PhoneApps]). Nothing leaves the phone: no INTERNET.
  */
 class RickScreenAccess : AccessibilityService() {
-    /** The app the user was last in, other than Rick, the home screen and the system. */
-    @Volatile var lastApp: String? = null
-        private set
-    @Volatile private var lastAppAt = 0L
     private var homes: Set<String> = emptySet()
 
     override fun onServiceConnected() {
@@ -219,6 +215,10 @@ class RickScreenAccess : AccessibilityService() {
     companion object {
         private const val TAG = "RickScreenAccess"
         private const val BEHIND_MS = 30 * 60_000L
+
+        /** The app the user was last in, other than Rick, the home screen and the system; kept when Android starts the service anew. */
+        @Volatile private var lastApp: String? = null
+        @Volatile private var lastAppAt = 0L
 
         @Volatile
         var instance: RickScreenAccess? = null

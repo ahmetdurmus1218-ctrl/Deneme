@@ -44,7 +44,7 @@ class AnswerStalled(val stage: Stage, val limitMs: Long) : Exception("model ${st
  * waiting after the limit; it finishes in the background and the next question uses it.
  */
 object AnswerClock {
-    const val LOAD_MS = 60_000L
+    const val LOAD_MS = 90_000L
     const val FIRST_MS = 40_000L
     const val THINKING_FIRST_MS = 120_000L
     const val GAP_MS = 40_000L
@@ -122,7 +122,7 @@ object AnswerClock {
         val wait = if (e.limitMs >= 120_000) "${e.limitMs / 60_000} dakikadır" else "${e.limitMs / 1000} saniyedir"
         val smaller = "\"Küçük beyne geç\" derseniz daha hafif bir beyinle daha hızlı cevap veririm."
         return when (e.stage) {
-            AnswerStalled.Stage.LOAD -> "Model bir dakikada açılamadı, bu yüzden şu an cevap veremiyorum. $smaller"
+            AnswerStalled.Stage.LOAD -> "Model bir buçuk dakikada açılamadı, bu yüzden şu an cevap veremiyorum. $smaller"
             AnswerStalled.Stage.FIRST -> "Model $wait cevap vermiyor, şu an bu beyinle cevap veremiyorum. $smaller"
             AnswerStalled.Stage.GAP -> "Model cevabı yazarken ${e.limitMs / 1000} saniye durdu, cevabı tamamlayamadım. $smaller"
         }

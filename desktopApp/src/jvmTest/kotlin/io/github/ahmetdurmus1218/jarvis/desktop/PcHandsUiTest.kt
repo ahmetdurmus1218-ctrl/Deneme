@@ -38,17 +38,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** D150 as the user sees it: a press, the question before deleting, the PC's state, the switch (screenshots 60-63). */
+/** D150 and D151 as the user sees them: a press, the question before deleting, the state, the switch (screenshots 60-63), and the phone's own permission and folders (64-67). */
 class PcHandsUiTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private class Hands : PcHands {
+    private open class Hands : PcHands {
         val did = mutableListOf<String>()
-        private val win = PcWindow("1", "Hesabım", "chrome", w = 900, h = 700)
+        protected open val win = PcWindow("1", "Hesabım", "chrome", w = 900, h = 700)
         private fun b(n: String) = PcElement(n, PcRole.BUTTON, n, 0, 0, 90, 30)
         override fun rickInFront() = true
-        override suspend fun front() = win
+        override suspend fun front(): PcWindow? = win
         override suspend fun windows() = listOf(win)
         override suspend fun look(links: Boolean) = PcScreen("l", win, listOf(b("Kaydet"), b("Hesabı sil")))
         override suspend fun lookAtPicture(): PcScreen? = null
@@ -60,7 +60,7 @@ class PcHandsUiTest {
         override suspend fun move(window: PcWindow, how: PcMove): PcResult = PcResult.Done()
         override suspend fun showDesktop(): PcResult = PcResult.Done()
         override suspend fun point(screen: PcScreen, element: PcElement): PcResult = PcResult.Done()
-        override suspend fun state() = PcState(listOf(PcDisk("C:", 210L shl 30, 476L shl 30)), 9L shl 30, 16L shl 30, "AMD Radeon RX 6600", 2L shl 30, 8L shl 30, 12)
+        override suspend fun state(): PcState = PcState(listOf(PcDisk("C:", 210L shl 30, 476L shl 30)), 9L shl 30, 16L shl 30, "AMD Radeon RX 6600", 2L shl 30, 8L shl 30, 12)
         override suspend fun files(folder: String?): List<PcFile> = emptyList()
         override suspend fun open(file: PcFile): String? = null
         override suspend fun begin(mouse: Boolean) {}
@@ -70,6 +70,66 @@ class PcHandsUiTest {
     }
 
     private class Bridge(base: PlatformBridge, override val pcHands: PcHands) : PlatformBridge by base
+
+    /** The phone: the permission is off until the user opened it in Android's settings. */
+    private class PhoneHands : Hands() {
+        var on = false
+        var opened = 0
+        override val win = PcWindow("com.whatsapp", "Ali", "com.whatsapp", label = "WhatsApp", w = 400, h = 850)
+        override val phone get() = true
+        override fun missing() = if (on) null else "Bunun için Android'in bir iznini elinizle açmanız gerekiyor: “Rick ekran kontrolü”. Yalnız siz isteyince ekrana bakarım; okuduğum telefondan çıkmaz, banka ve şifre uygulamalarına hiç bakmam. İzin ekranını açayım mı?"
+        override val permissionOff get() = !on
+        override fun openPermission() { opened++ }
+        override suspend fun state() = PcState(listOf(PcDisk("Telefon", 61L shl 30, 256L shl 30)), 9L shl 30, 16L shl 30, battery = 63, charging = true)
+    }
+
+    private class PhoneBridge(base: PlatformBridge, override val pcHands: PhoneHands) : PlatformBridge by base {
+        override val platform = io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID
+        val given = mutableListOf("Belgelerim", "WhatsApp Documents")
+        override val screenAccess = object : io.github.ahmetdurmus1218.jarvis.ui.ScreenAccess {
+            override fun on() = pcHands.on
+            override fun openSettings() { pcHands.opened++ }
+            override fun openAppInfo() {}
+            override fun folders() = given.toList()
+            override suspend fun addFolder() = given.add("Yeni")
+            override fun removeFolder(index: Int) { given.removeAt(index) }
+        }
+    }
+
+    @Test
+    fun onThePhoneThePermissionIsExplainedAndTheRestIsTheSame() {
+        val hands = PhoneHands()
+        val bridge = PhoneBridge(AppUiTest.UiTestBridge(), hands)
+        val graph = AppGraph(bridge, MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false, listenOnOpen = false) }
+        rule.setContent { Box(Modifier.size(412.dp, 860.dp)) { JarvisApp(graph) { "24 Ara 2026 21:40" } } }
+        val chat = { requireNotNull(graph.shownController) }
+        rule.waitUntil(8_000) { graph.shownController != null }
+
+        rule.runOnIdle { chat().send("Kaydet düğmesine bas") }
+        wait("İzin ekranını açayım mı?")
+        shot("64-telefon-izin-sorusu")
+        rule.onNode(hasText("Evet")).performClick()
+        rule.waitUntil(8_000) { hands.opened == 1 }
+        assertEquals(0, hands.did.size)
+        rule.openFromMenu("Ayarlar")
+        rule.onNode(hasText("İnternet ve güvenlik")).performScrollTo().performClick()
+        rule.onNode(hasText("Dosya klasörü ekle")).performScrollTo()
+        shot("65-telefon-izin-ayari-kapali")
+        rule.runOnIdle { hands.on = true }
+        wait("✓ İzin açık")
+        rule.onNode(hasText("Dosya klasörü ekle")).performScrollTo()
+        shot("66-telefon-izin-ayari-acik")
+        rule.runOnIdle { chat().send("Kaydet düğmesine bas") }
+        rule.waitUntil(8_000) { hands.did.size == 1 }
+        rule.runOnIdle { chat().send("telefonun durumu nasıl") }
+        rule.waitUntil(8_000) { chat().turns.value.lastOrNull()?.scenes?.any { "63" in it.sahne.ses } == true }
+        rule.runOnIdle { chat().send("Hesabı sil düğmesine bas") }
+        rule.waitUntil(8_000) { chat().turns.value.lastOrNull()?.offer != null }
+        assertEquals(1, hands.did.size)
+        rule.backToChat()
+        shot("67-telefon-silmeden-once")
+    }
 
     private fun shot(name: String) {
         rule.waitForIdle()

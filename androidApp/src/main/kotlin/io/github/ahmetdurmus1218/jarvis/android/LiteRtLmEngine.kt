@@ -666,8 +666,11 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     }
 
     private fun noteChoice(chosenId: String?) {
-        if (guardPrefs.getString("chosen", null) == chosenId) return
+        val again = retry
+        retry = false
+        if (guardPrefs.getString("chosen", null) == chosenId && !again) return
         crashed.clear()
+        failed.clear()
         tooBig.clear()
         val edit = guardPrefs.edit().putString("chosen", chosenId).putStringSet("crashed", emptySet()).putStringSet("too-big", emptySet())
         guardPrefs.all.keys.filter { it.startsWith("oom-") }.forEach { edit.remove(it) }
@@ -771,6 +774,11 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         private const val GIB = 1_073_741_824.0
 
         @Volatile private var notice: String? = null
+
+        @Volatile private var retry = false
+
+        /** The user picked a brain by hand: what failed before is tried once more (D151). */
+        fun tryAgain() { retry = true }
 
         /** The step-down message, once (shown when Rick opens). */
         fun takeNotice(): String? = notice.also { notice = null }

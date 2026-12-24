@@ -428,6 +428,14 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
+## v1.28.0 — Telefonda eller, harita yolları, dolu cevaplar — hazırlanıyor
+- [x] Yol cümleleri (yazıyla, sesle, arama kutusunda), 1.955 cümlede yanlış okunan yok (D151).
+- [x] Cevap kuralları ve cümleye uyan yönergeler; gerçek E4B ile konuşma sınavı.
+- [x] Seçilen beyin açılamayınca söylenir, yeniden seçince denenir.
+- [x] Telefonun elleri: hizmet, izin sorusu, ayarlar, klasörler, "Rick'i durdur".
+- [ ] Sanal telefonda baştan sona (bas, yaz, kaydır, sor, reddet).
+- [ ] Tam CI yeşil, resimlere bakıldı, kullanıcı onayı, yayın.
+
 ## v1.27.0 — Rick'in bilgisayardaki elleri (D150) — yayında
 - [x] Karar çekirdeği: komutlar, adla bulma, risk sözleri, kendi komutlar, günlük, geri alma, çok adımlı iş (`core/pc`).
 - [x] Windows yardımcısı (`desktopApp/hands/RickHands.cs`) ve Kotlin tarafı; ekrandaki yazıyı okuyup basma; dosya bulma; oyun kipi.

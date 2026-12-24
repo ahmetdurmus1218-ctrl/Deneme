@@ -2610,6 +2610,8 @@ class JarvisController(
                     it.copy(scenes = ev.reply.scenes, detay = ev.reply.detay, kaynaklar = ev.reply.kaynaklar, done = true, assistantText = ev.assistantText)
                 }
                 _turns.value.firstOrNull { it.id == id }?.let { learnFrom(it.user) }
+                // The picked brain could not be opened and a smaller one answers: never in silence (D151).
+                if (brains?.usesPcBrain(lanLink?.invoke()?.up == true) == false) brains.answered(engine?.takeIf { it.id != "mock" }?.brainId)?.let { showNotice(it) }
             }
             is AssistantEvent.Failed -> failTurn(id, ev.message)
             is AssistantEvent.Offered -> {

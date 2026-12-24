@@ -3255,3 +3255,14 @@ document search's model. The walk runs in two parts side by side (`--part screen
   anahtar ortam değişkeniyle verilir (komut satırında görünmez).
 - **Yapılmayanlar:** ekran kartı sıcaklığı ve resimli Vikipedi (kullanıcı istemedi); oyun içinde ve yönetici pencerelerinde tıklama; kendi kendine
   ödeme, silme, gönderme.
+
+## D151 — Rick'in telefondaki elleri, gerçekten çizilen yollar, dolu cevaplar (v1.28.0)
+**İkinci erişilebilirlik hizmeti.** El hareketlerinin hizmeti (`RickAccessibility`) ekrandaki yazıyı okumadığını söylüyor; bu söz bozulmasın diye ekranı okuyan hizmet ayrıdır (`RickScreenAccess`, "Rick ekran kontrolü") ve ayrı bir anahtarla açılır. Yalnız bir iş yapılırken ekrana bakar; onun dışında öne gelen uygulamanın adını duyar.
+**Karar yeri ortak.** Neyin yapılacağı, neyin sorulacağı `PcDesk`'tedir; telefon yalnız `AndroidHands`'i verir. `PhoneApps` banka, ödeme, şifre, devlet, ayar ve mağaza uygulamalarını okumadan reddeder. Ölçüler dp'dir, böylece "aynı satır" her telefonda aynıdır.
+**Basmadan önce** düğüm tazelenir, adı ve uygulaması yeniden denetlenir. Yazılan geri okunur; şifre alanına yazılmaz.
+**Dosyalar** yalnız kullanıcının seçtiği klasörlerdedir (Android'in klasör izni); "tüm dosyalar" izni istenmez.
+**Yapılmayanlar:** Esc ve bellek boşaltma telefonda yok; pencere yerine uygulama vardır.
+**Harita.** Yol cümleleri `WayWords`'te okunur; iki uç birlikte aranır ki aynı adlı yerler doğru seçilsin.
+**Cevaplar.** Gemma 4 E4B'nin genel kurallara rağmen her derde nefes egzersizi önerdiği ölçüldü. Uzun yasak listesi işe yaramadı (yasaklananı söylüyor); örnek konuşma ve yalnız o cümleye uyan tek satırlık yönerge (`TalkHints`) işe yaradı. "İlginç bilgi anlat" denince uyduruyor, bu yüzden istenmiyor.
+**Sessiz beyin değişimi yok.** Seçilen model açılamayınca küçüğü devreye giriyordu ve söylenmiyordu; artık söyleniyor ve menüden yeniden seçince bir daha deneniyor.
+**Deneme.** `:handstest` yalnız sanal telefon testi içindir, yayınlanmaz.

@@ -100,6 +100,9 @@ interface PlatformBridge {
     /** Something the user should hear about once the model is chosen (D128: a smaller model after running out of memory). */
     fun modelNotice(): String? = null
 
+    /** The user picked a brain by hand: brains the device gave up on may be tried again (D151). */
+    fun retryModels() {}
+
     /** Forgets the crash Rick recorded itself (the system's own list stays). */
     fun clearExits() {}
 

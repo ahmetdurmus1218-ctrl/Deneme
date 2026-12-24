@@ -257,7 +257,7 @@ class AppGraph(
     val brains: BrainChoice by lazy {
         BrainChoice(registry, bridge.platform, { bridge.models.isInstalled(it) }, { bridge.deviceInfo().totalRamGb }, settings, files) {
             NowProvider.System.now().epochMillis
-        }
+        }.also { it.onPicked = { bridge.retryModels() } }
     }
     val engine = EngineSelector(fallback, onSpeed = { brains.record(it) }) { realEngine?.invoke(this) }
     private val textStore = object : TextStore {

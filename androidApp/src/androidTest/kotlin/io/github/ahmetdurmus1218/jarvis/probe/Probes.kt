@@ -430,6 +430,15 @@ class Probes : Instrumentation() {
         val words = seen.getOrNull()?.text.orEmpty()
         part("text in a photo", "1453" in words && "Güneşli" in words, seen.exceptionOrNull()?.stackTraceToString()?.take(900) ?: words)
 
+        // Where the words stand, for the hands (D151): two buttons on one line are two places.
+        val bar = page(1200, 300) { c -> c.drawText("Kaydet", 60f, 160f, black); c.drawText("Paylaş", 800f, 160f, black) }
+        val shot = android.graphics.BitmapFactory.decodeByteArray(bar, 0, bar.size)
+        val at = runCatching { io.github.ahmetdurmus1218.jarvis.android.AndroidTextReader(app).places(shot) }
+        val spots = at.getOrNull().orEmpty()
+        val save = spots.firstOrNull { it.text == "Kaydet" }
+        val share = spots.firstOrNull { it.text == "Paylaş" }
+        part("words of a screen picture and their places", save != null && share != null && save.x in 40..80 && share.x in 780..820, at.exceptionOrNull()?.stackTraceToString()?.take(900) ?: spots.toString())
+
         val dots = QR.trim().lines()
         val code = page(dots.size * 12 + 120, dots.size * 12 + 120) { c ->
             for ((y, row) in dots.withIndex()) for ((x, dot) in row.withIndex()) {

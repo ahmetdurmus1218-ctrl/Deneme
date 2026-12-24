@@ -50,10 +50,12 @@ fun BrainBar(controller: JarvisController, accent: Color, modifier: Modifier = M
     val phone = remember { b.platform == Platform.ANDROID }
     // The brain answering now: the one picked by name (whatever this device's memory), else Rick's own choice.
     val active = remember(s, speeds, raised, brainOpen) { all.firstOrNull { it.id == b.activeId() } }
+    val instead by b.standIn.collectAsState()
     val level = ThinkLevel.of(s.thinkLevel)
     val brainLabel = when {
         s.llmId == BrainChoice.PC_BRAIN -> "PC'nin beyni"
         s.llmId == null -> "Otomatik" + (active?.let { " · ${BrainLadder.shortName(it)}" } ?: "")
+        instead != null -> "${BrainLadder.shortName(instead!!)} (${active?.let(BrainLadder::shortName)} açılamadı)"
         else -> active?.let(BrainLadder::shortName) ?: "Otomatik"
     }
     Row(

@@ -156,8 +156,8 @@ class ChatFastTest {
         val start = testScheduler.currentTime
         val said = spoken(assistant(model).ask("naber").toList())
         val waited = testScheduler.currentTime - start
-        assertTrue(waited in 60_000..61_000, "waited $waited ms")
-        assertTrue(said.contains("Model bir dakikada açılamadı"), said)
+        assertTrue(waited in 90_000..91_000, "waited $waited ms")
+        assertTrue(said.contains("Model bir buçuk dakikada açılamadı"), said)
     }
 
     @Test
@@ -166,7 +166,7 @@ class ChatFastTest {
         model = Counting { flow { model.loadingNow = true; awaitCancellation() } }
         val start = testScheduler.currentTime
         val said = spoken(assistant(model).ask("Python'da listeyi nasıl sıralarım, neden böyle, adım adım açıkla ve karşılaştır").toList())
-        assertTrue(testScheduler.currentTime - start in 60_000..61_000, "not a second minute for the answer")
+        assertTrue(testScheduler.currentTime - start in 90_000..91_000, "not a second minute for the answer")
         assertTrue(said.contains("açılamadı"), said)
     }
 

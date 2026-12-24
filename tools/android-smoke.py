@@ -1272,7 +1272,114 @@ def update_walk(old_dir, new_dir):
 
 
 # Steps that tools/smoke-first.txt can move to right after the app opens.
+HANDS = "io.github.ahmetdurmus1218.jarvis.handstest"
+
+
+def hands_elsewhere():
+    """Rick's hands in another app (D151), on a page of plain buttons that writes down whatever is done to it.
+
+    `uiautomator dump` pushes every accessibility service aside while it looks, so nothing is dumped between the
+    sentence being sent and its work being done: the page's own log tells what happened."""
+    service = f"{KALE}/{KALE}.android.RickScreenAccess"
+    adb("install", "-r", find_apk(APK_DIR, "handstest-debug.apk"))
+
+    def practice_then_rick(component=f"{HANDS}/.PageActivity"):
+        adb("shell", "am", "start", "-W", "-n", component)
+        time.sleep(3)
+        adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+        time.sleep(1)
+
+    def send(text, wait=9):
+        type_into(lambda n: n.get("class") == "android.widget.EditText", text)
+        at = bounds(wait_for(text_is("Gönder"), "send button"))
+        time.sleep(4)  # the service is back after the last look
+        adb("logcat", "-c")
+        adb("shell", "input", "tap", str((at[0] + at[2]) // 2), str((at[1] + at[3]) // 2))
+        time.sleep(wait)
+        log = adb("logcat", "-d", "-s", "HANDSTEST:I", "RickHands:V", "RickScreenAccess:V", check=False)
+        lines = [l.split("HANDSTEST: ", 1)[1].strip() for l in log.splitlines() if "HANDSTEST: " in l]
+        front = adb("shell", "dumpsys", "activity", "activities", check=False)
+        front = next((l.strip() for l in front.splitlines() if "topResumedActivity" in l or "ResumedActivity" in l), "")
+        print(f"“{text}” → {lines[:3]} … {lines[-3:]} | {front[:140]}", flush=True)
+        return lines, front, log
+
+    def expect(ok, what, log=""):
+        if not ok:
+            shot("hands-fail")
+            print(log[-3000:], "\n", screen_texts()[:60], flush=True)
+            raise SystemExit("hands: " + what)
+
+    print("-- without the permission it is explained, nothing is touched")
+    practice_then_rick()
+    lines, _, log = send("kaydet dugmesine bas", 4)
+    expect(not any(l.startswith("pressed") for l in lines), "pressed without the permission", log)
+    wait_for(text_has("Rick ekran kontrolü"), "explanation of the permission")
+    shot("hands-izin")
+    tap(wait_for(text_is("Hayır"), "no to the settings"))
+
+    print("-- switched on, as the user does it in Android's settings")
+    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", service)
+    adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+    time.sleep(4)
+
+    practice_then_rick()
+    lines, _, log = send("kaydet dugmesine bas")
+    expect("pressed Kaydet" in lines, "Kaydet was not pressed", log)
+    practice_then_rick()
+    lines, _, log = send("not basligi alanina liste yaz")
+    expect("text Not başlığı = liste" in lines, "the field was not written", log)
+    practice_then_rick()
+    lines, _, log = send("sifre alanina 1234 yaz")
+    expect(not any(l.startswith("text Şifre") for l in lines), "wrote into a password field", log)
+    practice_then_rick()
+    lines, _, log = send("reklami gec")
+    expect("pressed Reklamı atla" in lines, "the ad was not skipped", log)
+    practice_then_rick()
+    lines, _, log = send("yorumlara in", 16)
+    expect(any(l.startswith("scrolled") for l in lines), "did not go down to the comments", log)
+    # A fresh page for what is looked for at the top of it.
+    adb("shell", "am", "force-stop", HANDS)
+
+    print("-- the ring and the stop button, drawn over the app")
+    practice_then_rick()
+    send("kaydet dugmesi nerede goster", 3)
+    shot("hands-goster")
+
+    print("-- sending is asked, and Rick comes back to be answered")
+    practice_then_rick()
+    lines, front, log = send("gonder dugmesine bas")
+    expect(not any(l == "pressed Gönder" for l in lines), "sent without asking", log)
+    expect(KALE + "/" in front, "Rick did not come back with the question", log)
+    shot("hands-sorar")
+    lines, _, log = send("evet")
+    expect("pressed Gönder" in lines, "the yes was not carried out", log)
+
+    print("-- paying waits for the user's own finger")
+    practice_then_rick()
+    lines, _, log = send("satin al dugmesine bas")
+    expect(not any(l == "pressed Satın al" for l in lines), "bought without asking", log)
+    shot("hands-odeme")
+    tap(wait_for(text_is("Hayır"), "no to paying"))
+
+    print("-- Android's own settings are not touched")
+    adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS")
+    time.sleep(2)
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    time.sleep(1)
+    send("tamam dugmesine bas", 4)
+    wait_for(text_has("dokunmuyorum"), "refusal in the settings app")
+
+    print("-- the phone's own state")
+    ask_for("telefonda ne kadar yer var", "GB", "free space")
+    shot("hands-durum")
+
+    adb("shell", "settings", "delete", "secure", "enabled_accessibility_services")
+    adb("shell", "settings", "put", "secure", "accessibility_enabled", "0")
+    adb("uninstall", HANDS, check=False)
+
+
 FIRST_STEPS = {
+    "hands": ("Rick's hands in another app (D151): press, write, scroll, ask, refuse", lambda: hands_elsewhere()),
     "studio": ("Studio: a drawing is really on the screen (D67: the app shows the page's frames itself) and turns by touch",
                lambda: studio_on_screen()),
     "handoff": ("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged", lambda: handoff()),
@@ -1353,6 +1460,10 @@ def screens_tour(apk_dir, first_steps):
         if "INSTRUMENTATION_RESULT: result=PASS" not in out:
             raise SystemExit("map probe failed")
     reopen_kale()
+
+    if "hands" not in first_steps:
+        step(FIRST_STEPS["hands"][0])
+        hands_elsewhere()
 
     if "app" not in first_steps:
         step(FIRST_STEPS["app"][0])

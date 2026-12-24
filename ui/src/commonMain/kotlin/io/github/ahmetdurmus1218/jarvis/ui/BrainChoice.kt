@@ -161,9 +161,33 @@ class BrainChoice(
 
     // ---- what the user picks ----
 
+    /** Lets the device try brains again that it gave up on (D151). */
+    var onPicked: (() -> Unit)? = null
+
+    private val _standIn = MutableStateFlow<LockedItem?>(null)
+    /** The brain that answers instead of the picked one, which this device could not open; null: the picked one answers (D151). */
+    val standIn: StateFlow<LockedItem?> = _standIn.asStateFlow()
+    private var told: String? = null
+
+    /** An answer came from brain [id]. What to tell the user when it is not the one they picked, once; else null. */
+    fun answered(id: String?): String? {
+        if (id == null || forced != null) return null
+        val wanted = userChoice()?.let { w -> allBrains().firstOrNull { it.id == w && isInstalled(it) } }
+        val used = allBrains().firstOrNull { it.id == id }
+        if (wanted == null || used == null || wanted.id == used.id) { _standIn.value = null; return null }
+        _standIn.value = used
+        if (told == used.id) return null
+        told = used.id
+        return "Seçtiğiniz ${BrainLadder.shortName(wanted)} bu cihazda açılamadı; cevabı ${BrainLadder.shortName(used)} verdi. Yeniden denemek için 🧠 menüsünden bir daha seçin."
+    }
+
     /** Picks a brain by name (null: "Otomatik"); stays until the user changes it. */
     fun pick(id: String?) {
         drop()
+        // Picked by hand, also the same one again: a brain that could not be opened before is tried anew.
+        _standIn.value = null
+        told = null
+        onPicked?.invoke()
         settings.update { it.copy(llmId = id) }
     }
 

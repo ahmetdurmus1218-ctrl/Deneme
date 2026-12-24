@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PromptLayoutTest {
@@ -99,5 +100,16 @@ class PromptLayoutTest {
         val next = turn(history + ChatMessage(Role.USER, "Kira hesabını hatırlıyor musun?") + ChatMessage(Role.ASSISTANT, "{}"), "Peki yüzde 25 artarsa?", null)
         assertEquals(first.system, next.system)
         assertTrue(tracker.canContinue(next.system, next.history), "the next question only adds to the kept conversation")
+    }
+
+    @Test
+    fun aHintFitsTheKindOfTalk() {
+        val h = io.github.ahmetdurmus1218.jarvis.core.prompt.TalkHints
+        for (t in listOf("iş yerinde müdür bana bağırdı", "sevgilim benimle konuşmuyor", "arkadaşımla kavga ettik", "eşim bana küstü", "komşum yüzünden şikayet yedim")) assertEquals(h.PEOPLE_RULE, h.of(t), t)
+        for (t in listOf("canım sıkılıyor", "canım çok sıkıldı", "yapacak bir şey yok")) assertEquals(h.BORED_RULE, h.of(t), t)
+        for (t in listOf("araba almak istiyorum 800 bin liram var", "30 bin tl ile hangi telefonu alsam")) assertEquals(h.MONEY_RULE, h.of(t), t)
+        assertEquals(h.TIRED_RULE, h.of("bugün çok yoruldum ya"))
+        assertEquals(h.PEOPLE_RULE, h.of("sence ne yapmalıyım?", before = "iş yerinde müdür bana bağırdı"))
+        for (t in listOf("sence ne yapmalıyım?", "müdürün telefonunu bul", "arkadaşım yarın geliyor", "Atatürk kimdir", "borç alıp vermek faiz mi", "saat kaç", "kedim niye küçük")) assertNull(h.of(t), t)
     }
 }

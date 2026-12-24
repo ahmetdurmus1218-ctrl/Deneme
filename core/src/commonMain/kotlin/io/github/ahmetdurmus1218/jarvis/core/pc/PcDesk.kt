@@ -804,7 +804,7 @@ class PcDesk(
 
         const val OFF = "Ekran kontrolü kapalı. Açmak için “ekran kontrolünü aç” deyin."
         private val OTHER_PAGE = Regex("\\b(?:sayfa|site|onumdeki|ondeki|acik)")
-        const val PERMISSION_OPENED = "Listeden (gerekirse “Yüklü uygulamalar”ın içinden) “Rick ekran kontrolü”nü açın, sonra isteğinizi bir daha söyleyin. “Kısıtlanmış ayar” uyarısı çıkarsa Rick'te Ayarlar → Gizlilik'teki ikinci düğmeyi kullanın."
+        const val PERMISSION_OPENED = "Listeden (gerekirse “Yüklü uygulamalar”ın içinden) “Rick ekran kontrolü”nü açın, sonra isteğinizi bir daha söyleyin. “Kısıtlanmış ayar” uyarısı çıkarsa Rick'te Ayarlar → İnternet ve güvenlik'teki ikinci düğmeyi kullanın."
         const val NOT_BY_VOICE = "Bunu sesli onayla yapmıyorum. Eminseniz sohbetteki Evet düğmesine elinizle basın."
         private const val BY_HAND = "Eminseniz aşağıdaki Evet düğmesine elinizle basın; sesli onay kabul etmiyorum."
         private const val SECRET = "Şifre, kod, kart ve IBAN alanlarına yazmıyorum; onu siz yazın."
