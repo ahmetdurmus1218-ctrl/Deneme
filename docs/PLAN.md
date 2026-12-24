@@ -433,7 +433,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Windows yardımcısı (`desktopApp/hands/RickHands.cs`) ve Kotlin tarafı; ekrandaki yazıyı okuyup basma; dosya bulma; oyun kipi.
 - [x] Sohbet, onay düğmeleri, ayar satırları, yerel beynin anahtarı.
 - [x] GitHub'ın Windows makinesinde Edge, Chrome ve Not Defteri ile deneme yeşil (`WindowsHandsTest`). Çok adımlı işin adım seçimi Gemma 4 E4B ile 10 örnekte 10 doğru.
-- [ ] Resimler kullanıcıya gösterildi, yayın onayı alındı.
+- [x] Resimler kullanıcıya gösterildi, yayın onayı alındı ("evet", 2026-12-24). Sürüm adayının tam CI'ı yeşil (f337066).
 - [ ] Kullanıcının bilgisayarında: YouTube'da "reklamı geç", çok adımlı işin hızı, oyun açılınca belleğin boşalması.
 
 ## v1.26.14 — R8 ile daha küçük uygulama (D149) — yayında
