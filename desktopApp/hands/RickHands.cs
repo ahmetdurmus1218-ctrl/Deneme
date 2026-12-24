@@ -430,20 +430,40 @@ static class Eye
     {
         List<object> rows = null;
         Look look = null;
-        // A browser builds this tree only when somebody asks for it for the first time.
-        for (int attempt = 0; attempt < 4; attempt++)
+        // A browser builds the page's part of this tree only once somebody asks for it; its own toolbar is there before.
+        bool browser = Win.Class(h).StartsWith("Chrome_WidgetWin") || Win.Class(h).StartsWith("Mozilla");
+        var waited = Stopwatch.StartNew();
+        int most = !browser ? 400 : pagesSeen.Contains(h) ? 1200 : 6000;
+        while (true)
         {
             look = new Look { window = h };
             rows = new List<object>();
             foreach (var root in Roots(h)) Read(root, look, rows, links);
-            bool browser = Win.Class(h).StartsWith("Chrome_WidgetWin") || Win.Class(h).StartsWith("Mozilla");
-            if (rows.Count >= (browser ? 25 : 3) || attempt == 3) break;
+            bool ready = browser ? PageReady(h) : rows.Count >= 3;
+            if (ready && browser && pagesSeen.Add(h)) { Thread.Sleep(250); continue; } // the first parts are there: once more for the rest
+            if (ready || waited.ElapsedMilliseconds >= most) break;
             Guard.Check();
-            Thread.Sleep(browser ? 500 : 120);
+            Thread.Sleep(browser ? 250 : 120);
         }
         seen = look;
         looks++;
         return new Dictionary<string, object> { { "look", looks.ToString() }, { "window", Win.Describe(h) }, { "elements", rows } };
+    }
+
+    /// Windows whose page has answered once; an empty page there is an empty page.
+    static readonly HashSet<IntPtr> pagesSeen = new HashSet<IntPtr>();
+
+    static bool PageReady(IntPtr h)
+    {
+        try
+        {
+            var pages = AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+            foreach (AutomationElement d in pages) if (!d.Current.IsOffscreen && TreeWalker.ControlViewWalker.GetFirstChild(d) != null) return true;
+        }
+        catch (ElementNotAvailableException) { }
+        catch (InvalidOperationException) { }
+        catch (COMException) { }
+        return false;
     }
 
     static void Read(IntPtr h, Look look, List<object> rows, bool links)

@@ -320,7 +320,16 @@ class PcDesk(
                 when (val g = p?.let { find(name, it, null, exact) } ?: PcNames.Found.None) {
                     is PcNames.Found.One -> pressNow(p!!, g.element)
                     is PcNames.Found.Many -> which(name, p!!, g.elements) { pressNow(p, it) }
-                    PcNames.Found.None -> Out.Halt(if (s == null && p == null) NO_ANSWER else "${w.app} penceresinde “$name” göremiyorum. Ekrandaki adını aynen söyler misiniz?")
+                    PcNames.Found.None -> {
+                        // A page may still be loading: one more look before giving up.
+                        delay(LOAD_MS)
+                        val t = hands.look()
+                        when (val f2 = t?.let { find(name, it, kind, exact) } ?: PcNames.Found.None) {
+                            is PcNames.Found.One -> pressNow(t!!, f2.element)
+                            is PcNames.Found.Many -> which(name, t!!, f2.elements) { pressNow(t, it) }
+                            PcNames.Found.None -> Out.Halt(if (t == null && p == null) NO_ANSWER else "${w.app} penceresinde “$name” göremiyorum. Ekrandaki adını aynen söyler misiniz?")
+                        }
+                    }
                 }
             }
         }

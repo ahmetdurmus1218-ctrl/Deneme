@@ -38,7 +38,9 @@ class PcDeskTest {
         override fun rickInFront() = rick
         override suspend fun front() = win
         override suspend fun windows() = all.ifEmpty { listOfNotNull(win) }
-        override suspend fun look(links: Boolean) = win?.let { PcScreen("l", it, elements) }
+        /** What the next look sees. */
+        var later: List<PcElement>? = null
+        override suspend fun look(links: Boolean) = win?.let { w -> PcScreen("l", w, elements).also { later?.let { l -> elements = l; later = null } } }
         override suspend fun lookAtPicture() = picture?.let { PcScreen("p", win!!, it) }
         override suspend fun pageText(max: Int) = page
         override suspend fun press(screen: PcScreen, element: PcElement): PcResult { if (pressResult is PcResult.Done) { did += "press ${element.name}"; onPress(element) }; return pressResult }
@@ -68,6 +70,14 @@ class PcDeskTest {
 
     private fun b(name: String, role: PcRole = PcRole.BUTTON, x: Int = 0, y: Int = 0) = PcElement("$name$x$y", role, name, x, y, 100, 30)
     private suspend fun say(t: String): PcReply? = if (desk.wants(t)) desk.handle(t) else null
+
+    @Test
+    fun aPageThatIsStillLoadingIsLookedAtOnceMore() = runTest {
+        pc.elements = listOf(b("Yenile"))
+        pc.later = listOf(b("Yenile"), b("Kaydet"))
+        assertTrue("bastım" in say("Kaydet'e bas")!!.text)
+        assertEquals(listOf("press Kaydet"), pc.did)
+    }
 
     @Test
     fun aHarmlessButtonIsPressedAtOnceAndAWrongNameIsNot() = runTest {
