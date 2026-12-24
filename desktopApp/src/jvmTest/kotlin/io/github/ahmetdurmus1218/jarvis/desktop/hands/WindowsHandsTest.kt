@@ -65,12 +65,12 @@ class WindowsHandsTest {
     private suspend fun until(what: String, ms: Long = 8_000, ok: suspend () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (!ok()) {
-            if (System.currentTimeMillis() > end) { shot("failed"); error("not seen: $what; in front: ${hands.front()}") }
+            if (System.currentTimeMillis() > end) { shot("failed"); error("not seen: $what; windows from the front: ${hands.windows().joinToString { "${it.title} (${it.exe})" }}") }
             delay(150)
         }
     }
 
-    private fun shot(name: String) = ImageIO.write(Robot().createScreenCapture(Rectangle(Toolkit.getDefaultToolkit().screenSize)), "png", File(shots, "$name.png"))
+    private fun shot(name: String) = ImageIO.write(Robot().createScreenCapture(Rectangle(Toolkit.getDefaultToolkit().screenSize)), "jpg", File(shots, "$name.jpg"))
     private suspend fun title(part: String) = until("title $part") { hands.front()?.title?.contains(part) == true }
     private suspend fun screen(): PcScreen = assertNotNull(hands.look(links = true))
 
@@ -100,7 +100,10 @@ class WindowsHandsTest {
     private fun onPage(file: File) = runBlocking {
         val name = file.nameWithoutExtension
         browser(file)
-        until("the page in $name", 40_000) { hands.front()?.title?.contains("Rick deneme") == true }
+        // Windows may open a program behind the others; it is brought to the front as the user would do it.
+        until("the page in $name", 60_000) { hands.windows().any { "Rick deneme" in it.title && it.exe == name } }
+        hands.move(hands.windows().first { "Rick deneme" in it.title && it.exe == name }, io.github.ahmetdurmus1218.jarvis.core.pc.PcMove.FRONT)
+        title("Rick deneme")
         delay(1_500)
 
         assertTrue("bastım" in say("Kaydet düğmesine bas").text)

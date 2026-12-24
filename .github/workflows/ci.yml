@@ -335,13 +335,13 @@ jobs:
         if: always()
         shell: bash
         run: grep -h "RickHands" desktopApp/build/test-results/jvmTest/*.xml || true
-      - uses: actions/upload-artifact@v4
+      - name: Pictures of the Windows screen as text (base64, for reviewing from the log)
         if: always()
-        continue-on-error: true
-        with:
-          name: windows-hands
-          path: desktopApp/build/hands-shots/*.png
-          retention-days: 3
+        shell: bash
+        run: |
+          for p in desktopApp/build/hands-shots/*.jpg; do
+            [ -f "$p" ] && { echo "=== IMG $(basename "$p" .jpg)"; base64 -w0 "$p"; echo; echo "=== END"; }
+          done || true
 
   windows:
     name: Windows MSI
