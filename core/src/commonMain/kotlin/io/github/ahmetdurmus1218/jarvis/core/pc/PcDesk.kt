@@ -698,7 +698,7 @@ class PcDesk(
         const val EXPIRES_MS = 10 * 60_000L
         const val STEP_LIMIT = 12
         const val BAD_LIMIT = 3
-        const val TIME_LIMIT_MS = 5 * 60_000L
+        const val TIME_LIMIT_MS = 210_000L
         private const val SETTLE_MS = 350L
         private const val LOAD_MS = 700L
         private const val POLL_MS = 300L

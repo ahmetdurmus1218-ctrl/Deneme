@@ -3233,3 +3233,25 @@ by name or reads the stack was listed and read (343, most ask for Android's own 
 compares the shrunk app with v1.26.13, the last whole one, on every build and names any class that is gone though a text, a C++ library or a
 service file still names it. Two engines that no device test had ever run got one: the Studio's depth model and the
 document search's model. The walk runs in two parts side by side (`--part screens`, `--part downloads`).
+
+## D150 — Rick'in bilgisayardaki elleri (v1.27.0)
+- **Neden:** Kullanıcı üç açık projedeki (Itachi, Open Skydive, OpenSky; hepsi MIT) ekran işlerini yerelde, Türkçe ve AMD kartında istedi. Bu
+  projeler ekranın resmini bir buluta gönderip tıklanacak noktayı tahmin ettiriyor. Rick düğmeleri Windows'un kendi erişilebilirlik arayüzünden
+  (UI Automation) **adıyla** bulur: görüntü modeli gerekmez, noktayı tahmin etmez, basit komutlar beyni beklemez.
+- **Karar `:core`'da, el Windows'ta.** `PcDesk` neyin yapılacağını, neyin sorulacağını ve neye dokunulmayacağını belirler ve ekran olmadan
+  test edilir. `desktopApp/hands/RickHands.cs` yalnızca söyleneni yapar; hemen öncesinde pencereyi, düğmenin adını ve şifre alanı olmadığını
+  yeniden kontrol eder. Ayrı bir süreçtir, çünkü cevap vermeyen bir program onu bekleteni de dondurur: Rick süreci kapatıp yenisini açar.
+- **Yeni indirme yok.** Yardımcı, her Windows'ta bulunan C# derleyicisiyle CI'da derlenir (`rick-eller.exe`, C# 5). Bağlantı kurmaz, dosya açmaz,
+  klavyeyi dinlemez (kanca yok); güvenlik duvarı yine de onu engeller.
+- **Tahmin yok:** Birden çok düğme uyarsa sorulur. Ad bulunamazsa pencerenin resmindeki yazılara bakılır (Tesseract, D119).
+- **Onay:** gönder/kur/paylaş gibi sözler sorulur; öde/satın al/sil elle onaylanır, sesli "evet" sayılmaz (film sesi, yanlış duyma). Onaydan
+  sonra ekrana yeniden bakılır; aynı düğme aynı pencerede değilse basılmaz.
+- **Çok adımlı iş:** Beyin her adımı kapalı bir listeden seçer, en çok 12 adım ve 3,5 dakika; aynı risk kuralları geçerlidir. Sayfadaki yazı
+  "veri"dir (`InjectionScanner`); kullanıcının sözünde geçmeyen bir metin yazılmaz.
+- **Durdurma:** Esc yalnızca iş sürerken Rick'indir. Çok adımlı işte kullanıcının fareyi oynatması da durdurur.
+- **Günlük:** Yazılan metin tutulmaz, yalnız harf sayısı.
+- **Oyun:** Öndeki programın dosya yolu bilinen oyun klasörlerindeyse beyin bellekten çıkar. Programın içine bakılmaz.
+- **llama-server anahtarı:** Sunucu anahtarsızdı ve tarayıcıdaki herhangi bir sayfa ona istek gönderebilirdi. Artık her açılışta 256 bitlik yeni bir
+  anahtar ortam değişkeniyle verilir (komut satırında görünmez).
+- **Yapılmayanlar:** ekran kartı sıcaklığı ve resimli Vikipedi (kullanıcı istemedi); oyun içinde ve yönetici pencerelerinde tıklama; kendi kendine
+  ödeme, silme, gönderme.

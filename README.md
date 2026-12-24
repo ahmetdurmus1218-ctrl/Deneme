@@ -257,6 +257,33 @@ Süreler yaklaşıktır; yoldaki levha ve polis her zaman Rick'ten önce gelir. 
 yapılır; bazı yerlerde eksik olabilir. Deprem **toplanma alanları** yalnız bazı illerde çizilmiştir: yakınınızda yoksa Rick bunu söyler,
 resmî yeri e-Devlet'ten önceden öğrenin.
 
+## 4b-2b. 🖱 Bilgisayarda: Rick açık programları kullansın
+
+Yalnızca bilgisayardaki Rick'te vardır. Komutu yazabilir ya da mikrofona söyleyebilirsiniz. Rick, kendi penceresi dışında **en öndeki** pencerede çalışır.
+
+| Ne istiyorsunuz? | Örnek |
+|---|---|
+| Basmak | "Kaydet düğmesine bas", "Hakkımızda linkine tıkla", "ilk videoyu aç", "2. sonucu aç" |
+| Yazmak | "arama kutusuna ucuz bilet yaz ve ara", "Ad Soyad alanına … yaz", "buraya … yaz" (imleç neredeyse) |
+| Gezinmek | "aşağı kaydır", "yorumlara in", "sayfanın başına çık", "tarayıcıda geri git", "yeni sekme aç", "tam ekran yap" |
+| YouTube reklamı | "reklamı geç" (ekranda "Atla" düğmesi varken) |
+| Yerini görmek | "kaydet düğmesi nerede göster" (halka çizer, basmaz) |
+| Pencereler | "Chrome ile Word'ü yan yana koy", "pencereyi küçült", "Chrome'a geç", "Spotify'ı kapat" |
+| Dosya açmak | "vergi dosyasını aç", "son indirdiğim PDF'i aç", "indirilenler klasörünü aç" |
+| Bilgisayarın durumu | "bilgisayarın durumu nasıl", "diskte ne kadar yer kaldı", "ekran kartı ne durumda" |
+| Sayfayı anlatmak | "bu sayfayı özetle" |
+| Kendi komutunuz | "işe başla deyince Chrome aç, Spotify aç"; sonra yalnızca "işe başla". Liste: "komutlarım neler" |
+| Göstererek öğretmek | "beni izle" deyin, işi bir kez yapın, "izlemeyi bitir" deyin |
+| Birkaç adım birden | "Google'da Troya antik kenti ara, ilk sonucu aç ve özetle" |
+
+- **Durdurmak:** Esc'e basın ya da "dur" deyin. Birkaç adımlı işte farenizi oynatmanız yeter.
+- **Sorar:** gönderme, paylaşma ve kurma. **Ödeme ve silme** için sohbetteki **Evet** düğmesine elinizle basmanız gerekir; sesli "evet" sayılmaz.
+- **Dokunmaz:** şifre alanları, şifre programları, komut pencereleri, yönetici izniyle açılmış pencereler, oyunların içi.
+- "ne yaptın" yaptıklarını listeler, "geri al" son işi geri alır (kapatılan pencere ya da gönderilen mesaj geri gelmez).
+- Tamamen kapatmak: Ayarlar → İnternet ve güvenlik → **Ekran kontrolü**, ya da "ekran kontrolünü kapat".
+- Oyun açılınca Rick ekran kartının belleğini oyuna bırakır (Ayarlar → Beyin).
+- Adıyla çağırmak ("Rick, aşağı kaydır"): Ayarlar → Ses ve dinleme → **Sürekli dinleme**. Kapalı gelir.
+
 ## 4b-3. 📱 ↔ 💻 Telefonu bilgisayara bağlamak (internetsiz)
 
 Telefon ile PC **internet olmadan** konuşur. İki yol var; Rick hangisi varsa onu kullanır:
@@ -514,6 +541,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Appropedia (ZIM) | Kiwix / appropedia.org | CC BY-SA 4.0 |
 | Vikikitap Türkçe (ZIM) | Kiwix / Wikibooks | CC BY-SA 4.0 |
 | llama.cpp `llama-server` | `ggml-org/llama.cpp` | MIT |
+| Ekran yardımcısı (`rick-eller.exe`, uygulamanın içinde) | bu depo, `desktopApp/hands/RickHands.cs`; düğmeyi yeniden bulma yöntemi `saadkamal/opensky`'dan | OpenSky MIT, © 2026 Saad Kamal and Opensky contributors |
 | JNA (Windows iş nesnesi, D134) | `java-native-access/jna` | Apache 2.0 (LGPL 2.1 ile çift lisans) |
 | kiwix-tools | Kiwix | GPL-3.0 |
 | Türkiye haritası (`.rickmap`; Geofabrik'in Türkiye verisinden `:mapmaker` ile üretilir) | OpenStreetMap | Veri © OpenStreetMap katkıcıları, ODbL 1.0 (https://www.openstreetmap.org/copyright); harita dosyası da ODbL 1.0 ile sunulur |

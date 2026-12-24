@@ -428,6 +428,14 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
+## v1.27.0 — Rick'in bilgisayardaki elleri (D150)
+- [x] Karar çekirdeği: komutlar, adla bulma, risk sözleri, kendi komutlar, günlük, geri alma, çok adımlı iş (`core/pc`).
+- [x] Windows yardımcısı (`desktopApp/hands/RickHands.cs`) ve Kotlin tarafı; ekrandaki yazıyı okuyup basma; dosya bulma; oyun kipi.
+- [x] Sohbet, onay düğmeleri, ayar satırları, yerel beynin anahtarı.
+- [ ] GitHub'ın Windows makinesinde Edge, Chrome ve Not Defteri ile deneme yeşil.
+- [ ] Resimler kullanıcıya gösterildi, yayın onayı alındı.
+- [ ] Kullanıcının bilgisayarında: YouTube'da "reklamı geç", çok adımlı işin hızı, oyun açılınca belleğin boşalması.
+
 ## v1.26.14 — R8 ile daha küçük uygulama (D149) — yayında
 - [x] R8 iki uygulamada açık, eksik sınıf yok: Rick 136,4 → 104,8 MB, Kapı 10,8 → 0,8 MB (ölçüldü).
 - [x] Yeni denetimler: `libraries`, `brain`, `depth`, `meaning`, yayınlanan sürümün üstüne güncelleme, adıyla aranan sınıflar (`check-shrunk-names.py`).

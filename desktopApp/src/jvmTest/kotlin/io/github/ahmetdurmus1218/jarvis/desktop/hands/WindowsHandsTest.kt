@@ -52,7 +52,7 @@ class WindowsHandsTest {
         temp.deleteRecursively()
     }
 
-    private fun windowsOnly() = Assume.assumeTrue("needs Windows", System.getProperty("os.name").startsWith("Windows") && exe?.isFile == true)
+    private fun windowsOnly() = Assume.assumeTrue("needs a Windows screen of its own (CI job windows-hands)", System.getenv("RICK_HANDS_TEST") == "1")
 
     private suspend fun say(t: String): PcReply {
         assertTrue(desk.wants(t), "not for the screen: $t")
