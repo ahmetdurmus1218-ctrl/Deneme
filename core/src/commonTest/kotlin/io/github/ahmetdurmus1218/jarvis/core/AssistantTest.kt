@@ -143,7 +143,7 @@ class AssistantTest {
         }
         memory.add("Adım Ahmet")
         assistant(engine).ask("Bana bir şey söyle").toList()
-        assertTrue(system.startsWith("Sen Rick'sin"))
+        assertTrue(system.startsWith("Adın Rick."))
         assertTrue(system.indexOf("--- DURUM ---") > system.indexOf("ARAÇLAR"))
         assertTrue(system.trimEnd().endsWith("- Adım Ahmet"))
         assertTrue(system.contains("2 Kasım 2026 Pazartesi, saat 14:05"))

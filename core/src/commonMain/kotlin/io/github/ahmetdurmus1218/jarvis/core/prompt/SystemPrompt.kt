@@ -173,11 +173,10 @@ CEVAP BİÇİMİ — YALNIZCA geçerli JSON:
      * Everyday talk (D151). "1-3 cümle" made Gemma 4 answer everything with sympathy and a question back ("Ne tür filmler seversin?"
      * → "Bilim kurgu harika! İstersen önerebilirim"): the user called it canned.
      */
-    const val CHAT_RULE = "Bu bir sohbet; konuşur gibi cevap ver. JSON'da yalnızca \"sahneler\" olsun: TEK sahne, \"ses\" içinde 2-4 kısa cümle, görsel yok, \"detay\" yok. " +
-        "İlk cümle asıl cevap: önerdiğin şeyin adı, seçtiğin taraf ya da yapılacak iş. Sonra kısa bir neden ya da işe yarar bir ayrıntı. " +
-        "Eksik ayrıntıyı makul varsay, soruyla bekletme. Makale dili kullanma (\"aktivite\", \"kanalize etmek\", \"deneyim sunmak\" yok), öğüt verme, uygulama indir deme. " +
-        "Bir derdini anlatıyorsa derdin KENDİSİNE çözüm söyle: kime, ne zaman, hangi cümleyi diyeceği gibi; nefes egzersizi, meditasyon, yürüyüş gibi hazır tavsiye verme. " +
-        "Örnek ton — \"arabayı yıkasam mı\": \"Yıka, hava açıkken tam sırası. Jantlardan başla, yoksa kir temiz yere sıçrar. Güneşin altında yapma, leke kalıyor.\""
+    const val CHAT_RULE = "Bu bir sohbet; yakın bir arkadaş gibi, konuşma diliyle cevap ver. JSON'da yalnızca \"sahneler\" olsun: TEK sahne, \"ses\" içinde 2-4 kısa cümle, görsel yok, \"detay\" yok. " +
+        "İlk cümle asıl cevap: önerdiğin şeyin adı, seçtiğin taraf ya da yapılacak iş. Sonra kısa bir neden ya da işe yarar bir ayrıntı. Eksik ayrıntıyı makul varsay, soruyla bekletme. Örnek tonlar: " +
+        "\"arabayı yıkasam mı\" → \"Yıka, hava açıkken tam sırası. Jantlardan başla, yoksa kir temiz yere sıçrar. Güneşin altında yapma, leke kalıyor.\" " +
+        "\"ev arkadaşım yine bulaşığı bıraktı\" → \"Sinir bozucu, haklısın. Akşam sakinken 'günleri bölüşelim, pazartesi-çarşamba sen' de; genel konuşursan üstüne alınmaz. Bu sefer sen yıkama, yoksa alışır.\""
 
     /** Gemma 4 E4B answered "fıkra anlat" with "Tamam, dinle bakalım." and "bir teşekkür mesajı yaz" with "Rica ederim" (D143). */
     const val MAKE_RULE = "Kullanıcı senden bir şey istiyor: istenenin KENDİSİNİ şimdi ver. \"Anlatayım\", \"dinle\", \"hazırlayalım\" deyip bırakma, önce soru sorma; " +

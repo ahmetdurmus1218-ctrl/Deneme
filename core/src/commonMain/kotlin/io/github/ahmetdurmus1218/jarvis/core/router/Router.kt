@@ -112,6 +112,8 @@ object ComplexityScorer {
     private val ADVICE = Regex("\\b(?:nasil \\w*(?:irim|arim|erim|urum|sem|sam|meliyim|maliyim)|neden|niye|nicin)\\b")
     private val SUGGEST = Regex("\\bne \\w*(?:sem|sam)\\b|\\b(?:ne (?:onerirsin|onerirsiniz|tavsiye edersin|yapayim|yapmaliyim|yapabilirim)|hangisini (?:secsem|alsam|onerirsin))\\b")
 
+    private val WHAT_NOW = Regex("(?:(?:sence|peki|simdi|ben|ya|e) )*ne (?:yapayim|yapmaliyim|yapsam|yapsam ki)(?: sence| simdi| peki)?")
+
     fun budget(text: String): Budget {
         val s = score(text)
         return when {
@@ -120,6 +122,8 @@ object ComplexityScorer {
             // one to two and a half minutes on a processor; a short working-out in the answer itself takes seconds.
             isSum(text) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false, sum = true)
             isMake(text) -> Budget(Complexity.MEDIUM, maxTokens = 1024, thinking = false, selfCheck = false, make = true)
+            // "Sence ne yapmalıyım?" alone is about what was just told: talk, not a list of ideas.
+            WHAT_NOW.matches(Turkish.normalize(text).trim().trimEnd('?', '.', ' ')) -> Budget(Complexity.EASY, maxTokens = 640, thinking = false, selfCheck = false)
             SUGGEST.containsMatchIn(Turkish.normalize(text)) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false, advice = true)
             s >= 2 || ADVICE.containsMatchIn(Turkish.normalize(text)) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
             // The JSON frame alone takes ~40 tokens: 256 cut answers off mid-sentence.

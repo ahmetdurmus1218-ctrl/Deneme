@@ -68,6 +68,8 @@ class PcDesk(
         if (memory.find(said(text)) != null) return true
         val p = PcCommands.parse(text) ?: return false
         if (p.loose && p.command != PcCommand.Continue && hands.rickInFront()) return false
+        // On the phone Rick fills the screen: "bu yazı" is then his own answer or the file in the chat, "ana ekran" his own first page.
+        if (hands.phone && hands.rickInFront() && (p.command == PcCommand.Desktop || p.command is PcCommand.ReadPage && !OTHER_PAGE.containsMatchIn(Turkish.normalize(text)))) return false
         return when (p.command) {
             PcCommand.WatchEnd -> watching
             PcCommand.Continue -> left != null
@@ -140,7 +142,7 @@ class PcDesk(
             is PcCommand.State -> PcReply(PcStateText.say(hands.state(), c.what, hands.phone))
             else -> {
                 // "Vazgeç'e bas" can only mean the screen; "WhatsApp'a geç" also opens an app the ordinary way.
-                val elsewhere = p.loose || hands.phone && (c is PcCommand.Front || c is PcCommand.Move)
+                val elsewhere = p.loose || hands.phone && (c is PcCommand.Front || c is PcCommand.Move || c == PcCommand.Desktop)
                 if (c !is PcCommand.OpenFile) if (elsewhere) { if (!allowed() || hands.missing() != null) return null } else closed()?.let { return it }
                 run(listOf(PcStep(text, pc = c)), 0, progress, loose = p.loose)
             }
@@ -801,6 +803,7 @@ class PcDesk(
         )
 
         const val OFF = "Ekran kontrolü kapalı. Açmak için “ekran kontrolünü aç” deyin."
+        private val OTHER_PAGE = Regex("\\b(?:sayfa|site|onumdeki|ondeki|acik)")
         const val PERMISSION_OPENED = "Listeden (gerekirse “Yüklü uygulamalar”ın içinden) “Rick ekran kontrolü”nü açın, sonra isteğinizi bir daha söyleyin. “Kısıtlanmış ayar” uyarısı çıkarsa Rick'te Ayarlar → Gizlilik'teki ikinci düğmeyi kullanın."
         const val NOT_BY_VOICE = "Bunu sesli onayla yapmıyorum. Eminseniz sohbetteki Evet düğmesine elinizle basın."
         private const val BY_HAND = "Eminseniz aşağıdaki Evet düğmesine elinizle basın; sesli onay kabul etmiyorum."

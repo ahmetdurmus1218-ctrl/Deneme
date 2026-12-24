@@ -177,6 +177,18 @@ class PhoneDeskTest {
     }
 
     @Test
+    fun ricksOwnPageStaysRicksOwn() = runTest {
+        for (t in listOf("bu yazıyı Türkçeye çevir", "bu belgeyi özetle", "ana ekrana dön", "geri", "yukarı kaydır")) assertFalse(desk.wants(t), t)
+        for (t in listOf("bu sayfayı özetle", "açık makaleyi özetle", "öndeki yazıyı özetle")) assertTrue(desk.wants(t), t)
+        assertFalse(desk.wants("C kodu yaz: ekrana merhaba bas."))
+        phone.rick = false
+        for (t in listOf("bu yazıyı Türkçeye çevir", "ana ekrana dön", "geri", "yukarı kaydır")) assertTrue(desk.wants(t), t)
+        // Without the permission these keep their old meaning instead of asking for it.
+        phone.off = "İzin?"
+        for (t in listOf("ana ekrana dön", "geri", "yukarı kaydır", "navigasyonu kapat", "etiketleri gizle", "WhatsApp'a geç")) assertNull(say(t), t)
+    }
+
+    @Test
     fun keysThePhoneDoesNotHaveAreSaidSo() = runTest {
         val r = say("yeni sekme aç")!!
         assertTrue(phone.did.none { it.startsWith("key") }, phone.did.toString())

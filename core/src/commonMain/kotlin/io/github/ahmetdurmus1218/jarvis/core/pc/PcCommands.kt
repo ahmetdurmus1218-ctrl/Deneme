@@ -176,6 +176,8 @@ object PcCommands {
 
     private val GOAL = Regex("^(?:benim yerime|adim adim|kendi basina|kendin)[ ,:]+(?:ekranda |bilgisayarda |telefonda |sunu yap[: ]+)?(.{6,300})$")
 
+    /** "C kodu yaz: ekrana merhaba bas" is for the brain. */
+    private val CODE = Regex("\\bkod(?:u|lar\\w*)? yaz|\\p{L}{3,}:\\s+\\p{L}", RegexOption.IGNORE_CASE)
     /** Words a sentence about pressing something physical, or about how to do it, carries. */
     private val NOT_PRESS = Regex("^(?:nasil|neden|nicin|ne zaman|fren\\w*|gaz\\w*|debriyaj\\w*|pedal\\w*|yer(?:e|i)|topraga|ayag\\w*|bagrina|uzerine|ustune|buna|suna|ona|sonuna|damar\\w*)(?: |$)|\\b(?:nasil|neden)\\b")
 
@@ -367,7 +369,7 @@ object PcCommands {
     }
 
     private fun press(raw: String, n: String): PcCommand.Press? {
-        if (NOT_PRESS.containsMatchIn(n)) return null
+        if (NOT_PRESS.containsMatchIn(n) || CODE.containsMatchIn(raw)) return null
         quoted(raw)?.let { q ->
             if (Regex("\\b$PRESS_VERB$").containsMatchIn(n)) return PcCommand.Press(q, Regex(" $KIND ").find(" $n ")?.let { role(it.groupValues[1]) }, exact = true)
         }
