@@ -56,6 +56,8 @@ fun main() {
     )
     // The window is always "on screen" on a PC: hands-free standby may run whenever Rick is idle.
     graph.sharedController?.setAppVisible(true)
+    // A game in front (D150): the brain leaves the graphics card to it.
+    val games = io.github.ahmetdurmus1218.jarvis.desktop.hands.GameWatch { on -> javax.swing.SwingUtilities.invokeLater { graph.sharedController?.gameInFront(on) } }.start()
     // First start of the installed app: block Rick's programs in the Windows firewall (one UAC prompt).
     kotlin.concurrent.thread(isDaemon = true, name = "jarvis-firewall") { kotlinx.coroutines.runBlocking { runCatching { bridge.firstRunFirewall() } } }
     val fmt = SimpleDateFormat("d MMM yyyy HH:mm:ss", Locale.forLanguageTag("tr-TR"))
@@ -89,6 +91,8 @@ fun main() {
             StayAwake.set(false)
             graph.bridge.speechOutput?.stop()
             llm.close()
+            games.stop()
+            bridge.closeHands()
             bridge.zim.close()
             exitApplication()
         }

@@ -345,6 +345,7 @@ fun SettingsScreen(
             }
             Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap; telefonda çok daha uzun sürer)", io.github.ahmetdurmus1218.jarvis.ui.councilDefault(s.council, bridge.platform)) { v -> settings.update { it.copy(council = v) } }
             Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
+            if (bridge.pcHands != null) Toggle("Oyun açılınca ekran kartını oyuna bırak (beyin bellekten çıkar; soru sorunca birkaç saniyede geri gelir)", s.gameMode) { v -> settings.update { it.copy(gameMode = v) } }
             Toggle("Uzun belgeler için geniş bağlam (bir kitabın büyük kısmını aynı anda okur; daha çok bellek kullanır, model yeniden yüklenir)", s.wideContext) { v -> settings.update { it.copy(wideContext = v) } }
         }
         if (page.shows(SettingsPage.VOICE)) {
@@ -361,6 +362,7 @@ fun SettingsScreen(
         if (page.shows(SettingsPage.PRIVACY)) {
             Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
             Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }
+            if (bridge.pcHands != null) Toggle("Ekran kontrolü: söyleyince açık programlarda basar, yazar, kaydırır (şifreye dokunmaz; gönderme ve kurmada sorar, ödeme ve silmede düğmeyle onay ister; Esc durdurur)", s.pcControl) { v -> settings.update { it.copy(pcControl = v) } }
             Toggle("Sohbetleri kaydet (şifreli, yalnız bu cihazda; ☰ menüsünde listelenir)", s.saveChats) { v -> settings.update { it.copy(saveChats = v) } }
         }
         if (page.shows(SettingsPage.VOICE)) {

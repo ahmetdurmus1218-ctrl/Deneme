@@ -177,6 +177,16 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     /** The installed launcher (jpackage sets this); null when run from Gradle or in tests. */
     private val appExe: File? = System.getProperty("jpackage.app-path")?.let(::File)?.takeIf { it.isFile }
     private val kapiExe: File? = appExe?.let { File(it.parentFile, "rick-kapi.exe") }?.takeIf { it.isFile }
+    /** The screen helper next to the launcher (D150); while developing and in tests, the one RICK_HANDS_EXE names. */
+    private val handsExe: File? = (appExe?.let { File(it.parentFile, "rick-eller.exe") } ?: System.getenv("RICK_HANDS_EXE")?.takeIf { it.isNotBlank() }?.let(::File))?.takeIf { it.isFile }
+    private val handsProcess = io.github.ahmetdurmus1218.jarvis.desktop.hands.HandsProcess({ handsExe }) { println("RickHands: $it") }
+    /** Using other programs' windows by voice or text (D150). */
+    override val pcHands: io.github.ahmetdurmus1218.jarvis.core.pc.PcHands? by lazy {
+        if (handsExe == null) null
+        else io.github.ahmetdurmus1218.jarvis.desktop.hands.WindowsHands(handsProcess, textReader as? io.github.ahmetdurmus1218.jarvis.desktop.vision.DesktopTextReader)
+    }
+    override fun stopHands() = handsProcess.stopNow()
+    fun closeHands() = handsProcess.close()
     private val gateDir = File(root, "gate")
     /** Windows firewall automation, only for the installed app (it needs the two launchers' paths). */
     val windowsFirewall: io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall? =
@@ -208,10 +218,12 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
         val music = File(app.parentFile, "acestep").listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
             .sortedBy { it.name }
             .map { io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("acestep " + it.name, it) }
+        // The screen helper (D150) makes no connection; blocked all the same.
+        val hands = listOfNotNull(handsExe).map { io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("rick-eller.exe", it) }
         return listOf(
             io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("Rick.exe", app),
             io.github.ahmetdurmus1218.jarvis.desktop.firewall.WindowsFirewall.Rule("rick-kapi.exe", kapi),
-        ) + music + bins
+        ) + hands + music + bins
     }
 
     override val downloader: io.github.ahmetdurmus1218.jarvis.ui.Downloader = if (kapiExe != null) {

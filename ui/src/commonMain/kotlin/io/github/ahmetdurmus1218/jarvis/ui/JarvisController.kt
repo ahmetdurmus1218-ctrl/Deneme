@@ -110,6 +110,8 @@ class JarvisController(
     private val installer: ModelInstaller? = null,
     /** The offline map (D146); null: none (tests). */
     private val maps: MapHub? = null,
+    /** Rick's hands in other programs on the PC (D150); null: none (the phone, tests). */
+    private val pc: io.github.ahmetdurmus1218.jarvis.core.pc.PcDesk? = null,
 ) {
     private val _guideNav = kotlinx.coroutines.flow.MutableSharedFlow<GuideNav>(extraBufferCapacity = 4)
     /** "Aç" / "Yerini göster" from a guide card, or a drawing that opens the Studio. */
@@ -332,6 +334,7 @@ class JarvisController(
         if (bridge.voiceCloner != null && (io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.isForget(clean) ||
                 io.github.ahmetdurmus1218.jarvis.core.media.VoiceConsent.speakRequest(clean) != null)) return true
         if (forStudio(clean)) return false
+        if (pc?.wants(clean) == true && !forDrawing(clean)) return true
         return quick != null || (brains != null && io.github.ahmetdurmus1218.jarvis.core.llm.BrainCommands.parse(clean) != null) ||
             (learning != null && settings.state.value.selfLearning && io.github.ahmetdurmus1218.jarvis.core.learning.CorrectionDetector.parse(clean) != null) ||
             io.github.ahmetdurmus1218.jarvis.core.router.Guide.isOverview(clean) || assistant.isForChat(clean)
@@ -574,7 +577,7 @@ class JarvisController(
                     delay(IDLE_CHECK_MS)
                     idleChecks++
                     // Only when nothing happens: not listening, thinking or speaking, and quiet for a while.
-                    if (_mode.value != CoreMode.IDLE || !settings.state.value.selfLearning) continue
+                    if (_mode.value != CoreMode.IDLE || !settings.state.value.selfLearning || gaming) continue
                     if (idleChecks * IDLE_CHECK_MS - lastActivity < IDLE_BEFORE_RESEARCH_MS) continue
                     val note = runCatching { step(_turns.value.takeLast(10).map { it.user }) }.getOrNull() ?: continue
                     if (_mode.value == CoreMode.IDLE && _partial.value.isBlank()) _partial.value = "📖 Boştayken okudum: ${note.title}"
@@ -586,7 +589,7 @@ class JarvisController(
                 while (true) {
                     delay(IDLE_CHECK_MS)
                     val st = settings.state.value
-                    if (!st.nightStudy || _mode.value != CoreMode.IDLE) continue
+                    if (!st.nightStudy || _mode.value != CoreMode.IDLE || gaming) continue
                     if (idleChecks * IDLE_CHECK_MS - lastActivity < IDLE_BEFORE_RESEARCH_MS) continue
                     val now = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now()
                     if (!io.github.ahmetdurmus1218.jarvis.core.learning.NightStudy.due(now.hour, now.epochMillis, st.lastNightStudy)) continue
@@ -2058,7 +2061,7 @@ class JarvisController(
                     // Not a place on the map: as if it had never been asked of it.
                     _turns.value = before
                     askJob = null
-                    dispatch(clean, timing, askMap = false)
+                    dispatch(clean, timing, askMap = false, askPc = false)
                     return@launch
                 }
                 if (r.screen) _appCommands.tryEmit(QuickCommand.Map)
@@ -2086,7 +2089,69 @@ class JarvisController(
         return id
     }
 
-    private fun dispatch(text: String, timing: RequestTiming, askMap: Boolean = true) {
+    /** Something to do in another program, a file to open, the PC's state (D150). What is not for the screen after all goes on to the chat. */
+    private fun pcRequest(clean: String, timing: RequestTiming): Boolean {
+        val desk = pc ?: return false
+        if (!desk.wants(clean) || (studioFocus && forDrawing(clean))) return false
+        val before = _turns.value
+        pcTurn(newMapTurn(clean), { desk.handle(clean, it) }) {
+            _turns.value = before
+            askJob = null
+            dispatch(clean, timing, askPc = false)
+        }
+        return true
+    }
+
+    /** In the Studio "geri al" and "… yaz" are about the drawing. */
+    private fun forDrawing(clean: String): Boolean =
+        forStudio(clean) || io.github.ahmetdurmus1218.jarvis.core.pc.PcCommands.parse(clean)?.command == io.github.ahmetdurmus1218.jarvis.core.pc.PcCommand.Undo
+
+    /** Runs [work] of Rick's hands as turn [id]; [other]: it was not for them. */
+    private fun pcTurn(id: Long, work: suspend (suspend (String) -> Unit) -> io.github.ahmetdurmus1218.jarvis.core.pc.PcReply?, other: () -> Unit) {
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                val r = work { step -> updateTurn(id) { it.copy(working = "🖱 $step") } }
+                if (r == null) { other(); return@launch }
+                val ask = r.ask
+                updateTurn(id) {
+                    it.copy(working = null, detay = r.detail, offer = ask?.let { a -> io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.Pc(a.id, a.byHand) })
+                }
+                finishWith(id, r.text)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, "ekrandaki işi bitiremedim")
+            } finally {
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
+            }
+        }
+    }
+
+    private var gaming = false
+
+    /**
+     * A game came to the front or left it (PC, D150): while it is there, the brain gives the graphics card's memory
+     * back as soon as Rick has nothing to do. A question loads it again for the answer.
+     */
+    fun gameInFront(on: Boolean) {
+        if (gaming == on) return
+        gaming = on
+        if (!on) return
+        scope.launch {
+            var told = false
+            while (gaming) {
+                val busy = _mode.value != CoreMode.IDLE || workshop?.busy?.value == true || studio?.busy?.value == true
+                if (settings.state.value.gameMode && !busy) {
+                    assistant.releaseModel()
+                    if (!told) { told = true; if (_partial.value.isBlank()) _partial.value = "🎮 Oyun açıldı; ekran kartını ona bıraktım." }
+                    delay(GAME_AGAIN_MS)
+                } else delay(1_000)
+            }
+        }
+    }
+
+    private fun dispatch(text: String, timing: RequestTiming, askMap: Boolean = true, askPc: Boolean = true) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         noteActivity()
@@ -2113,9 +2178,13 @@ class JarvisController(
             when (io.github.ahmetdurmus1218.jarvis.core.assistant.OfferReply.parse(clean)) {
                 true -> { answerOffer(t.id, true, clean); return }
                 false -> { answerOffer(t.id, false, clean); return }
-                null -> updateTurn(t.id) { it.copy(offerAnswer = false) }
+                null -> {
+                    (offer as? io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.Pc)?.let { pc?.decline(it.id) }
+                    updateTurn(t.id) { it.copy(offerAnswer = false) }
+                }
             }
         }
+        if (askPc && pcRequest(clean, timing)) return
         if (installer != null && io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.asks(clean)) { checkFiles(clean, installer); return }
         if (askMap && mapRequest(clean, timing)) return
         if (learnCorrection(clean)) return
@@ -2564,6 +2633,15 @@ class JarvisController(
         noteActivity()
         stopSpeaking()
         askJob?.cancel()
+        if (offer is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.Pc) {
+            // Paying and deleting: a voice (a film, a guest, a misheard word) is not enough; the question stays open.
+            if (yes && offer.byHand && said != null && voiceTalk) {
+                _partial.value = io.github.ahmetdurmus1218.jarvis.core.pc.PcDesk.NOT_BY_VOICE
+                say(io.github.ahmetdurmus1218.jarvis.core.pc.PcDesk.NOT_BY_VOICE)
+                return
+            }
+            if (!yes) pc?.decline(offer.id)
+        }
         updateTurn(turnId) { it.copy(offerAnswer = yes) }
         val id = nextId++
         currentTurnId = id
@@ -2587,6 +2665,8 @@ class JarvisController(
             }
             is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.WebLookup -> lookUpOnline(id, offer)
             is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat -> finishWith(id, "Peki.")
+            is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.Pc ->
+                pcTurn(id, { pc?.approve(offer.id, spoken = said != null && voiceTalk, progress = it) }) { finishWith(id, "Bu sorunun süresi doldu; isterseniz yeniden söyleyin.") }
             io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.News -> {
                 _mode.value = CoreMode.THINKING
                 askJob = scope.launch { runNews(id) }
@@ -2630,20 +2710,7 @@ class JarvisController(
         }
     }
 
-    /**
-     * A search handed to YouTube / Spotify / the browser goes online from that app, not from Rick;
-     * it is still written to the network log so the user sees what left with their command.
-     */
-    private fun logHandoff(cmd: QuickCommand) {
-        val now = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().epochMillis
-        val site = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.OpenSite
-        if (site != null) {
-            netLog?.record(io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent(now, site.host, 0, "Tarayıcıya aktarıldı: ${site.site}", "sizin komutunuz", "tarayıcıya aktarıldı"))
-            return
-        }
-        val a = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.OpenIn ?: return
-        netLog?.record(io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent(now, a.app.host, 0, "${a.app.label} uygulamasına aktarıldı: \"${a.query}\"", "sizin komutunuz", "uygulamaya aktarıldı"))
-    }
+    private fun logHandoff(cmd: QuickCommand) = handedOver(netLog, cmd)
 
     /** Rick cannot look it up itself ([reason]); the browser can, if the user says yes. */
     private fun offerBrowser(id: Long, reason: String, query: String) {
@@ -3000,6 +3067,9 @@ class JarvisController(
         if (_mode.value == CoreMode.LISTENING) stopListening()
         stopSpeaking()
         askJob?.cancel()
+        // What Rick's hands are doing in another program stops at once, and nothing of it waits any more.
+        bridge.stopHands()
+        pc?.forget()
         currentTurnId?.let { id -> updateTurn(id) { if (it.done) it else it.copy(done = true, interrupted = true) } }
         if (_mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
     }
@@ -3018,6 +3088,8 @@ class JarvisController(
     companion object {
         /** Under a drawing request while it is being drawn (D102). */
         const val DRAWING = "🎨 Çiziyorum…"
+        /** While a game is in front, how often the brain is let go again (a question may have loaded it). */
+        const val GAME_AGAIN_MS = 60_000L
         const val MUSIC_PC_ONLY = "Şarkı ve müzik yapmak şimdilik yalnızca bilgisayarda (Rick PC) var: aynı isteği orada söyleyin."
         const val MUSIC_MODEL = "Şarkı yapmak için ACE-Step müzik modeli gerekiyor (yaklaşık 5,4 GB, onaylı indirme; bir kez iner, " +
             "sonra internetsiz çalışır). Aşağıdaki düğmeyle indirin, bitince aynı isteği yeniden söyleyin."
@@ -3074,4 +3146,19 @@ class JarvisController(
         /** Sentences kept for the model's fact reading while the user keeps talking. */
         const val FACT_WAITING_MAX = 8
     }
+}
+
+/**
+ * A search handed to YouTube / Spotify / the browser goes online from that app, not from Rick;
+ * it is still written to the network log so the user sees what left with their command.
+ */
+internal fun handedOver(netLog: NetworkLogStore?, cmd: QuickCommand) {
+    val now = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now().epochMillis
+    val site = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.OpenSite
+    if (site != null) {
+        netLog?.record(io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent(now, site.host, 0, "Tarayıcıya aktarıldı: ${site.site}", "sizin komutunuz", "tarayıcıya aktarıldı"))
+        return
+    }
+    val a = (cmd as? QuickCommand.Device)?.action as? io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.OpenIn ?: return
+    netLog?.record(io.github.ahmetdurmus1218.jarvis.core.netlog.NetworkEvent(now, a.app.host, 0, "${a.app.label} uygulamasına aktarıldı: \"${a.query}\"", "sizin komutunuz", "uygulamaya aktarıldı"))
 }

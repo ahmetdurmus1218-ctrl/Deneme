@@ -135,6 +135,10 @@ data class Settings(
     val nightStudy: Boolean = false,
     /** When the last night study ran (epoch ms). */
     val lastNightStudy: Long = 0,
+    /** PC (D150): Rick may press, type and scroll in other programs when told to. */
+    val pcControl: Boolean = true,
+    /** PC (D150): when a game is in front, the brain leaves the graphics card to it. */
+    val gameMode: Boolean = true,
     /** Conversations are kept as a chat list (D103), encrypted on the device. Off: nothing is kept after closing. */
     val saveChats: Boolean = true,
 )

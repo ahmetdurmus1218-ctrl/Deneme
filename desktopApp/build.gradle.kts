@@ -142,12 +142,35 @@ compose.desktop {
     }
 }
 
+// D150: the helper that uses other programs' windows, built from hands/RickHands.cs with the C# compiler every Windows
+// has. Only on Windows; elsewhere the tests that need it are skipped and no Windows package is made anyway.
+val handsExe = layout.buildDirectory.file("hands/rick-eller.exe")
+val buildHands = tasks.register<Exec>("buildHands") {
+    val source = layout.projectDirectory.file("hands/RickHands.cs")
+    val net = "${System.getenv("SystemRoot") ?: "C:\\Windows"}\\Microsoft.NET\\Framework64\\v4.0.30319"
+    onlyIf { System.getProperty("os.name").orEmpty().startsWith("Windows") }
+    inputs.file(source)
+    outputs.file(handsExe)
+    doFirst { handsExe.get().asFile.parentFile.mkdirs() }
+    commandLine(
+        "$net\\csc.exe", "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+", "/codepage:65001", "/lib:$net\\WPF",
+        "/out:${handsExe.get().asFile.absolutePath}",
+        "/r:System.dll", "/r:System.Core.dll", "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll", "/r:System.Web.Extensions.dll",
+        "/r:UIAutomationClient.dll", "/r:UIAutomationTypes.dll", "/r:WindowsBase.dll", source.asFile.absolutePath,
+    )
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(buildHands)
+    environment("RICK_HANDS_EXE", handsExe.get().asFile.absolutePath)
+}
+
 // Section 4: a second launcher, rick-kapi.exe, is the only Rick program the firewall lets out
 // (during an approved download). jpackage launchers read app/<launcher name>.cfg, so a copy of the
 // launcher with its own .cfg (another main class) is a separate program with its own firewall rule.
 // Compose's packageMsi builds from its own inputs, not from this image, so jarvisMsiWithKapi runs
 // jpackage once more on the image (with the WiX that Compose downloaded) and replaces the MSI.
 tasks.matching { it.name == "createDistributable" }.configureEach {
+    dependsOn(buildHands)
     doLast {
         val image = layout.buildDirectory.dir("compose/binaries/main/app/Rick").get().asFile
         val exe = File(image, "Rick.exe")
@@ -163,6 +186,7 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         check(kapiCfg.any { it == "app.mainclass=io.github.ahmetdurmus1218.jarvis.desktop.kapi.KapiProcessKt" }) { "Rick.cfg has no app.mainclass" }
         File(image, "app/rick-kapi.cfg").writeText(kapiCfg.joinToString("\r\n", postfix = "\r\n"))
         logger.lifecycle("rick-kapi launcher added to ${image.path}")
+        handsExe.get().asFile.copyTo(File(image, "rick-eller.exe"), overwrite = true)
         // D111: the music engine built by tools/build-acestep.sh, next to the launchers (firewall-blocked like them).
         val ace = System.getenv("RICK_ACESTEP_BUILD")?.let(::File)
         if (ace != null) {
@@ -189,6 +213,7 @@ val jarvisMsiWithKapi = tasks.register("jarvisMsiWithKapi") {
     doLast {
         val img = image.get().asFile
         check(File(img, "rick-kapi.exe").isFile) { "rick-kapi.exe missing from ${img.path}" }
+        check(File(img, "rick-eller.exe").isFile) { "rick-eller.exe missing from ${img.path}" }
         // The WiX Compose downloaded if it can be found, otherwise our own pinned copy (GitHub release, SHA-256).
         val candle = wixRoot.get().asFile.walkTopDown().firstOrNull { it.name.equals("candle.exe", ignoreCase = true) } ?: run {
             val zip = ownWix.get().file("wix311-binaries.zip").asFile

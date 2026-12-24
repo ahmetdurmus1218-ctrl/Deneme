@@ -37,7 +37,14 @@ import java.time.Duration
 import java.util.zip.ZipFile
 
 /** Talks to llama-server's OpenAI-compatible endpoint on 127.0.0.1 (streaming, server-sent events). */
-class LlamaServerClient(private val baseUrl: String, private val http: HttpClient = HttpClient.newHttpClient()) {
+class LlamaServerClient(
+    private val baseUrl: String,
+    /** The word only this Rick and its server know (D150): no other program or web page on this PC gets an answer. */
+    private val key: String? = null,
+    private val http: HttpClient = HttpClient.newHttpClient(),
+) {
+    private fun HttpRequest.Builder.keyed(): HttpRequest.Builder = if (key == null) this else header("Authorization", "Bearer $key")
+
 
     fun requestBody(messages: List<ChatMessage>, config: GenerationConfig): String = buildJsonObject {
         put("stream", true)
@@ -98,6 +105,7 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
     private fun post(path: String, body: String, timeout: Duration) {
         val req = HttpRequest.newBuilder(URI.create("$baseUrl$path"))
             .header("Content-Type", "application/json")
+            .keyed()
             .timeout(timeout)
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build()
@@ -142,6 +150,7 @@ class LlamaServerClient(private val baseUrl: String, private val http: HttpClien
     private fun streamBody(body: String): Flow<String> = callbackFlow {
         val req = HttpRequest.newBuilder(URI.create("$baseUrl/v1/chat/completions"))
             .header("Content-Type", "application/json")
+            .keyed()
             .timeout(Duration.ofMinutes(10))
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build()
@@ -336,9 +345,11 @@ class LlamaServerEngine(
             // The last try also leaves more room on the card: a start that died may have run out of it.
             val margin = if (i < attempts.lastIndex || attempts.size == 1) marginMiB else maxOf(marginMiB, ROOMY_MARGIN_MIB)
             val args = serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin, speed, slotDir.absolutePath)
-            val p = ProcessBuilder(args).directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
+            val key = newKey()
+            // In the environment, not on the command line: other programs can read a command line.
+            val p = ProcessBuilder(args).apply { environment()["LLAMA_API_KEY"] = key }.directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
             process = p
-            val c = LlamaServerClient("http://127.0.0.1:$port")
+            val c = LlamaServerClient("http://127.0.0.1:$port", key)
             val ok = runCatching { waitHealthy(p, c) }.onFailure { lastError = it }.isSuccess
             if (closed) {
                 // Closed while it was loading: this server belongs to nobody, so it goes now.
@@ -652,6 +663,9 @@ class LlamaServerEngine(
 
         /** The metadata of every pinned model sits in its first 16 MB (Qwen's tokenizer is the longest part). */
         private const val HEADER_BYTES = 16 shl 20
+
+        /** 256 random bits, new for every start of the server. */
+        internal fun newKey(): String = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
         /** Unpacks a verified program zip into binDir/<zip name> once; returns that folder. */
         fun unpackOnce(zip: File, binDir: File): File {

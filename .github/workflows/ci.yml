@@ -378,10 +378,34 @@ jobs:
           # D111: the music engine is in the MSI, next to the launchers.
           find "$RUNNER_TEMP/msi-x" -ipath "*acestep*" -iname "ace-*.exe" | tee ace.txt
           grep -qi "ace-lm.exe" ace.txt && grep -qi "ace-synth.exe" ace.txt
+          # D150: the screen helper is in the MSI and starts from there.
+          find "$RUNNER_TEMP/msi-x" -iname "rick-eller.exe" | tee eller.txt
+          grep -qi "rick-eller.exe" eller.txt
+          echo '{"id":1,"op":"state"}' | (cat; sleep 8) | "$(head -1 eller.txt)" | tee eller.out
+          grep -q '"ok":true' eller.out
+      - name: Windows' own virus check of Rick's programs
+        shell: pwsh
+        run: |
+          $mp = Get-ChildItem "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue
+          if (-not $mp) { Write-Host "::warning::Windows Defender is not on this machine"; exit 0 }
+          $bad = $false
+          foreach ($f in "Rick.exe", "rick-kapi.exe", "rick-eller.exe") {
+            $out = & $mp.FullName -Scan -ScanType 3 -DisableRemediation -File (Resolve-Path "desktopApp\build\compose\binaries\main\app\Rick\$f") | Out-String
+            Write-Host "$f : $out"
+            if ($out -match "Threat\s+:") { $bad = $true }
+          }
+          if ($bad) { exit 1 } else { exit 0 }
       - name: Desktop test output (Windows)
         if: always()
         shell: bash
-        run: grep -h "Whisper (PC path)\|kiwix-serve\|Piper:\|Whisper heard\|firewall\|DPAPI" desktopApp/build/test-results/jvmTest/*.xml || true
+        run: grep -h "Whisper (PC path)\|kiwix-serve\|Piper:\|Whisper heard\|firewall\|DPAPI\|RickHands" desktopApp/build/test-results/jvmTest/*.xml || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: windows-hands
+          path: desktopApp/build/hands-shots/*.png
+          retention-days: 3
       - name: Java's report of a crash inside a native library
         if: failure()
         shell: bash

@@ -142,6 +142,12 @@ interface PlatformBridge {
      */
     suspend fun screenshotJpeg(): ByteArray? = null
 
+    /** Rick's hands in other programs' windows (D150): Windows; null where there are none. */
+    val pcHands: io.github.ahmetdurmus1218.jarvis.core.pc.PcHands? get() = null
+
+    /** What the hands are doing stops now ("dur"). */
+    fun stopHands() {}
+
     /** True where [screenshotJpeg] can work, so "ekrana bak" is routed to it. */
     val seesScreen: Boolean get() = false
 

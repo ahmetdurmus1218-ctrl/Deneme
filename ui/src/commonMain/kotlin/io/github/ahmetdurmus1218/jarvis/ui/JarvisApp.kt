@@ -124,7 +124,23 @@ class AppGraph(
         workshop = workshop,
         installer = installer,
         maps = maps(scope),
+        pc = pcDesk,
     ).also { it.lanLink = { linkHub } }
+
+    /** Rick's hands in other programs (D150); null where there are none (the phone). One for the app. */
+    val pcDesk: io.github.ahmetdurmus1218.jarvis.core.pc.PcDesk? by lazy {
+        bridge.pcHands?.let { hands ->
+            io.github.ahmetdurmus1218.jarvis.core.pc.PcDesk(
+                hands, io.github.ahmetdurmus1218.jarvis.core.pc.PcMemory(textStore),
+                brain = { system, user, tokens -> if (engine.current.id == "mock") null else assistant.plainText(system, user, tokens) },
+                quick = { cmd -> bridge.execute(cmd).also { if (it == null) handedOver(netLog, cmd) } },
+                now = { NowProvider.System.now().epochMillis },
+                clock = { at -> clockOf(at) },
+                allowed = { settings.state.value.pcControl },
+                allow = { on -> settings.update { it.copy(pcControl = on) } },
+            )
+        }
+    }
 
     var mapHub: MapHub? = null
         private set
@@ -1228,3 +1244,12 @@ private fun MemoryHeader(graph: AppGraph) {
 /** The inner council's setting, or the platform's default when the user never chose (D128): on on the PC, off on the phone. */
 fun councilDefault(chosen: Boolean?, platform: io.github.ahmetdurmus1218.jarvis.core.models.Platform): Boolean =
     chosen ?: (platform != io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID)
+
+/** "14:05", or "dün 14:05" and "3 gün önce 14:05", for the list of what Rick did in other programs. */
+internal fun clockOf(at: Long, now: io.github.ahmetdurmus1218.jarvis.core.time.Now = NowProvider.System.now()): String {
+    val minute = now.hour * 60L + now.minute - (now.epochMillis - at) / 60_000
+    val ago = -minute.floorDiv(1440L)
+    val m = minute.mod(1440L)
+    val clock = "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"
+    return when { ago <= 0 -> clock; ago == 1L -> "dün $clock"; else -> "$ago gün önce $clock" }
+}

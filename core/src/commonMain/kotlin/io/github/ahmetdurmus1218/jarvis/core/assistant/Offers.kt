@@ -27,6 +27,9 @@ sealed interface Offer {
 
     /** "Hangisini açayım?": the user's next sentence is what to open in [app]. */
     data class AskWhat(val app: io.github.ahmetdurmus1218.jarvis.core.device.OutsideApp) : Offer
+
+    /** A step on this PC that waits for a yes (D150): question [id] of PcDesk. [byHand]: only the button counts, not a spoken yes. */
+    data class Pc(val id: Long, val byHand: Boolean) : Offer
 }
 
 /** "evet", "olur", "tabii", "yap" … / "hayır", "gerek yok", "boşver" … as an answer to an offer. */

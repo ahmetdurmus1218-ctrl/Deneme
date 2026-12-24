@@ -31,6 +31,20 @@ class DesktopTextReader(private val dir: File) : TextReader {
         }
     }
 
+    /** Words read in a picture and where they are, in the picture's own pixels; words close together are one piece. */
+    data class Piece(val text: String, val x: Int, val y: Int, val w: Int, val h: Int)
+
+    /** The words of a window's picture (D150), as labels to press or point at. */
+    suspend fun pieces(png: ByteArray): List<Piece>? = withContext(Dispatchers.Default) {
+        lock.withLock {
+            val image = runCatching { ImageIO.read(png.inputStream()) }.getOrNull() ?: return@withLock null
+            val data = prepared() ?: return@withLock null
+            val gray = gray(image)
+            val scale = image.width.toDouble() / gray.width
+            joined(tsv(data, gray) ?: return@withLock null).map { Piece(it.text, (it.x * scale).toInt(), (it.y * scale).toInt(), (it.w * scale).toInt(), (it.h * scale).toInt()) }
+        }
+    }
+
     /** The folder that holds tessdata/, made on first use; null when the bundled files are missing or damaged. */
     private fun prepared(): File? {
         val tessdata = File(dir, "tessdata").apply { mkdirs() }
@@ -74,6 +88,52 @@ class DesktopTextReader(private val dir: File) : TextReader {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
             g.drawImage(image, 0, 0, w, h, null)
             g.dispose()
+            return out
+        }
+
+        private class Word(val line: String, val piece: Piece)
+
+        /** Tesseract's table of words: line, place, how sure it is. Scattered text, as on a screen. */
+        private fun tsv(tessdata: File, gray: BufferedImage): List<Word>? {
+            val px = (gray.raster.dataBuffer as DataBufferByte).data
+            val stride = (gray.raster.sampleModel as java.awt.image.ComponentSampleModel).scanlineStride
+            val api = TessBaseAPI()
+            val buf = BytePointer(px.size.toLong())
+            try {
+                if (api.Init(tessdata.path, "tur+eng") != 0) return null
+                api.SetPageSegMode(11)
+                buf.put(*px)
+                api.SetImage(buf, gray.width, gray.height, 1, stride)
+                val out = api.GetTSVText(0) ?: return null
+                val text = try { out.getString(Charsets.UTF_8) } finally { out.deallocate() }
+                return text.lineSequence().mapNotNull { row ->
+                    val c = row.split('\t')
+                    if (c.size < 12 || c[0] != "5" || c[11].isBlank() || (c[10].toDoubleOrNull() ?: 0.0) < SURE) return@mapNotNull null
+                    Word(c.subList(1, 5).joinToString("-"), Piece(c[11].trim(), c[6].toInt(), c[7].toInt(), c[8].toInt(), c[9].toInt()))
+                }.toList()
+            } finally {
+                api.End()
+                api.close()
+                buf.deallocate()
+            }
+        }
+
+        private const val SURE = 45.0
+
+        /** Words of one line with a normal space between them are one label; a wide gap starts the next. */
+        private fun joined(words: List<Word>): List<Piece> {
+            val out = mutableListOf<Piece>()
+            for ((_, line) in words.groupBy { it.line }) {
+                var now: Piece? = null
+                for (p in line.map { it.piece }.sortedBy { it.x }) {
+                    val n = now
+                    if (n != null && p.x - (n.x + n.w) < maxOf(n.h, p.h) * 1.1) {
+                        val y = minOf(n.y, p.y)
+                        now = Piece("${n.text} ${p.text}", n.x, y, p.x + p.w - n.x, maxOf(n.y + n.h, p.y + p.h) - y)
+                    } else { n?.let { out += it }; now = p }
+                }
+                now?.let { out += it }
+            }
             return out
         }
 
