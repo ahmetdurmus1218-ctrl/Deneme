@@ -4,4 +4,6 @@
     <string name="gate_permission_label">Rick Kapı erişimi</string>
     <string name="gate_permission_description">Rick\'in, onayınızla dosya indirmek için Rick Kapı uygulamasını kullanmasına izin verir.</string>
     <string name="rick_accessibility_description">Rick, kameradaki el hareketlerinizle yalnız sizin seçtiğiniz uygulamalarda (ör. YouTube) dokunur, kaydırır ve geri gider. Ekrandaki yazıları okumaz; banka, ödeme, mesajlaşma, şifre ve ayar uygulamalarında hiç çalışmaz; telefon kilitliyken çalışmaz. İnternet izni yoktur.</string>
+    <string name="rick_screen_summary">Söyleyince açık uygulamada basar, yazar, okur</string>
+    <string name="rick_screen_description">Siz söyleyince ya da yazınca Rick açık uygulamadaki düğmelere basar, yazı yazar, sayfayı kaydırır ve “bu sayfayı özetle” deyince ekrandaki yazıyı okur. Yalnız siz istediğinizde ve o iş bitene kadar bakar. Okuduğu telefondan çıkmaz: Rick\'in internet izni yoktur. Banka, ödeme, şifre, e-Devlet ve ayar ekranlarına bakmaz, dokunmaz; şifre alanına yazmaz. Göndermeden önce sorar, ödeme ve silmede düğmeye sizin basmanızı ister. Ekrandaki “Dur” düğmesi işi hemen durdurur.</string>
 </resources>

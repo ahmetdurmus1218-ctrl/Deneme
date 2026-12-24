@@ -112,6 +112,8 @@ object PcNames {
             PcNth.VIDEO -> links.filter { l -> l.url?.let { VIDEO_URL.containsMatchIn(it) } == true }.groupBy { l -> videoOf(l.url!!) }.values
                 // The picture and the title are both links to the same video: the title says more.
                 .map { same -> same.maxBy { it.name.length } }
+                // A video app's rows have no address, but their names say how long the video is.
+                .ifEmpty { distinct(screen.elements.filter { it.enabled && it.onScreen && it.role != PcRole.OTHER && PhoneApps.isVideo(it.name) }) }
             PcNth.RESULT -> links.filter { l -> fold(l.name).length >= 12 && (l.url == null || !isSearchPage(l.url)) }
                 .distinctBy { it.url ?: it.name }
             PcNth.LINK -> links

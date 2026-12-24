@@ -45,6 +45,30 @@ class MapAskTest {
         assertEquals("Eskişehir", go("Eskişehir'e navigasyon aç").to.said)
     }
 
+    /** "Kadıköy'den Taksim'e gitmek istiyorum" in the user's own words; "haritada …" was taken for the name of a place. */
+    @Test
+    fun aWayBetweenTwoPlacesHoweverItIsSaid() {
+        for (s in listOf(
+            "Kadıköy'den Taksim'e gitmek istiyorum", "Haritada Kadıköy'den Taksim'e gitmek istiyorum", "haritadan Kadıköyden Taksime git", "Kadıköy'den Taksim'e gitmek istiyorum haritada göster",
+            "Ben Kadıköy'den Taksim'e gideceğim", "kadıköyden taksime rota çizer misin", "Kadıköy'den Taksim'e yol göster", "Kadıköy'den Taksim'e", "haritayı aç Kadıköy'den Taksim'e git",
+            "başlangıç Kadıköy varış Taksim", "Kadıköydeyim Taksime gitmek istiyorum", "Kadıköy'den çıkıp Taksim'e gitmem lazım", "bana Kadıköy'den Taksim'e yol tarifi verir misin", "Rick, Kadıköy'den Taksim'e yol çiz lütfen",
+            "Kadıköy'den Taksim'e gitmek istiyorum, beni götür", "yol tarifi Kadıköy'den Taksim'e", "Kadıköy ile Taksim arası yol tarifi", "Kadıköy'den Taksim'e nasıl gidebiliriz", "Kadıköy'den Taksim'e en kısa yol",
+        )) go(s).let { assertTrue(it.sure, s); assertEquals("kadikoy", io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(it.from!!.said), s); assertTrue(it.to.forms.any { f -> f.equals("Taksim", true) }, "$s ${it.to.forms}") }
+        for (s in listOf("buradan Taksim'e gitmek istiyorum", "bulunduğum konumdan Taksim'e gitmek istiyorum", "Şu anki konumumdan Taksim'e git", "bulunduğum yerden Taksim'e yol tarifi", "konumumdan Taksim'e nasıl giderim", "burdan taksime gidelim"))
+            go(s).let { assertNull(it.from, s); assertTrue(it.fromHere && it.sure, s) }
+        go("şu konumdan şu konuma gitmek istiyorum").let { assertTrue(it.from!!.pointed && it.to.pointed) }
+        go("Kadıköy'den Beşiktaş'a oradan Taksim'e gitmek istiyorum").let { assertEquals(listOf("Beşiktaş"), it.via.map { v -> v.said }); assertEquals("Taksim", it.to.said) }
+        go("Konya üzerinden Ankara'dan Antalya'ya git").let { assertEquals("Ankara", it.from!!.said); assertEquals(listOf("Konya"), it.via.map { v -> v.said }) }
+        assertTrue("Taksim Meydanı" in go("Taksim Meydanından Sultanahmete git").from!!.forms); assertTrue("Zonguldak" in go("Zonguldağa nasıl giderim").to.forms)
+        assertEquals("Sultan Ahmet", go("Sultan Ahmet'ten Eminönü'ne git").from!!.said)
+        assertEquals(PlaceKind.HOSPITAL, assertIs<MapAsk.Nearest>(ask("hastaneye gitmek istiyorum")).kind)
+        assertEquals(PlaceKind.FUEL, assertIs<MapAsk.Nearest>(ask("en yakın benzinliğe gitmek istiyorum")).kind)
+        for (s in listOf("başlat", "tamam başlat", "navigasyonu başlat", "yola çıkalım", "hadi gidelim", "buradan başlat")) assertEquals(MapAsk.Begin, ask(s), s)
+        // Told, not asked.
+        for (s in listOf("Ankara'dan geliyorum", "senden bana ne", "sabahtan akşama kadar çalıştım", "baştan sona anlat")) assertNull(ask(s), s)
+        for (s in listOf("eve gidiyorum", "ana ekrana dön", "YouTube'a git", "ayarlara git", "konuya dönelim")) (ask(s) as? MapAsk.Go)?.let { assertTrue(!it.sure, s) }
+    }
+
     @Test
     fun theNearestIsAskedByKind() {
         fun near(s: String) = assertIs<MapAsk.Nearest>(ask(s), s)

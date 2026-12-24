@@ -123,7 +123,7 @@ object ComplexityScorer {
             SUGGEST.containsMatchIn(Turkish.normalize(text)) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false, advice = true)
             s >= 2 || ADVICE.containsMatchIn(Turkish.normalize(text)) -> Budget(Complexity.MEDIUM, maxTokens = 768, thinking = false, selfCheck = false)
             // The JSON frame alone takes ~40 tokens: 256 cut answers off mid-sentence.
-            else -> Budget(Complexity.EASY, maxTokens = 384, thinking = false, selfCheck = false)
+            else -> Budget(Complexity.EASY, maxTokens = 640, thinking = false, selfCheck = false)
         }
     }
 

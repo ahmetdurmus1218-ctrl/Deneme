@@ -162,6 +162,19 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/rick_accessibility" />
         </service>
+        <!-- Rick's hands in other apps (D151), done only when asked; a separate switch from the hand gestures above. -->
+        <service
+            android:name=".android.RickScreenAccess"
+            android:exported="true"
+            android:label="Rick ekran kontrolü"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/rick_screen" />
+        </service>
         <!-- MediaPipe (hand and face tracking) brings Google's usage-statistics sender along. Without INTERNET it could
              never send; without these parts it does not even collect (D147, tools/check-no-internet.sh). -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />

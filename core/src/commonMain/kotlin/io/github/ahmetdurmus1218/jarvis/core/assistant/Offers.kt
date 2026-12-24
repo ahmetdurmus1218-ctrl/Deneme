@@ -85,7 +85,8 @@ object NeedDetector {
     private val SLEEP = Regex("\\b(?:uyuyacagim|uyuyacam|yatiyorum|yatacagim|yatacam|uyumam lazim|uyumaya gidiyorum|iyi geceler)\\b")
     private val CALL = Regex("(?i)(\\S+)\\s+aramam\\s+(?:lazım|lazim|gerek|gerekiyor|lazımdı|lazimdi)")
 
-    fun detect(text: String): Need? {
+    /** [brain]: a real one is there; it has more to say to "canım sıkılıyor" than an offer of music (D151). */
+    fun detect(text: String, brain: Boolean = false): Need? {
         val n = Turkish.normalize(text)
         if (text.trim().endsWith("?")) return null
         WAKE.find(n)?.let { m ->
@@ -105,7 +106,7 @@ object NeedDetector {
             }
         }
         if (DARK.containsMatchIn(n)) return Need(Offer.Action(QuickCommand.Device(DeviceAction.Torch(true))), "Feneri açayım mı?")
-        if (BORED.containsMatchIn(n)) return Need(Offer.Action(QuickCommand.Device(DeviceAction.Media(MediaKey.PLAY))), "Buna üzüldüm. Biraz müzik açayım mı, iyi gelebilir.")
+        if (!brain && BORED.containsMatchIn(n)) return Need(Offer.Action(QuickCommand.Device(DeviceAction.Media(MediaKey.PLAY))), "Buna üzüldüm. Biraz müzik açayım mı, iyi gelebilir.")
         if (SLEEP.containsMatchIn(n)) return Need(Offer.Action(QuickCommand.Device(DeviceAction.Volume(VolumeChange.SILENT_PHONE))), "İyi uykular! Telefonu sessize alayım mı?")
         return null
     }
@@ -161,7 +162,10 @@ object LiveInfo {
     /** "Borsa nedir?" is a definition, not today's numbers. */
     private val DEFINITION = Regex("\\b(?:nedir|kimdir|ne demek|ne anlama gelir|nasil calisir|nasil olusur|tarihi|tarihcesi|kim buldu|kim icat)\\b")
 
-    fun matches(text: String): Boolean = Turkish.normalize(text).let { LIVE.containsMatchIn(it) && !DEFINITION.containsMatchIn(it) }
+    /** "Bitcoin alayım mı?" asks what Rick thinks; the browser would not tell. */
+    private val OPINION = Regex("\\b(?:alayim mi|almali miyim|satayim mi|satmali miyim|yatirim yap(?:ayim|sam|mali)\\w*|mantikli mi|sence|ne dusunuyorsun|tavsiye eder misin)\\b")
+
+    fun matches(text: String): Boolean = Turkish.normalize(text).let { LIVE.containsMatchIn(it) && !DEFINITION.containsMatchIn(it) && !OPINION.containsMatchIn(it) }
 
     fun say(query: String) = "Bu anlık bir bilgi, internetsiz bilemem. Tarayıcıda Google'da \"$query\" aramasını açayım mı?"
 }

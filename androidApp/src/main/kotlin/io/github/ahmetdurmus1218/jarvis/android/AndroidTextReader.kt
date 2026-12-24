@@ -33,14 +33,22 @@ class AndroidTextReader(private val context: Context) : TextReader {
                 val h = bitmap.height
                 val argb = IntArray(w * h)
                 bitmap.getPixels(argb, 0, w, 0, 0, w, h)
-                val gray = ByteArray(w * h) { i ->
-                    val p = argb[i]
-                    ((((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000).toByte()
-                }
-                readGray(data, gray, w, h)
+                readGray(data, gray(argb), w, h)
             } finally {
                 bitmap.recycle()
             }
+        }
+    }
+
+    /** Words of a picture of the screen and where they stand, in its own pixels (Rick's hands, D151). */
+    suspend fun places(screen: Bitmap): List<PhotoText.Place> = withContext(Dispatchers.Default) {
+        lock.withLock {
+            val data = prepared() ?: return@withLock emptyList()
+            val w = screen.width
+            val h = screen.height
+            val argb = IntArray(w * h)
+            screen.getPixels(argb, 0, w, 0, 0, w, h)
+            tesseract(data, gray(argb), w, h) { api -> api.GetTSVText(0)?.let { out -> try { PhotoText.places(out.getString(Charsets.UTF_8)) } finally { out.deallocate() } } }.orEmpty()
         }
     }
 
@@ -94,16 +102,25 @@ class AndroidTextReader(private val context: Context) : TextReader {
         const val MAX_SIDE = 2_600
         const val MIN_SIDE = 900
 
-        fun readGray(tessdata: File, px: ByteArray, w: Int, h: Int): PhotoText.Reading? {
+        fun gray(argb: IntArray) = ByteArray(argb.size) { i ->
+            val p = argb[i]
+            ((((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000).toByte()
+        }
+
+        fun readGray(tessdata: File, px: ByteArray, w: Int, h: Int): PhotoText.Reading? = tesseract(tessdata, px, w, h) { api ->
+            val out = api.GetUTF8Text() ?: return@tesseract null
+            val text = try { out.getString(Charsets.UTF_8) } finally { out.deallocate() }
+            PhotoText.Reading(PhotoText.clean(text), api.MeanTextConf())
+        }
+
+        fun <T> tesseract(tessdata: File, px: ByteArray, w: Int, h: Int, read: (TessBaseAPI) -> T?): T? {
             val api = TessBaseAPI()
             val buf = BytePointer(px.size.toLong())
             try {
                 if (api.Init(tessdata.path, "tur+eng") != 0) return null
                 buf.put(*px)
                 api.SetImage(buf, w, h, 1, w)
-                val out = api.GetUTF8Text() ?: return null
-                val text = try { out.getString(Charsets.UTF_8) } finally { out.deallocate() }
-                return PhotoText.Reading(PhotoText.clean(text), api.MeanTextConf())
+                return read(api)
             } finally {
                 api.End()
                 api.close()

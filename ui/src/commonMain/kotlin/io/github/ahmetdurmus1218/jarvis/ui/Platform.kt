@@ -142,7 +142,10 @@ interface PlatformBridge {
      */
     suspend fun screenshotJpeg(): ByteArray? = null
 
-    /** Rick's hands in other programs' windows (D150): Windows; null where there are none. */
+    /** The phone's permission for [pcHands] and the folders it may look in (D151); null on the PC, which needs none. */
+    val screenAccess: ScreenAccess? get() = null
+
+    /** Rick's hands in other programs' windows (D150) and in the phone's apps (D151); null where there are none. */
     val pcHands: io.github.ahmetdurmus1218.jarvis.core.pc.PcHands? get() = null
 
     /** What the hands are doing stops now ("dur"). */
@@ -227,6 +230,18 @@ interface FloatingRick {
     fun openAppControlSettings() {}
     /** Installed apps the user may pick for hand control (package to name); banks, messengers etc. are never listed. */
     fun appChoices(): List<Pair<String, String>> = emptyList()
+}
+
+/** What the phone's user switches on by hand before Rick may use other apps, and which folders he may look in (D151). */
+interface ScreenAccess {
+    /** "Rick ekran kontrolü" is on in Android's accessibility settings. */
+    fun on(): Boolean
+    fun openSettings()
+    /** Rick's own page in Android's settings: ⋮ → "Kısıtlı ayarlara izin ver", asked of apps not installed from a store. */
+    fun openAppInfo()
+    fun folders(): List<String>
+    suspend fun addFolder(): Boolean
+    fun removeFolder(index: Int)
 }
 
 /**

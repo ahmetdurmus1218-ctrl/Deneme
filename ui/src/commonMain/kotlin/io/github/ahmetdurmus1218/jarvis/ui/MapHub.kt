@@ -146,11 +146,17 @@ class MapHub(
 
     /** The answer to a map question from the chat; null: not one for the map after all. */
     suspend fun answer(ask: MapAsk): MapDesk.Reply? {
+        // What may not be a place at all is looked up before the position is waited for.
+        if (ask is MapAsk.Go && !desk.knows(ask)) return null
         val why = if (desk.needsPlace(ask)) here() else null
         val r = desk.answer(ask) ?: return null
         if (ask == MapAsk.EndDrive) endDrive()
         if (r.drive) beginDrive()
-        return if (why != null && MapDesk.NO_FIX in r.text) MapDesk.Reply(r.text.replace(MapDesk.NO_FIX, why), r.screen) else r
+        if (why != null && MapDesk.NO_FIX in r.text) return MapDesk.Reply(r.text.replace(MapDesk.NO_FIX, why), r.screen)
+        // The way is drawn; what to say to set off.
+        val s = desk.state.value
+        val drawn = (ask is MapAsk.Go || ask is MapAsk.Nearest && ask.go || ask is MapAsk.BackTo) && s.route != null && !s.driving && location != null
+        return if (drawn) MapDesk.Reply("${r.text} ${if (s.ends.first().here) START_NOW else START_LATER}", r.screen) else r
     }
 
     companion object {
@@ -161,6 +167,8 @@ class MapHub(
         private const val FRESH_MS = 15_000L
         /** An older one than this is forgotten: a car is already a kilometre or two away. */
         private const val OLD_MS = 60_000L
+        const val START_NOW = "Başlatayım mı?"
+        const val START_LATER = "Yol haritada. Yola çıkarken \"başlat\" deyin."
         const val NO_SIGNAL = "Telefon şu an konumunuzu bulamadı. Açık havada ya da pencere kenarında yeniden sorun; başlangıcı haritadan da seçebilirsiniz."
         const val NO_LOCATION = "Bu cihazda konum yok; başlangıcı haritadan seçin."
         const val NOT_INSTALLED = "Çevrimdışı harita henüz kurulu değil. Açılan ekrandan bir kez indirin; sonra tüm Türkiye internetsiz çalışır."

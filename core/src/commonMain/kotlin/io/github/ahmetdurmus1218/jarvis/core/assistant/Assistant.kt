@@ -294,7 +294,7 @@ class Assistant(
             return@flow
         }
         // A need said in passing ("yarın 7'de kalkmam lazım"): offer to help, at once, without the model.
-        NeedDetector.detect(userText)?.takeIf { canOffer(it.offer.command) }?.let { need ->
+        NeedDetector.detect(userText, brain = engine.id != "mock")?.takeIf { canOffer(it.offer.command) }?.let { need ->
             emit(AssistantEvent.Offered(need.offer, VerifiedScene(Sahne(need.say))))
             return@flow
         }

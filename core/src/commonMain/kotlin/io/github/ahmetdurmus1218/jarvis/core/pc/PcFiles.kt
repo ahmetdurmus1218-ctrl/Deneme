@@ -72,7 +72,8 @@ object PcGames {
 
 /** "Bilgisayarın durumu": only what Windows reported; a value it did not give is left out, never guessed. */
 object PcStateText {
-    fun say(s: PcState, what: Set<PcStateKind>): String {
+    fun say(s: PcState, what: Set<PcStateKind>, phone: Boolean = false): String {
+        if (phone) return phoneSay(s, what)
         val out = mutableListOf<String>()
         if (PcStateKind.DISK in what) {
             if (s.disks.isEmpty()) out += "Disk bilgisini okuyamadım."
@@ -99,6 +100,21 @@ object PcStateText {
                 ).joinToString(",") + "."
             }
         }
+        return out.joinToString(" ")
+    }
+
+    private fun phoneSay(s: PcState, what: Set<PcStateKind>): String {
+        val out = mutableListOf<String>()
+        if (PcStateKind.DISK in what) out += s.disks.firstOrNull()?.let { d ->
+            val full = if (d.totalBytes > 0) ((d.totalBytes - d.freeBytes) * 100 / d.totalBytes).toInt() else 0
+            "Telefonda ${size(d.freeBytes)} boş yer var (%$full dolu)." + if (full >= 92) " Yer azalmış." else ""
+        } ?: "Telefonda ne kadar yer kaldığını okuyamadım."
+        if (PcStateKind.MEMORY in what) {
+            val used = s.memoryUsed; val total = s.memoryTotal
+            out += if (used == null || total == null || total <= 0) "Bellek bilgisini okuyamadım." else "Belleğin (RAM) ${size(total)} kadarından ${size(used)} kullanılıyor (%${used * 100 / total})."
+        }
+        if (PcStateKind.BATTERY in what) out += s.battery?.let { "Şarj %$it" + (if (s.charging == true) ", şarj oluyor." else ".") } ?: "Şarj bilgisini okuyamadım."
+        if (what == setOf(PcStateKind.GPU)) out += "Telefonun ekran kartının ne kadar kullanıldığını Android uygulamalara söylemiyor."
         return out.joinToString(" ")
     }
 

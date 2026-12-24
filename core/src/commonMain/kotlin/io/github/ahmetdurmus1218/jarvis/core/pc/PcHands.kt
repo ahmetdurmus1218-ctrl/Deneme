@@ -28,6 +28,8 @@ data class PcElement(
     val on: Boolean? = null,
     val url: String? = null,
     val fromPicture: Boolean = false,
+    /** A field whose text is hidden (a password): nothing is ever typed there. */
+    val secret: Boolean = false,
 )
 
 /** A window of another program. [exe]: the program's file name without ".exe", lower case. [admin]: runs as administrator. */
@@ -40,8 +42,10 @@ data class PcWindow(
     val y: Int = 0,
     val w: Int = 0,
     val h: Int = 0,
+    /** The name the user knows it by, where the system tells it (the phone). */
+    val label: String = "",
 ) {
-    val app: String get() = PcApps.nameOf(exe)
+    val app: String get() = label.ifEmpty { PcApps.nameOf(exe) }
 }
 
 /** One look at the window in front: [look] ties the elements to it. */
@@ -76,12 +80,16 @@ data class PcState(
     val gpuMemoryTotal: Long? = null,
     /** How busy the graphics card is, 0..100. */
     val gpuLoad: Int? = null,
+    /** 0..100, on a device with a battery. */
+    val battery: Int? = null,
+    val charging: Boolean? = null,
 )
 
 data class PcFile(val path: String, val name: String, val folder: String, val modified: Long, val isFolder: Boolean = false)
 
 /** A step the user did while Rick watched ("beni izle"). Typed text is never in it. */
 sealed interface PcSeen {
+    /** [exe]: on the phone the app's name on the home screen. */
     data class Pressed(val exe: String, val role: PcRole, val name: String) : PcSeen
     data class Typed(val exe: String, val field: String) : PcSeen
     data class Switched(val exe: String) : PcSeen
@@ -93,6 +101,19 @@ sealed interface PcSeen {
  * must be asked first is decided in [PcDesk].
  */
 interface PcHands {
+    /** The phone (D151): one app fills the screen, there is no keyboard of keys and nothing to click with a mouse. */
+    val phone: Boolean get() = false
+
+    /** Why Rick cannot use the screen at all right now, said to the user (the phone's permission is off); null: he can. */
+    fun missing(): String? = null
+
+    /** [missing] can be put right by the user on a screen of the system that Rick can open. */
+    val permissionOff: Boolean get() = false
+    fun openPermission() {}
+
+    /** The work asked for is over and [text] is the answer. [needed]: the user has to see Rick (a question, a page's summary). */
+    suspend fun done(text: String, needed: Boolean) {}
+
     /** Rick's own window is the one the user works in: "aşağı kaydır" then means Rick's page. */
     fun rickInFront(): Boolean
 
@@ -123,6 +144,10 @@ interface PcHands {
     /** Files of the user's own folders. [words] normalized; empty with [newest]. */
     suspend fun files(folder: String?): List<PcFile>
     suspend fun open(file: PcFile): String?
+    /** The phone: no folder was given to Rick yet, said to the user. */
+    fun filesMissing(): String? = null
+    /** The phone: two apps at once; null where it cannot. */
+    suspend fun together(first: String, second: String): PcResult? = null
 
     /** Between these two Esc and the user's hand on the mouse ([mouse]) stop the work. */
     suspend fun begin(mouse: Boolean)
@@ -161,7 +186,7 @@ object PcApps {
 
     fun nameOf(exe: String): String = NAMES[exe] ?: exe.replaceFirstChar { it.uppercase() }
 
-    fun isBrowser(exe: String): Boolean = exe in BROWSERS
+    fun isBrowser(exe: String): Boolean = exe in BROWSERS || PhoneApps.isBrowser(exe)
 
     /** Why Rick will not act in this window; null: it may. */
     fun handsOff(w: PcWindow): String? = when {
@@ -188,6 +213,8 @@ object PcApps {
             if (form.length < 3) continue
             val byTitle = windows.filter { (" " + PcNames.fold(it.title) + " ").contains(" $form") }
             if (byTitle.isNotEmpty()) return byTitle
+            val byLabel = windows.filter { it.label.isNotEmpty() && PcNames.fold(it.label).startsWith(form) }
+            if (byLabel.isNotEmpty()) return byLabel
         }
         return emptyList()
     }

@@ -78,8 +78,30 @@ class PcDesk(
     private fun said(text: String) = io.github.ahmetdurmus1218.jarvis.core.router.Addressed.command(text)
     private fun fresh(): Waiting? = waiting?.takeIf { now() - it.since < EXPIRES_MS }
 
+    /** The screen is named the way it is on this device. */
+    private fun on(w: PcWindow) = if (hands.phone) "${w.app} ekranında" else "${w.app} penceresinde"
+    private fun off(w: PcWindow) = if (hands.phone) PhoneApps.handsOff(w.exe, w.label) else PcApps.handsOff(w)
+    private val nothingOpen get() = if (hands.phone) "Rick'in arkasında açık bir uygulama göremiyorum. Önce uygulamayı açın ya da “YouTube'u aç” deyin." else "Rick'in dışında açık bir pencere göremiyorum."
+
+    /** The screen may not be used: switched off, or the phone's own permission is missing. */
+    private fun closed(): PcReply? {
+        if (!allowed()) return PcReply(OFF)
+        val why = hands.missing() ?: return null
+        if (!hands.permissionOff) return PcReply(why)
+        val id = ids++
+        waiting = Waiting(Out.Ask(why, byHand = false) { hands.openPermission(); Out.Say(PERMISSION_OPENED) }, emptyList(), 0, now(), id)
+        return PcReply(why, ask = PcReply.Ask(id, byHand = false))
+    }
+
     /** Does what [text] asks; null: not for the screen after all, the sentence goes its usual way. */
-    suspend fun handle(text: String, progress: suspend (String) -> Unit = {}): PcReply? {
+    suspend fun handle(text: String, progress: suspend (String) -> Unit = {}): PcReply? = finished(work(text, progress))
+
+    private suspend fun finished(r: PcReply?): PcReply? {
+        if (r != null) hands.done(r.text, needed = r.ask != null || r.detail != null || waiting != null || learned != null)
+        return r
+    }
+
+    private suspend fun work(text: String, progress: suspend (String) -> Unit): PcReply? {
         learned?.let { return nameLearned(text, it) }
         val w = fresh()
         waiting = null
@@ -99,14 +121,14 @@ class PcDesk(
             else -> {}
         }
         memory.find(said(text))?.let { own ->
-            if (!allowed()) return PcReply(OFF)
+            closed()?.let { return it }
             val steps = own.steps.map { PcCommands.step(it) ?: return PcReply("“${own.name}” komutundaki “$it” adımını artık anlayamıyorum. Komutu silip yeniden öğretin.") }
             return run(steps, 0, progress, own.name)
         }
         val p = PcCommands.parse(text) ?: return null
         return when (val c = p.command) {
-            is PcCommand.Steps -> if (allowed()) run(c.steps, 0, progress) else PcReply(OFF)
-            is PcCommand.Switch -> { allow(c.on); PcReply(if (c.on) "Ekran kontrolü açık. Açık programlarda sizin için basabilir, yazabilirim." else "Ekran kontrolünü kapattım; başka programlara dokunmam.") }
+            is PcCommand.Steps -> closed() ?: run(c.steps, 0, progress)
+            is PcCommand.Switch -> { allow(c.on); (if (c.on) closed() else null) ?: PcReply(if (c.on) "Ekran kontrolü açık. Açık ${if (hands.phone) "uygulamalarda" else "programlarda"} sizin için basabilir, yazabilirim." else "Ekran kontrolünü kapattım; başka ${if (hands.phone) "uygulamalara" else "programlara"} dokunmam.") }
             is PcCommand.SaveOwn -> save(c.name, c.steps)
             PcCommand.ListOwn -> listOwn()
             is PcCommand.DeleteOwn -> PcReply(if (memory.delete(c.name)) "“${c.name}” komutunu sildim." else "“${c.name}” adında bir komutunuz yok.")
@@ -115,9 +137,11 @@ class PcDesk(
             PcCommand.Log -> log()
             PcCommand.Undo -> undoLast(progress)
             PcCommand.Continue -> { val l = left; left = null; l?.invoke(progress) }
-            is PcCommand.State -> PcReply(PcStateText.say(hands.state(), c.what))
+            is PcCommand.State -> PcReply(PcStateText.say(hands.state(), c.what, hands.phone))
             else -> {
-                if (!allowed() && c !is PcCommand.OpenFile) return if (p.loose) null else PcReply(OFF)
+                // "Vazgeç'e bas" can only mean the screen; "WhatsApp'a geç" also opens an app the ordinary way.
+                val elsewhere = p.loose || hands.phone && (c is PcCommand.Front || c is PcCommand.Move)
+                if (c !is PcCommand.OpenFile) if (elsewhere) { if (!allowed() || hands.missing() != null) return null } else closed()?.let { return it }
                 run(listOf(PcStep(text, pc = c)), 0, progress, loose = p.loose)
             }
         }
@@ -130,7 +154,7 @@ class PcDesk(
         if (now() - w.since > EXPIRES_MS) { waiting = null; return PcReply("Bu sorunun süresi doldu; isterseniz yeniden söyleyin.") }
         if (ask.byHand && spoken) return PcReply(NOT_BY_VOICE, ask = PcReply.Ask(id, byHand = true))
         waiting = null
-        return goOn(w, progress) { ask.go() }
+        return finished(goOn(w, progress) { ask.go() })
     }
 
     fun decline(id: Long) { if (waiting?.id == id) waiting = null }
@@ -233,10 +257,10 @@ class PcDesk(
             is PcCommand.Show -> show(c)
             is PcCommand.Move -> move(c)
             is PcCommand.SideBySide -> sideBySide(c)
-            PcCommand.Desktop -> of(hands.showDesktop()) { Out.Say("Masaüstünü açtım.") }
+            PcCommand.Desktop -> of(hands.showDesktop()) { Out.Say(if (hands.phone) "Ana ekrandayız." else "Masaüstünü açtım.") }
             is PcCommand.Front -> toFront(c)
             is PcCommand.OpenFile -> openFile(c)
-            is PcCommand.State -> Out.Say(PcStateText.say(hands.state(), c.what))
+            is PcCommand.State -> Out.Say(PcStateText.say(hands.state(), c.what, hands.phone))
             is PcCommand.ReadPage -> readPage(c.question)
             is PcCommand.Goal -> goal(GoalRun(c.goal, now()))
             else -> Out.NotMine
@@ -245,8 +269,8 @@ class PcDesk(
 
     /** The window to work in, or why not. */
     private suspend fun window(): Pair<PcWindow?, Out?> {
-        val w = hands.front() ?: return null to Out.Halt("Rick'in dışında açık bir pencere göremiyorum.")
-        PcApps.handsOff(w)?.let { return null to Out.Halt(it) }
+        val w = hands.front() ?: return null to Out.Halt(nothingOpen)
+        off(w)?.let { return null to Out.Halt(it) }
         return w to null
     }
 
@@ -280,9 +304,10 @@ class PcDesk(
     }
 
     private suspend fun key(k: PcKey, loose: Boolean): Out {
-        if (loose && hands.front().let { it == null || (!PcApps.isBrowser(it.exe) && it.exe != "explorer") }) return Out.NotMine
+        if (loose && hands.front().let { it == null || (!PcApps.isBrowser(it.exe) && it.exe != "explorer" && !(hands.phone && k == PcKey.BACK)) }) return Out.NotMine
         val (w, no) = window()
         if (w == null) return no!!
+        if (hands.phone) return phoneKey(w, k)
         val inBrowser = k in setOf(PcKey.BACK, PcKey.FORWARD, PcKey.NEW_TAB, PcKey.CLOSE_TAB, PcKey.REOPEN_TAB, PcKey.NEXT_TAB, PcKey.PREVIOUS_TAB, PcKey.REFRESH)
         if (inBrowser && !PcApps.isBrowser(w.exe) && !(w.exe == "explorer" && k in setOf(PcKey.BACK, PcKey.FORWARD, PcKey.REFRESH)))
             return Out.Halt("Önde bir tarayıcı yok (${w.app} açık). Önce “Chrome'a geç” deyin.")
@@ -294,6 +319,16 @@ class PcDesk(
             if (s != null && b != null) return pressNow(s, b)
         }
         return sendKey(w, k)
+    }
+
+    /** The phone has Back; the rest are buttons on the screen, where there are any. */
+    private suspend fun phoneKey(w: PcWindow, k: PcKey): Out {
+        if (k == PcKey.BACK || k == PcKey.ESCAPE) return of(hands.key(w, PcKey.BACK)) { undo = null; wrote(w.app, "Geri gidildi."); Out.Say("Geri döndüm.") }
+        if (k == PcKey.ENTER) return Out.Ask("Klavyenin gönder/ara tuşuna basayım mı? ${w.app} yazılanı gönderebilir.", byHand = PcRisk.of("Tamam", w.title) == PcRisk.BY_HAND) { sendKey(w, k) }
+        val names = PHONE_KEYS[k] ?: return Out.Halt(PhoneApps.NO_KEYS)
+        val s = hands.look() ?: return Out.Halt(NO_ANSWER)
+        val b = names.firstNotNullOfOrNull { (PcNames.find(it, s.elements, PcRole.BUTTON) as? PcNames.Found.One)?.element } ?: return Out.Halt("${on(w)} bunun için bir düğme göremiyorum.")
+        return pressNow(s, b)
     }
 
     private suspend fun sendKey(w: PcWindow, k: PcKey): Out {
@@ -327,7 +362,7 @@ class PcDesk(
                         when (val f2 = t?.let { find(name, it, kind, exact) } ?: PcNames.Found.None) {
                             is PcNames.Found.One -> pressNow(t!!, f2.element)
                             is PcNames.Found.Many -> which(name, t!!, f2.elements) { pressNow(t, it) }
-                            PcNames.Found.None -> Out.Halt(if (t == null && p == null) NO_ANSWER else "${w.app} penceresinde “$name” göremiyorum. Ekrandaki adını aynen söyler misiniz?")
+                            PcNames.Found.None -> Out.Halt(if (t == null && p == null) NO_ANSWER else "${on(w)} “$name” göremiyorum. Ekrandaki adını aynen söyler misiniz?")
                         }
                     }
                 }
@@ -355,9 +390,10 @@ class PcDesk(
     private suspend fun pressNow(s: PcScreen, e: PcElement): Out {
         val label = "“${e.name.trim().take(60)}” ${e.role.dative}"
         val about = if (s.elements.size <= DIALOG) s.elements.filter { it.role == PcRole.OTHER }.joinToString(" ") { it.name }.take(600) else ""
-        return when (PcRisk.of(e.name, s.window.title, about)) {
+        val risk = PcRisk.of(e.name, s.window.title, about).let { if (it == PcRisk.FREE && hands.phone && PhoneApps.rings(s.window.exe, e.name)) PcRisk.ASK else it }
+        return when (risk) {
             PcRisk.FREE -> doPress(s, e, label)
-            PcRisk.ASK -> Out.Ask("${s.window.app} penceresinde $label basayım mı?", byHand = false) { pressAgain(s, e, label) }
+            PcRisk.ASK -> Out.Ask("${on(s.window)} $label basayım mı?", byHand = false) { pressAgain(s, e, label) }
             PcRisk.BY_HAND -> Out.Ask("$label basmak ödeme ya da silme gibi geri dönüşü zor bir iş olabilir. $BY_HAND", byHand = true) { pressAgain(s, e, label) }
         }
     }
@@ -390,7 +426,7 @@ class PcDesk(
         val s = hands.look(links = true) ?: return Out.Halt(NO_ANSWER)
         val e = PcNames.nth(c.kind, c.n, s)
         val what = when (c.kind) { PcNth.VIDEO -> "video"; PcNth.RESULT -> "sonuç"; PcNth.LINK -> "bağlantı"; PcNth.BUTTON -> "düğme"; PcNth.TAB -> "sekme" }
-        if (e == null) return Out.Halt("${w.app} penceresinde o sırada bir $what göremiyorum.")
+        if (e == null) return Out.Halt("${on(w)} o sırada bir $what göremiyorum.")
         return pressNow(s, e)
     }
 
@@ -418,13 +454,13 @@ class PcDesk(
                 is PcNames.Found.Many -> { val scr = s; return which(c.field, scr, f.elements) { typeIn(w, scr, it, c) } }
                 // "Arama kutusu" is often called "Ara" or "Search".
                 PcNames.Found.None -> if (PcRisk.searchField(c.field)) PcNames.distinct(fields.filter { it.enabled && PcRisk.searchField(it.name) }).let { l -> l.singleOrNull() ?: l.firstOrNull { !PcNames.fold(it.name).startsWith("adres") && !PcNames.fold(it.name).startsWith("address") } } else null
-            } ?: return Out.Halt("${w.app} penceresinde “${c.field}” adında bir yazı alanı göremiyorum. İmleci oraya koyup “buraya … yaz” da diyebilirsiniz.")
+            } ?: return Out.Halt("${on(w)} “${c.field}” adında bir yazı alanı göremiyorum. ${if (hands.phone) "Alana dokunup" else "İmleci oraya koyup"} “buraya … yaz” da diyebilirsiniz.")
         }
         return typeIn(w, s, field, c)
     }
 
     private suspend fun typeIn(w: PcWindow, s: PcScreen?, field: PcElement?, c: PcCommand.Type): Out {
-        if (field != null && PcRisk.secretField(field.name)) return Out.Halt(SECRET)
+        if (field != null && (field.secret || PcRisk.secretField(field.name))) return Out.Halt(SECRET)
         val text = c.text ?: return Out.Text("“${field?.name ?: "Buraya"}” alanına ne yazayım?") { said -> typeIn(w, s, field, c.copy(text = said.trim())) }
         if (text.length > MAX_TEXT) return Out.Halt("Bu metin çok uzun; en çok $MAX_TEXT harf yazabilirim.")
         // In a chat program a line end sends what was written so far.
@@ -466,13 +502,28 @@ class PcDesk(
         return when (val g = f) {
             is PcNames.Found.One -> ring(g.element)
             is PcNames.Found.Many -> which(c.name, scr, g.elements) { ring(it) }
-            PcNames.Found.None -> Out.Halt("${w.app} penceresinde “${c.name}” göremiyorum.")
+            PcNames.Found.None -> Out.Halt("${on(w)} “${c.name}” göremiyorum.")
         }
     }
 
     // ---- windows ----
 
+    /** On the phone an app fills the screen: "küçült" is the home screen, and Android itself closes what is not used. */
+    private suspend fun phoneMove(c: PcCommand.Move): Out {
+        val w = hands.front()
+        if (c.app != null && (w == null || PcApps.find(c.app, listOf(w)).isEmpty())) return Out.NotMine
+        return when (c.how) {
+            PcMove.MINIMIZE, PcMove.CLOSE -> of(hands.showDesktop()) {
+                wrote("Rick", "Ana ekrana dönüldü.")
+                Out.Say(if (c.how == PcMove.CLOSE) "Ana ekrana döndüm. ${w?.app ?: "Uygulama"} arkada durur; Android gerektiğinde kendisi kapatır." else "Ana ekrana döndüm.")
+            }
+            PcMove.MAXIMIZE -> phoneKey(w ?: return Out.Halt(nothingOpen), PcKey.FULL_SCREEN)
+            else -> Out.Halt("Telefonda uygulama ekranı kaplar. İki uygulamayı bir arada görmek için “YouTube ile Notlar'ı yan yana aç” deyin.")
+        }
+    }
+
     private suspend fun move(c: PcCommand.Move): Out {
+        if (hands.phone) return phoneMove(c)
         val w = if (c.app == null) hands.front() ?: return Out.Halt("Rick'in dışında açık bir pencere göremiyorum.") else {
             val hits = PcApps.find(c.app, hands.windows())
             if (hits.isEmpty()) return if (c.sure) Out.Halt("Açık bir “${c.app}” penceresi yok.") else Out.NotMine
@@ -501,6 +552,11 @@ class PcDesk(
     }
 
     private suspend fun sideBySide(c: PcCommand.SideBySide): Out {
+        if (hands.phone) {
+            if (c.left == null || c.right == null) return Out.Halt("Hangi iki uygulama? Örneğin “YouTube ile Notlar'ı yan yana aç” deyin.")
+            val r = hands.together(PcNames.forms(c.left).last(), PcNames.forms(c.right).last()) ?: return Out.Halt("Bu telefon iki uygulamayı bir arada açmama izin vermiyor.")
+            return of(r) { wrote("Rick", "${c.left} ve ${c.right} bir arada açıldı."); Out.Say("${c.left} ve ${c.right} bir arada.") }
+        }
         val all = hands.windows()
         fun one(name: String?) = name?.let { PcApps.find(it, all).firstOrNull() }
         if (c.left != null && one(c.left) == null) return Out.Halt("Açık bir “${c.left}” penceresi yok.")
@@ -518,6 +574,7 @@ class PcDesk(
     }
 
     private suspend fun toFront(c: PcCommand.Front): Out {
+        if (hands.phone) return phoneFront(c)
         val hit = PcApps.find(c.app, hands.windows()).firstOrNull()
         if (hit != null) return moveNow(hit, PcMove.FRONT)
         if (!c.open) return Out.Halt("Açık bir “${c.app}” penceresi yok.")
@@ -525,6 +582,17 @@ class PcDesk(
         val q = QuickCommand.OpenApp(PcNames.forms(c.app).first())
         quick(q)?.let { return Out.Halt(it) }
         arrived(q, before)
+        return Out.Say("${c.app} açıldı.")
+    }
+
+    /** The phone opens the app or brings it back where it was: Android keeps one of each. */
+    private suspend fun phoneFront(c: PcCommand.Front): Out {
+        val before = hands.front()
+        if (before != null && !hands.rickInFront() && PcApps.find(c.app, listOf(before)).isNotEmpty()) return Out.Say("${before.app} zaten önde.")
+        val q = QuickCommand.OpenApp(PcNames.forms(c.app).first())
+        quick(q)?.let { return Out.Halt(it) }
+        arrived(q, before)
+        wrote("Rick", "${c.app} açıldı.")
         return Out.Say("${c.app} açıldı.")
     }
 
@@ -538,7 +606,7 @@ class PcDesk(
         }
         val hits = PcFiles.pick(c.words, c.kind, c.newest, all)
         return when {
-            hits.isEmpty() -> if (c.sure) Out.Halt("Masaüstü, Belgeler, İndirilenler, Resimler, Videolar ve Müzik klasörlerinizde buna benzer bir dosya bulamadım. Program ve kurulum dosyalarını açmam.") else Out.NotMine
+            hits.isEmpty() -> if (hands.phone) (hands.filesMissing()?.let { if (c.sure) Out.Halt(it) else Out.NotMine } ?: if (c.sure) Out.Halt("Seçtiğiniz klasörlerde buna benzer bir dosya bulamadım. Kurulum dosyalarını açmam.") else Out.NotMine) else if (c.sure) Out.Halt("Masaüstü, Belgeler, İndirilenler, Resimler, Videolar ve Müzik klasörlerinizde buna benzer bir dosya bulamadım. Program ve kurulum dosyalarını açmam.") else Out.NotMine
             hits.size == 1 -> openNow(hits[0])
             else -> Out.Which(if (hits.size > PcFiles.MAX) "Buna benzeyen çok dosya var; en yenileri bunlar. Hangisi?" else "Buna benzeyen birkaç dosya var. Hangisi?", hits.take(PcFiles.MAX).map { "${it.name} (${it.folder})" }) { i -> openNow(hits[i]) }
         }
@@ -555,7 +623,7 @@ class PcDesk(
         if (w == null) return no!!
         var text = hands.pageText(PAGE_CHARS)?.trim().orEmpty()
         if (text.length < 80) hands.lookAtPicture()?.let { p -> val t = p.elements.joinToString("\n") { it.name }; if (t.length > text.length) text = t }
-        if (text.length < 20) return Out.Halt("${w.app} penceresindeki yazıyı okuyamadım.")
+        if (text.length < 20) return Out.Halt(if (hands.phone) "${w.app} ekranındaki yazıyı okuyamadım." else "${w.app} penceresindeki yazıyı okuyamadım.")
         val answer = brain(PAGE_SYSTEM, "Sayfa: ${w.title.take(120)}\n" + InjectionScanner.wrap("sayfa", text, untrusted = true) + "\n\nKullanıcının isteği: ${question.take(400)}", PAGE_TOKENS)
             ?.trim()?.takeIf { it.isNotEmpty() } ?: return Out.Halt("Sayfayı okudum ama anlatacak beyin kurulu değil. Modeller ekranından indirebilirsiniz.")
         val clean = answer.replace(Regex("[*#`]"), "").trim()
@@ -654,7 +722,7 @@ class PcDesk(
     }
 
     private suspend fun watch(name: String?): PcReply {
-        if (!allowed()) return PcReply(OFF)
+        closed()?.let { return it }
         if (watching) return PcReply("Zaten izliyorum. Bitince “izlemeyi bitir” deyin.")
         name?.let { n -> nameTaken(n)?.let { return PcReply(it) } }
         if (!hands.watchStart()) return PcReply("Şu an izleyemiyorum.")
@@ -666,7 +734,7 @@ class PcDesk(
     private suspend fun watchEnd(): PcReply {
         watching = false
         val seen = hands.watchEnd()
-        val steps = learnedSteps(seen)
+        val steps = learnedSteps(seen, hands.phone)
         if (steps.isEmpty()) return PcReply("Adı olan bir düğmeye basıldığını göremedim, o yüzden öğrenecek bir şey çıkmadı.")
         val name = watchName
         watchName = null
@@ -685,7 +753,7 @@ class PcDesk(
 
     private fun log(): PcReply {
         val all = memory.entries()
-        if (all.isEmpty()) return PcReply("Başka programlarda henüz bir şey yapmadım.")
+        if (all.isEmpty()) return PcReply(if (hands.phone) "Başka uygulamalarda henüz bir şey yapmadım." else "Başka programlarda henüz bir şey yapmadım.")
         fun line(e: PcLogEntry) = listOf(clock(e.at), e.app, e.what).filter { it.isNotEmpty() }.joinToString(" · ")
         return PcReply("Son yaptığım: ${all.last().app}, ${all.last().what} Tümü ayrıntıda.", detail = all.takeLast(LOG_SHOWN).reversed().joinToString("\n") { "- " + line(it) })
     }
@@ -723,11 +791,17 @@ class PcDesk(
         private const val LOG_SHOWN = 30
         private val WRITERS = setOf("notepad", "winword", "wordpad", "code", "notepad++", "onenote", "soffice.bin", "soffice")
         private val FULL = listOf("Tam ekran", "Full screen", "Fullscreen")
+        /** What the phone has a button for instead of a key. */
+        private val PHONE_KEYS = mapOf(
+            PcKey.FULL_SCREEN to listOf("Tam ekranı aç", "Tam ekrana gir", "Tam ekran", "Tam ekrandan çık", "Enter fullscreen", "Full screen", "Exit fullscreen"),
+            PcKey.NEW_TAB to listOf("Yeni sekme", "New tab"), PcKey.REFRESH to listOf("Yenile", "Sayfayı yenile", "Refresh"), PcKey.FORWARD to listOf("İleri", "Forward"),
+        )
         private val SKIP = listOf(
             "reklami atla", "reklamlari atla", "reklami gec", "reklamlari gec", "skip ad", "skip ads", "atla", "skip", "girisi atla", "introyu atla", "skip intro", "tanitimi atla",
         )
 
         const val OFF = "Ekran kontrolü kapalı. Açmak için “ekran kontrolünü aç” deyin."
+        const val PERMISSION_OPENED = "Listeden (gerekirse “Yüklü uygulamalar”ın içinden) “Rick ekran kontrolü”nü açın, sonra isteğinizi bir daha söyleyin. “Kısıtlanmış ayar” uyarısı çıkarsa Rick'te Ayarlar → Gizlilik'teki ikinci düğmeyi kullanın."
         const val NOT_BY_VOICE = "Bunu sesli onayla yapmıyorum. Eminseniz sohbetteki Evet düğmesine elinizle basın."
         private const val BY_HAND = "Eminseniz aşağıdaki Evet düğmesine elinizle basın; sesli onay kabul etmiyorum."
         private const val SECRET = "Şifre, kod, kart ve IBAN alanlarına yazmıyorum; onu siz yazın."
@@ -746,10 +820,10 @@ class PcDesk(
         )
 
         /** What was seen while watching, as sentences Rick can do again. */
-        internal fun learnedSteps(seen: List<PcSeen>): List<String> {
+        internal fun learnedSteps(seen: List<PcSeen>, phone: Boolean = false): List<String> {
             val out = mutableListOf<String>()
             var app = ""
-            fun at(exe: String) { if (exe.isNotEmpty() && exe != app) { app = exe; out += "${PcApps.nameOf(exe)} penceresine geç" } }
+            fun at(exe: String) { if (exe.isNotEmpty() && exe != app) { app = exe; out += if (phone) "$exe uygulamasına geç" else "${PcApps.nameOf(exe)} penceresine geç" } }
             for (s in seen) when (s) {
                 is PcSeen.Switched -> {}
                 is PcSeen.Pressed -> {

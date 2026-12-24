@@ -68,6 +68,7 @@ import io.github.ahmetdurmus1218.jarvis.core.map.Fix
 import io.github.ahmetdurmus1218.jarvis.core.map.Geo
 import io.github.ahmetdurmus1218.jarvis.core.map.LatLon
 import io.github.ahmetdurmus1218.jarvis.core.map.Maneuver
+import io.github.ahmetdurmus1218.jarvis.core.map.MapAsk
 import io.github.ahmetdurmus1218.jarvis.core.map.MapDesk
 import io.github.ahmetdurmus1218.jarvis.core.map.MapEnd
 import io.github.ahmetdurmus1218.jarvis.core.map.MapIcons
@@ -236,6 +237,16 @@ fun MapScreen(
         seeking = null
     }
 
+    // Asked in words on the map itself: the way shows the answer; what went wrong is said in the notice.
+    fun ask(a: MapAsk) {
+        seeking = null
+        scope.launch {
+            val r = hub.answer(a)
+            if (r == null) locationProblem = "Bunu haritada bulamadım. Yer adlarını biraz değiştirip deneyin."
+            else if (desk.state.value.route == null && desk.state.value.picked == null) locationProblem = r.text
+        }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize().background(JarvisColors.Background)) {
         val wide = maxWidth > 720.dp
         val side = if (wide) Modifier.width(400.dp) else Modifier.fillMaxWidth()
@@ -274,7 +285,7 @@ fun MapScreen(
         if (s.driving) Driving(s, desk, hub, side, formatTime, now, follow) { follow = true }
         else {
             Column(side.align(Alignment.TopStart).onSizeChanged { topPanel = it.height }.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s.ends.isEmpty() || seeking != null) SearchLine(desk, s, view, seeking, onSeek = { seeking = it }, onPick = ::choosePlace, onHere = { (seeking as? Seeking.End)?.let { k -> desk.setEnds(s.ends.toMutableList().also { it[k.index] = MapEnd.HERE }) }; seeking = null }, hasLocation = hub.location != null, onClose = { if (seeking != null) seeking = null else onClose() })
+                if (s.ends.isEmpty() || seeking != null) SearchLine(desk, s, view, seeking, onSeek = { seeking = it }, onPick = ::choosePlace, onHere = { (seeking as? Seeking.End)?.let { k -> desk.setEnds(s.ends.toMutableList().also { it[k.index] = MapEnd.HERE }) }; seeking = null }, hasLocation = hub.location != null, onAsk = ::ask, onClose = { if (seeking != null) seeking = null else onClose() })
                 else WayEnds(desk, s) { seeking = Seeking.End(it) }
                 if (seeking == null) locationProblem?.let { why ->
                     Panel(Modifier.fillMaxWidth()) {
@@ -287,7 +298,7 @@ fun MapScreen(
             if (!panel) LaunchedEffect(Unit) { bottomPanel = 0 }
             if (panel) Box(side.align(Alignment.BottomStart).onSizeChanged { bottomPanel = it.height }.padding(10.dp).padding(bottom = 12.dp)) {
                 when {
-                    s.ends.isNotEmpty() -> Ways(s, desk, hub, formatTime, now, showSteps, { showSteps = it }) { focusStep = it }
+                    s.ends.isNotEmpty() -> Ways(s, desk, hub, formatTime, now, showSteps, { showSteps = it }, { focusStep = it }) { ask(MapAsk.Begin) }
                     s.picked != null -> PlaceCard(s.picked!!, s, desk, onCall)
                     s.found.isNotEmpty() -> FoundList(s, desk)
                     else -> {}
@@ -331,9 +342,11 @@ private fun overlayOf(s: MapState): MapOverlay {
 // ---- searching ----
 
 @Composable
-private fun SearchLine(desk: MapDesk, s: MapState, view: MapView, seeking: Seeking?, onSeek: (Seeking?) -> Unit, onPick: (Place) -> Unit, onHere: () -> Unit, hasLocation: Boolean, onClose: () -> Unit) {
+private fun SearchLine(desk: MapDesk, s: MapState, view: MapView, seeking: Seeking?, onSeek: (Seeking?) -> Unit, onPick: (Place) -> Unit, onHere: () -> Unit, hasLocation: Boolean, onAsk: (MapAsk) -> Unit, onClose: () -> Unit) {
     var text by remember(seeking is Seeking.End) { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>?>(null) }
+    // A whole sentence in the search line ("Kadıköy'den Taksim'e gitmek istiyorum") is a wish, not a name.
+    val wish = remember(text, seeking) { if (seeking is Seeking.End) null else MapAsk.parse(text)?.takeIf { it is MapAsk.Go || it is MapAsk.Nearest } }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(text) {
@@ -352,7 +365,7 @@ private fun SearchLine(desk: MapDesk, s: MapState, view: MapView, seeking: Seeki
             BasicTextField(
                 text, { text = it; if (seeking == null && it.isNotEmpty()) onSeek(Seeking.Place) }, singleLine = true, cursorBrush = SolidColor(GO),
                 textStyle = TextStyle(color = JarvisColors.Text, fontSize = 16.sp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { results?.firstOrNull()?.let(onPick) }),
+                keyboardActions = KeyboardActions(onSearch = { if (wish != null && (results.isNullOrEmpty() || (wish as? MapAsk.Go)?.sure != false)) onAsk(wish) else results?.firstOrNull()?.let(onPick) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Haritada ara" },
             )
         }
@@ -368,6 +381,9 @@ private fun SearchLine(desk: MapDesk, s: MapState, view: MapView, seeking: Seeki
     if (seeking != null) Panel(Modifier.fillMaxWidth()) {
         val list = results
         LazyColumn(Modifier.heightIn(max = 460.dp)) {
+            if (wish != null) item {
+                Line("route", if (wish is MapAsk.Go) (wish.from?.let { "${it.said} → " } ?: "Bulunduğunuz yer → ") + (wish.via.map { it.forms.first() } + (wish.to.forms.first())).joinToString(" → ") else text.trim(), "Yol tarifi al") { onAsk(wish) }
+            }
             if (list == null) {
                 if (seeking is Seeking.End) {
                     if (hasLocation) item { Line("my_location", "Konumunuz", "Bulunduğunuz yerden") { onHere() } }
@@ -380,7 +396,7 @@ private fun SearchLine(desk: MapDesk, s: MapState, view: MapView, seeking: Seeki
                     Line(when (o.kind) { Saved.Kind.HOME -> "home"; Saved.Kind.WORK -> "work"; Saved.Kind.CAR -> "local_parking"; Saved.Kind.MARK, Saved.Kind.STAR -> "star"; Saved.Kind.RECENT -> "history" }, p.title, p.area, onDrop = { desk.drop(o) }) { onPick(p) }
                 }
                 if (own.any { it.kind == Saved.Kind.RECENT }) item { Pill("Son aramaları sil", "delete") { desk.forgetRecent() } }
-            } else if (list.isEmpty()) item { Text("Bulunamadı. Başka bir yazılışını ya da ilçesiyle birlikte deneyin.", color = JarvisColors.TextDim, fontSize = 13.sp) }
+            } else if (list.isEmpty()) { if (wish == null) item { Text("Bulunamadı. Başka bir yazılışını ya da ilçesiyle birlikte deneyin.", color = JarvisColors.TextDim, fontSize = 13.sp) } }
             else itemsIndexed(list) { _, p ->
                 Line(MapIcons.of(p.kind) ?: if (p.kind == PlaceKind.STREET) "route" else "place", p.title, listOfNotNull(p.line.ifEmpty { null }, s.fix?.at?.let { RoadWords.distance(Geo.meters(it, p.at)) }).joinToString(" · ")) { onPick(p) }
             }
@@ -477,7 +493,7 @@ private fun WayEnds(desk: MapDesk, s: MapState, onEdit: (Int) -> Unit) = Panel(M
 }
 
 @Composable
-private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> String, now: () -> Long, steps: Boolean, onSteps: (Boolean) -> Unit, onStep: (LatLon) -> Unit) = Panel(Modifier.fillMaxWidth()) {
+private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> String, now: () -> Long, steps: Boolean, onSteps: (Boolean) -> Unit, onStep: (LatLon) -> Unit, onBegin: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
     val r = s.route
     if (s.busy) { Text("Yol hesaplanıyor…", color = JarvisColors.TextDim, fontSize = 14.sp); LinearProgressIndicator(Modifier.fillMaxWidth(), color = GO) }
     s.notice?.let { Text(it, color = JarvisColors.Amber, fontSize = 14.sp) }
@@ -508,6 +524,8 @@ private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> 
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (hub.location != null && s.ends.first().here) Pill("Başlat", "navigation", filled = true, label = "Yol tarifini başlat") { hub.beginDrive() }
+        // A way between two other places: it can be driven from where the user is.
+        else if (hub.location != null) Pill("Konumumdan başlat", "navigation", filled = true, enabled = !s.busy, label = "Bulunduğum yerden başlat") { onBegin() }
         Pill(if (steps) "Yolları göster" else "Adımlar", "route") { onSteps(!steps) }
     }
     if (r.by == Travel.CAR) Text("Süre, yolun hız sınırına göre; canlı trafik internetsiz bilinemez.", color = JarvisColors.TextDim, fontSize = 11.sp)

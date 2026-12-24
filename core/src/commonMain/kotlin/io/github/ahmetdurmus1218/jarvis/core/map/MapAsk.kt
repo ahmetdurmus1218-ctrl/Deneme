@@ -10,16 +10,19 @@ sealed interface MapAsk {
     /** [go]: take me there, not only show it. [urgent]: an emergency room was asked for. */
     data class Nearest(val kind: PlaceKind, val go: Boolean = false, val by: Travel = Travel.CAR, val urgent: Boolean = false) : MapAsk
     data class Show(val place: Named) : MapAsk
-    /** [from] null: from here. [sure]: clearly a request for directions; otherwise it may be another question ("… kaç km"). */
-    data class Go(val to: Named, val from: Named? = null, val by: Travel = Travel.CAR, val avoidTolls: Boolean = false, val start: Boolean = false, val sure: Boolean = true) : MapAsk
+    /** [from] null: from here ([fromHere]: said so). [sure]: clearly a request for directions; otherwise it may be another question ("… kaç km"). */
+    data class Go(val to: Named, val from: Named? = null, val by: Travel = Travel.CAR, val avoidTolls: Boolean = false, val start: Boolean = false, val sure: Boolean = true, val via: List<Named> = emptyList(), val fromHere: Boolean = false) : MapAsk
     /** "burası evim", "arabayı buraya park ettim", "burayı işaretle". */
     data class Keep(val what: Saved.Kind) : MapAsk
     data class BackTo(val what: Saved.Kind) : MapAsk
+    /** "başlat": the way on the map is driven from here. */
+    data object Begin : MapAsk
     data object EndDrive : MapAsk
     data object HowFar : MapAsk
 
     /** A place as said, and without its Turkish ending where one may be there ("Kızılaya" → "Kızılay"). */
-    data class Named(val said: String, val forms: List<String>) {
+    /** [here]: "buradan"; [pointed]: "şu konum", the one chosen on the map. */
+    data class Named(val said: String, val forms: List<String>, val here: Boolean = false, val pointed: Boolean = false) {
         /** "ev" / "iş": the user's own places. */
         val own: Saved.Kind? get() = forms.firstNotNullOfOrNull { f -> when (Turkish.normalize(f)) { "ev", "evim", "evimiz" -> Saved.Kind.HOME; "is", "is yeri", "isyeri", "is yerim", "isyerim", "isim" -> Saved.Kind.WORK; "arabam", "aracim", "araba" -> Saved.Kind.CAR; "isaret", "isaretim" -> Saved.Kind.MARK; else -> null } }
     }
@@ -31,8 +34,10 @@ sealed interface MapAsk {
             val text get() = norm.joinToString(" ")
         }
 
-        private val OPEN = Regex("^(?:(?:bana |cevrimdisi )?harita(?:yi|lar|lari)?(?: ac| goster| getir| acar misin| acsana)?|haritaya (?:gec|don|bak)|navigasyon(?:u)?(?: ac| baslat)?|yol tarifi)$")
+        private val OPEN = Regex("^(?:(?:bana |cevrimdisi )?harita(?:yi|lar|lari)?(?: ac| goster| getir| acar misin| acsana)?|haritaya (?:gec|don|bak)|navigasyon(?:u)?(?: ac)?|yol tarifi)$")
         private val WHERE = Regex("^(?:(?:ben )?(?:su an(?:da)? |simdi )?nerede(?:yim|yiz)(?: ben)?|konumum(?: ne| nerede| neresi)?|(?:su anki )?konumumu (?:goster|soyle|bul)|(?:su anki )?konumum(?: ne| neresi)?|burasi neresi|hangi (?:sokak|cadde|mahalle|semt|ilce|sehir|il|koy)(?:ta|te|da|de)yi[mz]|(?:su anki |bulundugum )?adresim(?: ne)?|bulundugum yer(?: neresi)?)$")
+        /** "başlat", "yola çıkalım": the way on the map is driven. */
+        private val BEGIN = Regex("^(?:(?:tamam|hadi|haydi|evet|peki|simdi|artik) )*(?:(?:navigasyonu|navigasyon|yol tarifini|yol tarifi|rotayi|rota|yolculugu|surusu|yolu|buradan|bulundugum yerden|konumumdan) )?(?:basla|baslat|baslayalim|baslatalim|baslatir misin|baslar misin|yola cikalim|yola ciktim|yola cikiyorum|yola cikiyoruz|gidelim|cikalim)$")
         private val END = Regex("^(?:navigasyonu|yol tarifini|yol tarifi|rotayi|navigasyon) (?:bitir|kapat|durdur|iptal et|iptal|sonlandir)$")
         private val LEFT = Regex("^(?:(?:daha )?ne kadar (?:yol(?:umuz)? )?kaldi|(?:daha )?kac (?:km|kilometre|dakika|dk|saat) kaldi|ne zaman (?:variriz|varirim|varacagiz|ulasiriz)|(?:varis(?:a)? )ne kadar kaldi|kalan yol(?: ne kadar)?)$")
         private val PARKED = Regex("^(?:(?:arabayi|araci|arabami|aracimi|motoru|motorumu) )?(?:buraya|burada|surada) (?:park ettim|biraktim)$|^(?:park yerim[i]?|arabamin yerini|aracimin yerini|park yerini) (?:kaydet|isaretle|hatirla)$|^(?:arabami|aracimi) (?:kaydet|isaretle)$")
@@ -44,15 +49,12 @@ sealed interface MapAsk {
         private val TO_MARK = Regex("^(?:isaretime|isaretledigim yere|donus noktasina|basladigim yere) $TAKE$|^isaretim nerede$")
         private val NEAR = Regex("^(?:bana |buraya |burada |bize |simdi )*(?:en yakin(?:daki|imdaki|imizdaki)?|yakin(?:da|imda|imizda|larda|larimda)(?:ki)?|bu civarda(?:ki)?|cevrede(?:ki)?|cevremde(?:ki)?|etrafta(?:ki)?|etrafimda(?:ki)?|buralarda(?:ki)?|buraya (?:en )?yakin) (?:(?:bir|hangi|en yakin|acik) )*(.+)$")
         private val NEAR_TAIL = Regex("^(.+?)(?: (nerede(?:dir)?|neresi|hangisi|hangi|var mi|goster|bul|ara|listele|ne|nerde|kac metre|ne kadar uzakta|$TAKE))?$")
-        private val FROM_TO = Regex("^(.+?)(?:den|dan|ten|tan) (.+?)(?:'?)(?: arasi)? (?:($TAKE)|(kac (?:km|kilometre|saat|dakika)(?: surer| uzakta| cekiyor| tutar)?|ne kadar(?: surer| uzakta| uzak| zamanda gidilir| surede gidilir)?|mesafe(?:si)?(?: ne kadar| nedir| kac km)?|kac saatte gidilir|kac saat))$")
-        private val BETWEEN = Regex("^(.+?)(?: ile | ve | - |-)(.+?) arasi(?:ndaki)?(?: mesafe)?(?: kac (?:km|kilometre|saat)| ne kadar| nedir| mesafe(?: ne kadar)?| rota(?: ciz)?| yol tarifi)?$")
-        private val TO = Regex("^(?:beni |bizi |haydi |hadi |simdi )*(.+?) (?:($TAKE)|(kac (?:km|kilometre|dakika|saat)(?: surer| uzakta)?|ne kadar surer|kac dakikada giderim|kac saatte giderim))$")
         private val SHOW = Regex("^(?:haritada|haritadan) (.+?)(?: (?:goster|ac|bul|ara|nerede|neresi|yerini goster))?$|^(.+?) haritada (?:goster|nerede|bul|ac|ara|neresi)$")
         private val HOW = Regex("\\b(yuruyerek|yuruyus(?:le)?|yaya(?: olarak)?|yurume|bisikletle|bisiklet(?: ile)?|arabayla|araba ile|aracla|arac ile|otomobille|(?:parali yol(?:suz|lar olmadan| olmadan| kullanmadan)|ucretsiz yoldan|parasiz yoldan|otoyolsuz|gecis ucreti olmadan))\\b")
 
         fun parse(text: String): MapAsk? {
             val said = Said(Addressed.command(text))
-            if (said.norm.isEmpty() || said.norm.size > 12) return null
+            if (said.norm.isEmpty() || said.norm.size > 22) return null
             var by = Travel.CAR; var free = false
             // "yürüyerek", "paralı yolsuz": how, taken out of the sentence first.
             HOW.findAll(said.text).forEach { m -> when { m.value.startsWith("yuru") || m.value.startsWith("yaya") -> by = Travel.FOOT; m.value.startsWith("bisik") -> by = Travel.BIKE; m.value.startsWith("ara") || m.value.startsWith("oto") && !m.value.startsWith("otoyol") -> {}; else -> free = true } }
@@ -66,42 +68,43 @@ sealed interface MapAsk {
             if (WHERE.matches(n)) return WhereAmI
             if (END.matches(n)) return EndDrive
             if (LEFT.matches(n)) return HowFar
+            if (BEGIN.matches(n)) return Begin
             if (PARKED.containsMatchIn(n)) return Keep(Saved.Kind.CAR)
             if (MARK.containsMatchIn(n)) return Keep(Saved.Kind.MARK)
             if (HOME.matches(n)) return Keep(Saved.Kind.HOME)
             if (WORK.matches(n)) return Keep(Saved.Kind.WORK)
             if (TO_CAR.containsMatchIn(n)) return BackTo(Saved.Kind.CAR)
             if (TO_MARK.containsMatchIn(n)) return BackTo(Saved.Kind.MARK)
-            NEAR.matchEntire(n)?.let { m ->
-                val t = NEAR_TAIL.matchEntire(m.groupValues[1])!!
-                val kind = kindIn(t.groupValues[1])
-                if (kind != null) return Nearest(kind, Regex(TAKE).matches(t.groupValues[2]), by, urgent = kind == PlaceKind.HOSPITAL)
-                return null
+            NEAR.matchEntire(n.removePrefix("haritada ").removePrefix("haritadan "))?.let { m ->
+                val said1 = m.groupValues[1].split(' ')
+                for (k in minOf(6, said1.size - 1) downTo 1) if (WayWords.wishOf(said1.takeLast(k).joinToString(" ")) in setOf(WayWords.Wish.GO, WayWords.Wish.START)) {
+                    val kind = kindIn(said1.dropLast(k).joinToString(" ")) ?: return null
+                    return Nearest(kind, true, by, urgent = kind == PlaceKind.HOSPITAL)
+                }
+                val kind = kindIn(NEAR_TAIL.matchEntire(m.groupValues[1])!!.groupValues[1])
+                return if (kind != null) Nearest(kind, false, by, urgent = kind == PlaceKind.HOSPITAL) else null
+            }
+            WayWords.read(said.raw, said.norm)?.let { w ->
+                if (w.to.said.isBlank()) return null
+                val to = w.to.named(); val from = w.from?.named()
+                // "Hastaneye gitmek istiyorum": the nearest one.
+                if (from == null && w.stops.isEmpty() && w.wish != WayWords.Wish.HOW_FAR && !w.telling) to.forms.firstNotNullOfOrNull { PlaceKind.ofWords(Turkish.normalize(it)) }?.takeIf { it in NEEDED }?.let { return Nearest(it, true, by, urgent = it == PlaceKind.HOSPITAL) }
+                val start = w.wish == WayWords.Wish.START && !Regex("\\b(?:gidelim|donelim)$").containsMatchIn(n) || Regex("\\bgidelim$").containsMatchIn(n)
+                val sure = w.wish != WayWords.Wish.HOW_FAR && (w.clear || from != null || (to.own != null || to.pointed) && !w.telling)
+                return Go(to, from.takeIf { it?.here != true }, by, free, start, sure, w.stops.map { it.named() }, fromHere = from?.here == true)
             }
             SHOW.matchEntire(n)?.let { m -> return named(said, m, if (m.groupValues[1].isNotEmpty()) 1 else 2, "")?.let(::Show) }
-            FROM_TO.matchEntire(n)?.let { m ->
-                val a = named(said, m, 1, ""); val b = named(said, m, 2, "to")
-                if (a != null && b != null) return Go(b, a, by, free, sure = m.groupValues[3].isNotEmpty())
-            }
-            BETWEEN.matchEntire(n)?.let { m ->
-                val a = named(said, m, 1, ""); val b = named(said, m, 2, "")
-                if (a != null && b != null) return Go(b, a, by, free, sure = "rota" in n || "yol tarifi" in n)
-            }
-            TO.matchEntire(n)?.let { m ->
-                val b = named(said, m, 1, "to") ?: return null
-                val verb = m.groupValues[2]
-                // "gidelim", "git", "dön" alone are said of many things; only a clear request counts as one.
-                val sure = verb.isNotEmpty() && (verb.startsWith("yol") || verb.startsWith("nasil") || verb.startsWith("navig") || verb.startsWith("rota") || b.own != null)
-                if (b.said.isBlank()) return null
-                return Go(b, null, by, free, start = verb.startsWith("gotur") || verb.startsWith("navig") || verb.startsWith("gidelim"), sure = sure)
-            }
             return null
         }
+
+        private val NEEDED = setOf(PlaceKind.HOSPITAL, PlaceKind.PHARMACY, PlaceKind.FUEL, PlaceKind.POLICE, PlaceKind.ATM, PlaceKind.ASSEMBLY)
+
+        private fun WayWords.End.named() = Named(said, forms, here, pointed)
 
         /** "eczaneye", "acil servisler", "nöbetçi eczane": the kind in it. */
         private fun kindIn(s: String): PlaceKind? {
             var w = s.trim().removePrefix("acik ").removePrefix("nobetci ")
-            repeat(2) { PlaceKind.ofWords(w)?.let { return it }; for (e in listOf("lerine", "larina", "lere", "lara", "sine", "sina", "ine", "ina", "yi", "yu", "si", "su")) if (w.endsWith(e) && PlaceKind.ofWords(w.removeSuffix(e)) != null) return PlaceKind.ofWords(w.removeSuffix(e)); w = w.substringAfter(' ', w) }
+            repeat(2) { PlaceKind.ofWords(w)?.let { return it }; for (e in listOf("lerine", "larina", "lere", "lara", "sine", "sina", "ine", "ina", "yi", "yu", "si", "su")) if (w.endsWith(e) && PlaceKind.ofWords(w.removeSuffix(e)) != null) return PlaceKind.ofWords(w.removeSuffix(e)); if (w.endsWith("ge") || w.endsWith("ga")) PlaceKind.ofWords(w.dropLast(2) + "k")?.let { return it }; w = w.substringAfter(' ', w) }
             return null
         }
 

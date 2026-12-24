@@ -127,7 +127,7 @@ class AppGraph(
         pc = pcDesk,
     ).also { it.lanLink = { linkHub } }
 
-    /** Rick's hands in other programs (D150); null where there are none (the phone). One for the app. */
+    /** Rick's hands in other programs (D150) and in the phone's apps (D151); null where there are none. One for the app. */
     val pcDesk: io.github.ahmetdurmus1218.jarvis.core.pc.PcDesk? by lazy {
         bridge.pcHands?.let { hands ->
             io.github.ahmetdurmus1218.jarvis.core.pc.PcDesk(

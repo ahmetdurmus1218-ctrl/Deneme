@@ -54,7 +54,7 @@ sealed interface PcCommand {
 /** One step: a screen command, or one of Rick's ordinary quick commands (open a program, search on YouTube, volume). */
 data class PcStep(val said: String, val pc: PcCommand? = null, val quick: QuickCommand? = null)
 
-enum class PcStateKind { DISK, MEMORY, GPU }
+enum class PcStateKind { DISK, MEMORY, GPU, BATTERY }
 
 enum class PcFileKind(val label: String, val extensions: Set<String>) {
     PDF("PDF", setOf("pdf")),
@@ -82,7 +82,7 @@ object PcCommands {
     private val FORWARD = rx("ileri|ileri (?:git|al)|(?:bir )?sonraki sayfaya (?:git|gec)|sayfada ileri git|tarayicida ileri git")
     private val LOOSE_BOTTOM = setOf("en asagi", "en asagiya")
 
-    private val WHERE = Regex("^(?:tarayicida|tarayicidaki|internette acik olan|onumdeki|ondeki|acik olan|youtubeda|youtube da|siteda|sitede|sayfada|chromeda|edgede|firefoxta|ekranda|ekrandaki|bilgisayarda)\\s+(?:sayfayi |sayfada )?")
+    private val WHERE = Regex("^(?:tarayicida|tarayicidaki|internette acik olan|onumdeki|ondeki|acik olan|youtubeda|youtube da|siteda|sitede|sayfada|chromeda|edgede|firefoxta|ekranda|ekrandaki|bilgisayarda|telefonda|uygulamada)\\s+(?:sayfayi |sayfada )?")
 
     private val COMMENTS = rx("(?:videonun |sayfanin )?(?:yorumlara|yorumlar(?: kismina| bolumune)?|yorum(?:lar)? (?:kismina|bolumune)) (?:in|git|gec|kaydir|bak)$DO|yorumlari (?:goster|ac)$DO")
     private val SCROLL_TO = Regex("^(.{3,50}?) (?:yazan yere|kismina|bolumune|basligina) (?:in|git|kaydir|kadar in)$DO$")
@@ -119,7 +119,7 @@ object PcCommands {
 
     private val SHOW = listOf(
         Regex("^(.{2,60}?) $KIND (?:nerede|nerde|hangisi)(?: goster| gosterir misin)?$"),
-        Regex("^(.{2,60}?) (?:dugmesini|butonunu|tusunu|linkini|baglantisini|sekmesini|menusunu|secenegini|kutusunu|alanini) (?:ekranda )?(?:goster|isaret et|bul)$DO$"),
+        Regex("^(.{2,60}?) (?:dugmesini|butonunu|tusunu|linkini|baglantisini|sekmesini|menusunu|secenegini|kutusunu|alanini) (?:bana )?(?:ekranda )?(?:goster|isaret et|bul)$DO$"),
         Regex("^(?:bana )?ekranda (.{2,60}?) (?:nerede|nerde|yerini goster|goster)$DO$"),
         Regex("^(.{2,60}?) (?:ekranda nerede|ekranda nerde|ekranda goster|yerini ekranda goster)$DO$"),
         Regex("^(.{2,60}?) icin nereye (?:basayim|basmaliyim|basacagim|tiklayayim|basilir)$"),
@@ -137,7 +137,7 @@ object PcCommands {
     ).map { (p, m) -> Regex("^(.{1,40}?) (?:$p)$DO$") to m }
     private val SIDE = rx("(?:iki |bu iki |acik |son iki )?(?:pencereyi|pencereleri|programi|programlari|ekrani)?(?: )?yan yana (?:koy|getir|diz|ac|al|yerlestir)$DO|ekrani ikiye bol$DO")
     private val SIDE_TWO = Regex("^(.{2,30}?) (?:ile|ve) (.{2,30}?) (?:penceresini |pencerelerini |programini |programlarini )?yan yana (?:koy|getir|diz|ac|al|yerlestir)$DO$")
-    private val DESKTOP = rx("(?:tum |butun |her )?(?:pencereleri|seyi|her seyi|hepsini) (?:kucult|asagi al|gizle)$DO|masaustunu (?:goster|ac|getir)$DO|masaustune (?:don|git|gec)$DO")
+    private val DESKTOP = rx("(?:tum |butun |her )?(?:pencereleri|seyi|her seyi|hepsini) (?:kucult|asagi al|gizle)$DO|masaustunu (?:goster|ac|getir)$DO|masaustune (?:don|git|gec)$DO|ana ekran(?:a|i)? ?(?:don|git|gec|ac|goster)?$DO")
     private val FRONT = Regex("^(.{2,40}?) (?:penceresine|programina|uygulamasina) (?:gec|don|git)$DO$")
     private val FRONT_APP = Regex("^(.{2,30}?) (?:gec|don)$DO$")
 
@@ -150,7 +150,7 @@ object PcCommands {
     private val OWN_FOLDER = rx("(indirilenler|indirilen dosyalar|belgeler|belgelerim|resimler|resimlerim|videolar|videolarim|muzikler|masaustu)(?: klasorunu| klasoru)? ?(?:ac|goster)$DO")
     private val FILE_FILLER = setOf("bir", "bu", "su", "o", "olan", "benim", "bilgisayardaki", "bilgisayarimdaki", "adli", "isimli", "icindeki", "ile", "ilgili", "hakkindaki", "indirdigim", "kaydettigim", "calistigim", "cektigim", "actigim", "gelen", "en", "son", "yeni", "lutfen")
 
-    private val PC_WORD = "(?:bilgisayar(?:in|im|imin)?|pc(?:nin|min)?)"
+    private val PC_WORD = "(?:bilgisayar(?:in|im|imin)?|pc(?:nin|min)?|telefon(?:un|um|umun)?)"
     private val STATE_ALL = rx("$PC_WORD (?:durumu(?:nu)?(?: ne| nasil| nedir| soyle| goster)?|ne durumda|nasil|kasiyor mu|neden (?:yavas|kasiyor)|yavas mi)|sistem durumu(?:nu)?(?: ne| nasil| goster| soyle)?")
     private const val STATE_ASK = "(?: durumu| durumunu| kullanimi| kullanimini)?(?: ne kadar| yuzde kac| kac gb| ne durumda| nasil| ne| kac)?(?: dolu| bos| yer var| yer kaldi| bos yer var| kullaniliyor| kullaniyor| kaldi| var| goster| soyle| dolu mu| bos mu)*"
     private val DISK = rx("(?:$PC_WORD )?(?:c |d )?(?:disk|diskte|diskim|diskimde|diskler|disklerde|diskin|hard disk|harddisk|harddiskte|depolama|depolamada|ssd|ssdde)$STATE_ASK|$PC_WORD(?:da|de)? (?:ne kadar|kac gb) (?:bos )?yer (?:var|kaldi)|(?:ne kadar|kac gb) (?:bos )?(?:disk )?yerim (?:var|kaldi)")
@@ -170,11 +170,11 @@ object PcCommands {
     private val WATCH_END = rx("(?:izlemeyi (?:bitir|birak|durdur|kes)|izleme bitti|bitti izleme|tamam bitti|bitti|bitirdim|kaydi (?:bitir|durdur))")
 
     private val UNDO = rx("(?:son (?:yaptigini|islemi|adimi) |bunu |yaptigini |onu )?geri al$DO|(?:son )?yaptigini iptal et")
-    private val LOG = rx("(?:bilgisayarda |ekranda )?(?:ne|neler) yaptin|(?:ekranda |bilgisayarda )?yaptiklarini (?:goster|listele|soyle)|(?:ekran|islem) gunlugu(?:nu)?(?: goster| ac)?")
+    private val LOG = rx("(?:bilgisayarda |telefonda |ekranda )?(?:ne|neler) yaptin|(?:ekranda |bilgisayarda )?yaptiklarini (?:goster|listele|soyle)|(?:ekran|islem) gunlugu(?:nu)?(?: goster| ac)?")
     private val CONTINUE = rx("devam(?: et| ettir)?|kaldigin yerden devam(?: et)?|(?:tamam )?devam edebilirsin")
-    private val SWITCH = rx("(?:ekran|bilgisayar) (?:kontrolunu|kullanmayi|kullanimini) (ac|kapat|birak|baslat)$DO")
+    private val SWITCH = rx("(?:ekran|bilgisayar|telefon) (?:kontrolunu|kullanmayi|kullanimini) (ac|kapat|birak|baslat)$DO")
 
-    private val GOAL = Regex("^(?:benim yerime|adim adim|kendi basina|kendin)[ ,:]+(?:ekranda |bilgisayarda |sunu yap[: ]+)?(.{6,300})$")
+    private val GOAL = Regex("^(?:benim yerime|adim adim|kendi basina|kendin)[ ,:]+(?:ekranda |bilgisayarda |telefonda |sunu yap[: ]+)?(.{6,300})$")
 
     /** Words a sentence about pressing something physical, or about how to do it, carries. */
     private val NOT_PRESS = Regex("^(?:nasil|neden|nicin|ne zaman|fren\\w*|gaz\\w*|debriyaj\\w*|pedal\\w*|yer(?:e|i)|topraga|ayag\\w*|bagrina|uzerine|ustune|buna|suna|ona|sonuna|damar\\w*)(?: |$)|\\b(?:nasil|neden)\\b")

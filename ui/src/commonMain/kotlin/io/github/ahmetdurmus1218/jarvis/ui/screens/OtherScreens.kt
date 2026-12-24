@@ -345,7 +345,7 @@ fun SettingsScreen(
             }
             Toggle("İç meclis: zor sorularda önce kendi içimde öneri ve eleştiriyle tartışayım (daha iyi cevap; telefonda çok daha uzun sürer)", io.github.ahmetdurmus1218.jarvis.ui.councilDefault(s.council, bridge.platform)) { v -> settings.update { it.copy(council = v) } }
             Toggle("Kütüphanede yoksa kendi bilgimle cevap ver (\"kaynaksız\" diye işaretlenir, yanlış olabilir)", s.generalKnowledge) { v -> settings.update { it.copy(generalKnowledge = v) } }
-            if (bridge.pcHands != null) Toggle("Oyun açılınca ekran kartını oyuna bırak (beyin bellekten çıkar; soru sorunca birkaç saniyede geri gelir)", s.gameMode) { v -> settings.update { it.copy(gameMode = v) } }
+            if (bridge.pcHands?.phone == false) Toggle("Oyun açılınca ekran kartını oyuna bırak (beyin bellekten çıkar; soru sorunca birkaç saniyede geri gelir)", s.gameMode) { v -> settings.update { it.copy(gameMode = v) } }
             Toggle("Uzun belgeler için geniş bağlam (bir kitabın büyük kısmını aynı anda okur; daha çok bellek kullanır, model yeniden yüklenir)", s.wideContext) { v -> settings.update { it.copy(wideContext = v) } }
         }
         if (page.shows(SettingsPage.VOICE)) {
@@ -362,7 +362,8 @@ fun SettingsScreen(
         if (page.shows(SettingsPage.PRIVACY)) {
             Toggle("Kütüphanede yoksa internette bakmayı teklif et (her aramada onayınız istenir)", s.webOffer) { v -> settings.update { it.copy(webOffer = v) } }
             Toggle("Tam offline mod (tüm indirmeler kapalı)", s.fullOffline) { v -> settings.update { it.copy(fullOffline = v) } }
-            if (bridge.pcHands != null) Toggle("Ekran kontrolü: söyleyince açık programlarda basar, yazar, kaydırır (şifreye dokunmaz; gönderme ve kurmada sorar, ödeme ve silmede düğmeyle onay ister; Esc durdurur)", s.pcControl) { v -> settings.update { it.copy(pcControl = v) } }
+            bridge.screenAccess?.let { ScreenAccessSettings(it, s.pcControl) { v -> settings.update { it.copy(pcControl = v) } } }
+            if (bridge.pcHands?.phone == false) Toggle("Ekran kontrolü: söyleyince açık programlarda basar, yazar, kaydırır (şifreye dokunmaz; gönderme ve kurmada sorar, ödeme ve silmede düğmeyle onay ister; Esc durdurur)", s.pcControl) { v -> settings.update { it.copy(pcControl = v) } }
             Toggle("Sohbetleri kaydet (şifreli, yalnız bu cihazda; ☰ menüsünde listelenir)", s.saveChats) { v -> settings.update { it.copy(saveChats = v) } }
         }
         if (page.shows(SettingsPage.VOICE)) {
@@ -500,6 +501,33 @@ private fun FloatingSettings(bridge: PlatformBridge, settings: SettingsStore) {
         if (s.bubbleHands) AppControlSettings(floating, s.handApps) { apps -> settings.update { it.copy(handApps = apps) } }
     }
     note?.let { Text(it, color = JarvisColors.Amber, fontSize = 12.sp) }
+}
+
+/** "Ekran kontrolü" on the phone (D151): Android's permission, which only the user can give, and the folders Rick may look in. */
+@Composable
+internal fun ScreenAccessSettings(access: io.github.ahmetdurmus1218.jarvis.ui.ScreenAccess, allowed: Boolean, onAllowed: (Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(access.on()) }
+    var folders by remember { mutableStateOf(access.folders()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_500); on = access.on(); folders = access.folders() } }
+    Toggle("Ekran kontrolü: söyleyince açık uygulamada basar, yazar, kaydırır, sayfayı özetler (gönderme ve aramada sorar, ödeme ve silmede düğmeyle onay ister; “Dur” durdurur)", allowed, onAllowed)
+    if (allowed && !on) {
+        Text(
+            "Android bu izni yalnız sizin elinizle verir: Erişilebilirlik → (Yüklü uygulamalar) → “Rick ekran kontrolü” → Aç. Rick yalnız siz isteyince bakar; okuduğu telefondan çıkmaz. Banka, ödeme, şifre, e-Devlet ve ayar ekranlarına hiç bakmaz.",
+            color = JarvisColors.Amber, fontSize = 11.sp,
+        )
+        OutlinedButton(onClick = { access.openSettings() }) { Text("Ekran kontrolü iznini aç") }
+        Text("“Kısıtlanmış ayar” uyarısı çıkarsa: aşağıdaki düğme → sağ üstteki ⋮ → “Kısıtlanmış ayarlara izin ver”, sonra yukarıdaki düğme.", color = JarvisColors.TextDim, fontSize = 11.sp)
+        OutlinedButton(onClick = { access.openAppInfo() }) { Text("Rick'in uygulama sayfası") }
+    } else if (allowed) Text("✓ İzin açık. Deneyin: “yorumlara in”, “reklamı geç”, “bu sayfayı özetle”, “Ayarlar düğmesi nerede göster”.", color = JarvisColors.Cyan, fontSize = 12.sp)
+    Text("Dosya klasörleri: “kira sözleşmesini aç” deyince yalnız buralara bakar", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    folders.forEachIndexed { i, name ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("📁 $name", color = JarvisColors.TextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { access.removeFolder(i); folders = access.folders() }) { Text("Kaldır") }
+        }
+    }
+    OutlinedButton(onClick = { scope.launch { access.addFolder(); folders = access.folders() } }) { Text("Dosya klasörü ekle") }
 }
 
 /**

@@ -51,7 +51,7 @@ object PcPlanner {
 
     fun user(goal: String, window: PcWindow?, shown: List<PcElement>, done: List<String>): String = buildString {
         append("İstek: ").append(goal.take(300)).append('\n')
-        append("Öndeki program: ").append(window?.app ?: "yok").append(" — ").append(window?.title.orEmpty().take(80)).append('\n')
+        append(if (window?.label.isNullOrEmpty()) "Öndeki program: " else "Bu bir telefon. Öndeki uygulama: ").append(window?.app ?: "yok").append(" — ").append(window?.title.orEmpty().take(80)).append('\n')
         append("Yapılanlar: ").append(if (done.isEmpty()) "henüz yok" else done.joinToString("; ")).append('\n')
         append("Ekrandaki öğeler:\n")
         shown.forEachIndexed { i, e ->

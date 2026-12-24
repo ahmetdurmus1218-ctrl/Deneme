@@ -16,6 +16,33 @@ object PhotoText {
     /** One reading: the cleaned text and Tesseract's mean word confidence (0..100). */
     data class Reading(val text: String, val confidence: Int)
 
+    /** Words that stand together, and where on the picture (in its own pixels). */
+    data class Place(val text: String, val x: Int, val y: Int, val w: Int, val h: Int)
+
+    /**
+     * Tesseract's table (level, page, block, paragraph, line, word, left, top, width, height, confidence, text) as words
+     * that stand together: two buttons on one line are two places, a sentence is one.
+     */
+    fun places(tsv: String, sure: Int = 50): List<Place> {
+        val out = ArrayList<Place>()
+        var line = ""
+        for (row in tsv.lineSequence()) {
+            val c = row.split('\t')
+            if (c.size < 12 || c[0] != "5") continue
+            val n = c.subList(6, 10).map { it.toIntOrNull() ?: -1 }
+            val text = c[11].trim()
+            if (n.any { it < 0 } || text.none { it.isLetterOrDigit() } || (c[10].toDoubleOrNull() ?: 0.0) < sure) continue
+            val at = c.subList(1, 5).joinToString(".")
+            val last = out.lastOrNull()
+            if (last != null && at == line && n[0] - (last.x + last.w) < maxOf(last.h, n[3])) {
+                val top = minOf(last.y, n[1])
+                out[out.lastIndex] = Place("${last.text} $text", last.x, top, n[0] + n[2] - last.x, maxOf(last.y + last.h, n[1] + n[3]) - top)
+            } else out += Place(text, n[0], n[1], n[2], n[3])
+            line = at
+        }
+        return out
+    }
+
     /** Readings less sure than this are mostly noise (a photo without writing still yields marks). */
     const val MIN_CONFIDENCE = 55
 

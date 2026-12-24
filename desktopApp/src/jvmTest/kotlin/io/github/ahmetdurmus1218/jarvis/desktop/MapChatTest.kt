@@ -98,6 +98,49 @@ class MapChatTest {
         assertTrue("vard" in said.last(), "$said")
     }
 
+    /** The user's own sentence: Rick said "tamam" and nothing happened. Now the way is drawn, and "evet" sets off. */
+    @Test
+    fun aWayBetweenTwoPlacesIsDrawnAndStarted() = world(MapTestKit.Phone(MapTestKit.Gps())) {
+        for (s in listOf("Haritada Kepez'den Eceabat'a gitmek istiyorum", "kepezden eceabata yol göster", "Kepez'den Eceabat'a")) {
+            commands.clear(); hub.desk.closeWay()
+            val t = answer(s)
+            assertTrue("Kepez" in t && "Eceabat" in t && MapHub.START_LATER in t, "$s: $t")
+            assertTrue(hub.desk.state.value.route!!.meters > 5_000 && QuickCommand.Map in commands, s)
+        }
+        val here = answer("bulunduğum konumdan Kepez'e gitmek istiyorum")
+        assertTrue(here.endsWith(MapHub.START_NOW), here)
+        assertFalse(hub.desk.state.value.driving)
+        val go = answer("evet")
+        assertTrue(hub.desk.state.value.driving && phone.gps!!.on, go)
+        answer("navigasyonu bitir")
+        assertFalse(hub.desk.state.value.driving)
+    }
+
+    /** "başlat" after a way between two other places drives from where the user is. */
+    @Test
+    fun startingAWayFromElsewhereBeginsHere() = world(MapTestKit.Phone(MapTestKit.Gps())) {
+        answer("Eceabat'tan Kepez'e gitmek istiyorum")
+        val t = answer("başlat")
+        assertTrue(hub.desk.state.value.driving && hub.desk.state.value.ends.first().here, t)
+        assertTrue(hub.desk.state.value.route!!.meters < 14_000, t)
+        answer("navigasyonu bitir")
+    }
+
+    @Test
+    fun aCommandThatIsNoPlaceDoesNotWaitForThePosition() = world(MapTestKit.Phone(MapTestKit.Gps().apply { age = 3_600_000L })) {
+        val from = System.currentTimeMillis()
+        ask("konuya gidelim")
+        assertTrue(System.currentTimeMillis() - from < 6_000, "${System.currentTimeMillis() - from} ms")
+        assertNull(hub.desk.state.value.route)
+        assertTrue("Nereden nereye" in answer("şu konumdan şu konuma gitmek istiyorum"))
+    }
+
+    @Test
+    fun withoutTheFileAWayIsNotPretended() = world(MapTestKit.Phone(MapTestKit.Gps(), installed = false)) {
+        assertEquals(MapHub.NOT_INSTALLED, answer("Kepez'den Eceabat'a gitmek istiyorum"))
+        assertTrue(QuickCommand.Map in commands)
+    }
+
     @Test
     fun aWrongTurnGivesANewWay() = world(MapTestKit.Phone(MapTestKit.Gps())) {
         answer("Kepez'e nasıl giderim")

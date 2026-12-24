@@ -2041,11 +2041,16 @@ class JarvisController(
      */
     private fun mapRequest(clean: String, timing: RequestTiming): Boolean {
         val hub = maps ?: return false
-        val ask = io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.parse(clean) ?: return false
+        val ask = io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.parse(clean) ?: wayAnswer(hub, clean) ?: return false
+        if (ask is io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Go && !ask.sure && io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter.route(clean) != null) return false
+        // "başlat", "gidelim" alone are said of other things too.
+        if (ask == io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Begin && hub.desk.state.value.ends.size < 2 && !clean.contains("navigasyon", ignoreCase = true)) return false
         if (!hub.ready()) {
             // Without the file only what is clearly about the map is answered; directions go to the phone's own map app.
             if (ask != io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Open && ask != io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.WhereAmI &&
-                ask !is io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Nearest) return false
+                ask !is io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Nearest &&
+                // "Kadıköy'den Taksim'e gitmek istiyorum": the brain could only say "tamam"; what is missing is said instead.
+                !(ask is io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Go && ask.sure && io.github.ahmetdurmus1218.jarvis.core.router.QuickCommandRouter.route(clean) == null)) return false
             newMapTurn(clean).let { finishWith(it, MapHub.NOT_INSTALLED) }
             _appCommands.tryEmit(QuickCommand.Map)
             return true
@@ -2077,6 +2082,13 @@ class JarvisController(
             }
         }
         return true
+    }
+
+    /** "evet" to "Başlatayım mı?" of the last answer; "hayır" leaves the way on the map. */
+    private fun wayAnswer(hub: MapHub, clean: String): io.github.ahmetdurmus1218.jarvis.core.map.MapAsk? {
+        val last = _turns.value.lastOrNull()?.scenes?.lastOrNull()?.sahne?.ses ?: return null
+        if (!last.endsWith(MapHub.START_NOW) && !last.endsWith(MapHub.START_LATER) || hub.desk.state.value.driving) return null
+        return if (io.github.ahmetdurmus1218.jarvis.core.assistant.OfferReply.parse(clean) == true) io.github.ahmetdurmus1218.jarvis.core.map.MapAsk.Begin else null
     }
 
     private fun newMapTurn(clean: String): Long {
