@@ -49,7 +49,14 @@ fun fetchVerified(url: String, expected: String, target: File) {
     if (target.isFile && sha256(target) == expected) return
     target.parentFile.mkdirs()
     val tmp = File(target.path + ".part")
-    URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+    // The server is busy now and then (503): asked again after a pause.
+    for (attempt in 1..5) try {
+        URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        break
+    } catch (e: java.io.IOException) {
+        if (attempt == 5) throw e
+        Thread.sleep(attempt * 6_000L)
+    }
     val actual = sha256(tmp)
     if (actual != expected) {
         tmp.delete()

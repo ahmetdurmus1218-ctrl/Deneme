@@ -292,12 +292,14 @@ class PcDesk(
         val (w, no) = window()
         if (w == null) return no!!
         val names = c.names.map { PcNames.fold(it) }
+        var ended = false
         repeat(SCROLL_TRIES) {
             val s = hands.look() ?: return Out.Halt(NO_ANSWER)
             val hit = s.elements.any { e -> e.onScreen && e.role != PcRole.LINK && PcNames.fold(e.name).let { n -> n.split(' ').size <= 6 && names.any { x -> " $n".contains(" $x") } } }
             if (hit) return Out.Say("${c.said.replaceFirstChar { Turkish.uppercase(it.toString()) }} ekranda.")
             when (val r = hands.scroll(w, PcScroll.DOWN)) {
-                is PcResult.Done -> if (r.checked == false) return Out.Halt("Sayfanın sonuna kadar indim ama “${c.said}” göremedim.")
+                // The last look may have been taken while the page was still moving: at its end it is looked at once more.
+                is PcResult.Done -> if (r.checked == false) { if (ended) return Out.Halt("Sayfanın sonuna kadar indim ama “${c.said}” göremedim.") else ended = true }
                 else -> return of(r) { Out.Say("") }
             }
             delay(LOAD_MS)

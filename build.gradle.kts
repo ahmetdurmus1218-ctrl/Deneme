@@ -55,7 +55,14 @@ val fetchPyodide by tasks.registering {
             cacheDir.mkdirs()
             val url = "https://github.com/pyodide/pyodide/releases/download/$pyodideVersion/pyodide-core-$pyodideVersion.tar.bz2"
             val tmp = File(cacheDir, archive.name + ".part")
-            java.net.URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            // The server is busy now and then (503): asked again after a pause. What arrives is checked below all the same.
+            for (attempt in 1..5) try {
+                java.net.URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                break
+            } catch (e: java.io.IOException) {
+                if (attempt == 5) throw e
+                Thread.sleep(attempt * 6_000L)
+            }
             val got = sha(tmp)
             if (got != pyodideSha256) { tmp.delete(); throw GradleException("Pyodide archive hash mismatch: $got") }
             tmp.renameTo(archive)
@@ -107,7 +114,14 @@ val fetchTessdata by tasks.registering {
                 cacheDir.mkdirs()
                 val url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$name"
                 val tmp = File(cacheDir, cached.name + ".part")
+                // The server is busy now and then (503): asked again after a pause. What arrives is checked below all the same.
+            for (attempt in 1..5) try {
                 java.net.URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                break
+            } catch (e: java.io.IOException) {
+                if (attempt == 5) throw e
+                Thread.sleep(attempt * 6_000L)
+            }
                 val got = sha(tmp)
                 if (got != expected) { tmp.delete(); throw GradleException("$name hash mismatch: $got") }
                 tmp.renameTo(cached)
@@ -165,7 +179,14 @@ val fetchZemberek by tasks.registering {
                 "https://repo1.maven.org/maven2/io/github/ahmetaa/$artifact/$version/$name"
             }
             val tmp = File(cacheDir, "$name.part")
-            java.net.URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            // The server is busy now and then (503): asked again after a pause. What arrives is checked below all the same.
+            for (attempt in 1..5) try {
+                java.net.URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                break
+            } catch (e: java.io.IOException) {
+                if (attempt == 5) throw e
+                Thread.sleep(attempt * 6_000L)
+            }
             val got = sha(tmp)
             if (got != expected) { tmp.delete(); throw GradleException("$name hash mismatch: $got") }
             tmp.renameTo(cached)

@@ -131,6 +131,7 @@ class AndroidHands(
     private var heldLook = ""
 
     override suspend fun look(links: Boolean): PcScreen? = withContext(Dispatchers.Default) {
+        service?.forgetLooks()
         val root = root() ?: return@withContext null
         val pkg = root.packageName.toString()
         val look = "s${++looks}"
@@ -163,6 +164,7 @@ class AndroidHands(
         if (out.isEmpty()) return@withContext null
         held = nodes
         heldLook = look
+        Log.i(TAG, "look: ${out.size} named of $visited") // never what is written on it
         val at = Rect().also(root::getBoundsInScreen)
         PcScreen(look, window(pkg, titleOf(pkg), at), out)
     }
@@ -206,6 +208,7 @@ class AndroidHands(
             if (scrollerOf(r)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != true) break
             down++
             delay(450)
+            service?.forgetLooks()
             rootOf(null)?.let { read(it, 0, false) }
             if (lines.size == before) break
         }

@@ -66,6 +66,9 @@ class RickScreenAccess : AccessibilityService() {
     private fun isApp(pkg: String): Boolean =
         pkg != "com.android.systemui" && pkg != "android" && pkg !in homes && pkg !in keyboards && packageManager.getLaunchIntentForPackage(pkg) != null
 
+    /** What Android remembers of a screen is a moment old after a page moved; the next look is a new one. */
+    fun forgetLooks() { if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { clearCache() } }
+
     /** The app behind Rick, when the user left it not long ago. */
     fun behind(): String? = lastApp?.takeIf { android.os.SystemClock.elapsedRealtime() - lastAppAt < BEHIND_MS }
 

@@ -29,6 +29,7 @@ class PhoneDeskTest {
         var found = listOf<PcFile>()
         var both: PcResult? = PcResult.Done(true)
         var moves = true
+        var onScroll: () -> Unit = {}
         val did = mutableListOf<String>()
         var last: Pair<String, Boolean>? = null
         var opened = 0
@@ -45,7 +46,7 @@ class PhoneDeskTest {
         override suspend fun pageText(max: Int) = page
         override suspend fun press(screen: PcScreen, element: PcElement): PcResult { did += "press ${element.name}"; return PcResult.Done() }
         override suspend fun type(window: PcWindow, screen: PcScreen?, field: PcElement?, text: String, replace: Boolean): PcResult { did += "type ${field?.name}:$text"; return PcResult.Done(true) }
-        override suspend fun scroll(window: PcWindow, how: PcScroll): PcResult { did += "scroll $how"; return PcResult.Done(moves) }
+        override suspend fun scroll(window: PcWindow, how: PcScroll): PcResult { did += "scroll $how"; onScroll(); return PcResult.Done(moves) }
         override suspend fun key(window: PcWindow, key: PcKey): PcResult { did += "key $key"; return PcResult.Done() }
         override suspend fun move(window: PcWindow, how: PcMove): PcResult { did += "move"; return PcResult.Done() }
         override suspend fun showDesktop(): PcResult { did += "home"; return PcResult.Done() }
@@ -87,6 +88,17 @@ class PhoneDeskTest {
         phone.did.clear()
         assertNotNull(say("geri git"))
         assertEquals(listOf("key BACK"), phone.did)
+    }
+
+    /** The page was still moving at the last look: at its end it is looked at once more before giving up (seen on the emulator). */
+    @Test
+    fun theCommentsAreFoundEvenWhenThePageStopsLate() = runTest {
+        phone.elements = listOf(e("Satır"))
+        phone.moves = false
+        phone.onScroll = { phone.elements = listOf(e("Yorumlar", PcRole.OTHER, y = 300)) }
+        assertEquals("Yorumlar ekranda.", say("yorumlara in")!!.text)
+        phone.elements = listOf(e("Satır")); phone.onScroll = {}
+        assertTrue("göremedim" in say("yorumlara in")!!.text)
     }
 
     @Test

@@ -1338,6 +1338,10 @@ def hands_elsewhere():
     practice_then_rick()
     lines, _, log = send("yorumlara in", 16)
     expect(any(l.startswith("scrolled") for l in lines), "did not go down to the comments", log)
+    adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
+    said = [t for t in screen_texts() if "Yorumlar ekranda" in t or "göremedim" in t]
+    print("comments:", said, re.findall(r"look: .*", log)[-12:], flush=True)
+    expect(any("Yorumlar ekranda" in t for t in said), "went down but did not see the comments", log)
     # A fresh page for what is looked for at the top of it.
     adb("shell", "am", "force-stop", HANDS)
 
