@@ -428,7 +428,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
-## v1.27.0 — Rick'in bilgisayardaki elleri (D150)
+## v1.27.0 — Rick'in bilgisayardaki elleri (D150) — yayında
 - [x] Karar çekirdeği: komutlar, adla bulma, risk sözleri, kendi komutlar, günlük, geri alma, çok adımlı iş (`core/pc`).
 - [x] Windows yardımcısı (`desktopApp/hands/RickHands.cs`) ve Kotlin tarafı; ekrandaki yazıyı okuyup basma; dosya bulma; oyun kipi.
 - [x] Sohbet, onay düğmeleri, ayar satırları, yerel beynin anahtarı.
