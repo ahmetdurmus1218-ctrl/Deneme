@@ -96,9 +96,11 @@ class LlamaServerTest {
     @Test
     fun streamsFromAnOpenAiCompatibleServer() = runBlocking {
         var received = ""
+        var keySent: String? = null
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/chat/completions") { ex ->
             received = ex.requestBody.readBytes().decodeToString()
+            keySent = ex.requestHeaders.getFirst("Authorization")
             val sse = buildString {
                 append("data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n")
                 append("data: {\"choices\":[{\"delta\":{\"content\":null}}],\"prompt_progress\":{\"total\":9,\"processed\":9}}\n\n")
@@ -118,11 +120,13 @@ class LlamaServerTest {
         }
         server.start()
         try {
-            val client = LlamaServerClient("http://127.0.0.1:${server.address.port}")
+            val key = LlamaServerEngine.newKey()
+            val client = LlamaServerClient("http://127.0.0.1:${server.address.port}", key)
             assertTrue(client.healthy())
             val parts = client.stream(listOf(ChatMessage(Role.USER, "Selam")), GenerationConfig()).toList()
             assertEquals(listOf("", "Merhaba ", "efendim."), parts, "an empty piece while it reads")
             assertTrue("Selam" in received)
+            assertEquals("Bearer $key", keySent, "the server answers only this Rick (D150)")
         } finally {
             server.stop(0)
         }
