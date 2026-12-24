@@ -111,7 +111,8 @@ class PhoneDeskTest {
             "com.ziraat.ziraatmobil" to "Ziraat Mobil", "com.garanti.cepsubesi" to "Garanti BBVA", "com.akbank.android.apps.akbank_direkt" to "Akbank",
             "tr.gov.turkiye.edevlet.kapisi" to "e-Devlet Kapısı", "tr.gov.saglik.enabiz" to "e-Nabız", "com.android.settings" to "Ayarlar", "com.papara.app" to "Papara",
             "com.google.android.apps.authenticator2" to "Authenticator", "com.x8bit.bitwarden" to "Bitwarden", "com.android.vending" to "Google Play Store", "com.pozitron.iscep" to "İşCep",
-            "com.google.android.apps.walletnfcrel" to "Google Cüzdan", "com.btcturk" to "BtcTurk",
+            "com.google.android.apps.walletnfcrel" to "Google Cüzdan", "com.btcturk" to "BtcTurk", "com.samsung.android.spay" to "Samsung Wallet", "com.belbim.istanbulkart" to "İstanbulkart", "com.akbank.juzdan" to "Juzdan",
+            "com.ingbanktr.ingmobil" to "ING Mobil", "com.tmobtech.halkbank" to "Halkbank Mobil", "com.mobillium.papara" to "Papara", "com.getmidas.app" to "Midas",
         )) {
             phone.app = PcWindow(pkg, label, pkg, label = label)
             phone.elements = listOf(e("Tamam"))
@@ -122,7 +123,9 @@ class PhoneDeskTest {
         for ((pkg, label) in listOf(
             "com.google.android.youtube" to "YouTube", "com.whatsapp" to "WhatsApp", "com.android.chrome" to "Chrome", "com.instagram.android" to "Instagram", "com.spotify.music" to "Spotify",
             "com.trendyol.app" to "Trendyol", "com.google.android.apps.maps" to "Haritalar", "com.samsung.android.app.notes" to "Samsung Notes", "com.google.android.gm" to "Gmail",
-            "com.zhiliaoapp.musically" to "TikTok", "com.netflix.mediaclient" to "Netflix", "com.sahibinden" to "sahibinden",
+            "com.zhiliaoapp.musically" to "TikTok", "com.netflix.mediaclient" to "Netflix", "com.sahibinden" to "sahibinden", "org.telegram.messenger" to "Telegram", "com.facebook.katana" to "Facebook", "com.twitter.android" to "X",
+            "com.google.android.calendar" to "Takvim", "com.sec.android.app.popupcalculator" to "Hesap Makinesi", "com.sec.android.gallery3d" to "Galeri", "com.getir" to "Getir", "com.yemeksepeti" to "Yemeksepeti",
+            "com.turkishairlines.mobile" to "Türk Hava Yolları", "com.microsoft.office.word" to "Word", "com.google.android.apps.docs" to "Drive",
         )) assertNull(PhoneApps.handsOff(pkg, label), pkg)
     }
 

@@ -16,7 +16,8 @@ object PhoneApps {
     private val MONEY = Regex(
         "bank|finans|kredi|\\bkart(?:im|larim)?\\b|\\bcard\\b|wallet|cuzdan|payment|paypal|papara|ininal|tosla|paycell|hepsipay|paisa|param\\b|" +
             "(?:^|[.\\s])pay(?:[.\\s]|$)|odeme|binance|btcturk|paribu|crypto|kripto|coin|borsa|yatirim|getmidas|" +
-            "ziraat|vakif|isbank|garanti|akbank|yapikredi|enpara|kuveyt|albaraka|fibabanka|hsbc|iscep|pozitron|\\bykb\\b|\\bteb\\b|cepteteb|cepsube|mobildeniz",
+            "ziraat|vakif|isbank|garanti|akbank|yapikredi|enpara|kuveyt|albaraka|fibabanka|hsbc|iscep|pozitron|\\bykb\\b|\\bteb\\b|cepteteb|cepsube|mobildeniz|spay\\b|gpay|sipay|pokus|\\bmoka\\b|juzdan|bonusflas|colendi|" +
+            "istanbulkart|ankarakart|izmirimkart|kentkart|multinet|sodexo|pluxee|setcard|edenred|moneygram|western union|\\bwise\\b|revolut|metamask|ledger\\.live",
     )
     private val SECRETS = Regex("password|sifre|parola|authenticator|dogrulayici|bitwarden|keepass|lastpass|1password|dashlane|enpass|nordpass|proton\\.android\\.pass|azure\\.authenticator|\\bvault\\b")
     private val STATE = Regex("turkiye\\.gov|gov\\.tr|\\be-?devlet\\b|\\be-?nabiz\\b|enabiz|\\bmhrs\\b")
