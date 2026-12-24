@@ -435,7 +435,8 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Telefonun elleri: hizmet, izin sorusu, ayarlar, klasörler, "Rick'i durdur".
 - [x] Sanal telefonda baştan sona (bas, yaz, yorumlara in, sor, reddet, boş yer; harita: yol, sürüş, arka plan).
 - [x] Tam CI yeşil (69b9aae), resimlere bakıldı, kullanıcıya gönderildi.
-- [ ] Kullanıcı onayı, v1.28.0 yayını (`.github/release-request`).
+- [x] Kullanıcı onayı ("Ver", 2026-12-24).
+- [ ] v1.28.0 yayını (`.github/release-request`).
 - [ ] Kullanıcının telefonunda: gerçek uygulamalarda (YouTube, WhatsApp) deneme.
 
 ## v1.27.0 — Rick'in bilgisayardaki elleri (D150) — yayında
