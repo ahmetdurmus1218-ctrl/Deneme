@@ -433,8 +433,10 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Cevap kuralları ve cümleye uyan yönergeler; gerçek E4B ile konuşma sınavı.
 - [x] Seçilen beyin açılamayınca söylenir, yeniden seçince denenir.
 - [x] Telefonun elleri: hizmet, izin sorusu, ayarlar, klasörler, "Rick'i durdur".
-- [ ] Sanal telefonda baştan sona (bas, yaz, kaydır, sor, reddet).
-- [ ] Tam CI yeşil, resimlere bakıldı, kullanıcı onayı, yayın.
+- [x] Sanal telefonda baştan sona (bas, yaz, yorumlara in, sor, reddet, boş yer; harita: yol, sürüş, arka plan).
+- [x] Tam CI yeşil (69b9aae), resimlere bakıldı, kullanıcıya gönderildi.
+- [ ] Kullanıcı onayı, v1.28.0 yayını (`.github/release-request`).
+- [ ] Kullanıcının telefonunda: gerçek uygulamalarda (YouTube, WhatsApp) deneme.
 
 ## v1.27.0 — Rick'in bilgisayardaki elleri (D150) — yayında
 - [x] Karar çekirdeği: komutlar, adla bulma, risk sözleri, kendi komutlar, günlük, geri alma, çok adımlı iş (`core/pc`).
