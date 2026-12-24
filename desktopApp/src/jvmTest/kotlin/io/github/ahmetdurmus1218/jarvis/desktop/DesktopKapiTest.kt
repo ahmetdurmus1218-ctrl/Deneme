@@ -411,7 +411,12 @@ class DesktopKapiTest {
     @Test
     fun liveWikipediaSearchThroughThePins() {
         val url = io.github.ahmetdurmus1218.jarvis.core.assistant.OnlineWikipedia.searchUrl("Atatürk")
-        when (val r = DesktopKapi(Files.createTempDirectory("kapi").toFile()).query(url)) {
+        val kapi = DesktopKapi(Files.createTempDirectory("kapi").toFile())
+        fun busy(f: io.github.ahmetdurmus1218.jarvis.ui.WebFetch) = f is io.github.ahmetdurmus1218.jarvis.ui.WebFetch.Ok && io.github.ahmetdurmus1218.jarvis.core.assistant.OnlineWikipedia.busy(f.body)
+        var answer = kapi.query(url)
+        // Wikipedia itself says so now and then; asked again after a pause it answers.
+        for (i in 1..8) if (busy(answer)) { Thread.sleep(8_000); answer = kapi.query(url) }
+        when (val r = answer) {
             is io.github.ahmetdurmus1218.jarvis.ui.WebFetch.Ok -> {
                 val pages = io.github.ahmetdurmus1218.jarvis.core.assistant.OnlineWikipedia.parse(r.body)
                 assertTrue(pages.any { "Atatürk" in it.title }, r.body.take(300))

@@ -2794,6 +2794,10 @@ class JarvisController(
             busy = "🌐 Wikipedia'da bakıyorum…",
             browserQuery = offer.query,
         ) { body ->
+            if (io.github.ahmetdurmus1218.jarvis.core.assistant.OnlineWikipedia.busy(body)) {
+                finishWith(id, io.github.ahmetdurmus1218.jarvis.core.assistant.OnlineWikipedia.BUSY)
+                return@approvedFetch
+            }
             val pages = io.github.ahmetdurmus1218.jarvis.core.assistant.OnlineWikipedia.parse(body, offer.query)
             assistant.answerFromWeb(offer.question, pages, history()).collect { ev -> handle(id, ev) }
         }

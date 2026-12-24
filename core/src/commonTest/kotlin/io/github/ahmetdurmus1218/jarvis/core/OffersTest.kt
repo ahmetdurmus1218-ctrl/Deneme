@@ -270,4 +270,12 @@ class OffersTest {
         val none = assistant(web = true).newsReply(emptyList()).toList().filterIsInstance<AssistantEvent.Completed>().single()
         assertTrue(none.reply.scenes.single().sahne.ses.contains("okuyamadım"))
     }
+
+    @Test
+    fun aBusyWikipediaIsNotTakenForNothingFound() {
+        val w = io.github.ahmetdurmus1218.jarvis.core.assistant.OnlineWikipedia
+        assertTrue(w.busy("""{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy."}}"""))
+        assertFalse(w.busy("""{"query":{"pages":[]}}"""))
+        assertFalse(w.busy("""{"query":{"pages":[{"title":"Busy","extract":"a \"code\":\"busy\" text"}]}}"""))
+    }
 }

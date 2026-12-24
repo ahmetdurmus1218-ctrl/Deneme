@@ -217,6 +217,11 @@ object OnlineWikipedia {
         return pages.sortedBy { if (exact(it)) 0 else 1 }
     }
 
+    /** Wikipedia answered, but only that it cannot search right now: nothing was looked up, so "bulamadım" would be wrong. */
+    fun busy(json: String): Boolean = "\"error\"" in json && Regex("\"code\"\\s*:\\s*\"[^\"]*(?:busy|ratelimited|maxlag|readonly)[^\"]*\"").containsMatchIn(json)
+
+    const val BUSY = "Wikipedia'nın sunucusu şu an çok meşgul, arama yapılamadı. Birkaç dakika sonra yeniden isteyin."
+
     private fun parseRaw(json: String): List<WebPage> {
         val root = runCatching { io.github.ahmetdurmus1218.jarvis.core.scene.SceneJson.parseToJsonElement(json) }.getOrNull()
             as? kotlinx.serialization.json.JsonObject ?: return emptyList()
