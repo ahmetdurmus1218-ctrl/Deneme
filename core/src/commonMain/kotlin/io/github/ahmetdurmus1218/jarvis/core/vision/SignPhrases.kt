@@ -48,7 +48,7 @@ Boş = Vacant | Libre | Libero | Livre | Свободно | 空
 Dolu = Occupied | Besetzt | Occupé | Ocupado | Occupato | Занято | 有人 | 使用中
 """
 
-    private const val ACCENTS = "àaáaâaãaäaåaçcèeéeêeëeìiíiîiïiñnòoóoôoõoöoùuúuûuüuýyœoё\u0435άαέεήηίιόούυώωϊιϋυςσأاإاآاىيیيکكةه"
+    private const val ACCENTS = "àaáaâaãaäaåaçcèeéeêeëeìiíiîiïiñnòoóoôoõoöoùuúuûuüuýyё\u0435άαέεήηίιόούυώωϊιϋυςσأاإاآاىيیيکكةه"
     private val PLAIN = HashMap<Char, Char>().apply { for (i in ACCENTS.indices step 2) put(ACCENTS[i], ACCENTS[i + 1]) }
 
     internal val ENTRIES: List<kotlin.Pair<String, String>> = LIST.trim().lines().flatMap { line ->
@@ -61,7 +61,7 @@ Dolu = Occupied | Besetzt | Occupé | Ocupado | Occupato | Занято | 有人
 
     /** What the reader and the sign may write differently is taken out: capitals, accents, points, spaces between ideograms. */
     internal fun key(text: String): String {
-        val plain = text.lowercase().replace("ß", "ss").map { PLAIN[it] ?: it }.joinToString("") { if (it.isLetterOrDigit()) "$it" else if (it in "\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652") "" else " " }
+        val plain = text.lowercase().replace("ß", "ss").replace("œ", "oe").replace("æ", "ae").map { PLAIN[it] ?: it }.joinToString("") { if (it.isLetterOrDigit()) "$it" else if (it in "\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652") "" else " " }
         val far = plain.any { it.code > 0x2E00 }
         return if (far) plain.replace(" ", "") else plain.trim().replace(Regex(" +"), " ")
     }

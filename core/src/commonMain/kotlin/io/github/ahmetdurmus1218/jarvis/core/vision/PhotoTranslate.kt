@@ -127,7 +127,7 @@ object PhotoTranslate {
         return buildString {
             if (from != null) append("Dil: $from\n")
             // Signs with a fixed Turkish that stand in the middle of a longer piece.
-            if (to == "Türkçe") sent.flatMap { SignPhrases.within(it.text) }.distinct().take(5).takeIf { it.isNotEmpty() }
+            if (to == "Türkçe") sent.flatMap { SignPhrases.within(it.text) + MenuWords.within(it.text) }.distinct().take(12).takeIf { it.isNotEmpty() }
                 ?.let { k -> append("Yerleşik karşılıklar: " + k.joinToString("; ") { "${it.first} = ${it.second}" } + "\n") }
             sent.forEachIndexed { i, b -> append("[${i + 1}] ${b.text}\n") }
         }.trimEnd()

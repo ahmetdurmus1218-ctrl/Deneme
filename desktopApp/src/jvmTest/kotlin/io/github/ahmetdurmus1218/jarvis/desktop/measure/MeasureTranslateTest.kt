@@ -13,6 +13,9 @@ class MeasureTranslateTest {
     private val signs = listOf(
         listOf("ACHTUNG", "Vor Öffnen der Tür Gerät ausschalten!", "Lebensgefahr"),
         listOf("Speisekarte", "Tagessuppe mit Brot 4,50 €", "Schnitzel mit Pommes 12,90 €", "Kinder unter 6 Jahren frei", "Montag Ruhetag"),
+        listOf("Forelle vom Grill 15,00 €", "Schweineschnitzel mit Pilzsoße", "Lachsfilet mit Senf", "Kann Spuren von Erdnüssen enthalten"),
+        listOf("Cabillaud aux moules", "Crêpe jambon-fromage", "Canard à l'orange 18 €"),
+        listOf("青椒炒猪肉 28元", "鸡蛋面", "花生酱"),
         listOf("Sortie de secours", "Défense d'entrer sans autorisation", "La boulangerie est fermée le lundi"),
         listOf("Precaución: suelo mojado", "Prohibido aparcar de 8:00 a 14:00", "Entrada libre los domingos"),
         listOf("Vietato fumare", "Conservare in luogo fresco e asciutto", "Da consumarsi entro il 12/03/2027"),

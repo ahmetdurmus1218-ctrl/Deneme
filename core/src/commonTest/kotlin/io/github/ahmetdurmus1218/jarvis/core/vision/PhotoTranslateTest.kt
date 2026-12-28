@@ -97,6 +97,22 @@ class PhotoTranslateTest {
     }
 
     @Test
+    fun whatIsOnThePlateIsToldToTheModel() {
+        fun food(t: String) = MenuWords.within(t).map { it.second }
+        assertEquals(listOf("alabalık"), food("Forelle vom Grill"))
+        assertEquals(listOf("domuz eti"), food("Schweineschnitzel mit Pommes"))
+        assertEquals(listOf("jambon (domuz eti)", "mantar"), food("Crêpe jambon-champignons"))
+        assertEquals(listOf("sığır eti"), food("BŒUF BOURGUIGNON"))
+        assertEquals(listOf("domuz eti"), food("青椒炒猪肉"))
+        assertEquals(listOf("yer fıstığı"), food("May contain PEANUTS."))
+        assertEquals(emptyList(), food("Hamburg Hauptbahnhof, Entrance, Champs-Élysées")) // not ham, not a duck
+        val twice = MenuWords.ENTRIES.groupBy({ it.first }, { it.second }).filter { it.value.toSet().size > 1 }
+        assertTrue(twice.isEmpty(), "one word, one food: $twice")
+        assertTrue("forelle = alabalık" in PhotoTranslate.request(listOf(block("Forelle vom Grill")), "Almanca"))
+        assertFalse("alabalık" in PhotoTranslate.request(listOf(block("Forelle vom Grill")), "Almanca", "İngilizce"))
+    }
+
+    @Test
     fun gravelIsNotWritingAndAShortSignIs() {
         fun tsv(vararg w: Pair<String, Int>) = w.withIndex().joinToString("\n") { (i, p) -> "5\t1\t${i + 1}\t1\t1\t1\t${100 + i * 70}\t${20 + i * 40}\t40\t20\t${p.second}\t${p.first}" }
         val gravel = tsv("ee" to 61, "Pri" to 55, "Ter" to 62, "ay" to 48, "ote" to 58, "DE" to 64, "By" to 52, "CELA" to 57, "ER" to 60, "na." to 45)
