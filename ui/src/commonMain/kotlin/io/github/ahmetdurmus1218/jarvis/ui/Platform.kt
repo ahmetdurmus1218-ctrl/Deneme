@@ -666,8 +666,11 @@ interface VisionCamera {
     @androidx.compose.runtime.Composable
     fun Preview(modifier: androidx.compose.ui.Modifier, frontCamera: Boolean, onFrame: (VisionFrame) -> Unit)
 
-    /** The latest frame as JPEG (what the user sees), for "bu ne?" / "oku". */
+    /** The latest frame as JPEG (what the user sees), for "bu ne?". */
     suspend fun snapshotJpeg(): ByteArray?
+
+    /** A sharp photo for reading small letters ("oku", "çevir"); the latest frame when the camera cannot take one. */
+    suspend fun photoJpeg(): ByteArray? = snapshotJpeg()
 }
 
 /** The loudspeaker for the link's tones (D58), on the phone and on the PC. */
@@ -707,4 +710,10 @@ interface Pocket {
 interface TextReader {
     /** The text of [jpeg] with Tesseract's confidence; null when it cannot be read (not a picture, or it fails). */
     suspend fun read(jpeg: ByteArray): io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading?
+
+    /** [reading] null: no writing that can be read. [picture]: the photo turned upright, as the places in [reading] mean it. */
+    class Sign(val reading: io.github.ahmetdurmus1218.jarvis.core.vision.SignReader.Reading?, val picture: ByteArray)
+
+    /** Foreign writing with its places, for "ÇEVİR" (D152); null when [jpeg] is not a picture. */
+    suspend fun readSign(jpeg: ByteArray): Sign? = null
 }

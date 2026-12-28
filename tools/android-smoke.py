@@ -1410,6 +1410,20 @@ def read_first():
 APK_DIR = "apks"
 
 
+def puzzle():
+    ask("zor sudoku ac")
+    left = lambda n: re.search(r"(\d+) boş kutu", label(n))
+    before = int(left(wait_for(left, "the sudoku"))[1])
+    shot("02c-sudoku")
+    tap(wait_for(lambda n: label(n).startswith("5. satır 5. sütun"), "the middle cell, named for screen readers"))
+    tap(wait_for(text_has("İpucu"), "hint button"))
+    wait_for(lambda n: left(n) and int(left(n)[1]) == before - 1 and "1 ipucu" in label(n), "one cell filled by the hint")
+    shot("02d-sudoku-ipucu")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(text_is("Gönder"), "the chat again")
+    check_no_crash()
+
+
 def screens_tour(apk_dir, first_steps):
     """Everything that needs no download."""
     step("quick command")
@@ -1425,6 +1439,9 @@ def screens_tour(apk_dir, first_steps):
     answer = wait_for(text_re(r"^Pil yüzde \d+"), "battery answer")
     print("answer:", label(answer))
     check_no_crash()
+
+    step("a puzzle by a sentence: sudoku, a cell, a hint, and back (D153)")
+    puzzle()
 
     step("microphone: tap → permission → visible feedback (never silent)")
     mic_feedback()

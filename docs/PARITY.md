@@ -18,6 +18,8 @@ karşılığı karşılaştırıldı; `FileWorks` ve `FileDesk` işleri tek tek 
 | "Gürültüyü temizle" (ses/video) | ✅ | ✅ | D118 |
 | Altyazı ve dublajda "kim konuştu" | ✅ | ✅ | D118 |
 | Fotoğraftaki yazıyı birebir okuma (Tesseract) | ✅ | ✅ | D119 |
+| Fotoğraftaki yabancı yazıyı çevirme (14 dil) | ✅ | ✅ | D152; PC'de canlı kamera yerine resim ya da web kamerası |
+| Bulmacalar (sudoku, mayın tarlası, kare karalamaca) | ✅ | ✅ | D153 |
 | Sözün bittiğini sesten anlama (Smart Turn) | ✅ | ✅ | D121 |
 | Belge aramada Türkçe kelime kökleri (Zemberek) | ✅ | ✅ | D122 |
 | Türkçe ses tanıma (balbal-v2) | ✅ | ✅ | D123 |

@@ -1223,6 +1223,94 @@ class JarvisControllerTest {
         }
     }
 
+    /** A brain that translates what it is given, for "ÇEVİR" (D152). */
+    private class Translating : LlmEngine {
+        override val id = "test-brain"
+        val asked = mutableListOf<String>()
+        override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = kotlinx.coroutines.flow.flow {
+            val user = messages.last().content
+            asked += user
+            emit(user.lines().filter { it.startsWith("[") }.joinToString("\n") { l -> if ("rauchen" in l) l.substringBefore(']') + "] Sigara içmek yasaktır" else l.substringBefore(']') + "] Dikkat" })
+        }
+    }
+
+    private class SignOf(vararg val lines: String) : TextReader {
+        var signs = 0
+        override suspend fun read(jpeg: ByteArray) = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading("zy ya mill", 30)
+        override suspend fun readSign(jpeg: ByteArray): TextReader.Sign {
+            signs++
+            val blocks = lines.mapIndexed { i, l -> io.github.ahmetdurmus1218.jarvis.core.vision.SignReader.Block(l, 0.1f, 0.1f + i * 0.2f, 0.8f, 0.1f) }
+            return TextReader.Sign(io.github.ahmetdurmus1218.jarvis.core.vision.SignReader.Reading(blocks, 93, io.github.ahmetdurmus1218.jarvis.core.vision.SignReader.Script.LATIN).takeIf { blocks.isNotEmpty() }, byteArrayOf(9))
+        }
+    }
+
+    @Test
+    fun aSignIsTranslatedOverItsPhoto() = runTest {
+        val scope = controllerScope()
+        val brain = Translating()
+        val (c, bridge, tts) = setup(engine = brain, scope = scope)
+        bridge.reader = SignOf("ACHTUNG", "Hier ist das Rauchen verboten, bitte nicht rauchen")
+        try {
+            c.askAboutImage(io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.QUESTION, byteArrayOf(1, 2))
+            advanceUntilIdle()
+            val turn = c.turns.value.single()
+            assertTrue(turn.done && turn.error == null, turn.toString())
+            assertEquals("Dikkat. Sigara içmek yasaktır.", turn.scenes.single().sahne.ses)
+            assertEquals(listOf("Dikkat", "Sigara içmek yasaktır"), turn.photo!!.pairs.map { it.text })
+            assertTrue("Almanca → Türkçe" in turn.detay.orEmpty(), turn.detay.orEmpty())
+            assertTrue(tts.spoken.any { "Sigara" in it })
+            // A chat of many photos keeps only the last ones.
+            repeat(6) { c.askAboutImage("çevir", byteArrayOf(1)); advanceUntilIdle() }
+            assertEquals(4, c.turns.value.count { it.photo != null })
+            assertTrue(c.turns.value.last().photo != null)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun readingAskedForTriesTheOtherAlphabetsToo() = runTest {
+        val scope = controllerScope()
+        val (c, bridge, _) = setup(scope = scope)
+        val reader = SignOf("Выход")
+        bridge.reader = reader
+        try {
+            c.askAboutImage("Buradaki yazıyı oku.", byteArrayOf(1))
+            advanceUntilIdle()
+            assertTrue("Выход" in c.turns.value.last().detay.orEmpty(), c.turns.value.last().toString())
+            c.askAboutImage("Bu ne?", byteArrayOf(1)) // not asked to read: not a second longer
+            advanceUntilIdle()
+            assertEquals(1, reader.signs)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun aSignWithoutAPhotoAndThePuzzlesOpenTheRightPlace() = runTest {
+        val scope = controllerScope()
+        val brain = Translating()
+        val (c, bridge, _) = setup(engine = brain, scope = scope)
+        val opened = mutableListOf<QuickCommand>()
+        val watch = scope.launch { c.appCommands.collect { opened += it } }
+        try {
+            advanceTimeBy(10)
+            c.send("tabelayı çevir")
+            advanceUntilIdle()
+            assertEquals(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.TRANSLATE, c.turns.value.last().guide)
+            assertTrue(brain.asked.isEmpty(), "those words are not translated")
+            c.send("Rick, zor bir sudoku aç")
+            advanceUntilIdle()
+            val ask = io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.Ask(io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.SUDOKU, io.github.ahmetdurmus1218.jarvis.core.puzzles.Level.HARD)
+            assertTrue((opened + listOfNotNull(c.takeWaitingScreen())).contains(QuickCommand.Puzzle(ask)), opened.toString())
+            assertTrue(bridge.executed.none { it is QuickCommand.OpenApp }, "not a program called sudoku")
+            assertTrue("Sudoku" in c.turns.value.last().scenes.first().sahne.ses)
+        } finally {
+            watch.cancel()
+            scope.cancel()
+        }
+    }
+
     @Test
     fun talkWithoutTheNameIsDroppedAndStandbyGoesOn() = runTest {
         val scope = controllerScope()

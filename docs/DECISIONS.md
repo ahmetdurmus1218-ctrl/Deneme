@@ -3266,3 +3266,21 @@ document search's model. The walk runs in two parts side by side (`--part screen
 **Cevaplar.** Gemma 4 E4B'nin genel kurallara rağmen her derde nefes egzersizi önerdiği ölçüldü. Uzun yasak listesi işe yaramadı (yasaklananı söylüyor); örnek konuşma ve yalnız o cümleye uyan tek satırlık yönerge (`TalkHints`) işe yaradı. "İlginç bilgi anlat" denince uyduruyor, bu yüzden istenmiyor.
 **Sessiz beyin değişimi yok.** Seçilen model açılamayınca küçüğü devreye giriyordu ve söylenmiyordu; artık söyleniyor ve menüden yeniden seçince bir daha deneniyor.
 **Deneme.** `:handstest` yalnız sanal telefon testi içindir, yayınlanmaz.
+
+## D152 — Fotoğraftaki yabancı yazıyı çevirme (v1.29.0)
+- **Neden kendi okuyucumuz:** Google'ın ML Kit'i ve benzerleri kapalı kaynaktır; Rick'in beyninin resmi görmesi ise küçük yazıda uyduruyor. Yazıyı Tesseract
+  harfi harfine okur (D119), beyin yalnız çevirir. Böylece fiyat ve sayı uydurulamaz: çeviride kaybolan sayı işaretlenir.
+- **Dil dosyaları:** `tesseract-ocr/tessdata_fast` 4.1.0'dan 12 dil daha, SHA-256 kilitli, uygulamanın içinde (ham 23,4 MB). Ayrı indirme istenmez.
+- **Alfabeyi bulma (`SignReader`):** Önce Türkçe+İngilizce okunur; güven düşükse ya da bir satır tuhafsa öteki alfabeler denenir, sonra bulunan dilde bir
+  kez daha okunur. Ölçüm: doğru dil 82–96 güven, yanlış alfabe en çok 56. Son okuma o alfabenin harflerini kaybediyorsa atılır.
+- **Fotoğraf:** Kameranın takip görüntüsü 640×480'dir, tabela için yetmez. "OKU" ve "ÇEVİR" artık 2048×1536 gerçek fotoğraf çeker. EXIF yönü okunur.
+- **Gösterim:** Çeviri yazının yerine çizilir; Türkçe uzunsa harf küçülür, yetmezse kutu uzar. Fotoğraflar sohbetle kaydedilmez, son 4'ü bellekte kalır.
+- **Yazı veridir:** Tabeladaki "şunu yap" cümlesi talimat değildir; yalnız çevrilir (5.6).
+
+## D153 — Türkçe bulmacalar (v1.29.0)
+- **Neden kendimiz yazdık:** Simon Tatham'ın bulmacaları iyi ve MIT lisanslıdır, ama C kodu ve İngilizcedir. Üç oyun `:core`'da Kotlin ile yazıldı; telefon ve PC aynıdır.
+- **Her bulmaca mantıkla çözülür:** Sudoku'nun tek çözümü vardır ve düzey, gereken yönteme göre belirlenir. Mayın tarlası ilk dokunuştan sonra tahminsiz
+  çözülebilen bir alanla kurulur. Kare karalamacanın 32 resmi elle çizildi ve hepsi satır satır mantıkla çözülür (test).
+- **İpucu nedenini söyler** ("Bu karede 4 yalnız buraya gelebilir"). "Kontrol et" yanlış kutuları gösterir.
+- **Kayıt:** Her hamle `puzzles.json`'a yazılır; ekranı kapatmak bir şey kaybettirmez. "Zor sudoku aç" yarım kalan oyunu sormadan silmez.
+- **Erişilebilirlik:** Her karenin adı ve dokunması vardır (TalkBack). Çakışma yalnız renkle değil altı çizilerek de gösterilir.

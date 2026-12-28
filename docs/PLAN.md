@@ -428,6 +428,15 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
+## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — sürüyor
+- [x] Yazı okuma: 14 dil, alfabeyi kendisi bulur, 27 örnek resimde denendi (D152).
+- [x] Çeviri: cihazdaki beyin; fotoğrafın üstünde ve altında gösterim; kamera, resim seçme, dosya, ekran yolları.
+- [x] Sudoku, mayın tarlası, kare karalamaca: üretici, ipucu, kayıt, ekran (D153).
+- [ ] Çeviri kalitesi gerçek E4B ile ölçüldü.
+- [ ] Tam CI yeşil (Windows, sanal telefon), resimlere bakıldı, kullanıcıya gönderildi.
+- [ ] Kullanıcı onayı ve yayın.
+- Yapılmayacak (kullanıcı: "bu ikisi yeterli"): PhET, bitchat.
+
 ## v1.28.0 — Telefonda eller, harita yolları, dolu cevaplar — yayında
 - [x] Yol cümleleri (yazıyla, sesle, arama kutusunda), 1.955 cümlede yanlış okunan yok (D151).
 - [x] Cevap kuralları ve cümleye uyan yönergeler; gerçek E4B ile konuşma sınavı.

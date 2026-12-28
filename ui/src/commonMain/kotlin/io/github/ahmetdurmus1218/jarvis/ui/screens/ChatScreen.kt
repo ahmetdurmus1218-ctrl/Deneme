@@ -512,6 +512,10 @@ private fun VisionButton(vision: VisionActions, typed: String, controller: Jarvi
                 )
             }
             DropdownMenuItem(text = { Text("Resim seç") }, onClick = { menu = false; ask(QUESTION_WHAT, vision.pickImage) })
+            DropdownMenuItem(text = { Text("🌍 Yazı çevir (tabela, menü fotoğrafı)") }, onClick = {
+                menu = false
+                scope.launch { vision.pickImage()?.let { controller.askAboutImage(QUESTION_TRANSLATE, it) } }
+            })
             DropdownMenuItem(text = { Text("☕ Kahve falı (fincan fotoğrafı)") }, onClick = { menu = false; ask(QUESTION_FORTUNE, vision.pickImage) })
             vision.pickMedia?.let { pick ->
                 DropdownMenuItem(text = { Text("🎬 Video ya da ses seç") }, onClick = {
@@ -1092,6 +1096,7 @@ private fun TurnView(
         val inlineDrawing = turn.drawing?.takeIf { drawing ->
             drawing.image != null && drawing.mode in setOf(StudioScene.MODE_PICTURE, StudioScene.MODE_VIDEO)
         }
+        turn.photo?.let { TranslatedPhoto(it, decode) }
         inlineDrawing?.let { drawing -> DrawingView(drawing, decode) { onOpenDrawing(drawing) } }
         if (turn.inStudio && inlineDrawing == null) {
             OutlinedButton(onClick = { onOpenDrawing(turn.drawing) }) {

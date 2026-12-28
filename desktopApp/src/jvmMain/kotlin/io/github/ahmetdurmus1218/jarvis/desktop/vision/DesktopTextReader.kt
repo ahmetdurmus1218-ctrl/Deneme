@@ -1,8 +1,14 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.vision
 
 import io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText
+import io.github.ahmetdurmus1218.jarvis.core.vision.SignReader
+import io.github.ahmetdurmus1218.jarvis.core.vision.TessData
+import io.github.ahmetdurmus1218.jarvis.desktop.DesktopVision
 import io.github.ahmetdurmus1218.jarvis.ui.TextReader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,9 +31,22 @@ class DesktopTextReader(private val dir: File) : TextReader {
 
     override suspend fun read(jpeg: ByteArray): PhotoText.Reading? = withContext(Dispatchers.Default) {
         lock.withLock {
-            val image = runCatching { ImageIO.read(jpeg.inputStream()) }.getOrNull() ?: return@withLock null
+            val image = DesktopVision.upright(jpeg) ?: return@withLock null
             val data = prepared() ?: return@withLock null
             readGray(data, gray(image))
+        }
+    }
+
+    override suspend fun readSign(jpeg: ByteArray): TextReader.Sign? = withContext(Dispatchers.Default) {
+        lock.withLock {
+            val image = DesktopVision.upright(jpeg) ?: return@withLock null
+            val gray = gray(image)
+            val job = currentCoroutineContext()[Job]
+            val reading = SignReader.read(gray.width, gray.height) { langs ->
+                job?.ensureActive()
+                prepared(langs)?.let { table(it, gray, langs) }
+            }
+            TextReader.Sign(reading, DesktopVision.jpeg(image, SHOWN_SIDE))
         }
     }
 
@@ -45,33 +64,37 @@ class DesktopTextReader(private val dir: File) : TextReader {
         }
     }
 
+    /** Files checked since the app started: a check reads the whole file. */
+    private val checked = HashSet<String>()
+
     /** The folder that holds tessdata/, made on first use; null when the bundled files are missing or damaged. */
-    private fun prepared(): File? {
+    private fun prepared(langs: String = SignReader.QUICK): File? {
         val tessdata = File(dir, "tessdata").apply { mkdirs() }
-        for ((name, sha) in PINS) {
+        for (name in TessData.files(langs)) {
+            val sha = TessData.PINS[name] ?: return null
             val target = File(tessdata, name)
-            if (target.isFile && target.length() > 0 && sha256(target) == sha) continue
+            if (name in checked && target.isFile) continue
+            if (target.isFile && target.length() > 0 && sha256(target) == sha) { checked += name; continue }
             val res = DesktopTextReader::class.java.getResourceAsStream("/tessdata/$name") ?: return null
             val tmp = File(tessdata, "$name.part")
             res.use { input -> tmp.outputStream().use { input.copyTo(it) } }
             if (sha256(tmp) != sha) { tmp.delete(); return null }
             if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+            checked += name
         }
         return tessdata
     }
 
     companion object {
-        /** The same files and hashes as :fetchTessdata (tessdata_fast 4.1.0). */
-        val PINS = mapOf(
-            "tur.traineddata" to "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7",
-            "eng.traineddata" to "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
-        )
 
         /** Longest side handed to Tesseract: enough for a page photo, not so much that it takes seconds. */
         const val MAX_SIDE = 2_600
 
         /** Shorter pictures are enlarged: Tesseract wants letters of 20 px or more. */
         const val MIN_SIDE = 900
+
+        /** The picture that stays in the chat under its translation. */
+        const val SHOWN_SIDE = 1_280
 
         /** [image] as 8-bit gray, scaled into [MIN_SIDE]..[MAX_SIDE]. */
         fun gray(image: BufferedImage): BufferedImage {
@@ -94,23 +117,26 @@ class DesktopTextReader(private val dir: File) : TextReader {
         private class Word(val line: String, val piece: Piece)
 
         /** Tesseract's table of words: line, place, how sure it is. Scattered text, as on a screen. */
-        private fun tsv(tessdata: File, gray: BufferedImage): List<Word>? {
+        private fun tsv(tessdata: File, gray: BufferedImage): List<Word>? =
+            table(tessdata, gray, SignReader.QUICK)?.lineSequence()?.mapNotNull { row ->
+                val c = row.split('\t')
+                if (c.size < 12 || c[0] != "5" || c[11].isBlank() || (c[10].toDoubleOrNull() ?: 0.0) < SURE) return@mapNotNull null
+                Word(c.subList(1, 5).joinToString("-"), Piece(c[11].trim(), c[6].toInt(), c[7].toInt(), c[8].toInt(), c[9].toInt()))
+            }?.toList()
+
+        /** The table itself, read in [langs]. */
+        private fun table(tessdata: File, gray: BufferedImage, langs: String): String? {
             val px = (gray.raster.dataBuffer as DataBufferByte).data
             val stride = (gray.raster.sampleModel as java.awt.image.ComponentSampleModel).scanlineStride
             val api = TessBaseAPI()
             val buf = BytePointer(px.size.toLong())
             try {
-                if (api.Init(tessdata.path, "tur+eng") != 0) return null
+                if (api.Init(tessdata.path, langs) != 0) return null
                 api.SetPageSegMode(11)
                 buf.put(*px)
                 api.SetImage(buf, gray.width, gray.height, 1, stride)
                 val out = api.GetTSVText(0) ?: return null
-                val text = try { out.getString(Charsets.UTF_8) } finally { out.deallocate() }
-                return text.lineSequence().mapNotNull { row ->
-                    val c = row.split('\t')
-                    if (c.size < 12 || c[0] != "5" || c[11].isBlank() || (c[10].toDoubleOrNull() ?: 0.0) < SURE) return@mapNotNull null
-                    Word(c.subList(1, 5).joinToString("-"), Piece(c[11].trim(), c[6].toInt(), c[7].toInt(), c[8].toInt(), c[9].toInt()))
-                }.toList()
+                return try { out.getString(Charsets.UTF_8) } finally { out.deallocate() }
             } finally {
                 api.End()
                 api.close()

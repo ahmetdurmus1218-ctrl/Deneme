@@ -65,7 +65,12 @@ data class Turn(
     /** A 3D scene, a diagram or a chart was drawn: the card offers "Stüdyo'da aç" (D103). */
     val inStudio: Boolean = false,
     val workshopId: String? = null,
+    /** A photo whose writing was translated (D152): shown with the Turkish over it. Not kept with the chat. */
+    val photo: PhotoTranslation? = null,
 )
+
+/** [picture]: the photo turned upright; [pairs]: its pieces of writing, where they stand and what they say. */
+class PhotoTranslation(val picture: ByteArray, val pairs: List<io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.Pair>)
 
 /** What a guide card asks the app to do (D62). */
 sealed interface GuideNav {
@@ -1270,6 +1275,7 @@ class JarvisController(
     fun askAboutImage(question: String, jpeg: ByteArray) = askImage(question, "📷 $question") { jpeg }
 
     private fun askImage(question: String, shown: String, load: suspend () -> ByteArray?) {
+        io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.wanted(question)?.let { translatePhoto(shown, it, load); return }
         stopSpeaking()
         askJob?.cancel()
         compactJob?.cancel()
@@ -1287,7 +1293,7 @@ class JarvisController(
                     return@launch
                 }
                 attachmentProgress(id, "Resimdeki yazıyı okuyorum…")
-                val reading = kotlinx.coroutines.withTimeoutOrNull(FileDesk.IMAGE_OCR_MS) { readAttachmentText(jpeg) }
+                val reading = readForQuestion(question, jpeg)
                 attachmentProgress(id, "Resmi inceliyorum…")
                 val completed = kotlinx.coroutines.withTimeoutOrNull(FileDesk.ATTACHMENT_ANSWER_MS) {
                     assistant.askAboutImage(question, jpeg, reading).collect { ev -> handle(id, ev) }
@@ -1316,6 +1322,59 @@ class JarvisController(
                 if (currentTurnId == id) {
                     if (_mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
                 }
+            }
+        }
+    }
+
+    /** The writing of a photo for a question about it; asked to read it, in any of the alphabets Rick knows (D152). */
+    private suspend fun readForQuestion(question: String, jpeg: ByteArray): io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading? {
+        val first = kotlinx.coroutines.withTimeoutOrNull(FileDesk.IMAGE_OCR_MS) { readAttachmentText(jpeg) }
+        if (!io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.wantsText(question) || (first?.confidence ?: 0) >= 80) return first
+        val sign = kotlinx.coroutines.withTimeoutOrNull(FileDesk.SIGN_OCR_MS) { readSign(jpeg) }?.reading ?: return first
+        return if (sign.confidence > (first?.confidence ?: 0)) io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.Reading(sign.text, sign.confidence) else first
+    }
+
+    private suspend fun readSign(jpeg: ByteArray): TextReader.Sign? = try {
+        bridge.textReader?.readSign(jpeg)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** "ÇEVİR": the foreign writing in a photo, read, translated on the device and shown over the photo (D152). */
+    private fun translatePhoto(shown: String, to: String, load: suspend () -> ByteArray?) {
+        stopSpeaking()
+        askJob?.cancel()
+        compactJob?.cancel()
+        currentTurnId?.let { prev -> updateTurn(prev) { if (it.done) it else it.copy(done = true, interrupted = true) } }
+        val id = nextId++
+        currentTurnId = id
+        _turns.value = _turns.value + Turn(id, shown, learnable = false)
+        _mode.value = CoreMode.THINKING
+        askJob = scope.launch {
+            try {
+                attachmentProgress(id, "Resim açılıyor…")
+                val jpeg = kotlinx.coroutines.withTimeoutOrNull(FileDesk.FILE_READ_MS) { load() }
+                if (jpeg == null || jpeg.isEmpty()) { finishWith(id, "Resim açılamadı. Daha küçük bir JPG veya PNG ile deneyin."); return@launch }
+                attachmentProgress(id, "Yazıyı okuyorum…")
+                val sign = kotlinx.coroutines.withTimeoutOrNull(FileDesk.SIGN_OCR_MS) { readSign(jpeg) }
+                val r = assistant.photoTranslator.translate(sign?.reading, jpeg, to) { step -> attachmentProgress(id, step) }
+                // Photos of older turns are let go: a chat may hold many.
+                if (r.pairs.any { it.text != null } && sign != null) {
+                    val keep = _turns.value.filter { it.photo != null }.takeLast(PHOTOS_KEPT - 1).map { it.id }.toSet()
+                    _turns.value = _turns.value.map { t -> if (t.photo != null && t.id !in keep) t.copy(photo = null) else t }
+                    updateTurn(id) { it.copy(photo = PhotoTranslation(sign.picture, r.pairs)) }
+                }
+                updateTurn(id) { it.copy(detay = r.detail) }
+                finishWith(id, r.said)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failTurn(id, "fotoğraftaki yazıyı çeviremedim; bir daha deneyebilirsiniz")
+            } finally {
+                attachmentProgress(id, null)
+                if (currentTurnId == id && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
             }
         }
     }
@@ -1384,6 +1443,11 @@ class JarvisController(
             ?: io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.parse(clean, f.kind)
         val fresh = givenFresh
         givenFresh = false
+        if (f.kind == io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Kind.IMAGE && job is io.github.ahmetdurmus1218.jarvis.core.media.FileTasks.Job.Translate) {
+            val works = bridge.fileWorks ?: return false
+            translatePhoto("📎 ${f.name}: $clean", io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.wanted(clean) ?: "Türkçe") { works.bytes(f, 32L shl 20) }
+            return true
+        }
         if (job == null && (!fresh || io.github.ahmetdurmus1218.jarvis.core.router.Router.route(clean) is io.github.ahmetdurmus1218.jarvis.core.router.Route.Quick)) return false
         workOnFile(f, job, clean)
         return true
@@ -2216,7 +2280,8 @@ class JarvisController(
                 }
             }
         }
-        if (askPc && pcRequest(clean, timing)) return
+        // "Sudoku aç" is Rick's own puzzle, not a program of that name.
+        if (askPc && io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.asked(clean) == null && pcRequest(clean, timing)) return
         if (installer != null && io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.asks(clean)) { checkFiles(clean, installer); return }
         if (askMap && mapRequest(clean, timing)) return
         if (learnCorrection(clean)) return
@@ -2290,6 +2355,11 @@ class JarvisController(
         io.github.ahmetdurmus1218.jarvis.core.notes.NoteAsk.parse(clean)?.let { kind -> notesTask(clean, kind, timing); return }
         // "Almancaya çevir: iyi geceler", "elma İngilizce ne demek", "bunu Türkçeye çevir": the model on the
         // device translates, told to give only the translation (the text itself is never obeyed).
+        // "Tabelayı çevir" with no photo given: where to show it, not a translation of those words (D152).
+        if (io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.needsPhoto(clean)) {
+            showGuide(clean, io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.TRANSLATE, listOf(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.CAMERA), io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.HOW)
+            return
+        }
         io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.parse(clean)?.let { t ->
             val text = t.text ?: _turns.value.lastOrNull { it.done && it.error == null && it.scenes.isNotEmpty() }
                 ?.let { answerText(it) }?.takeIf { it.isNotBlank() }?.take(TRANSLATE_MAX)
@@ -2594,8 +2664,8 @@ class JarvisController(
                 }
                 val inApp = ev.command is QuickCommand.ShowPlanet || ev.command is QuickCommand.HandControl || ev.command is QuickCommand.Home ||
                     ev.command == QuickCommand.Sleep || ev.command == QuickCommand.Back || ev.command == QuickCommand.MainScreen || ev.command is QuickCommand.Page ||
-                    ev.command == QuickCommand.Emergency
-                if (ev.command == QuickCommand.Map || ev.command is QuickCommand.Emergency) openScreen(ev.command) else if (inApp) _appCommands.tryEmit(ev.command)
+                    ev.command == QuickCommand.Emergency || ev.command is QuickCommand.Puzzle
+                if (ev.command == QuickCommand.Map || ev.command is QuickCommand.Emergency || ev.command is QuickCommand.Puzzle) openScreen(ev.command) else if (inApp) _appCommands.tryEmit(ev.command)
                 // "Önce sor" for this kind of task (Ayarlar): the question first, the action after "evet".
                 if (!inApp && io.github.ahmetdurmus1218.jarvis.core.assistant.AskFirst.asks(ev.command, settings.state.value.askFirst)) {
                     val said = _turns.value.firstOrNull { it.id == id }?.user.orEmpty()
@@ -3165,6 +3235,8 @@ class JarvisController(
         const val ACK_AFTER_MS = 900L
         /** At most this much of the last answer is translated after "bunu İngilizceye çevir". */
         const val TRANSLATE_MAX = 4_000
+        /** Translated photos that stay in the chat (D152). */
+        const val PHOTOS_KEPT = 4
         /** How much of a folder of notes the model reads for one question (characters). */
         const val NOTES_BUDGET_PHONE = 12_000
         const val NOTES_BUDGET_PC = 24_000

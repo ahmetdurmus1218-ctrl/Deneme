@@ -39,6 +39,8 @@ sealed interface QuickCommand {
     data class Page(val dir: Int) : QuickCommand
     /** In-app: the offline map (D146); parsed apart from the router, in the chat, because it needs the map file. */
     data object Map : QuickCommand
+    /** In-app: the puzzles (D153): "sudoku aç", "mayın tarlası oynayalım", "bulmaca". */
+    data class Puzzle(val ask: io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.Ask) : QuickCommand
     /** The device itself: torch, volume, music, setting panels, battery, call / message, directions. */
     data class Device(val action: io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction) : QuickCommand
 }
@@ -112,6 +114,7 @@ object QuickCommandRouter {
         if (BACK.matches(n)) return QuickCommand.Back
         if (HOME.matches(n)) return QuickCommand.MainScreen
         if (EMERGENCY.matches(n.replace(Regex("[?.!]+$"), "").trim())) return QuickCommand.Emergency
+        io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.asked(n)?.let { return QuickCommand.Puzzle(it) }
         if (PAGE_DOWN.matches(n)) return QuickCommand.Page(1)
         if (PAGE_UP.matches(n)) return QuickCommand.Page(-1)
         PLANET.matchEntire(n)?.let { m -> io.github.ahmetdurmus1218.jarvis.core.vision.PlanetKind.fromSpeech(m.groupValues[1])?.let { return QuickCommand.ShowPlanet(it) } }

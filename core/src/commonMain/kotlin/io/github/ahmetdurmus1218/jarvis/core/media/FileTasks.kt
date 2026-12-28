@@ -74,7 +74,7 @@ object FileTasks {
             Job.Dub(true, lips = true), Job.ToMp4, Job.LipSync(), Job.CleanNoise, Job.Describe,
         )
         Kind.AUDIO -> listOf(Job.Summarize, Job.Subtitles, Job.ExtractAudio(AudioFormat.MP3), Job.Dub(true), Job.Dub(false), Job.CloneVoice, Job.CleanNoise, Job.ToMp4)
-        Kind.IMAGE -> listOf(Job.Describe, Job.ReadImageText, Job.ToPdf, Job.LabResults, Job.EditPhoto(), Job.Intro, Job.Slides, Job.LipSync())
+        Kind.IMAGE -> listOf(Job.Describe, Job.ReadImageText, Job.Translate(true), Job.ToPdf, Job.LabResults, Job.EditPhoto(), Job.Intro, Job.Slides, Job.LipSync())
         Kind.DOCUMENT -> listOf(Job.Summarize, Job.LabResults, Job.Slides, Job.Intro, Job.Translate(true), Job.Translate(false), Job.ReadInLearnedVoice)
         Kind.SUBTITLE -> listOf(Job.Translate(true), Job.Translate(false), Job.Summarize, Job.ReadInLearnedVoice)
         Kind.OTHER -> listOf(Job.Describe)
@@ -106,6 +106,8 @@ object FileTasks {
         val face = kind == Kind.IMAGE || kind == Kind.VIDEO
         val talk = has("konustur", "konussun", " desin ", "soylesin", "soyletsin", "soylet ")
         return when {
+            // "Bu yazıyı Türkçeye çevir" is about the writing; "kış manzarasına çevir" changes the photo (D152).
+            kind == Kind.IMAGE && io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.wanted(text) != null -> Job.Translate(toTurkish)
             // "Bu fotoğrafı konuştur: Merhaba" / "bu videoda şunu söylesin: …": new words in a face (D110).
             face && (talk || (lips && kind == Kind.IMAGE)) ->
                 Job.LipSync(spokenWords(text), ownVoice = has("sesimle", "klon ses", "ogrendigin ses"))

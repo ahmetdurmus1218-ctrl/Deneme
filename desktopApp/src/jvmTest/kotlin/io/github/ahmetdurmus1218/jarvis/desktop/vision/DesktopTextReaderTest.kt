@@ -1,6 +1,9 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.vision
 
 import io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText
+import io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate
+import io.github.ahmetdurmus1218.jarvis.core.vision.SignReader
+import io.github.ahmetdurmus1218.jarvis.core.vision.TessData
 import kotlinx.coroutines.runBlocking
 import java.awt.Color
 import java.awt.Font
@@ -50,6 +53,47 @@ class DesktopTextReaderTest {
     fun aPictureWithoutWritingGivesNothingUseful() = runBlocking {
         val r = reader.read(jpeg(emptyList(), noise = true))
         assertFalse(PhotoText.useful(r), "read: ${r?.text} (${r?.confidence})")
+    }
+
+    @Test
+    fun signsOfOtherLanguagesAreReadInTheirOwnLetters() = runBlocking {
+        for ((lines, language) in listOf(
+            listOf("ACHTUNG", "Vor Öffnen der Tür Gerät ausschalten!", "Nicht rauchen. Lebensgefahr") to "Almanca",
+            listOf("Défense d'entrer sans autorisation", "La boulangerie est fermée le lundi") to "Fransızca",
+            listOf("Не курить, опасная зона", "Посторонним вход воспрещён") to "Rusça",
+            listOf("Απαγορεύεται το κάπνισμα", "Είσοδος 5 ευρώ") to "Yunanca",
+            listOf("Yüksek gerilim, ölüm tehlikesi", "Lütfen çimlere basmayınız") to "Türkçe",
+        )) {
+            val r = reader.readSign(jpeg(lines))!!.reading!!
+            assertEquals(lines.joinToString(" "), r.blocks.joinToString(" ") { it.text })
+            assertEquals(language, PhotoTranslate.language(r.text))
+            assertTrue(r.confidence >= 85, "$language ${r.confidence}")
+            // Where the words stand, as parts of the picture.
+            assertTrue(r.blocks.all { it.x in 0f..0.1f && it.w in 0.1f..1f && it.y in 0f..1f && it.h in 0.02f..0.9f })
+        }
+        assertNull(reader.readSign(jpeg(emptyList(), noise = true))!!.reading)
+        assertNull(reader.readSign(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun aPhotoLyingOnItsSideIsTurnedFirst() = runBlocking {
+        val upright = ImageIO.read(jpeg(listOf("Fatura No 2026/1188", "Bitte nicht rauchen")).inputStream())
+        val side = BufferedImage(upright.height, upright.width, BufferedImage.TYPE_INT_RGB)
+        // As a phone stores it: turned a quarter to the left, with the note "turn right to see it" (6).
+        side.createGraphics().apply { translate(0.0, upright.width.toDouble()); rotate(-Math.PI / 2); drawImage(upright, 0, 0, null); dispose() }
+        val plain = ByteArrayOutputStream().also { ImageIO.write(side, "jpg", it) }.toByteArray()
+        val note = byteArrayOf(0xff.toByte(), 0xe1.toByte(), 0, 34) + "Exif".encodeToByteArray() + byteArrayOf(0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0)
+        val photo = plain.copyOf(2) + note + plain.copyOfRange(2, plain.size)
+        assertEquals("Fatura No 2026/1188\nBitte nicht rauchen", reader.read(photo)!!.text)
+        val sign = reader.readSign(photo)!!
+        val shown = ImageIO.read(sign.picture.inputStream())
+        assertTrue(shown.width > shown.height, "the picture in the chat stands upright")
+    }
+
+    @Test
+    fun theBuildPutsInEveryLanguageFile() {
+        assertEquals(TessData.PINS.keys, SignReader.LANGS.map { "$it.traineddata" }.toSet())
+        for (name in TessData.PINS.keys) assertTrue(javaClass.getResource("/tessdata/$name") != null, name)
     }
 
     @Test

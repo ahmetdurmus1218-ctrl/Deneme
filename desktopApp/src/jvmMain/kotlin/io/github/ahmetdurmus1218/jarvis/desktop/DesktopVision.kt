@@ -38,7 +38,23 @@ object DesktopVision {
                 cont.resume(dialog.files.firstOrNull())
             }
         } ?: return null
-        return withContext(Dispatchers.IO) { runCatching { ImageIO.read(file)?.let(::jpeg) }.getOrNull() }
+        return withContext(Dispatchers.IO) { runCatching { upright(file.readBytes())?.let(::jpeg) }.getOrNull() }
+    }
+
+    /** A picture file turned the way it was taken: phones store photos lying down with a note about it. */
+    fun upright(file: ByteArray): BufferedImage? {
+        val raw = runCatching { ImageIO.read(file.inputStream()) }.getOrNull() ?: return null
+        val turns = io.github.ahmetdurmus1218.jarvis.core.vision.Exif.quarterTurns(file)
+        if (turns == 0) return raw
+        val side = turns % 2 == 1
+        val out = BufferedImage(if (side) raw.height else raw.width, if (side) raw.width else raw.height, BufferedImage.TYPE_INT_RGB)
+        out.createGraphics().apply {
+            translate(out.width / 2.0, out.height / 2.0)
+            rotate(Math.PI / 2 * turns)
+            drawImage(raw, -raw.width / 2, -raw.height / 2, null)
+            dispose()
+        }
+        return out
     }
 
     /** RGB, scaled so the longer side is at most [max] pixels, JPEG quality ~0.85 (ImageIO default). */

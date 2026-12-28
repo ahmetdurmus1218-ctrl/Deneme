@@ -6,9 +6,14 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.os.SystemClock
 import android.util.Log
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
@@ -38,12 +43,15 @@ import io.github.ahmetdurmus1218.jarvis.core.vision.Point
 import io.github.ahmetdurmus1218.jarvis.ui.VisionCamera
 import io.github.ahmetdurmus1218.jarvis.ui.VisionFrame
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.concurrent.Executors
+import kotlin.coroutines.resume
 import androidx.camera.core.Preview as CameraPreview
 
 /**
@@ -121,7 +129,23 @@ class AndroidCamera(
                             val mirror = selector == CameraSelector.DEFAULT_FRONT_CAMERA
                             analysis.setAnalyzer(executor) { proxy -> analyze(proxy, mirror, trackers, onFrame) }
                             p.unbindAll()
-                            p.bindToLifecycle(owner, selector, preview, analysis)
+                            val photo = ImageCapture.Builder()
+                                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                .setResolutionSelector(
+                                    ResolutionSelector.Builder().setResolutionStrategy(
+                                        ResolutionStrategy(Size(2048, 1536), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                                    ).build(),
+                                ).build()
+                            // A few old cameras cannot do three things at once: then without the sharp photo.
+                            still = try {
+                                p.bindToLifecycle(owner, selector, preview, analysis, photo)
+                                photo
+                            } catch (e: IllegalArgumentException) {
+                                Log.w(TAG, "no still photos next to the preview", e)
+                                p.unbindAll()
+                                p.bindToLifecycle(owner, selector, preview, analysis)
+                                null
+                            }
                             cameraError = null
                         }
                     } catch (e: Exception) {
@@ -131,6 +155,7 @@ class AndroidCamera(
                 }, ContextCompat.getMainExecutor(context))
             }
             onDispose {
+                still = null
                 runCatching { provider?.unbindAll() }
                 executor.shutdown()
             }
@@ -216,6 +241,31 @@ class AndroidCamera(
         }
     }
 
+    /** Takes still photos while the camera screen is open; null when this camera cannot do that next to the preview. */
+    @Volatile private var still: ImageCapture? = null
+
+    /** The tracking frames are small (640 × 480): fine for a hand, too coarse for the letters of a sign (D152). */
+    override suspend fun photoJpeg(): ByteArray? {
+        val capture = still ?: return snapshotJpeg()
+        val shot = withTimeoutOrNull(PHOTO_MS) {
+            suspendCancellableCoroutine<ByteArray?> { cont ->
+                capture.takePicture(ContextCompat.getMainExecutor(app), object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: ImageProxy) {
+                        // The whole JPEG with its EXIF note, which says how to turn it.
+                        val bytes = runCatching { image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also(b::get) } }.getOrNull()
+                        image.close()
+                        if (cont.isActive) cont.resume(bytes)
+                    }
+                    override fun onError(e: ImageCaptureException) {
+                        Log.w(TAG, "photo failed", e)
+                        if (cont.isActive) cont.resume(null)
+                    }
+                })
+            }
+        }
+        return shot?.takeIf { it.isNotEmpty() } ?: snapshotJpeg()
+    }
+
     /** MediaPipe hand landmarker + face detector in video mode, models loaded from verified files. */
     internal class Trackers(private val hand: HandLandmarker, private val face: FaceDetector?) : AutoCloseable {
         fun hands(bmp: Bitmap, ts: Long): List<Hand> =
@@ -269,6 +319,7 @@ class AndroidCamera(
 
     companion object {
         private const val TAG = "JarvisCamera"
+        private const val PHOTO_MS = 6_000L
         const val GROUP = "vision-tracking"
         const val HAND_MODEL = "vision-hand-landmarker"
         const val FACE_MODEL = "vision-face-detector"

@@ -516,6 +516,8 @@ class FileDesk(
         const val READ_LIMIT = 8_000
         internal const val FILE_READ_MS = 15_000L
         internal const val IMAGE_OCR_MS = 15_000L
+        /** Several alphabets are tried one after another; a slow phone needs more than for one. */
+        internal const val SIGN_OCR_MS = 45_000L
         internal const val ATTACHMENT_ANSWER_MS = 60_000L
         private const val LAB_OCR_CONFIDENCE = 85
         internal const val DOCUMENT_READ_TIMEOUT = "Belgeden yazı çıkarma işlemi zamanında tamamlanmadı. Daha küçük bir dosya veya metni seçilebilen bir PDF deneyin."

@@ -98,7 +98,7 @@ jobs:
       - name: Desktop UI screenshots as text (base64, for reviewing the design from the log)
         if: always()
         run: |
-          for f in 64-telefon-izin-sorusu 65-telefon-izin-ayari-kapali 66-telefon-izin-ayari-acik 67-telefon-silmeden-once 60-bilgisayar-durumu 61-silmeden-once-sorar 62-onaydan-sonra 63-ekran-kontrolu-ayari 35-video-gozler 02c-sohbet-karsilama 34-duygular 33-gercek-goz 31-surekli-dinleme-acik 32-surekli-dinleme-kapali 26-gorunumler 03-sohbet-hesap 27-el-kontrolu-dar 28-el-kontrolu-el 29-el-efekt-ayarlari-dar 30-el-efektler-dar 20-yuz-bekliyor 21-yuz-dinliyor 22-yuz-dusunuyor 23-yuz-konusuyor 24-yuz-uyuyor 25-yuz-kucuk 08a-ev-kahve 08b-ev-paneli 08c-kitaplik 08d-brifing 08e-tema-mark3 08f-tema-gunisigi 17-mark2 09-el-kontrolu 09-el-ates 10-el-muhur 11-el-gezegen 12-el-iki-elle 13-el-patlama 14-el-simsek 15-el-isik-izi 16-el-efekt-ayarlari; do
+          for f in 70-bulmacalar 70-sudoku-yanlis 70-mayin 70-karalamaca-bitti 71-pc-sudoku 72-ceviri-foto 64-telefon-izin-sorusu 65-telefon-izin-ayari-kapali 66-telefon-izin-ayari-acik 67-telefon-silmeden-once 60-bilgisayar-durumu 61-silmeden-once-sorar 62-onaydan-sonra 63-ekran-kontrolu-ayari 35-video-gozler 02c-sohbet-karsilama 34-duygular 33-gercek-goz 31-surekli-dinleme-acik 32-surekli-dinleme-kapali 26-gorunumler 03-sohbet-hesap 27-el-kontrolu-dar 28-el-kontrolu-el 29-el-efekt-ayarlari-dar 30-el-efektler-dar 20-yuz-bekliyor 21-yuz-dinliyor 22-yuz-dusunuyor 23-yuz-konusuyor 24-yuz-uyuyor 25-yuz-kucuk 08a-ev-kahve 08b-ev-paneli 08c-kitaplik 08d-brifing 08e-tema-mark3 08f-tema-gunisigi 17-mark2 09-el-kontrolu 09-el-ates 10-el-muhur 11-el-gezegen 12-el-iki-elle 13-el-patlama 14-el-simsek 15-el-isik-izi 16-el-efekt-ayarlari; do
             p="desktopApp/build/ui-screens/$f.jpg"
             [ -f "$p" ] || continue
             echo "=== IMG $f"; base64 -w0 "$p"; echo; echo "=== END $f"
@@ -225,7 +225,7 @@ jobs:
           from PIL import Image
           for p in sorted(glob.glob("smoke-shots/*.png")):
               name = p.split("/")[-1][:-4]
-              if not name.startswith(("18", "19", "11-", "02b", "30", "31", "32", "33", "5", "hands")):
+              if not name.startswith(("18", "19", "11-", "02", "30", "31", "32", "33", "5", "hands")):
                   continue
               im = Image.open(p).convert("RGB")
               # Every-place shots (30-32) smaller: there are two dozen of them.

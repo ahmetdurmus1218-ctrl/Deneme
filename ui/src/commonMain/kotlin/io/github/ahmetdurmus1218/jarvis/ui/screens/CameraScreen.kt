@@ -89,6 +89,7 @@ const val QUESTION_WHAT = "Bu ne? Gördüğünü kısaca anlat."
 const val QUESTION_VIDEO = "Bu videoda ne oluyor? Kısaca anlat; konuşma varsa ne söylendiğini de özetle."
 const val QUESTION_SOUND = "Bu kayıtta ne anlatılıyor? Kısaca özetle."
 const val QUESTION_READ = "Buradaki yazıyı oku."
+const val QUESTION_TRANSLATE = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.QUESTION
 const val QUESTION_FORTUNE = "Bu bir Türk kahvesi fincanı. Telvede gerçekten gördüğün şekillerden esprili, kısa bir kahve falı yorumla; bunun bilim olmadığını bir kez söyle."
 const val THUMB_COFFEE = "Rick, bana bol köpüklü bir Türk kahvesi yap"
 const val GESTURE_LEGEND = "✋ ateş · 🤏 gezegen · ✊→✋ patlat · ☝️ iz · ☝️☝️ şimşek · basılı tut: 👍 dinle ✌️ bu ne? ✊ sus"
@@ -178,7 +179,8 @@ fun CameraScreen(
     fun ask(question: String) {
         val cam = camera ?: return controller.showNotice("Bu cihazda kamera yok: PC'de 📷 menüsünden ekran ya da resim gösterebilirsiniz.")
         scope.launch {
-            val jpeg = cam.snapshotJpeg()
+            // Letters need a sharp photo; for "bu ne?" the frame on the screen is enough.
+            val jpeg = if (question == QUESTION_READ || question == QUESTION_TRANSLATE) cam.photoJpeg() else cam.snapshotJpeg()
             if (jpeg == null) controller.showNotice("Kamera görüntüsü alınamadı.") else controller.askAboutImage(question, jpeg)
         }
     }
@@ -421,6 +423,7 @@ fun CameraScreen(
                     if (camera != null) {
                         AirChip("BU NE?", targets, enabled = idle) { ask(QUESTION_WHAT) }
                         AirChip("OKU", targets, enabled = idle) { ask(QUESTION_READ) }
+                        AirChip("ÇEVİR", targets, enabled = idle) { ask(QUESTION_TRANSLATE) }
                         if (!control) AirChip("☕ FAL", targets, enabled = idle) { ask(QUESTION_FORTUNE) }
                     }
                 }

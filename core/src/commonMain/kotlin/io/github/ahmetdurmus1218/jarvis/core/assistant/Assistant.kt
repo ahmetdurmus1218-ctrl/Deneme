@@ -797,6 +797,11 @@ class Assistant(
         return out.toString().trim().ifEmpty { null }
     }
 
+    /** "ÇEVİR": the writing of a photo in another language, by the brains on this device (D152). */
+    val photoTranslator = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslator(
+        { system, user, max -> plainText(system, user, max) }, { prompt, jpeg, max -> lookOnce(prompt, jpeg, max) },
+    )
+
     /** The photo's text itself, shown whole and its start spoken; no model, nothing guessed. */
     private fun photoTextReply(text: String, note: String?): AssistantEvent.Completed {
         val spoken = io.github.ahmetdurmus1218.jarvis.core.vision.PhotoText.spokenPart(text)
@@ -976,6 +981,7 @@ class Assistant(
 object QuickResponder {
     fun respond(cmd: QuickCommand, now: io.github.ahmetdurmus1218.jarvis.core.time.Now): Sahne = when (cmd) {
         QuickCommand.Map -> Sahne("Haritayı açıyorum.")
+        is QuickCommand.Puzzle -> Sahne(cmd.ask.kind?.let { "${it.title} açılıyor. Kolay gelsin." } ?: "Bulmacaları açıyorum.")
         QuickCommand.TimeNow -> Sahne("Saat ${now.hhmm()}.", Gorsel(GorselTip.SAYI, deger = now.hhmm(), etiket = "Saat"))
         QuickCommand.DateToday -> {
             val d = "${now.day} ${io.github.ahmetdurmus1218.jarvis.core.text.Turkish.monthName(now.month)} ${now.year}"

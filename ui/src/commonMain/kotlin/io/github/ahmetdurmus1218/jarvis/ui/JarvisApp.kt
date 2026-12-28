@@ -308,6 +308,9 @@ class AppGraph(
     /** The user's to-do list ("not al: …", "yapılacaklarım neler"). */
     val todos = io.github.ahmetdurmus1218.jarvis.core.todo.TodoList(textStore) { NowProvider.System.now().epochMillis }
 
+    /** Sudoku and the other puzzles (D153): the games in progress. */
+    val puzzles = io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleShelf(textStore)
+
     /** Phone ↔ PC without a network (D58): both play tones and listen with the microphone. */
     val linkSync = io.github.ahmetdurmus1218.jarvis.core.link.LinkSync(
         memory, todos, linkState,
@@ -525,6 +528,8 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         var libraryOpen by remember { mutableStateOf(false) }
         var workshopOpen by remember { mutableStateOf(false) }
         var todoOpen by remember { mutableStateOf(false) }
+        var puzzlesOpen by remember { mutableStateOf(false) }
+        var puzzleAsk by remember { mutableStateOf<io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.Ask?>(null) }
         // The offline map (D146).
         var mapOpen by remember { mutableStateOf(false) }
         // Phone ↔ PC link (D58), with what the chat asked for ("PC'ye sor …", "eşitle").
@@ -548,6 +553,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             workshopOpen -> { if (graph.workshop.open.value != null) graph.workshop.hide() else workshopOpen = false; true }
             todoOpen -> { todoOpen = false; true }
             linkOpen -> { linkOpen = false; true }
+            puzzlesOpen -> { puzzlesOpen = false; true }
             mapOpen -> { mapOpen = false; true }
             sleeping -> { sleeping = false; true }
             controller.mode.value == CoreMode.LISTENING || controller.mode.value == CoreMode.SPEAKING -> { controller.stopEverything(); true }
@@ -563,6 +569,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             libraryOpen = false
             workshopOpen = false
             todoOpen = false
+            puzzlesOpen = false
             linkOpen = false
             mapOpen = false
             emergencyOpen = false
@@ -616,6 +623,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Back -> goBack()
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.MainScreen -> closeAll()
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Map -> { sleeping = false; toolsOpen = false; menuOpen = false; mapOpen = true }
+                    is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Puzzle -> { sleeping = false; toolsOpen = false; menuOpen = false; puzzleAsk = c.ask; puzzlesOpen = true }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true; emergencyTopic = io.github.ahmetdurmus1218.jarvis.core.emergency.Emergency.sectionFor(controller.turns.value.lastOrNull()?.user.orEmpty()) }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Page -> io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.pageScroll?.let { sc ->
                         val height = when (sc) {
@@ -774,6 +782,8 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             if (phone && !graph.bridge.seesScreen) null
             else if (phone) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("👀", "Ekrana bak", "Arkadaki uygulamanın ekranı: Android her seferinde izin sorar") { ask(io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.DEFAULT_QUESTION, graph.bridge::screenshotJpeg) }
             else io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖥", "Ekranı göster", "Ekranda ne var, Rick anlatsın") { ask(io.github.ahmetdurmus1218.jarvis.core.vision.ScreenAsk.DEFAULT_QUESTION, graph.bridge::screenshotJpeg) },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🌍", "Yazı çevir", "Yabancı tabela, menü ya da etiketin fotoğrafı: Türkçesi üstüne yazılır") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_TRANSLATE, graph.bridge::pickImageJpeg) },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🧩", "Bulmacalar", "Sudoku, mayın tarlası, kare karalamaca: internetsiz") { puzzleAsk = null; puzzlesOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☕", "Kahve falı", "Fincan fotoğrafını seçin") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_FORTUNE, graph.bridge::pickImageJpeg) },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☀", "Günlük brifing", "Günün özeti, yapılacaklar") { tab = Tab.RICK; controller.send("Rick, brifing ver") },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✅", "Yapılacaklar", "Listeniz; \"not al\" demeniz yeter") { todoOpen = true },
@@ -1008,6 +1018,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             }
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
             if (todoOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TodoPanel(graph.todos) { todoOpen = false }
+            if (puzzlesOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.PuzzlePanel(graph.puzzles, puzzleAsk) { puzzlesOpen = false }
             if (linkOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.LinkPanel(graph, controller, linkRequest) { linkOpen = false; linkRequest = null }
             if (workshopOpen) io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopPanel(
                 graph.workshop, graph.bridge.workshopBox,

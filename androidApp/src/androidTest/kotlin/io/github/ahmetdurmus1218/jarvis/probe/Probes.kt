@@ -430,6 +430,14 @@ class Probes : Instrumentation() {
         val words = seen.getOrNull()?.text.orEmpty()
         part("text in a photo", "1453" in words && "Güneşli" in words, seen.exceptionOrNull()?.stackTraceToString()?.take(900) ?: words)
 
+        // Signs of other languages, each with its own language file from the APK (D152).
+        for ((name, lines) in listOf("German" to listOf("Vor Öffnen der Tür", "Gerät ausschalten"), "Russian" to listOf("Не курить", "Посторонним вход воспрещён"))) {
+            val sign = page(1200, 500) { c -> lines.forEachIndexed { i, l -> c.drawText(l, 60f, 160f + i * 140, black) } }
+            val got = runCatching { io.github.ahmetdurmus1218.jarvis.android.AndroidTextReader(app).readSign(sign) }
+            val said = got.getOrNull()?.reading?.text.orEmpty()
+            part("a $name sign", lines.all { it in said } && got.getOrNull()!!.picture.size > 1_000, got.exceptionOrNull()?.stackTraceToString()?.take(900) ?: said)
+        }
+
         // Where the words stand, for the hands (D151): two buttons on one line are two places.
         val bar = page(1200, 300) { c -> c.drawText("Kaydet", 60f, 160f, black); c.drawText("Paylaş", 800f, 160f, black) }
         val shot = android.graphics.BitmapFactory.decodeByteArray(bar, 0, bar.size)
