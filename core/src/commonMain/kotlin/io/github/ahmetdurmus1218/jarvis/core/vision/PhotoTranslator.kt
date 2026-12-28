@@ -33,19 +33,29 @@ class PhotoTranslator(
             if (left <= 0) return PhotoTranslate.parse(part, null, to)
             val budget = (part.sumOf(::weight) + part.size * 12 + 80).coerceIn(160, 1_600)
             var none = false
-            val raw = withTimeoutOrNull(left.milliseconds) { text(PhotoTranslate.system(to), PhotoTranslate.request(part, from), budget).also { none = it == null } }
+            val raw = withTimeoutOrNull(left.milliseconds) { text(PhotoTranslate.system(to), PhotoTranslate.request(part, from, to), budget).also { none = it == null } }
             return if (none) null else PhotoTranslate.parse(part, raw, to)
         }
+        // A warning that is on the list of signs is not left to the model.
+        val known = blocks.mapNotNull { b -> (if (to == "Türkçe") SignPhrases.of(b.text) else null)?.let { b to PhotoTranslate.Pair(b, it) } }.toMap()
+        val rest = blocks.filter { it !in known }
         val done = ArrayList<PhotoTranslate.Pair>()
-        val parts = parts(blocks)
+        val parts = parts(rest)
         for ((i, part) in parts.withIndex()) {
             step(if (parts.size == 1) "Çeviriyorum…" else "Çeviriyorum… ${i + 1}/${parts.size}")
-            val got = ask(part) ?: return Result(PhotoTranslate.NO_BRAIN, r.text)
+            val got = ask(part) ?: if (known.isEmpty()) return Result(PhotoTranslate.NO_BRAIN, r.text) else {
+                done += rest.drop(done.size).map { PhotoTranslate.Pair(it, null) }
+                break
+            }
             // What was left out, or came back with another number, is asked once more, by itself.
             val again = got.filter { it.text == null || it.lostNumber }
             val second = if (again.isEmpty()) emptyMap() else ask(again.map { it.block }).orEmpty().filter { it.text != null }.associateBy { it.block }
             done += got.map { p -> second[p.block]?.takeIf { p.text == null || !it.lostNumber } ?: p }
         }
+        // Back in the order of the picture.
+        val asked = done.toList().iterator()
+        done.clear()
+        blocks.mapTo(done) { known[it] ?: asked.next() }
         if (done.all { it.text == null }) return Result(PhotoTranslate.FAILED, r.text)
         return Result(
             PhotoText.spokenPart(PhotoTranslate.said(done), SPOKEN), PhotoTranslate.detail(done, from, to, PhotoTranslate.notes(r, done, cut)), done,

@@ -412,9 +412,10 @@ fun CameraScreen(
                 )
             }
             if (!demo) {
-                // One row: talk (or quiet while Rick speaks) and what the camera can be asked.
+                // One row (two where the font is large): talk (or quiet while Rick speaks) and what the camera can be asked.
                 val idle = mode != CoreMode.THINKING
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     when (mode) {
                         CoreMode.SPEAKING -> AirChip("🤫 Sus", targets, accent = true) { controller.stopSpeaking() }
                         CoreMode.LISTENING -> AirChip("■ Dinliyorum", targets, accent = true) { controller.toggleListening() }

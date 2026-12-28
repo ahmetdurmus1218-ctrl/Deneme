@@ -64,6 +64,8 @@ class PhotoTranslateTest {
         val b = listOf(block("ACHTUNG"), block("Nicht rauchen"), block("230 V"))
         assertEquals(listOf("DİKKAT", "Sigara içmeyin", "230 V"), PhotoTranslate.parse(b, "[1] DİKKAT\n[2] Sigara içmeyin\n[3] 230 V", "Türkçe").map { it.text })
         assertEquals(listOf("Dikkat", "Sigara içmeyin", "230 V"), PhotoTranslate.parse(b, "İşte çeviri:\n1. Dikkat\n2) Sigara içmeyin\n**3:** 230 V", "Türkçe").map { it.text })
+        // Turkish capitals and a minus belong to the words, not to the number in front of them.
+        assertEquals(listOf("İzinsiz girilmez", "Şimdi çıkın", "-18 °C"), PhotoTranslate.parse(b, "[1] İzinsiz girilmez\n[2]Şimdi çıkın\n[3] -18 °C", "Türkçe").map { it.text })
         assertEquals(listOf("Dikkat", null, null), PhotoTranslate.parse(b, "[1] Dikkat", "Türkçe").map { it.text })
         // A translation over two lines, one of them starting with a number of its own.
         assertEquals(listOf("Dikkat", "Sigara 7. katta içilmez", "230 V"), PhotoTranslate.parse(b, "[1] Dikkat\n[2] Sigara\n7. katta içilmez\n[3] 230 V", "Türkçe").map { it.text })
@@ -71,6 +73,27 @@ class PhotoTranslateTest {
         // Handed back untranslated: said so, not shown as a translation. A name may stay.
         assertNull(PhotoTranslate.parse(listOf(block("Bitte nicht auf den Rasen treten")), "[1] Bitte nicht auf den Rasen treten", "Türkçe").single().text)
         assertEquals("Hotel Adler", PhotoTranslate.parse(listOf(block("Hotel Adler")), "[1] Hotel Adler", "Türkçe").single().text)
+    }
+
+    @Test
+    fun signsHaveTheirFixedTurkish() = runTest {
+        for ((sign, turkish) in listOf(
+            "小心 地滑" to "Dikkat, kaygan zemin", "주차 금지" to "Park yasak", "DÉFENSE D’ENTRER" to "Girilmez", "Defense d'entrer" to "Girilmez", "Hochspannung – Lebensgefahr" to null,
+            "Посторонним вход воспрещен" to "Görevli olmayan giremez", "Απαγορευεται το καπνισμα" to "Sigara içilmez", "مَخرَج الطوارئ" to "Acil çıkış",
+            "Kein Trinkwasser" to "İçilmez, içme suyu değildir", "Trinkwasser" to "İçme suyu", "Agua no potable" to "İçilmez, içme suyu değildir",
+            "关闭" to null, "Exit through the gift shop" to null,
+        )) assertEquals(turkish, SignPhrases.of(sign), sign)
+        val twice = SignPhrases.ENTRIES.groupBy({ it.first }, { it.second }).filter { it.value.toSet().size > 1 }
+        assertTrue(twice.isEmpty(), "one sign, one meaning: $twice")
+        assertNull(SignPhrases.of("GIFT"), "a gift shop is not poison")
+        val asked = ArrayList<String>()
+        val t = PhotoTranslator({ _, user, _ -> asked += user; "[1] Lütfen kaygan zemine dikkat ediniz" }, { _, _, _ -> null })
+        val r = t.translate(reading("非常口", "清洁中，小心地滑，请绕行", "禁煙"), ByteArray(0), "Türkçe")
+        assertEquals(listOf("Acil çıkış", "Lütfen kaygan zemine dikkat ediniz", "Sigara içilmez"), r.pairs.map { it.text }) // in the order of the picture
+        assertTrue("小心地滑 = Dikkat, kaygan zemin" in asked.single() && "非常口" !in asked.single(), asked.toString())
+        // Into another language the list does not speak.
+        t.translate(reading("非常口"), ByteArray(0), "Almanca")
+        assertTrue("非常口" in asked.last())
     }
 
     @Test
@@ -124,8 +147,11 @@ class PhotoTranslateTest {
     @Test
     fun honestWithoutABrainWithoutWritingAndInTurkish() = runTest {
         val none = PhotoTranslator({ _, _, _ -> null }, { _, _, _ -> null })
-        assertEquals(PhotoTranslate.NO_BRAIN, none.translate(reading("Nicht rauchen"), ByteArray(0), "Türkçe").said)
-        assertEquals("Nicht rauchen", none.translate(reading("Nicht rauchen"), ByteArray(0), "Türkçe").detail)
+        assertEquals(PhotoTranslate.NO_BRAIN, none.translate(reading("Bitte nicht hinauslehnen"), ByteArray(0), "Türkçe").said)
+        assertEquals("Bitte nicht hinauslehnen", none.translate(reading("Bitte nicht hinauslehnen"), ByteArray(0), "Türkçe").detail)
+        // A sign everybody knows needs no brain.
+        val sign = none.translate(reading("NICHT RAUCHEN!", "Bitte nicht hinauslehnen"), ByteArray(0), "Türkçe")
+        assertEquals(listOf("Sigara içilmez", null), sign.pairs.map { it.text })
         assertEquals(PhotoTranslate.NOTHING, none.translate(null, ByteArray(0), "Türkçe").said)
         assertTrue(none.translate(reading("Lütfen çimlere basmayınız, yasaktır"), ByteArray(0), "Türkçe").said.startsWith("Bu yazı zaten Türkçe"))
         val sees = PhotoTranslator({ _, _, _ -> null }, { _, _, _ -> "Exit\nÇıkış" })

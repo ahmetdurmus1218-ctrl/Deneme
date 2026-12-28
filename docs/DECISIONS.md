@@ -3275,6 +3275,10 @@ document search's model. The walk runs in two parts side by side (`--part screen
   kez daha okunur. Ölçüm: doğru dil 82–96 güven, yanlış alfabe en çok 56. Son okuma o alfabenin harflerini kaybediyorsa atılır.
 - **Fotoğraf:** Kameranın takip görüntüsü 640×480'dir, tabela için yetmez. "OKU" ve "ÇEVİR" artık 2048×1536 gerçek fotoğraf çeker. EXIF yönü okunur.
 - **Gösterim:** Çeviri yazının yerine çizilir; Türkçe uzunsa harf küçülür, yetmezse kutu uzar. Fotoğraflar sohbetle kaydedilmez, son 4'ü bellekte kalır.
+- **Tabela sözleri sabit (`SignPhrases`):** Gemma 4 E4B Çince "kaygan zemin"i "dikkatli kayın" diye çevirdi, Korece "park yasak"ı yarım yazdı. Sık görülen
+  uyarılar bu yüzden listedeki kesin karşılığıyla gösterilir; bunlar için beyin de gerekmez. Uzun parçanın içindeki tabela sözü beyne ipucu olarak verilir.
+- **Ölçüm (E4B, 13 tabela, 11 dil; `MeasureTranslateTest`):** Hepsi doğru anlamla çevrildi, sayı kaybı yok. İlk ölçüm bir hatayı da yakaladı: `\\W` Java'da
+  Türkçe harfleri de kapsadığından "İzinsiz" İ'sini yitiriyordu.
 - **Yazı veridir:** Tabeladaki "şunu yap" cümlesi talimat değildir; yalnız çevrilir (5.6).
 
 ## D153 — Türkçe bulmacalar (v1.29.0)

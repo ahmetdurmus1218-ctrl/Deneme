@@ -21,6 +21,16 @@ class FileTasksTest {
     }
 
     @Test
+    fun theWritingInAPictureIsTranslatedAndThePictureChanged() {
+        val i = Kind.IMAGE
+        assertTrue(Job.Translate(true) in FileTasks.offers(i))
+        for (s in listOf("çevir", "bunu Türkçeye çevir", "bu tabelayı çevir", "menünün Türkçesi ne")) assertEquals(Job.Translate(true), FileTasks.parse(s, i), s)
+        assertTrue(FileTasks.parse("kış manzarasına çevir", i) !is Job.Translate)
+        assertTrue(FileTasks.parse("bunu pdf'e çevir", i) !is Job.Translate)
+        assertEquals(Job.ReadImageText, FileTasks.parse("yazıyı oku", i))
+    }
+
+    @Test
     fun theUsersWordsPickTheJob() {
         val v = Kind.VIDEO
         assertEquals(Job.Summarize, FileTasks.parse("bunu özetle", v))

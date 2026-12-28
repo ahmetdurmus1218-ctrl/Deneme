@@ -170,7 +170,7 @@ class PuzzleUiTest {
         val p = at("mine", c, mine)
         board().performTouchInput { longClick(p) }; rule.waitForIdle()
         assertTrue(now().flagged(mine), "holding puts a flag")
-        board().performMouseInput { moveTo(p); rightClick(p) }; rule.waitForIdle()
+        board().performMouseInput { moveTo(p); rightClick(p); exit() }; rule.waitForIdle()
         assertTrue(!now().flagged(mine), "the right button takes it off")
         click("🚩 Bayrak"); tap(c, mine); assertTrue(now().flagged(mine))
         repeat(6) { click("💡 İpucu") }
@@ -196,7 +196,7 @@ class PuzzleUiTest {
         click("↩ Geri al")
         assertTrue(now().saved.cells.all { it == Nonogram.OPEN }, "one stroke is one step")
         val q = at("cross", 12, 30)
-        board().performMouseInput { rightClick(q) }; rule.waitForIdle()
+        board().performMouseInput { rightClick(q); exit() }; rule.waitForIdle()
         assertEquals(Nonogram.EMPTY, now().mark(30))
         click("↩ Geri al")
         repeat(12) { click("💡 İpucu") }
