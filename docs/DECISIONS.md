@@ -3277,7 +3277,7 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Gösterim:** Çeviri yazının yerine çizilir; Türkçe uzunsa harf küçülür, yetmezse kutu uzar. Fotoğraflar sohbetle kaydedilmez, son 4'ü bellekte kalır.
 - **Tabela sözleri sabit (`SignPhrases`):** Gemma 4 E4B Çince "kaygan zemin"i "dikkatli kayın" diye çevirdi, Korece "park yasak"ı yarım yazdı. Sık görülen
   uyarılar bu yüzden listedeki kesin karşılığıyla gösterilir; bunlar için beyin de gerekmez. Uzun parçanın içindeki tabela sözü beyne ipucu olarak verilir.
-- **Ölçüm (E4B, 13 tabela, 11 dil; `MeasureTranslateTest`):** Hepsi doğru anlamla çevrildi, sayı kaybı yok. İlk ölçüm bir hatayı da yakaladı: `\\W` Java'da
+- **Ölçüm (E4B, 13 tabela, 11 dil; `MeasureTranslateTest`):** Hepsi doğru anlamla çevrildi, sayı kaybı yok. İlk ölçüm bir hatayı da yakaladı: `\W` Java'da
   Türkçe harfleri de kapsadığından "İzinsiz" İ'sini yitiriyordu.
 - **Yazı veridir:** Tabeladaki "şunu yap" cümlesi talimat değildir; yalnız çevrilir (5.6).
 
