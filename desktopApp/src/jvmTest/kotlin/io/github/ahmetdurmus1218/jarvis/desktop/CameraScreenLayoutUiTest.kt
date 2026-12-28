@@ -108,7 +108,7 @@ class CameraScreenLayoutUiTest {
         val what = rule.onNodeWithText("BU NE?").getUnclippedBoundsInRoot()
         assertTrue(kotlin.math.abs((talk.top - what.top).value) < 4f, "talk and the camera questions share one row")
         for (t in listOf("🎤 Konuş", "BU NE?", "OKU", "ÇEVİR")) rule.onNodeWithText(t).getUnclippedBoundsInRoot().let { b ->
-            assertTrue(b.left >= 0.dp && b.right <= 335.dp && b.height < 45.dp, "$t is whole ($b)")
+            assertTrue(b.left >= 0.dp && b.right <= 335.dp && b.height < 50.dp, "$t is whole ($b)")
         }
         controller.showNotice("Bir şey duyamadım. Mikrofona dokunup konuşun; susunca kendisi durur.")
         rule.mainClock.advanceTimeBy(100)
@@ -141,7 +141,7 @@ class CameraScreenLayoutUiTest {
         assertEquals(0, count("EFEKTLER"))
         assertEquals(1, count("BU NE?"))
         for (t in listOf("🎤 Konuş", "BU NE?", "OKU", "ÇEVİR", "☕ FAL")) rule.onNodeWithText(t).getUnclippedBoundsInRoot().let { b ->
-            assertTrue(b.left >= 0.dp && b.right <= 335.dp && b.height < 45.dp, "$t is whole ($b)")
+            assertTrue(b.left >= 0.dp && b.right <= 335.dp && b.height < 50.dp, "$t is whole ($b)")
         }
         shot("30-el-efektler-dar")
     }

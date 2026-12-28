@@ -92,12 +92,16 @@ object SignReader {
         }
         // A doubtful word in a line that is otherwise clear stays: leaving out a "nicht" would turn the meaning around.
         val clear = all.groupBy { it.line }.filterValues { sure(it) >= 60 }.keys
-        val kept = all.filter { it.line in clear || (it.conf >= WORD && it.letters > 0) }
+        // Two or three doubtful letters by themselves are a leaf or a scratch.
+        val specks = all.groupBy { it.line }.filterValues { l -> l.sumOf { it.letters } <= 3 && sure(l) < 60 }.keys
+        val kept = all.filter { it.line in clear || (it.conf >= WORD && it.letters > 0 && (it.line !in specks || it.text.any(::cjk))) }
         if (kept.isEmpty()) return null
         val confidence = sure(kept).toInt()
         val blocks = blocks(kept, script, width, height)
         val real = blocks.sumOf { b -> b.text.count(Char::isLetterOrDigit) }
         if (confidence < READABLE || real < 2) return null
+        // Crumbs all over a picture and none of them sure: gravel, leaves, a carpet. Not writing.
+        if (confidence < 72 && script != Script.EAST_ASIA && blocks.size >= 3 && real < blocks.size * 5) return null
         return Reading(blocks, confidence, script)
     }
 

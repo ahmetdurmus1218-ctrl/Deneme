@@ -97,6 +97,16 @@ class PhotoTranslateTest {
     }
 
     @Test
+    fun gravelIsNotWritingAndAShortSignIs() {
+        fun tsv(vararg w: Pair<String, Int>) = w.withIndex().joinToString("\n") { (i, p) -> "5\t1\t${i + 1}\t1\t1\t1\t${100 + i * 70}\t${20 + i * 40}\t40\t20\t${p.second}\t${p.first}" }
+        val gravel = tsv("ee" to 61, "Pri" to 55, "Ter" to 62, "ay" to 48, "ote" to 58, "DE" to 64, "By" to 52, "CELA" to 57, "ER" to 60, "na." to 45)
+        assertNull(SignReader.read(1100, 800) { gravel })
+        assertEquals("EXIT", SignReader.read(1100, 800) { tsv("EXIT" to 64) }?.text)
+        assertEquals("WC", SignReader.read(1100, 800) { tsv("WC" to 85, "ry" to 41) }?.text)
+        assertEquals(listOf("Ausgang", "Gleis"), SignReader.read(1100, 800) { tsv("Ausgang" to 70, "Gleis" to 66, "x." to 50) }?.blocks?.map { it.text })
+    }
+
+    @Test
     fun noticesALostNumber() {
         assertFalse(PhotoTranslate.lost("Ouvert de 9 h à 19 h, café 2,50 €", "09.00-19.00 arası açık, kahve 2.50 €"))
         assertFalse(PhotoTranslate.lost("Take 2 tablets", "İki tablet alın"))
