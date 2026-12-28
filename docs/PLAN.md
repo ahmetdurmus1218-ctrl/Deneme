@@ -428,14 +428,16 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
-## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — tamam
+## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — yayın bekliyor
 - [x] Yazı okuma: 14 dil, alfabeyi kendisi bulur, 27 örnek resimde denendi (D152).
 - [x] Çeviri: cihazdaki beyin; fotoğrafın üstünde ve altında gösterim; kamera, resim seçme, dosya, ekran yolları.
 - [x] Sudoku, mayın tarlası, kare karalamaca: üretici, ipucu, kayıt, ekran (D153).
 - [x] Çeviri kalitesi gerçek E4B ile ölçüldü (13 tabela, 11 dil); sık görülen uyarılar için sabit karşılıklar.
 - [x] github.com'un yeni sertifika kurumu (D154); Kapı da güncellenmeli.
 - [x] Tam CI yeşil (Windows, sanal telefon), resimlere bakıldı, kullanıcıya gönderildi.
-- [x] Kullanıcı onayı (2026-12-28) ve yayın.
+- [x] Kullanıcı onayı (2026-12-28).
+- [ ] Yayın: GitHub derlemeyi başlatmadı (hesabın ödeme / harcama sınırı). Hesap düzelince yalnız `release` çalışması 52401105114 yeniden başlatılır
+  (`rerun-failed-jobs`); yeni commit gerekmez, böylece `ci` boşuna çalışmaz. Aralık'ta depoda yaklaşık 17.700 dakika derleme çalıştı: denemeleri biriktirip az gönder.
 - Yapılmayacak (kullanıcı: "bu ikisi yeterli"): PhET, bitchat.
 
 ## v1.28.0 — Telefonda eller, harita yolları, dolu cevaplar — yayında
