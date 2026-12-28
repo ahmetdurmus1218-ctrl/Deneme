@@ -3288,3 +3288,13 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **İpucu nedenini söyler** ("Bu karede 4 yalnız buraya gelebilir"). "Kontrol et" yanlış kutuları gösterir.
 - **Kayıt:** Her hamle `puzzles.json`'a yazılır; ekranı kapatmak bir şey kaybettirmez. "Zor sudoku aç" yarım kalan oyunu sormadan silmez.
 - **Erişilebilirlik:** Her karenin adı ve dokunması vardır (TalkBack). Çakışma yalnız renkle değil altı çizilerek de gösterilir.
+
+## D154 — github.com sertifika kurumunu değiştirdi (v1.29.0)
+- **Olay:** github.com 26 Aralık 2026 tarihli sertifikasıyla Sectigo'dan Let's Encrypt'e geçti (YE2 ← Root YE ← ISRG Root X2). 1.28.0 ve öncesi yalnız
+  Sectigo'yu tanıdığından github.com'dan indirme (harita, Piper sesi, PC araçları) durdu. Hata sanal telefon testinde görüldü; güvenli biçimde başarısız oldu (D8).
+- **Doğrulama:** Görülen zincir körlemesine eklenmedi. Android zinciri kendi kök deposuyla doğruladı; ISRG Root X2'nin anahtarı Mozilla'nın kök listesindeki
+  sertifikadan ayrıca hesaplandı ve aynı çıktı; bağımsız bir ölçüm aynı değişikliği aynı gün bildirdi. GitHub'ın kendi duyurusu bulunamadı.
+- **Karar:** GitHub'ın üç adresi için hem Sectigo hem Let's Encrypt kabul edilir (kurumlar arasında geri dönebilir). Dosyanın SHA-256'sı yine iki kez denetlenir.
+  ISRG Root X2, onu getirmeyen eski Android'ler için Kapı'nın içindedir.
+- **Kullanıcıya:** OkHttp'nin anahtar listesi yerine ne olduğu ve ne yapılacağı Türkçe söylenir (`GateAdvice`).
+- **Sonuç:** 1.29.0'da Rick Kapı'nın da güncellenmesi gerekir. Kurulu modeller ve harita etkilenmez.

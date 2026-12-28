@@ -367,6 +367,8 @@ class DesktopKapiTest {
         assertTrue(PinningTrust.spki(root("ISRG Root X1")) in PinningTrust.pinsFor("mirror.download.kiwix.org"))
         assertTrue(PinningTrust.spki(root("ISRG Root X1")) in PinningTrust.pinsFor("release-assets.githubusercontent.com"))
         assertTrue(PinningTrust.spki(root("USERTrust ECC Certification Authority")) in PinningTrust.pinsFor("github.com"))
+        assertTrue(PinningTrust.spki(root("ISRG Root X2")) in PinningTrust.pinsFor("github.com"))
+        assertTrue(PinningTrust.spki(root("Amazon Root CA 1")) !in PinningTrust.pinsFor("github.com"))
         assertTrue(PinningTrust.spki(root("ISRG Root X1")) !in PinningTrust.pinsFor("huggingface.co"))
         assertEquals(emptySet(), PinningTrust.pinsFor("evil.example"))
     }

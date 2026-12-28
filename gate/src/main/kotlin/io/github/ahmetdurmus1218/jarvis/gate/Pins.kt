@@ -67,6 +67,9 @@ object Pins {
     private val LETS_ENCRYPT = arrayOf(ISRG_ROOT_X1, ISRG_ROOT_X2, ISRG_ROOT_YR, LE_YR1, LE_YR2, ISRG_ROOT_YE, LE_YE1, LE_YE2, LE_YE3, LE_YR3)
     private val SECTIGO = arrayOf(SECTIGO_ROOT_E46, SECTIGO_ROOT_R46, SECTIGO_DV_E36, USERTRUST_ECC, USERTRUST_RSA)
 
+    /** github.com went from Sectigo to Let's Encrypt on 2026-12-26; its file hosts were there before (D154). */
+    private val GITHUB = SECTIGO + LETS_ENCRYPT
+
     val pinner: CertificatePinner = CertificatePinner.Builder()
         .add("huggingface.co", *AMAZON)
         .add("**.huggingface.co", *AMAZON)
@@ -79,9 +82,9 @@ object Pins {
         .add("ftp.nluug.nl", *LETS_ENCRYPT)
         .add("mirrors.dotsrc.org", *LETS_ENCRYPT)
         .add("dumps.wikimedia.org", *WIKIMEDIA)
-        .add("github.com", *SECTIGO)
-        .add("objects.githubusercontent.com", *LETS_ENCRYPT)
-        .add("release-assets.githubusercontent.com", *LETS_ENCRYPT)
+        .add("github.com", *GITHUB)
+        .add("objects.githubusercontent.com", *GITHUB)
+        .add("release-assets.githubusercontent.com", *GITHUB)
         .add("storage.googleapis.com", *GOOGLE)
         .add("tr.wikipedia.org", *WIKIMEDIA)
         // BBC Türkçe's RSS (the day's headlines, since 1.3): served through CDNs whose CA can change,

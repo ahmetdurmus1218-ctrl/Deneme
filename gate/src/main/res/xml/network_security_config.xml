@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HTTPS only, system CAs only (no user-installed CAs). Pins are enforced in OkHttp (Pins.kt). -->
+<!-- HTTPS only, system CAs only (no user-installed CAs). Pins are enforced in OkHttp (Pins.kt).
+     ISRG Root X2 is Let's Encrypt's public root, under which github.com stands since 2026-12-26; older Androids do not
+     bring it (D154). It is the certificate of Mozilla's list (SHA-256 69729B8E…3CCB1470). -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="@raw/isrg_root_x2" />
         </trust-anchors>
     </base-config>
 </network-security-config>

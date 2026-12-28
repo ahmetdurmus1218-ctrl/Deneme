@@ -433,6 +433,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Çeviri: cihazdaki beyin; fotoğrafın üstünde ve altında gösterim; kamera, resim seçme, dosya, ekran yolları.
 - [x] Sudoku, mayın tarlası, kare karalamaca: üretici, ipucu, kayıt, ekran (D153).
 - [x] Çeviri kalitesi gerçek E4B ile ölçüldü (13 tabela, 11 dil); sık görülen uyarılar için sabit karşılıklar.
+- [x] github.com'un yeni sertifika kurumu (D154); Kapı da güncellenmeli.
 - [ ] Tam CI yeşil (Windows, sanal telefon), resimlere bakıldı, kullanıcıya gönderildi.
 - [ ] Kullanıcı onayı ve yayın.
 - Yapılmayacak (kullanıcı: "bu ikisi yeterli"): PhET, bitchat.

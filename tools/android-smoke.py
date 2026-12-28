@@ -1204,6 +1204,9 @@ def update_walk(old_dir, new_dir):
     step("the published Rick: install, download the voice and the map, keep a place and a chat")
     adb("install", "-r", find_apk(old_dir, "androidApp-x86_64-release.apk"))
     adb("install", "-r", find_apk(old_dir, "gate-release.apk"))
+    # github.com changed its certificate authority on 2026-12-26 and no Kapı before 1.29.0 downloads from there (D154),
+    # so the people who have the published Rick put the new Kapı over the old one first; the new Rick follows below.
+    adb("install", "-r", find_apk(new_dir, "gate-release.apk"))
     adb("shell", "am", "start", "-W", "-n", f"{KALE}/.android.MainActivity")
     wait_for(text_is("Kurulum sihirbazı"), "wizard")
     tap(wait_for(text_is("Sonra kur"), "skip button"))
@@ -1420,7 +1423,7 @@ def puzzle():
     wait_for(lambda n: left(n) and int(left(n)[1]) == before - 1 and "1 ipucu" in label(n), "one cell filled by the hint")
     shot("02d-sudoku-ipucu")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    wait_for(text_is("Gönder"), "the chat again")
+    wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "the chat again")
     check_no_crash()
 
 

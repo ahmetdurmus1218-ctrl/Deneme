@@ -500,8 +500,8 @@ internal object PinningTrust {
             h == "download.kiwix.org" || h.endsWith(".download.kiwix.org") -> LETS_ENCRYPT
             h in KIWIX_MIRRORS -> LETS_ENCRYPT
             h == "dumps.wikimedia.org" -> WIKIMEDIA
-            h == "github.com" -> SECTIGO
-            h == "objects.githubusercontent.com" || h == "release-assets.githubusercontent.com" -> LETS_ENCRYPT
+            // github.com went from Sectigo to Let's Encrypt on 2026-12-26; its file hosts were there before (D154).
+            h == "github.com" || h == "objects.githubusercontent.com" || h == "release-assets.githubusercontent.com" -> SECTIGO + LETS_ENCRYPT
             h == "storage.googleapis.com" -> GOOGLE
             h == "tr.wikipedia.org" -> WIKIMEDIA
             h == "feeds.bbci.co.uk" -> WIKIMEDIA + SECTIGO + AMAZON + GOOGLE
@@ -521,7 +521,7 @@ internal object PinningTrust {
                 if (pins.isEmpty()) throw CertificateException("İzin listesinde olmayan alan adı: $host")
                 val anchors = base.acceptedIssuers.filter { a -> chain.any { it.issuerX500Principal == a.subjectX500Principal } }
                 val keys = (chain.toList() + anchors).map(::spki)
-                if (keys.none { it in pins }) throw CertificateException("Sertifika sabitleme başarısız: $host")
+                if (keys.none { it in pins }) throw CertificateException(io.github.ahmetdurmus1218.jarvis.core.models.GateAdvice.unknownCertificate(host))
             }
             override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String, engine: SSLEngine) {
                 base.checkServerTrusted(chain, authType, engine)
