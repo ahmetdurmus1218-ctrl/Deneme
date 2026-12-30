@@ -433,8 +433,10 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] A1–A5: Geri al, kopyala/paylaş, adımlar, Faturalarım, kaldığı yere dönme (D155–D158, D165).
 - [x] B1–B6 ve C1–C4: cevap çekirdekten doğar, cam çark, küplere dağılan yazı, çizilen yol ve 3B şehir, dolan küre, bulmaca kutlaması, fatura cüzdanı (D159–D163).
 - [x] "Rick Deneme" (D164): yan yana kurulan deneme uygulaması ve "Yenilikleri dene" ekranı.
-- [ ] Deneme APK'sının derlenmesi ve sanal telefonda denenmesi. GitHub 2026-12-30'da başlatmadı (hesabın ödeme / harcama sınırı). Hesap düzelince `trial`
-  çalışması 52658761887 yeniden başlatılır (`rerun-failed-jobs`), sonra 1.29.0'ın `release` çalışması 52401105114.
+- [x] Deneme APK'sı `deneme-4` ön sürüm olarak yayında (9f043b5); sanal telefonda baştan sona geçti, virüs taraması temiz. Sanal telefon şunları buldurdu:
+  çark listenin arkasında açılıyordu, hızlı kaydırınca geri yaylanıyordu, geri tuşu bütün listeyi kapatıyordu, harita açılırken dev işaretler. Hepsi düzeltildi.
+- [ ] 1.29.0: dosyaları derlendi (çalışma 52401105114), "yayınla" adımı 403 verdi; büyük olasılıkla etiketlenecek kayıt (0e25914) artık dalın ucu olmadığından.
+  Seçenek: o kayda geçici bir dal açıp yalnız `publish` işini yinelemek (kullanıcının izni gerekir) ya da 1.29.0'ı atlayıp 1.30.0 ile vermek.
 - [ ] 1.30.0'dan önce tam CI (Android lint, sanal telefon gezintisi, MSI) yeni kodla bir kez çalışmalı.
 - [ ] Kullanıcının telefonunda: akıcılık, pil, beğeni. Sonra 1.30.0 için onay.
 - [ ] C5–C10 (ses okyanusu, hafıza takımyıldızı, zaman tüneli, kurulum, belge, ışık kapısı): kullanıcı seçecek.
