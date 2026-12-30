@@ -245,6 +245,8 @@ fun MapScreen(
     var flight by hub.flight
     fun fly(r: Route) { scope.launch { val c = withContext(Dispatchers.Default) { runCatching { CityAhead.of(map, r) }.getOrNull() }; if (c == null) locationProblem = "Bu yol için üç boyutlu uçuş hazırlanamadı." else flight = MapFlight(c, s.ends.lastOrNull()?.name ?: "Varış", (if (c.whole) "Yolun tamamı" else "Yolun son bölümü: ${RoadWords.distance(c.meters)}") + " · toplam " + RoadWords.distance(r.meters) + ", " + RoadWords.time(r.seconds)) } }
 
+    LaunchedEffect(hub.flyNow.value, s.route) { val r = s.route; if (hub.flyNow.value && r != null) { hub.flyNow.value = false; fly(r) } }
+
     val overlay = remember(laid, s.routes, s.chosen, s.picked, s.found, s.ends, s.saved, s.driving, s.guidance?.let { (it.done / 60).toInt() }) { overlayOf(s, laid) }
 
     fun choosePlace(p: Place) {
@@ -327,7 +329,7 @@ fun MapScreen(
         }
         flight?.let { f -> io.github.ahmetdurmus1218.jarvis.ui.fx.CityFlight(f.city, f.title, f.said) { flight = null } }
     }
-    DisposableEffect(Unit) { onDispose { hub.flight.value = null } }
+    DisposableEffect(Unit) { onDispose { hub.flight.value = null; hub.flyNow.value = false } }
 }
 
 /** The chosen way growing over the map as light, with the traveller at its head. */

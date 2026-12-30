@@ -120,6 +120,11 @@ class MapScreenUiTest {
         press("Adımlar")
         shot("60-harita-e-adimlar")
         press("Yolları göster")
+        // "Yolu üç boyutlu göster": the flight comes up without a tap (D166), and goes with one.
+        rule.runOnIdle { hub.flyNow.value = true }
+        wait("flight") { rule.onAllNodesWithContentDescription("Yolun üç boyutlu uçuşu", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.runOnIdle { hub.flight.value = null }
+        assertFalse(hub.flyNow.value)
         // On foot is another way.
         val byCar = hub.desk.state.value.route!!
         press("Yaya")

@@ -41,6 +41,8 @@ sealed interface QuickCommand {
     data class Page(val dir: Int) : QuickCommand
     /** In-app: the offline map (D146); parsed apart from the router, in the chat, because it needs the map file. */
     data object Map : QuickCommand
+    /** In-app: one of Rick's own screens (D166); parsed apart from the router, in the chat. */
+    data class Own(val ask: AppAsk) : QuickCommand
     /** In-app: the puzzles (D153): "sudoku aç", "mayın tarlası oynayalım", "bulmaca". */
     data class Puzzle(val ask: io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.Ask) : QuickCommand
     /** The device itself: torch, volume, music, setting panels, battery, call / message, directions. */

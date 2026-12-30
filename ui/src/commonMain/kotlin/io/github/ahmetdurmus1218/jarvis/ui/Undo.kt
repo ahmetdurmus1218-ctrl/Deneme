@@ -26,6 +26,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.TimeSource
 
 /**
  * The last thing deleted, for a few seconds (D156): "Sohbet silindi · Geri al". Whatever is deleted is really deleted at
@@ -36,13 +37,22 @@ class Undos(val scope: kotlinx.coroutines.CoroutineScope) {
 
     private val _now = MutableStateFlow<Undo?>(null)
     val now: StateFlow<Undo?> = _now
+    /** The same one a little longer than the bar stands: saying "geri al" takes more time than a tap. */
+    private var last: Undo? = null
+    private var at = TimeSource.Monotonic.markNow()
 
-    fun offer(text: String, back: () -> Unit) { _now.value = Undo(text, back) }
+    fun offer(text: String, back: () -> Unit) { _now.value = Undo(text, back).also { last = it }; at = TimeSource.Monotonic.markNow() }
 
-    fun takeBack() {
-        val u = _now.value ?: return
-        _now.value = null
+    val canSay: Boolean get() = _now.value != null || last != null && at.elapsedNow().inWholeMilliseconds < SAY_MS
+
+    fun takeBack() { sayBack() }
+
+    /** "Geri al" as a tap or in words; what came back, or null when there is nothing (any more). */
+    fun sayBack(): String? {
+        val u = _now.value ?: last?.takeIf { at.elapsedNow().inWholeMilliseconds < SAY_MS } ?: return null
+        _now.value = null; last = null
         u.back()
+        return u.text
     }
 
     fun forget(u: Undo) { if (_now.value === u) _now.value = null }
@@ -52,6 +62,7 @@ class Undos(val scope: kotlinx.coroutines.CoroutineScope) {
 val LocalUndos = staticCompositionLocalOf<Undos?> { null }
 
 const val UNDO_MS = 7_000L
+private const val SAY_MS = 120_000L
 
 @Composable
 fun UndoBar(undos: Undos, modifier: Modifier = Modifier) {

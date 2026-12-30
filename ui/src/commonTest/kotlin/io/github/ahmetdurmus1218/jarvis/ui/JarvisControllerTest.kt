@@ -563,6 +563,68 @@ class JarvisControllerTest {
         scope.cancel()
     }
 
+    /** D166: everything new is reached by typing and by speaking alike; the same words, the same screen. */
+    @Test
+    fun rickOwnScreensOpenTypedAndSpoken() = runTest {
+        fun own(a: io.github.ahmetdurmus1218.jarvis.core.router.AppAsk) = QuickCommand.Own(a)
+        val wants = listOf(
+            "araçları aç" to own(io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Tools),
+            "kamerayla çevir" to own(io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.TranslatePhoto),
+            "tabelayı çevir" to own(io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.TranslatePhoto),
+            "kitaplığı aç" to own(io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.LIBRARY)),
+        )
+        for (spoken in listOf(false, true)) for ((said, want) in wants + ("sudoku aç" to null)) {
+            val scope = controllerScope()
+            val (c, bridge, tts) = setup(scope = scope, stt = ScriptedStt(said), handsFree = false)
+            val opened = mutableListOf<QuickCommand>()
+            val watch = scope.launch { c.appCommands.collect { opened += it } }
+            runCurrent()
+            if (spoken) c.startListening() else c.send(said)
+            advanceUntilIdle()
+            assertEquals(1, opened.size, "$said (spoken: $spoken): $opened, ${bridge.executed}")
+            if (want != null) assertEquals(want, opened.single(), said) else assertTrue(opened.single() is QuickCommand.Puzzle, said)
+            assertTrue(bridge.executed.isEmpty(), "$said is not an app of the phone: ${bridge.executed}")
+            assertTrue(c.turns.value.last().done && tts.spoken.isNotEmpty(), "$said is answered")
+            watch.cancel(); scope.cancel()
+        }
+    }
+
+    @Test
+    fun whatWasDeletedComesBackInWords() = runTest {
+        val scope = controllerScope()
+        val (c, _, _) = setup(scope = scope, handsFree = false)
+        c.send("geri al"); advanceUntilIdle()
+        assertEquals("Geri alınacak bir şey yok.", c.turns.value.last().scenes.single().sahne.ses)
+        var back = 0
+        c.undos.offer("Silindi: Ekmek al") { back++ }
+        c.send("geri al"); advanceUntilIdle()
+        assertEquals(1, back)
+        assertTrue("Ekmek al" in c.turns.value.last().scenes.single().sahne.ses)
+        c.send("geri al"); advanceUntilIdle()
+        assertEquals(1, back, "only once")
+        scope.cancel()
+    }
+
+    @Test
+    fun theAnswerIsCopiedAndTheQuestionAskedAgainInWords() = runTest {
+        val scope = controllerScope()
+        val (c, _, _) = setup(scope = scope, handsFree = false)
+        val copied = mutableListOf<String>()
+        scope.launch { c.copies.collect { copied += it } }
+        runCurrent()
+        c.send("cevabı kopyala"); advanceUntilIdle()
+        assertTrue(copied.isEmpty())
+        c.send("saat kaç"); advanceUntilIdle()
+        c.send("cevabı kopyala"); advanceUntilIdle()
+        assertTrue("14:05" in copied.single(), copied.toString())
+        // The answer, not "Cevabı kopyaladım.", also the second time.
+        c.send("bunu kopyala"); advanceUntilIdle()
+        assertEquals(copied[0], copied[1])
+        c.send("tekrar dene"); advanceUntilIdle()
+        assertTrue("14:05" in c.turns.value.last().scenes.single().sahne.ses, c.turns.value.last().toString())
+        scope.cancel()
+    }
+
     @Test
     fun susEndsTheConversation() = runTest {
         val scope = controllerScope()
@@ -1296,6 +1358,9 @@ class JarvisControllerTest {
         try {
             advanceTimeBy(10)
             c.send("tabelayı çevir")
+            advanceUntilIdle()
+            assertEquals(listOf<QuickCommand>(QuickCommand.Own(io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.TranslatePhoto)), opened.toList(), "the camera opens at once (D166)")
+            c.send("fotoğraftaki yazıyı Türkçeye çevir")
             advanceUntilIdle()
             assertEquals(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.TRANSLATE, c.turns.value.last().guide)
             assertTrue(brain.asked.isEmpty(), "those words are not translated")

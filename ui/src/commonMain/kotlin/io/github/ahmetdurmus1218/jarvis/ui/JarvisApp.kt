@@ -631,6 +631,8 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             controller.linkRequests.collect { r -> linkRequest = r; linkOpen = true }
         }
         LaunchedEffect(Unit) { graph.startLinkHub(scope) }
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        LaunchedEffect(controller) { controller.copies.collect { clipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) } }
         LaunchedEffect(controller) {
             kotlinx.coroutines.flow.merge(controller.appCommands, kotlinx.coroutines.flow.flow { controller.takeWaitingScreen()?.let { emit(it) } }).collect { c ->
                 when (c) {
@@ -640,6 +642,18 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.MainScreen -> closeAll()
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Bills -> { sleeping = false; toolsOpen = false; menuOpen = false; billsOpen = true }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Map -> { sleeping = false; toolsOpen = false; menuOpen = false; mapOpen = true }
+                    is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Own -> {
+                        // Whatever stands open makes room: what was asked for must not come up behind it.
+                        closeAll()
+                        when (val a = c.ask) {
+                            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Tools -> toolsOpen = true
+                            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.TranslatePhoto ->
+                                if (graph.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) cameraOpen = true
+                                else scope.launch { graph.bridge.pickImageJpeg()?.let { controller.askAboutImage(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_TRANSLATE, it) } }
+                            is io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Open -> controller.guide(GuideNav.Open(a.place))
+                            else -> {}
+                        }
+                    }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Puzzle -> { sleeping = false; toolsOpen = false; menuOpen = false; puzzleAsk = c.ask; puzzlesOpen = true }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true; emergencyTopic = io.github.ahmetdurmus1218.jarvis.core.emergency.Emergency.sectionFor(controller.turns.value.lastOrNull()?.user.orEmpty()) }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Page -> io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi.pageScroll?.let { sc ->

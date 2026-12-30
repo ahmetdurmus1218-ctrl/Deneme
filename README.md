@@ -253,6 +253,19 @@ Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin
 - Rick son günden üç gün önce, bir gün önce ve o gün hatırlatır. Telefonda bunun için bildirim izni sorulur.
 - Rick fatura **ödemez**, bankaya bağlanmaz. Liste yalnız cihazınızda, şifreli durur.
 
+## 4b-1b. 🗣 Konuşarak ya da yazarak ulaşma
+Bunların hepsini hem söyleyebilir hem yazabilirsiniz:
+
+| Söyleyin / yazın | Ne olur |
+|---|---|
+| "araçları aç" | araçların çarkı açılır |
+| "faturalarımı göster" | fatura cüzdanı |
+| "kamerayla çevir", "tabelayı çevir" | telefonda kamera, bilgisayarda resim seçme |
+| "beni Kordon'a götür", sonra "yolu üç boyutlu göster" | yol, sonra üstünden uçuş |
+| "sudoku aç", "haritayı aç", "kitaplığı aç", "yapılacakları aç", "stüdyoyu aç" | o ekran |
+| "geri al" | son sildiğiniz geri gelir (iki dakika içinde) |
+| "cevabı kopyala", "cevabı paylaş", "tekrar dene" | son cevap için |
+
 ## 4b-2a. 🗺 Çevrimdışı harita ve yol tarifi
 
 Sohbet ekranında **＋ → 🗺 Harita**. İlk açılışta **"Haritayı indir"** düğmesine basın (yaklaşık 1,2 GB, bir kez). Sonrası

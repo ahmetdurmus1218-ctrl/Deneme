@@ -428,20 +428,20 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
-## Sonraki sürüm (1.30.0) — Kolaylıklar ve üç boyutlu hareketler — önce deneme APK'sı
+## Sonraki sürüm (1.30.0) — Kolaylıklar ve üç boyutlu hareketler — deneme beğenildi, yayına hazırlanıyor
 - [x] Yedek nokta: `eced3ac` (deneme çalışmasından önceki son hal). Asıl Rick'in yayını değişmedi.
 - [x] A1–A5: Geri al, kopyala/paylaş, adımlar, Faturalarım, kaldığı yere dönme (D155–D158, D165).
 - [x] B1–B6 ve C1–C4: cevap çekirdekten doğar, cam çark, küplere dağılan yazı, çizilen yol ve 3B şehir, dolan küre, bulmaca kutlaması, fatura cüzdanı (D159–D163).
 - [x] "Rick Deneme" (D164): yan yana kurulan deneme uygulaması ve "Yenilikleri dene" ekranı.
 - [x] Deneme APK'sı `deneme-4` ön sürüm olarak yayında (9f043b5); sanal telefonda baştan sona geçti, virüs taraması temiz. Sanal telefon şunları buldurdu:
   çark listenin arkasında açılıyordu, hızlı kaydırınca geri yaylanıyordu, geri tuşu bütün listeyi kapatıyordu, harita açılırken dev işaretler. Hepsi düzeltildi.
-- [ ] 1.29.0: dosyaları derlendi (çalışma 52401105114), "yayınla" adımı 403 verdi; büyük olasılıkla etiketlenecek kayıt (0e25914) artık dalın ucu olmadığından.
-  Seçenek: o kayda geçici bir dal açıp yalnız `publish` işini yinelemek (kullanıcının izni gerekir) ya da 1.29.0'ı atlayıp 1.30.0 ile vermek.
-- [ ] 1.30.0'dan önce tam CI (Android lint, sanal telefon gezintisi, MSI) yeni kodla bir kez çalışmalı.
-- [ ] Kullanıcının telefonunda: akıcılık, pil, beğeni. Sonra 1.30.0 için onay.
+- [x] 1.29.0 ayrıca yayınlanmayacak; içindekiler 1.30.0'da (kullanıcı, 2026-12-29).
+- [x] Kullanıcı denemeyi beğendi: "uygulamaya entegre edilsin". Her yeniliğe sesle ve yazıyla ulaşma (D166).
+- [ ] Tam CI (Android lint, sanal telefon gezintisi, MSI) yeni kodla yeşil.
+- [ ] v1.30.0 yayını. Yayın isteği gönderildikten sonra "publish" bitene kadar başka hiçbir şey gönderilmez (yoksa GitHub 403 verir).
 - [ ] C5–C10 (ses okyanusu, hafıza takımyıldızı, zaman tüneli, kurulum, belge, ışık kapısı): kullanıcı seçecek.
 
-## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — yayın bekliyor
+## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — 1.30.0 ile birlikte çıkacak
 - [x] Yazı okuma: 14 dil, alfabeyi kendisi bulur, 27 örnek resimde denendi (D152).
 - [x] Çeviri: cihazdaki beyin; fotoğrafın üstünde ve altında gösterim; kamera, resim seçme, dosya, ekran yolları.
 - [x] Sudoku, mayın tarlası, kare karalamaca: üretici, ipucu, kayıt, ekran (D153).

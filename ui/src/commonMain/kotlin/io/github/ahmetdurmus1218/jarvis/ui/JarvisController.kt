@@ -327,6 +327,7 @@ class JarvisController(
         if (clean.isEmpty()) return false
         if (phone && (PhoneTask.parse(clean) != null || assistant.noteCommand(clean) != null)) return true
         if (pendingOffer() != null && io.github.ahmetdurmus1218.jarvis.core.assistant.OfferReply.parse(clean) != null) return true
+        ownAsk(clean)?.let { return true }
         val quick = QuickCommandRouter.route(clean)
         if (quick == QuickCommand.Back || quick == QuickCommand.MainScreen || quick is QuickCommand.Page) return true
         if (io.github.ahmetdurmus1218.jarvis.core.link.LinkCommand.parse(clean) != null) return true
@@ -2096,6 +2097,60 @@ class JarvisController(
 
     fun send(text: String) = dispatch(text, RequestTiming())
 
+    private val _copies = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 2)
+    /** "Cevabı kopyala": the words for the clipboard, which only the screen can reach. */
+    val copies: kotlinx.coroutines.flow.SharedFlow<String> = _copies
+
+    /** One of Rick's own screens or buttons in words (D166); null when the open drawing or the PC's hands are meant. */
+    private fun ownAsk(clean: String): io.github.ahmetdurmus1218.jarvis.core.router.AppAsk? {
+        val ask = io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.parse(clean) ?: return null
+        val drawing = studioFocus && studio?.scene?.value != null
+        return when (ask) {
+            // Over a drawing these are the drawing's own; with nothing deleted, "geri al" is for the hands on the screen (D150).
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Undo -> ask.takeIf { !drawing && (undos.canSay || pc == null) }
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Again -> ask.takeIf { !drawing }
+            else -> ask
+        }
+    }
+
+    /** The turns that only opened a screen or brought something back: not answers to copy or questions to repeat. */
+    private val ownTurns = HashSet<Long>()
+    private fun again() = _turns.value.lastOrNull { it.id !in ownTurns }?.takeIf(::repeatable)
+    /** A question in words; one with a photo or a file cannot be asked again by its words alone. */
+    fun repeatable(t: Turn) = t.user.isNotBlank() && (t.learnable || t.user.first().isLetterOrDigit())
+
+    private fun ownRequest(clean: String): Boolean { own(clean, ownAsk(clean) ?: return false); return true }
+
+    private fun own(clean: String, ask: io.github.ahmetdurmus1218.jarvis.core.router.AppAsk) {
+        val last = _turns.value.lastOrNull { it.id !in ownTurns && it.done && it.error == null && it.plain().isNotBlank() }
+        if (ask == io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Again) {
+            again()?.let { askAgain(it.id); return }
+        }
+        val said = when (ask) {
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Tools -> "Araçları açıyorum."
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.TranslatePhoto ->
+                if (phone) "Kamerayı açıyorum. Yazıyı çerçeveye alıp ÇEVİR'e dokunun." else "Çevrilecek yazının resmini seçin."
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Flight -> {
+                val hub = maps
+                when {
+                    hub == null || !hub.ready() -> MapHub.NOT_INSTALLED
+                    hub.desk.state.value.route == null -> "Haritada bir yol yok. Önce \"beni Kordon'a götür\" gibi bir yer söyleyin, sonra \"yolu üç boyutlu göster\" deyin."
+                    else -> { hub.flyNow.value = true; "Yolun üstünden uçuyoruz. Binaların yükseklikleri temsilidir." }
+                }
+            }
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Undo -> undos.sayBack()?.let { "Geri aldım: ${it.removePrefix("Silindi: ").removePrefix("Sohbet silindi: ").removePrefix("Hafızadan silindi: ").removeSuffix(" silindi")}." } ?: "Geri alınacak bir şey yok."
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Copy -> if (last == null) "Kopyalanacak bir cevap yok." else { _copies.tryEmit(last.plain()); "Cevabı kopyaladım." }
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Again -> "Tekrar sorulacak bir soru yok."
+            is io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Open -> ask.place.section?.let { "$it açılıyor." } ?: "${ask.place.tab.label} açılıyor."
+        }
+        finishWith(newMapTurn(clean).also { ownTurns += it }, said)
+        when (ask) {
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Undo, io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Copy, io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Again -> {}
+            io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.Flight -> openScreen(QuickCommand.Map)
+            else -> openScreen(QuickCommand.Own(ask))
+        }
+    }
+
     private fun phoneTask(task: PhoneTask, timing: RequestTiming) {
         timing.route = timing.ms()
         stopSpeaking()
@@ -2290,6 +2345,7 @@ class JarvisController(
                 }
             }
         }
+        if (ownRequest(clean)) return
         // "Sudoku aç" is Rick's own puzzle, not a program of that name.
         if (askPc && io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.asked(clean) == null && pcRequest(clean, timing)) return
         if (installer != null && io.github.ahmetdurmus1218.jarvis.core.models.FileCheck.asks(clean)) { checkFiles(clean, installer); return }
@@ -2367,7 +2423,10 @@ class JarvisController(
         // device translates, told to give only the translation (the text itself is never obeyed).
         // "Tabelayı çevir" with no photo given: where to show it, not a translation of those words (D152).
         if (io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.needsPhoto(clean)) {
-            showGuide(clean, io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.TRANSLATE, listOf(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.CAMERA), io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.HOW)
+            // A sign in front of the user: the camera opens at once (D166). "Fotoğraftaki yazı" may be a picture they already have: both ways are shown.
+            if (Regex("\\b(?:fotograf|resim|resm)").containsMatchIn(io.github.ahmetdurmus1218.jarvis.core.text.Turkish.normalize(clean)))
+                showGuide(clean, io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.TRANSLATE, listOf(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.CAMERA), io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.HOW)
+            else own(clean, io.github.ahmetdurmus1218.jarvis.core.router.AppAsk.TranslatePhoto)
             return
         }
         io.github.ahmetdurmus1218.jarvis.core.assistant.Translate.parse(clean)?.let { t ->

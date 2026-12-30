@@ -1009,6 +1009,7 @@ class Assistant(
 object QuickResponder {
     fun respond(cmd: QuickCommand, now: io.github.ahmetdurmus1218.jarvis.core.time.Now): Sahne = when (cmd) {
         QuickCommand.Map -> Sahne("Haritayı açıyorum.")
+        is QuickCommand.Own -> Sahne("Açıyorum.")
         is QuickCommand.Puzzle -> Sahne(cmd.ask.kind?.let { "${it.title} açılıyor. Kolay gelsin." } ?: "Bulmacaları açıyorum.")
         QuickCommand.TimeNow -> Sahne("Saat ${now.hhmm()}.", Gorsel(GorselTip.SAYI, deger = now.hhmm(), etiket = "Saat"))
         QuickCommand.DateToday -> {

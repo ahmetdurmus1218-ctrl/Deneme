@@ -3350,3 +3350,13 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - Liste öteki kayıtlar gibi şifrelidir, telefon–PC bağlantısında istenirse eşitlenir.
 - Hatırlatma: son günden üç gün önce, bir gün önce ve o gün, saat 10 dolayında telefonun kendi alarm listesiyle (Rick kapalıyken de). Tam dakika gerekmediğinden
   "kesin alarm" izni istenmez. Kilit ekranında yalnız "Rick'ten bir hatırlatma" görünür. PC'de Rick açılınca söyler.
+
+## D166 — Her yeni şeye konuşarak da yazarak da
+- **İstek:** "Hem konuşarak hem yazışarak buralara ulaşabilmeliyiz, bir şey bozmadan."
+- `AppAsk` (core) yalnız **bütün cümleyi** tanır: araçlar, kamerayla çeviri, 3B uçuş, geri al, kopyala, tekrar dene ve Rick'in kendi ekranları. Biraz uzun ya da
+  belirsiz cümle olağan soru sayılır. Testlerdeki yaklaşık 8.000 cümle tarandı; önceki komutlardan hiçbiri kaybolmadı.
+- Ses ve yazı aynı yoldan (`dispatch`) geçtiği için ayrı ayrı yazılmadı; ikisi de testte denenir (`JarvisControllerTest`, `OwnScreensUiTest`).
+- "Geri al" önce Rick'in içinde silineni getirir (çubuk 7 saniye durur, söz 2 dakika geçerlidir). Silinen yoksa PC'de ekrandaki son işi geri alır (D150); açık
+  bir Stüdyo çizimi varken çizime aittir.
+- "Tabelayı çevir" artık yol tarifi kartı yerine kamerayı hemen açar. "Fotoğraftaki yazı" denirse iki yol da gösterilir, çünkü fotoğraf zaten çekilmiş olabilir.
+- Konuşma küresini çizen dosyalar 1.28.0 ile aynıdır.

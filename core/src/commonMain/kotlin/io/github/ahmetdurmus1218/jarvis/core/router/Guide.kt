@@ -26,7 +26,7 @@ object Guide {
         STUDIO_IMAGE(Tab.STUDIO, "Fotoğraftan", "fotoğraftan çizim", "Kâğıda çizip fotoğrafını verin ya da bir nesnenin fotoğrafını seçin, ben 3D'ye çeviririm."),
         TODO(Tab.RICK, "Yapılacaklar", "yapılacaklar listesi", "\"Not al, yarın dişçi\" demeniz de yeter."),
         BRIEFING(Tab.RICK, "Günlük brifing", "günün özeti", "\"Rick, brifing ver\" deyin."),
-        MAP(Tab.RICK, "Harita", "harita, yer arama ve yol tarifi", "\"Beni eve götür\", \"en yakın eczane\" ya da \"neredeyim\" demeniz de yeter; internet gerekmez."),
+        MAP(Tab.RICK, "Harita", "harita, yer arama ve yol tarifi", "\"Beni eve götür\", \"en yakın eczane\" ya da \"neredeyim\" demeniz de yeter; \"yolu üç boyutlu göster\" yolun üstünden uçurur. İnternet gerekmez."),
         BILLS(Tab.RICK, "Faturalarım", "fatura tutarları ve son ödeme günleri", "\"Elektrik faturası 640 lira, son gün ayın 15'i\" demeniz de yeter; ödemeyi siz yaparsınız, ben hatırlatırım."),
         PUZZLES(Tab.RICK, "Bulmacalar", "sudoku, mayın tarlası ve kare karalamaca", "\"Sudoku aç\" ya da \"mayın tarlası oynayalım\" demeniz de yeter."),
         LIBRARY(Tab.RICK, "Kitaplık", "kitaplarınız ve notlarınız", "\"Kitaplığıma Dune ekle\" diyebilir ya da raf fotoğrafı çekebilirsiniz."),

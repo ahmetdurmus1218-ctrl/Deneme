@@ -43,6 +43,9 @@ class MapHub(
     /** The flight open over the map (D162); the back button closes it first. */
     val flight = androidx.compose.runtime.mutableStateOf<io.github.ahmetdurmus1218.jarvis.ui.map.MapFlight?>(null)
 
+    /** "Yolu üç boyutlu göster" was asked in words: the map flies as soon as it is on the screen. */
+    val flyNow = androidx.compose.runtime.mutableStateOf(false)
+
     /** Where the user's own places are kept (sealed like the rest). */
     class TextFiles(val read: (String) -> String?, val write: (String, String) -> Unit)
 
