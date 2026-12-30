@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -67,7 +68,8 @@ internal fun rememberSeconds(running: Boolean, until: Float = Float.MAX_VALUE): 
         if (!running) return@LaunchedEffect
         var last = 0L
         while (t.floatValue < until) {
-            val n = withFrameNanos { it }
+            // One without an end is told apart: a screen with it still counts as at rest (tests wait for that).
+            val n = if (until == Float.MAX_VALUE) withInfiniteAnimationFrameNanos { it } else withFrameNanos { it }
             // A long pause (another app in front) is not made up for.
             if (last != 0L) t.floatValue += min(0.05f, (n - last) / 1e9f)
             last = n
