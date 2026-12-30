@@ -1026,7 +1026,6 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     pages = pages,
                 )
             }
-            if (toolsOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsSheet(toolCards, toolsHighlight) { toolsOpen = false; toolsHighlight = null }
             if (trialOpen && !cameraOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TrialScreen(
                 decode = graph.bridge::bundledImage, onTools = { toolsOpen = true },
                 onMap = {
@@ -1036,6 +1035,10 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     mapOpen = true
                 },
             ) { trialOpen = false }
+            // Over the trial list as well: the wheel opens from there. What is chosen on it must not stay behind the list.
+            if (toolsOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsSheet(
+                if (trialOpen) toolCards.drop(1).map { c -> c.copy(onClick = { trialOpen = false; c.onClick() }) } else toolCards, toolsHighlight,
+            ) { toolsOpen = false; toolsHighlight = null }
             if (mapOpen) {
                 val hub = remember { graph.maps(scope) }
                 val statuses by graph.installer.status.collectAsState()

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -57,7 +58,8 @@ import kotlin.math.sqrt
 @Composable
 fun CityFlight(city: CityAhead, title: String, said: String, onClose: () -> Unit) {
     var round by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxSize().background(Color(0xFF05060C)).semantics { contentDescription = "Yolun üç boyutlu uçuşu: $title" }) {
+    // Behind the clock and the buttons of the phone too, where the map would shine through.
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF05060C), Offset(0f, -size.height * 0.2f), Size(size.width, size.height * 1.4f)) }.semantics { contentDescription = "Yolun üç boyutlu uçuşu: $title" }) {
         key(round) { Flight(city, Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Uçuşu bitir", onClick = onClose)) }
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0xE605060C), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF205060C)))))

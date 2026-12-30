@@ -69,6 +69,19 @@ class TrialUiTest {
         graph.bills.items()
     }
 
+    /** The sheet once opened behind the list: a real tap on it is the proof that it lies on top. */
+    @Test
+    fun theWheelOpensOverTheList() {
+        val graph = AppGraph(Trial(AppUiTest.UiTestBridge()), MockLlmEngine(tokenDelayMs = 0))
+        rule.setContent { Box(Modifier.size(420.dp, 860.dp).testTag("app")) { JarvisApp(graph) { "2 Kas 2026 14:05" } } }
+        waitFor("Yenilikleri dene")
+        tap("Çarkı aç")
+        waitFor("Diğer")
+        tap("Yapılacaklar")
+        waitFor("YAPILACAKLAR")
+        assertTrue(!seen("Yenilikleri dene"), "what was chosen must not stay behind the list")
+    }
+
     @Test
     fun theWayFliesThroughTheCityOfTheMapInside() {
         val graph = AppGraph(Trial(AppUiTest.UiTestBridge()), MockLlmEngine(tokenDelayMs = 0))

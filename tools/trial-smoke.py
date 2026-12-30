@@ -34,7 +34,15 @@ def alive(what):
 
 def press(text, what):
     S.scroll_find(S.text_is(text), what)
-    S.tap(S.find(S.text_is(text)))
+    # The cards above may still be folding away: tapped only when the button has come to rest.
+    last = None
+    for _ in range(8):
+        n = S.find(S.text_is(text))
+        if n is not None and S.bounds(n) == last:
+            break
+        last = S.bounds(n) if n is not None else None
+        time.sleep(0.5)
+    S.tap(n)
 
 
 def main(trial_apk, gate_apk):
@@ -55,7 +63,7 @@ def main(trial_apk, gate_apk):
     alive("an answer is born from the core")
 
     press("Çarkı aç", "the tool wheel")
-    time.sleep(3)
+    S.wait_for(lambda n: S.label(n).startswith("Araç çarkı"), "the glass wheel")
     picture("20-cark")
     S.adb("shell", "input", "swipe", "850", "700", "250", "700", "300")
     for i in range(3):
@@ -63,7 +71,7 @@ def main(trial_apk, gate_apk):
     alive("the tools turn on the glass wheel")
     S.adb("shell", "input", "keyevent", "BACK")
 
-    S.wait_for(S.text_is("Yenilikleri dene"), "the list again")
+    S.wait_for(S.text_is("Çarkı aç"), "the list again")
     press("Haritada göster", "the map sample")
     for i in range(4):
         picture(f"30-yol-{i}")
@@ -80,7 +88,7 @@ def main(trial_apk, gate_apk):
     S.adb("shell", "input", "keyevent", "BACK")
     S.wait_for(S.text_is("3B uçuş"), "the map after the flight")
     S.adb("shell", "input", "keyevent", "BACK")
-    S.wait_for(S.text_is("Yenilikleri dene"), "the list after the map")
+    S.wait_for(S.text_is("Haritada göster"), "the list after the map")
 
     press("Cüzdanı aç", "the bills")
     time.sleep(2)
@@ -90,6 +98,13 @@ def main(trial_apk, gate_apk):
         picture(f"41-fatura-{i}")
     alive("a sample bill is paid")
     S.adb("shell", "input", "keyevent", "BACK")
+
+    # A tool chosen in the sheet opens before the list: a real tap shows that the sheet lies on top.
+    S.wait_for(S.text_is("Cüzdanı aç"), "the list after the bills")
+    press("Çarkı aç", "the tool wheel again")
+    S.tap(S.wait_for(S.text_is("Kitaplık"), "a tile of the sheet"))
+    S.wait_for(S.text_is("KİTAPLIK"), "the chosen tool")
+    alive("a tool is chosen from the wheel's sheet")
 
     print("\n".join(l for l in S.adb("shell", "dumpsys", "gfxinfo", TRIAL).splitlines() if "frames" in l or "percentile" in l))
     print("PASSED: the trial app stands beside the others and shows every new thing")

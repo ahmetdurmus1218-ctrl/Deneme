@@ -248,7 +248,8 @@ fun MapCanvas(
         drawn?.let { d ->
             val s = (view.scale / d.view.scale).toFloat()
             val x = view.screenX(d.view.x, d.view.y); val y = view.screenY(d.view.x, d.view.y)
-            withTransform({
+            // From the whole country to a street the old picture would only be a few huge blots: the bare ground is calmer.
+            if (s < 5f) withTransform({
                 translate(x, y)
                 rotate((d.view.turn - view.turn).toFloat(), Offset.Zero)
                 scale(s, s, Offset.Zero)

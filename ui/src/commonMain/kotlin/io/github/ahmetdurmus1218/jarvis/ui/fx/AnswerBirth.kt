@@ -51,6 +51,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -147,14 +148,34 @@ private fun DrawScope.stars(b: Batches, c: Offset, r: Float, t: Float, galaxy: F
     }
 }
 
-/** The companions of a world on their rings; [front] ones pass before it. */
-private fun DrawScope.moons(m: TextMeasurer, topic: SkyTopic, c: Offset, r: Float, t: Float, k: Float, front: Boolean, names: Boolean) {
+private fun moonAngle(i: Int, t: Float) = t * (0.95f - 0.16f * i) + i * 2.1f + 0.5f
+private fun moonAt(i: Int, q: Float, c: Offset, r: Float): Offset {
+    val far = r * (1.45f + 0.34f * i); val turn = -0.30f + 0.08f * i; val ct = cos(turn); val st = sin(turn)
+    val x = cos(q) * far; val y = sin(q) * far * 0.30f
+    return Offset(c.x + x * ct - y * st, c.y + x * st + y * ct)
+}
+
+/** The names of the moons, over everything else: the higher moon's name above it, the lower one's below, so they never meet. */
+private fun DrawScope.moonNames(m: TextMeasurer, topic: SkyTopic, c: Offset, r: Float, t: Float, k: Float) {
+    if (k <= 0.7f) return
+    val spots = topic.moons.indices.map { i -> moonAt(i, moonAngle(i, t), c, r) }
+    val top = if (spots.size > 1) spots.indices.minByOrNull { spots[it].y } else null
     topic.moons.forEachIndexed { i, name ->
-        val far = r * (1.45f + 0.34f * i); val flat = 0.30f
-        val a = t * (0.95f - 0.16f * i) + i * 2.1f + 0.5f
+        val p = spots[i]
+        // Behind the world a moon cannot be seen, so it has no name there.
+        if (sin(moonAngle(i, t)) <= 0 && hypot(p.x - c.x, p.y - c.y) < r * 1.05f) return@forEachIndexed
+        val s = r * (0.115f - 0.012f * i); val gap = s + density * 3
+        val l = m.measure(name, TextStyle(color = Color.White.copy(alpha = (k - 0.7f) / 0.3f * 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium))
+        drawText(l, topLeft = Offset((p.x - l.size.width / 2).coerceIn(2f, size.width - l.size.width - 2f), if (i == top) p.y - gap - l.size.height else p.y + gap))
+    }
+}
+
+/** The companions of a world on their rings; [front] ones pass before it. */
+private fun DrawScope.moons(topic: SkyTopic, c: Offset, r: Float, t: Float, k: Float, front: Boolean) {
+    topic.moons.forEachIndexed { i, _ ->
+        val a = moonAngle(i, t)
         val here = sin(a) > 0
-        val turn = -0.30f + 0.08f * i; val ct = cos(turn); val st = sin(turn)
-        fun at(q: Float): Offset { val x = cos(q) * far; val y = sin(q) * far * flat; return Offset(c.x + x * ct - y * st, c.y + x * st + y * ct) }
+        fun at(q: Float) = moonAt(i, q, c, r)
         // The trail behind it, brighter close to the moon.
         val tail = 34
         for (j in 0 until tail) {
@@ -165,10 +186,6 @@ private fun DrawScope.moons(m: TextMeasurer, topic: SkyTopic, c: Offset, r: Floa
             val p = at(a); val s = r * (0.115f - 0.012f * i) * overshoot(k)
             if (s < 0.5f) return@forEachIndexed
             drawCircle(radial(0f to Color(0xFFF3ECE6), 0.55f to Color(0xFFA8968A), 1f to Color(0xFF3A302C), center = p - Offset(s * 0.35f, s * 0.35f), radius = s * 1.7f), s, p)
-            if (names && k > 0.7f && (here || abs(p.x - c.x) > r * 1.15f)) {
-                val l = m.measure(name, TextStyle(color = Color.White.copy(alpha = (k - 0.7f) / 0.3f * 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium))
-                drawText(l, topLeft = Offset((p.x - l.size.width / 2).coerceIn(2f, size.width - l.size.width - 2f), p.y + s + density * 3))
-            }
         }
     }
 }
@@ -180,7 +197,7 @@ private fun DrawScope.moons(m: TextMeasurer, topic: SkyTopic, c: Offset, r: Floa
  * It never holds the answer back. A tap ends it.
  */
 @Composable
-fun AnswerStage(question: String, topic: SkyTopic?, answered: Boolean, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 236.dp, onSkip: () -> Unit = {}) {
+fun AnswerStage(question: String, topic: SkyTopic?, answered: Boolean, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 236.dp, ground: Color = JarvisColors.Background, onSkip: () -> Unit = {}) {
     val small = 150.dp
     val tall by animateDpAsState(if (!answered) height else if (topic != null) small else 0.dp, tween(520, easing = FastOutSlowInEasing))
     val leave = remember { Animatable(0f) }
@@ -220,16 +237,17 @@ fun AnswerStage(question: String, topic: SkyTopic?, answered: Boolean, modifier:
             plasma(core, c, r * 2.35f * (1f + 0.07f * beat) * mix(1f, 0.62f, open) * (1f + 0.9f * ease(out, 0f, 0.6f)), t, shown * mix(1f, 0.72f, open) * (1f - ease(gather, 0f, 0.7f)) * (1f - ease(out, 0f, 0.6f)))
             if (topic != null && ball != null && solid > 0f) {
                 val k = ease(t, 3.4f, 4.6f)
-                moons(m, topic, c, r, t, k, front = false, names = true)
+                moons(topic, c, r, t, k, front = false)
                 if (topic == SkyTopic.SATURN) saturnRings(c, r * 0.72f, solid, near = false)
                 ball.draw(this, c, if (topic == SkyTopic.SATURN) r * 0.72f else r, t * 0.045f + 0.2f, topic.tilt(), solid, topic.glow(), own = topic == SkyTopic.SUN)
                 if (topic == SkyTopic.SATURN) saturnRings(c, r * 0.72f, solid, near = true)
-                moons(m, topic, c, r, t, k, front = true, names = true)
+                moons(topic, c, r, t, k, front = true)
+                moonNames(m, topic, c, r, t, k)
             }
             // The galaxy fades out at the stage's upper and lower edge.
-            val ground = if (light) Color(0xFF0E0F16) else JarvisColors.Background; val soft = 26 * density
-            drawRect(Brush.verticalGradient(listOf(ground, ground.copy(alpha = 0f)), 0f, soft), size = Size(w, soft))
-            drawRect(Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), h - soft, h), Offset(0f, h - soft), Size(w, soft))
+            val edge = if (light) Color(0xFF0E0F16) else ground; val soft = 26 * density
+            drawRect(Brush.verticalGradient(listOf(edge, edge.copy(alpha = 0f)), 0f, soft), size = Size(w, soft))
+            drawRect(Brush.verticalGradient(listOf(edge.copy(alpha = 0f), edge), h - soft, h), Offset(0f, h - soft), Size(w, soft))
             // The question itself, on its way from the bubble into the core.
             if (inn < 1f && !answered) {
                 val l = m.measure(question.replace('\n', ' '), TextStyle(color = Color.White, fontSize = 13.sp), overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = (w * 0.62f).toInt().coerceAtLeast(1)))

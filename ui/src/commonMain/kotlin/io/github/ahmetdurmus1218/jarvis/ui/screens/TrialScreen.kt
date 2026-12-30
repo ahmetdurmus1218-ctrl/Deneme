@@ -169,7 +169,7 @@ private fun Play(s: Show, sample: SampleAnswer, decode: (String) -> ImageBitmap?
         var answered by remember { mutableStateOf(!moving) }
         LaunchedEffect(Unit) { delay(5_200); answered = true }
         Column {
-            if (moving) AnswerStage(sample.question, SkyTopic.of(sample.question), answered) { answered = true }
+            if (moving) AnswerStage(sample.question, SkyTopic.of(sample.question), answered, ground = JarvisColors.Surface) { answered = true }
             if (answered) {
                 BornCard { Text(sample.answer, color = JarvisColors.Text, fontSize = 17.sp, lineHeight = 25.sp) }
                 AnswerActions({ sample.answer }, onShare = null)
