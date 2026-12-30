@@ -437,7 +437,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
   çark listenin arkasında açılıyordu, hızlı kaydırınca geri yaylanıyordu, geri tuşu bütün listeyi kapatıyordu, harita açılırken dev işaretler. Hepsi düzeltildi.
 - [x] 1.29.0 ayrıca yayınlanmayacak; içindekiler 1.30.0'da (kullanıcı, 2026-12-29).
 - [x] Kullanıcı denemeyi beğendi: "uygulamaya entegre edilsin". Her yeniliğe sesle ve yazıyla ulaşma (D166).
-- [ ] Tam CI (Android lint, sanal telefon gezintisi, MSI) yeni kodla yeşil.
+- [x] Tam CI yeşil (751ba9c, çalışma 52731324095); resimlere bakıldı, küre 1.28.0 ile karşılaştırıldı. İlk çalışmada araç çarkının hiç durmayan saati ekran testini bitirmiyordu; düzeltildi.
 - [ ] v1.30.0 yayını. Yayın isteği gönderildikten sonra "publish" bitene kadar başka hiçbir şey gönderilmez (yoksa GitHub 403 verir).
 - [ ] C5–C10 (ses okyanusu, hafıza takımyıldızı, zaman tüneli, kurulum, belge, ışık kapısı): kullanıcı seçecek.
 
