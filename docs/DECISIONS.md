@@ -3300,3 +3300,53 @@ document search's model. The walk runs in two parts side by side (`--part screen
   ISRG Root X2, onu getirmeyen eski Android'ler için Kapı'nın içindedir.
 - **Kullanıcıya:** OkHttp'nin anahtar listesi yerine ne olduğu ve ne yapılacağı Türkçe söylenir (`GateAdvice`).
 - **Sonuç:** 1.29.0'da Rick Kapı'nın da güncellenmesi gerekir. Kurulu modeller ve harita etkilenmez.
+
+## D155 — Rick'in adımları (sonraki sürüm)
+- Beklerken yapılan iş yazılır: soru okundu, araç arıyor, cevap yazılıyor. Her satır gerçek bir olaydan gelir; olmayan adım ya da uydurma yüzde gösterilmez.
+- Cevap çıkmazsa hangi adımda kaldığı kırmızı görünür, altında "Tekrar dene" ve "Modeller'i aç" durur.
+
+## D156 — Geri al
+- Sohbet, yapılacak iş, hafıza kaydı ve fatura silinince 7 saniye "Geri al" çubuğu çıkar. Kayıt hemen silinir, geri alınınca yeniden yazılır; böylece uygulama o
+  sırada kapanırsa silinmiş bir şey ortada kalmaz. Yalnız sonuncusu geri alınır.
+- Model ve harita dosyası geri alınamaz (gigabaytlarca): bunlar silinmeden önce boyutuyla sorulur.
+
+## D157 — Cevabı kopyala ve paylaş
+- Bitmiş cevabın altında küçük "Kopyala" ve telefonda "Paylaş". Paylaşma Android'in kendi penceresiyle olur; Rick bir yere göndermez.
+
+## D158 — Kaldığı yere dönme
+- Ayarlar listesi ve sayfalar geri dönünce aynı yerde açılır.
+
+## D159 — Cevap çekirdekten doğar
+- **İstek:** Kullanıcı önceki örnekleri "çok klasik" buldu, üç boyutlu ve fütüristik istedi.
+- **Yöntem:** AGSL gölgelendirici Android 13 ister ve PC'de yoktur. Cam çekirdek ve araç nesneleri three.js ile önceden çizilip WebP kare dizisi olarak uygulamaya
+  kondu (1,4 MB); gezegenler gerçek bir küreye canlı sarılır, galaksi canlı hesaplanan noktalardır. Telefon ve PC aynı kodu kullanır.
+- **Dürüstlük:** Gezegen yalnız soru gerçekten o gök cismi hakkındaysa çıkar (`SkyTopic`, sıkı kurallar). Uydu adı yalnız bilinenlerde yazılır.
+- Beklemeyi uzatmaz: 350 ms'den kısa süren cevapta hiç açılmaz, ilk sözle kapanır, dokununca geçilir. "Hareketi azalt" açıksa hiçbiri çalışmaz.
+
+## D160 — Araçlar cam çarkta
+- Çark, Araçlar ekranının üstündedir; eski kutular ve liste altında aynen durur. Ekran okuyucu yalnız kutuları okur.
+
+## D161 — Yazı küplere dağılır
+- Işık fotoğrafın üstünden geçerken yabancı yazı küplere ayrılır, küpler dönerken arkalarından Türkçesi çıkar. Son hali önceki ile birebir aynıdır, yalnız ilk
+  gösterimde oynar, dokununca biter.
+
+## D162 — Yol çizilir ve şehirde uçulur
+- Yeni bulunan yol haritada baştan sona ışıkla çizilir. "3B uçuş" yolun son 900 metresini harita dosyasındaki gerçek bina ve sokaklarla gösterir.
+- **Yükseklik gerçek değildir:** harita dosyasında bina yüksekliği yoktur. Ekranda "yükseklikleri temsilidir" yazar. Yol tarifi yerine geçmez; sürüş ekranı değişmedi.
+
+## D163 — Dolan küre ve bulmaca kutlaması
+- Küre gerçek indirme oranını gösterir. Bitmiş karalamacanın kareleri renge döner; konfeti yalnız o an çözülen oyunda çıkar.
+
+## D164 — "Rick Deneme": yan yana duran deneme uygulaması
+- **İstek:** "Önceki APK'yı bozmadan test APK ver."
+- `-Pjarvis.trial=true` ile uygulama kimliği `….jarvis.deneme`, adı "Rick Deneme", simgesi turuncu olur. Android için ayrı bir uygulamadır; asıl Rick'in dosyalarını
+  göremez. GATE izninin adı da ayrıdır: farklı anahtarla imzalı iki uygulama aynı izni tanımlarsa Android kurmaz.
+- Her zaman depodaki test anahtarıyla imzalanır; asıl Rick'in üstüne kurulamaz. Rick Kapı'yı kullanmaz.
+- İçinde model yoktur. "Yenilikleri dene" ekranı her yeniliği örnekle gösterir ve bunu yazar. Harita denenebilsin diye 4 MB'lık Çanakkale haritası içindedir.
+- `trial.yml` yalnız `.github/trial-request` değişince çalışır ve "ön sürüm" olarak yayınlar; "en son sürüm" değişmez.
+
+## D165 — Faturalarım
+- "Elektrik faturası 640 lira, son gün ayın 15'i" deyince bir kart çıkar; "Kaydet" demeden yazılmaz. Rick fatura ödemez, bankaya bağlanmaz.
+- Liste öteki kayıtlar gibi şifrelidir, telefon–PC bağlantısında istenirse eşitlenir.
+- Hatırlatma: son günden üç gün önce, bir gün önce ve o gün, saat 10 dolayında telefonun kendi alarm listesiyle (Rick kapalıyken de). Tam dakika gerekmediğinden
+  "kesin alarm" izni istenmez. Kilit ekranında yalnız "Rick'ten bir hatırlatma" görünür. PC'de Rick açılınca söyler.

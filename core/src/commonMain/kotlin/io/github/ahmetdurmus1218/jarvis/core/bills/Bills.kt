@@ -9,7 +9,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** A bill as the user said it, before it is kept (D154). [due]: days since 1970-01-01, null when no date was said. */
+/** A bill as the user said it, before it is kept (D165). [due]: days since 1970-01-01, null when no date was said. */
 @Serializable
 data class BillDraft(val name: String, val kurus: Long, val due: Long? = null)
 

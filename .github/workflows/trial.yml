@@ -1,0 +1,122 @@
+name: trial
+# "Rick Deneme" (D164): a separate app that stands beside Rick, to try new things before a release. Runs only when
+# .github/trial-request (one line: a name such as deneme-1) changes. It is published as a pre-release: "latest" and the
+# release of Rick itself stay as they are.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/trial-request']
+permissions:
+  contents: write
+concurrency:
+  group: trial
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install patchelf (sherpa-onnx runtime rename, D69)
+        run: sudo apt-get install -y patchelf
+      - uses: gradle/actions/setup-gradle@v4
+      # Always the public test key: a trial can never be mistaken for, or installed over, the real Rick.
+      - name: Unit tests of the shared parts, and the trial APK
+        run: ./gradlew --no-daemon -Pjarvis.trial=true :core:jvmTest :androidApp:assembleRelease
+      - name: Another app than Rick, and no INTERNET permission
+        run: |
+          APK=androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk
+          bash tools/check-no-internet.sh "$APK"
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          "$AAPT2" dump badging "$APK" | tee badging.txt | grep -E "^package:|^application-label:"
+          grep -q "^package: name='io.github.ahmetdurmus1218.jarvis.deneme' " badging.txt
+          grep -q "^application-label:'Rick Deneme'" badging.txt
+          ! "$AAPT2" dump permissions "$APK" | grep -E "jarvis\.permission\.GATE"
+          mkdir -p dist
+          cp "$APK" dist/rick-deneme.apk
+          cp androidApp/build/outputs/apk/release/androidApp-x86_64-release.apk dist/emulator.apk
+      - uses: actions/cache/save@v4
+        with:
+          path: dist
+          key: trial-${{ github.run_id }}-${{ github.run_attempt }}
+
+  try:
+    name: On an emulator, beside the published Rick Kapı
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: dist
+          key: trial-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: trial-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: The published Rick Kapı
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.28.0 --repo "$GITHUB_REPOSITORY" --pattern rick-kapi.apk --dir published
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install side by side, open every sample
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/trial-smoke.py dist/emulator.apk published/rick-kapi.apk
+      - name: Screenshots as text (for reviewing from the log)
+        if: always()
+        continue-on-error: true
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for p in sorted(glob.glob("smoke-shots/trial-*.png")):
+              im = Image.open(p).convert("RGB")
+              im.thumbnail((450, 1000))
+              b = io.BytesIO()
+              im.save(b, "JPEG", quality=60)
+              print("=== IMG", p.split("/")[-1][:-4])
+              print(base64.b64encode(b.getvalue()).decode())
+              print("=== END")
+          PY
+
+  publish:
+    needs: [build, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: dist
+          key: trial-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: trial-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: Virus scan (a finding stops it)
+        run: bash tools/virus-scan.sh dist/rick-deneme.apk
+      - name: Pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(tr -d '[:space:]' < .github/trial-request)"
+          [[ "$TAG" =~ ^deneme-[0-9]+$ ]] || { echo "bad name '$TAG'"; exit 1; }
+          cd dist
+          sha256sum rick-deneme.apk | tee SHA256SUMS.txt
+          cd ..
+          { cat docs/trial.md; echo; echo '```'; cat dist/SHA256SUMS.txt; echo '```'; } > notes.md
+          gh release create "$TAG" dist/rick-deneme.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Rick Deneme ($TAG)" --notes-file notes.md

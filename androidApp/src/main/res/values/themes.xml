@@ -6,5 +6,7 @@
         <item name="android:navigationBarColor">@color/jarvis_background</item>
     </style>
     <color name="jarvis_background">#FF05080D</color>
+    <!-- The trial app's icon stands on another colour, so the two are not mixed up. -->
+    <color name="jarvis_trial">#FF7A2E00</color>
     <color name="jarvis_cyan">#FF38D6FF</color>
 </resources>

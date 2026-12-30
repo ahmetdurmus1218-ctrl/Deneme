@@ -49,7 +49,7 @@ class MapHub(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val desk = MapDesk(
         scope,
-        open = { items.firstOrNull { bridge.models.isInstalled(it) }?.let { bridge.openMapFile(bridge.models.pathOf(it)) } },
+        open = { items.firstOrNull { bridge.models.isInstalled(it) }?.let { bridge.openMapFile(bridge.models.pathOf(it)) } ?: bridge.trialMap() },
         places = SavedPlaces({ files.read(PLACES) }, { files.write(PLACES, it) }),
         worker = Dispatchers.Default.limitedParallelism(1),
     ) { text -> speak(text) }

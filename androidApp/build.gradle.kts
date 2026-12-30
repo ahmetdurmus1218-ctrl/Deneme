@@ -136,7 +136,16 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "io.github.ahmetdurmus1218.jarvis"
+        // "Rick Deneme" (D164, -Pjarvis.trial=true): another app to the phone, so it stands beside Rick and touches nothing of
+        // it. Its permission has its own name too: two apps may not declare the same one with different keys.
+        val trial = providers.gradleProperty("jarvis.trial").orNull == "true"
+        val root = "io.github.ahmetdurmus1218.jarvis"
+        applicationId = if (trial) "$root.deneme" else root
+        manifestPlaceholders["gatePermission"] = if (trial) "$root.deneme.permission.GATE" else "$root.permission.GATE"
+        manifestPlaceholders["gatePackage"] = if (trial) "$root.deneme.gate" else "$root.gate"
+        manifestPlaceholders["appLabel"] = if (trial) "Rick Deneme" else "@string/app_name"
+        manifestPlaceholders["appMark"] = if (trial) " Deneme" else ""
+        manifestPlaceholders["appIcon"] = if (trial) "@mipmap/ic_launcher_trial" else "@mipmap/ic_launcher"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = project.extra["jarvisVersionCode"] as Int
@@ -161,6 +170,8 @@ android {
     // The probe APK targets the release app that the emulator test installs.
     testBuildType = "release"
 
+    // Only in the trial app: a small real map (Çanakkale, © OpenStreetMap contributors) and a sample picture.
+    if (providers.gradleProperty("jarvis.trial").orNull == "true") sourceSets.getByName("main").assets.srcDir(rootProject.file("trial/assets"))
     // Rick's eye (photos, shared with the PC app): assets/rick-eye.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("assets"))
     // Python for the code workshop (D90): workshop/pyodide, fetched and hash-checked by :fetchPyodide.

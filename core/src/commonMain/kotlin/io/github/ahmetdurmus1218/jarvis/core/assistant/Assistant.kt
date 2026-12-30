@@ -84,7 +84,7 @@ class Assistant(
     /** The user's books, for the library commands (null: not available). */
     private val library: io.github.ahmetdurmus1218.jarvis.core.library.Library? = null,
     private val todos: io.github.ahmetdurmus1218.jarvis.core.todo.TodoList? = null,
-    /** The user's bills (D154; null: not available). */
+    /** The user's bills (D165; null: not available). */
     val bills: io.github.ahmetdurmus1218.jarvis.core.bills.BillBook? = null,
     /** The offline daily briefing's facts (null: no briefing). */
     private val briefing: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.briefing.Briefing.Input)? = null,

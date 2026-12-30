@@ -34,7 +34,7 @@ object Briefing {
         val userName: String = "",
         /** Titles Rick read by itself while idle since the last day (research notebook). */
         val readTitles: List<String> = emptyList(),
-        /** The unpaid bills (D154). */
+        /** The unpaid bills (D165). */
         val bills: List<io.github.ahmetdurmus1218.jarvis.core.bills.Bill> = emptyList(),
     )
 

@@ -428,6 +428,15 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
+## Sonraki sürüm (1.30.0) — Kolaylıklar ve üç boyutlu hareketler — önce deneme APK'sı
+- [x] Yedek nokta: `eced3ac` (deneme çalışmasından önceki son hal). Asıl Rick'in yayını değişmedi.
+- [x] A1–A5: Geri al, kopyala/paylaş, adımlar, Faturalarım, kaldığı yere dönme (D155–D158, D165).
+- [x] B1–B6 ve C1–C4: cevap çekirdekten doğar, cam çark, küplere dağılan yazı, çizilen yol ve 3B şehir, dolan küre, bulmaca kutlaması, fatura cüzdanı (D159–D163).
+- [x] "Rick Deneme" (D164): yan yana kurulan deneme uygulaması ve "Yenilikleri dene" ekranı.
+- [ ] Deneme APK'sının derlenmesi (`.github/trial-request`) ve sanal telefonda denenmesi.
+- [ ] Kullanıcının telefonunda: akıcılık, pil, beğeni. Sonra 1.30.0 için onay.
+- [ ] C5–C10 (ses okyanusu, hafıza takımyıldızı, zaman tüneli, kurulum, belge, ışık kapısı): kullanıcı seçecek.
+
 ## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — yayın bekliyor
 - [x] Yazı okuma: 14 dil, alfabeyi kendisi bulur, 27 örnek resimde denendi (D152).
 - [x] Çeviri: cihazdaki beyin; fotoğrafın üstünde ve altında gösterim; kamera, resim seçme, dosya, ekran yolları.

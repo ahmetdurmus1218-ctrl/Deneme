@@ -2757,7 +2757,7 @@ class JarvisController(
     val undos = Undos(scope)
 
     private val _billsChanged = MutableStateFlow(0)
-    /** Goes up whenever the list of bills changes, for the reminder and the open panel (D154). */
+    /** Goes up whenever the list of bills changes, for the reminder and the open panel (D165). */
     val billsChanged: StateFlow<Int> = _billsChanged.asStateFlow()
     fun billsTouched() { _billsChanged.value++ }
 

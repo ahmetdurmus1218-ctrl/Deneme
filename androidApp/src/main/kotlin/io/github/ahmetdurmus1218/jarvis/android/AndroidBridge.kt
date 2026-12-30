@@ -65,6 +65,24 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
 
     override val platform = Platform.ANDROID
 
+    override val trial: Boolean = app.packageName.endsWith(".deneme")
+
+    /** Unpacked once from the trial app's own files; the real app has none. */
+    override fun trialMap(): io.github.ahmetdurmus1218.jarvis.core.map.MapBytes? {
+        if (!trial) return null
+        return runCatching {
+            val f = java.io.File(app.noBackupFilesDir, "trial.rickmap")
+            if (!f.exists()) {
+                val part = java.io.File(app.noBackupFilesDir, "trial.part")
+                app.assets.open("trial/canakkale.rickmap").use { i -> part.outputStream().use { i.copyTo(it) } }
+                part.renameTo(f)
+            }
+            openMapFile(f.path)
+        }.getOrNull()
+    }
+
+    override fun remindBills(atMs: Long?) = BillAlarm.set(app, activity, atMs)
+
     override fun bundledImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
         app.assets.open(path).use { android.graphics.BitmapFactory.decodeStream(it) }?.let {
             it.asImageBitmap()

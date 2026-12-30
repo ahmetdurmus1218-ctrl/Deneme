@@ -2,6 +2,8 @@ name: ci
 on:
   push:
     branches: ['**']
+    # The trial app has its own small build (trial.yml).
+    paths-ignore: ['.github/trial-request']
   pull_request:
   workflow_dispatch:
 permissions:

@@ -31,7 +31,7 @@ sealed interface Offer {
     /** A step on this PC that waits for a yes (D150): question [id] of PcDesk. [byHand]: only the button counts, not a spoken yes. */
     data class Pc(val id: Long, val byHand: Boolean) : Offer
 
-    /** A bill as it was understood (D154): shown on a card and kept only after "Kaydet". */
+    /** A bill as it was understood (D165): shown on a card and kept only after "Kaydet". */
     data class KeepBill(val draft: io.github.ahmetdurmus1218.jarvis.core.bills.BillDraft) : Offer
 }
 

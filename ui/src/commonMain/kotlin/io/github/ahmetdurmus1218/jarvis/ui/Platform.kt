@@ -10,6 +10,15 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** Everything the shared UI needs from the host platform (Android "Kale" or Windows desktop). */
 interface PlatformBridge {
+    /** The trial app ("Rick Deneme"), which stands beside the real one and opens with the list of what is new. */
+    val trial: Boolean get() = false
+
+    /** A small real map inside the trial app, so the map can be tried without a download; null elsewhere. */
+    fun trialMap(): io.github.ahmetdurmus1218.jarvis.core.map.MapBytes? = null
+
+    /** The phone reminds of the bills at [atMs] with Rick closed (D165); null: nothing to remind of. */
+    fun remindBills(atMs: Long?) {}
+
     /** Decodes a bundled image (assets/<path>, e.g. "rick-eye/eye_base.jpg"); null if missing. */
     fun bundledImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = null
 

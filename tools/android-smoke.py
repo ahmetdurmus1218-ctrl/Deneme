@@ -684,6 +684,7 @@ PHONE_TOOLS = [
     ("Kahve falı", None, True),
     ("Günlük brifing", "Ayrıntılar aşağıda", False),
     ("Yapılacaklar", "YAPILACAKLAR", True),
+    ("Faturalarım", "FATURALARIM", True),
     ("Bağlantı", "BAĞLANTISI", True),
     ("Ev", "SİMÜLASYON", True),
 ]
@@ -713,7 +714,7 @@ def every_place():
     for i, (title, expect, closes) in enumerate(PHONE_TOOLS):
         wake_if_asleep()
         tap(wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "＋ (Araçlar)"))
-        wait_for(text_is("Diğer"), "tool list")
+        wait_for(lambda n: label(n) in ("Diğer", "Kamera"), "tool list")
         tap(scroll_find(named(title), f"tool card {title}"))
         if expect is not None:
             wait_for(text_has(expect), f"{title} screen", timeout=30)
@@ -1018,7 +1019,7 @@ def map_download():
     stand_at(39.92080, 32.85410)  # Kızılay, Ankara
     go("Rick")
     tap(wait_for(lambda n: label(n) == "Araçlar" or label(n).endswith("Araçlar"), "＋ (Araçlar)"))
-    wait_for(text_is("Diğer"), "tool list")
+    wait_for(lambda n: label(n) in ("Diğer", "Kamera"), "tool list")
     tap(scroll_find(named("Harita"), "tool card Harita"))
     tap(wait_for(text_has("Haritayı indir"), "map download button"))
     wait_for(text_is("İnternet erişimi onayı"), "approval screen")

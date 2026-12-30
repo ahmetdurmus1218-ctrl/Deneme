@@ -248,6 +248,11 @@ Kızılay'ın halka açık önerilerinden özetlenmiştir; sağlık personelinin
 - **Bulmacalar:** ＋ (Araçlar) → "Bulmacalar" ya da "sudoku aç", "mayın tarlası oynayalım", "kare karalamaca aç" deyin. Üçünün de kolay, orta ve
   zor düzeyi vardır; internet ve model gerekmez. Yarım kalan oyun saklanır. "İpucu" yalnız cevabı değil, nedenini de söyler.
 
+## 4b-1a. 🧾 Faturalarım
+- "Elektrik faturası 640 lira, son gün ayın 15'i" deyin ya da yazın; çıkan kartta **Kaydet**'e dokunun. ＋ (Araçlar) → "Faturalarım" listeyi ve toplamı gösterir.
+- Rick son günden üç gün önce, bir gün önce ve o gün hatırlatır. Telefonda bunun için bildirim izni sorulur.
+- Rick fatura **ödemez**, bankaya bağlanmaz. Liste yalnız cihazınızda, şifreli durur.
+
 ## 4b-2a. 🗺 Çevrimdışı harita ve yol tarifi
 
 Sohbet ekranında **＋ → 🗺 Harita**. İlk açılışta **"Haritayı indir"** düğmesine basın (yaklaşık 1,2 GB, bir kez). Sonrası
@@ -581,6 +586,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | JNA (Windows iş nesnesi, D134) | `java-native-access/jna` | Apache 2.0 (LGPL 2.1 ile çift lisans) |
 | kiwix-tools | Kiwix | GPL-3.0 |
 | Türkiye haritası (`.rickmap`; Geofabrik'in Türkiye verisinden `:mapmaker` ile üretilir) | OpenStreetMap | Veri © OpenStreetMap katkıcıları, ODbL 1.0 (https://www.openstreetmap.org/copyright); harita dosyası da ODbL 1.0 ile sunulur |
+| Dünya küresindeki kıyı çizgileri | Natural Earth (`world-atlas` 2.0.2 ile) | Kamu malı |
 | Harita simgeleri | Google Material Icons / Symbols | Apache-2.0 |
 | FFmpeg 9.1 (yalnızca PC; video ve ses dosyalarını okur) | `BtbN/FFmpeg-Builds` (aylık kalıcı derleme, LGPL sürümü) | LGPL-2.1 |
 | Pyodide 314.0.8 (Atölye'de Python; uygulamanın içinde gelir) | `pyodide/pyodide` GitHub Releases, SHA-256 kilitli | MPL-2.0 (CPython: PSF lisansı) |

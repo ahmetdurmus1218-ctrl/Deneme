@@ -308,7 +308,7 @@ class AppGraph(
     /** The user's to-do list ("not al: …", "yapılacaklarım neler"). */
     val todos = io.github.ahmetdurmus1218.jarvis.core.todo.TodoList(textStore) { NowProvider.System.now().epochMillis }
 
-    /** The user's bills (D154), sealed like the rest: written down and reminded of, never paid. */
+    /** The user's bills (D165), sealed like the rest: written down and reminded of, never paid. */
     val bills = io.github.ahmetdurmus1218.jarvis.core.bills.BillBook(textStore) { NowProvider.System.now().epochMillis }
 
     /** Sudoku and the other puzzles (D153): the games in progress. */
@@ -526,7 +526,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         var toolsHighlight by remember { mutableStateOf<String?>(null) }
         // "Yerini göster": the tab to press is lit, the rest of the screen dimmed (D62).
         var spotlight by remember { mutableStateOf<Place?>(null) }
-        var wizard by remember { mutableStateOf(!settings.wizardDone) }
+        var wizard by remember { mutableStateOf(!settings.wizardDone && !graph.bridge.trial) }
         var cameraOpen by remember { mutableStateOf(false) }
         // "Rick, el kontrolünü aç" (closing is handled by the camera screen itself).
         var homeOpen by remember { mutableStateOf(false) }
@@ -534,6 +534,8 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         var workshopOpen by remember { mutableStateOf(false) }
         var todoOpen by remember { mutableStateOf(false) }
         var billsOpen by remember { mutableStateOf(false) }
+        // What is new, shown with samples: only in the trial app.
+        var trialOpen by remember { mutableStateOf(graph.bridge.trial) }
         var puzzlesOpen by remember { mutableStateOf(false) }
         // The Ayarlar list stays where it was after a page of it was open (D158).
         val settingsScroll = androidx.compose.foundation.rememberScrollState()
@@ -561,6 +563,8 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             workshopOpen -> { if (graph.workshop.open.value != null) graph.workshop.hide() else workshopOpen = false; true }
             todoOpen -> { todoOpen = false; true }
             billsOpen -> { billsOpen = false; true }
+            mapOpen && trialOpen -> { val f = graph.maps(scope).flight; if (f.value != null) f.value = null else mapOpen = false; true }
+            trialOpen -> { trialOpen = false; true }
             linkOpen -> { linkOpen = false; true }
             puzzlesOpen -> { puzzlesOpen = false; true }
             mapOpen -> { val f = graph.maps(scope).flight; if (f.value != null) f.value = null else mapOpen = false; true }
@@ -579,6 +583,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             workshopOpen = false
             todoOpen = false
             billsOpen = false
+            trialOpen = false
             puzzlesOpen = false
             linkOpen = false
             mapOpen = false
@@ -653,9 +658,16 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             }
         }
         val learned by controller.learned.collectAsState()
+        // Bills (D165): once a day when Rick is opened, and by the phone itself at ten in the morning.
+        val billsNow by controller.billsChanged.collectAsState()
+        LaunchedEffect(billsNow) { graph.bridge.remindBills(io.github.ahmetdurmus1218.jarvis.core.bills.BillReminder.next(graph.bills.open(), NowProvider.System.now())) }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(1_200)
+            graph.bills.reminderToday(io.github.ahmetdurmus1218.jarvis.core.bills.Days.of(NowProvider.System.now()))?.let { notice = "🧾 $it" }
+        }
         LaunchedEffect(learned) { if (learned.isNotEmpty()) notice = "🧠 HAFIZAYA EKLENDİ · " + learned.joinToString(" · ") }
         LaunchedEffect(notice) {
-            if (notice != null) { kotlinx.coroutines.delay(3_500); notice = null }
+            if (notice != null) { kotlinx.coroutines.delay(if (notice!!.startsWith("🧾")) 9_000 else 3_500); notice = null }
         }
 
         LaunchedEffect(settings.memoryEnabled) { graph.memory.setEnabled(settings.memoryEnabled) }
@@ -771,6 +783,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             scope.launch { source()?.let { tab = Tab.RICK; controller.askAboutImage(question, it) } }
         }
         val toolCards = listOfNotNull(
+            if (graph.bridge.trial) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✨", "Yenilikleri dene", "Bu deneme sürümünde yeni olan her şey, örneklerle", favourite = true) { trialOpen = true } else null,
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("📷", "Kamera", if (phone) "Rick'e bir şey gösterin" else "Bir resim seçin, Rick anlatsın", favourite = true) {
                 if (phone) cameraOpen = true else ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_WHAT, graph.bridge::pickImageJpeg)
             },
@@ -1014,6 +1027,15 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                 )
             }
             if (toolsOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsSheet(toolCards, toolsHighlight) { toolsOpen = false; toolsHighlight = null }
+            if (trialOpen && !cameraOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TrialScreen(
+                decode = graph.bridge::bundledImage, onTools = { toolsOpen = true },
+                onMap = {
+                    val hub = graph.maps(scope)
+                    hub.refresh()
+                    hub.desk.wayTo(io.github.ahmetdurmus1218.jarvis.core.map.MapEnd("Kordon (örnek)", io.github.ahmetdurmus1218.jarvis.core.map.LatLon(40.1553, 26.4142)), io.github.ahmetdurmus1218.jarvis.core.map.MapEnd("Örnek başlangıç", io.github.ahmetdurmus1218.jarvis.core.map.LatLon(40.1420, 26.4060)))
+                    mapOpen = true
+                },
+            ) { trialOpen = false }
             if (mapOpen) {
                 val hub = remember { graph.maps(scope) }
                 val statuses by graph.installer.status.collectAsState()
@@ -1080,7 +1102,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             UndoBar(controller.undos, Modifier.align(Alignment.BottomCenter))
             notice?.let { n ->
                 Text(
-                    if (n.startsWith("🧠")) n else "🏠 $n", color = JarvisColors.Amber, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp,
+                    if (n.startsWith("🧠") || n.startsWith("🧾")) n else "🏠 $n", color = JarvisColors.Amber, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp)
                         .background(JarvisColors.Surface.copy(alpha = 0.92f), androidx.compose.foundation.shape.RoundedCornerShape(50))
                         .border(1.dp, JarvisColors.Amber.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(50))

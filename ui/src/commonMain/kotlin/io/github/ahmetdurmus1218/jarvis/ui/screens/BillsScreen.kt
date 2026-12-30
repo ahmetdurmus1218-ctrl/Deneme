@@ -128,7 +128,7 @@ private fun BillFields(f: BillForm) {
     }
 }
 
-/** Under "Elektrik, 640,50 lira, son gün 3 Ocak. Kaydedeyim mi?" (D154): what was understood, to keep or to correct. */
+/** Under "Elektrik, 640,50 lira, son gün 3 Ocak. Kaydedeyim mi?" (D165): what was understood, to keep or to correct. */
 @Composable
 fun BillOfferCard(draft: BillDraft, answer: Boolean?, onKeep: (BillDraft) -> Unit, onDrop: () -> Unit) {
     val now = remember { NowProvider.System.now() }
@@ -199,7 +199,7 @@ private fun CardFace(b: Bill, today: Long, modifier: Modifier = Modifier, sheen:
 }
 
 /**
- * Faturalarım (D154): a wallet with a card for every unpaid bill, the nearest last day on top. A tap lifts a card out;
+ * Faturalarım (D165): a wallet with a card for every unpaid bill, the nearest last day on top. A tap lifts a card out;
  * "Ödedim" stamps it, the card slides into the wallet and the total counts down. Rick only writes down and reminds.
  */
 @Composable
@@ -229,6 +229,8 @@ fun BillsPanel(book: BillBook, changed: Int = 0, onChange: () -> Unit = {}, star
             undos?.offer("${b.name} ödendi") { book.setPaid(b.id, false); refresh() }
         }
     }
+    // Closed while the stamp still falls: the bill is paid all the same.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { stamped?.let { book.setPaid(it, true); onChange() } } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(14.dp)
