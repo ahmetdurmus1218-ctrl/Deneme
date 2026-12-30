@@ -25,6 +25,20 @@ def picture(name):
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 
+def front(name):
+    """What the card in front shows, roughly: the colours of 6 × 6 spots."""
+    from PIL import Image
+    im = Image.open(f"smoke-shots/trial-{name}.png").convert("RGB")
+    w, h = im.size
+    small = im.crop((int(w * .38), int(h * .13), int(w * .62), int(h * .24))).resize((6, 6))
+    return list(small.tobytes())
+
+
+def unlike(a, b):
+    """Mean colour distance: 4 to 5 for the same card with its running light, about 19 for another card."""
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
 def alive(what):
     if not S.adb("shell", "pidof", TRIAL, check=False).strip():
         raise SystemExit(f"the trial app is gone after: {what}")
@@ -68,6 +82,12 @@ def main(trial_apk, gate_apk):
     S.adb("shell", "input", "swipe", "850", "700", "250", "700", "300")
     for i in range(3):
         picture(f"21-cark-{i}")
+    time.sleep(2)
+    picture("22-cark-durdu")
+    turned = unlike(front("20-cark"), front("22-cark-durdu"))
+    print(f"the card in front changed by {turned:.1f}", flush=True)
+    if turned < 9:
+        raise SystemExit("the wheel did not turn")
     alive("the tools turn on the glass wheel")
     S.adb("shell", "input", "keyevent", "BACK")
 

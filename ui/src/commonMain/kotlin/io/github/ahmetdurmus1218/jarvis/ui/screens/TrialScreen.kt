@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -102,7 +103,12 @@ private enum class Show(val title: String, val note: String, val button: String)
 /** "Yenilikleri dene": everything new in the trial app, shown with samples and marked as samples. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TrialScreen(decode: (String) -> ImageBitmap?, onTools: () -> Unit, onMap: () -> Unit, onClose: () -> Unit) {
+fun TrialScreen(
+    decode: (String) -> ImageBitmap?, onTools: () -> Unit, onMap: () -> Unit,
+    /** What the back key closes first: the open wallet or puzzle, or nothing. */
+    onInner: ((() -> Unit)?) -> Unit = {},
+    onClose: () -> Unit,
+) {
     var open by remember { mutableStateOf<Show?>(null) }
     var round by remember { mutableStateOf(0) }
     var sample by remember { mutableStateOf(ANSWERS.first()) }
@@ -110,6 +116,8 @@ fun TrialScreen(decode: (String) -> ImageBitmap?, onTools: () -> Unit, onMap: ()
     var billsOpen by remember { mutableStateOf(false) }
     var puzzle by remember { mutableStateOf<PuzzleShelf?>(null) }
     val today = remember { NowProvider.System.now() }
+    val inner = billsOpen || puzzle != null
+    DisposableEffect(inner) { onInner(if (inner) ({ billsOpen = false; puzzle = null }) else null); onDispose { onInner(null) } }
     fun play(s: Show) { open = s; round++ }
     Box(Modifier.fillMaxSize().background(JarvisColors.Background), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

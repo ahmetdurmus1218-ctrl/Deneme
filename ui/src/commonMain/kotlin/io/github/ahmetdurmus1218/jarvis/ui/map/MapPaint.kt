@@ -141,6 +141,8 @@ fun MapCanvas(
     onTap: (MapSpot?, LatLon) -> Unit,
     onHold: (LatLon) -> Unit,
     modifier: Modifier = Modifier,
+    /** A picture of this view is on the screen now. */
+    onDrawn: (MapView) -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     val fonts = LocalFontFamilyResolver.current
@@ -152,7 +154,7 @@ fun MapCanvas(
     val look = remember(style, overlay, calm) { Any() }
     val shownLook by rememberUpdatedState(look)
     val currentStyle by rememberUpdatedState(style); val currentOverlay by rememberUpdatedState(overlay); val currentCalm by rememberUpdatedState(calm)
-    val change by rememberUpdatedState(onView); val hand by rememberUpdatedState(onHand); val tap by rememberUpdatedState(onTap); val hold by rememberUpdatedState(onHold)
+    val change by rememberUpdatedState(onView); val hand by rememberUpdatedState(onHand); val tap by rememberUpdatedState(onTap); val hold by rememberUpdatedState(onHold); val shown by rememberUpdatedState(onDrawn)
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(scene, painter) {
@@ -169,7 +171,7 @@ fun MapCanvas(
                 val big = bigger(w.view)
                 val image = ImageBitmap(big.width.toInt(), big.height.toInt())
                 val spots = runCatching { scene.draw(big, currentStyle, painter.on(image), currentOverlay, currentCalm) }.getOrNull()
-                if (spots != null) drawn = Drawn(image, big, spots, w.look)
+                if (spots != null) { drawn = Drawn(image, big, spots, w.look); shown(w.view) }
             }
         }
     }

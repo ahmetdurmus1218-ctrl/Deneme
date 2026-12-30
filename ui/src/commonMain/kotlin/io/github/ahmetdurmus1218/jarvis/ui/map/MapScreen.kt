@@ -92,6 +92,7 @@ import io.github.ahmetdurmus1218.jarvis.core.map.Travel
 import io.github.ahmetdurmus1218.jarvis.ui.MapHub
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
@@ -235,7 +236,11 @@ fun MapScreen(
     // A new way is drawn from its start to its end once (D162); until then the map is drawn without it.
     val animated = moving && s.routes.isNotEmpty() && !s.driving
     val growing = remember(s.routes, s.driving) { androidx.compose.animation.core.Animatable(if (animated) 0f else 1f) }
-    LaunchedEffect(growing) { if (growing.value < 1f) { delay(260); growing.animateTo(1f, androidx.compose.animation.core.tween(1_900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) } }
+    var onScreen by remember { mutableStateOf<MapView?>(null) }
+    LaunchedEffect(growing) { if (growing.value < 1f) { delay(260)
+        // The light runs over streets, not over bare ground: a slow phone draws the map first.
+        kotlinx.coroutines.withTimeoutOrNull(5_000) { androidx.compose.runtime.snapshotFlow { onScreen?.let { abs(it.zoom - view.zoom) < 0.4 } == true }.first { it } }
+        growing.animateTo(1f, androidx.compose.animation.core.tween(1_900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) } }
     val laid by remember(growing) { androidx.compose.runtime.derivedStateOf { growing.value > 0.9f } }
     var flight by hub.flight
     fun fly(r: Route) { scope.launch { val c = withContext(Dispatchers.Default) { runCatching { CityAhead.of(map, r) }.getOrNull() }; if (c == null) locationProblem = "Bu yol için üç boyutlu uçuş hazırlanamadı." else flight = MapFlight(c, s.ends.lastOrNull()?.name ?: "Varış", (if (c.whole) "Yolun tamamı" else "Yolun son bölümü: ${RoadWords.distance(c.meters)}") + " · toplam " + RoadWords.distance(r.meters) + ", " + RoadWords.time(r.seconds)) } }
@@ -277,6 +282,7 @@ fun MapScreen(
                 }
             },
             onHold = { at -> if (!s.driving) scope.launch { val p = desk.spotAt(at); val k = seeking; if (k is Seeking.End) choosePlace(p) else desk.pick(p) } },
+            onDrawn = { onScreen = it },
         )
         if (growing.value < 1f) s.route?.let { RouteGrows(it, view, growing.value) }
         Text(RickMap.CREDIT, color = (if (night) Color.White else Color.Black).copy(alpha = 0.5f), fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 3.dp))

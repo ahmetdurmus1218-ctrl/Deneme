@@ -22,6 +22,7 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
 import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
 import io.github.ahmetdurmus1218.jarvis.ui.JarvisApp
 import io.github.ahmetdurmus1218.jarvis.ui.PlatformBridge
+import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -66,7 +67,12 @@ class TrialUiTest {
         tap("Cüzdanı aç")
         waitFor("Elektrik")
         assertTrue(graph.bills.items().isEmpty(), "the user's own bills are not touched")
-        graph.bills.items()
+        // The back key closes the wallet, not the whole list.
+        rule.runOnIdle { JarvisUi.backHandler!!.invoke() }
+        rule.waitUntil(5_000) { !seen("FATURALARIM") }
+        assertTrue(seen("Yenilikleri dene"))
+        rule.runOnIdle { JarvisUi.backHandler!!.invoke() }
+        rule.waitUntil(5_000) { !seen("Yenilikleri dene") }
     }
 
     /** The sheet once opened behind the list: a real tap on it is the proof that it lies on top. */

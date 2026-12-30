@@ -536,6 +536,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         var billsOpen by remember { mutableStateOf(false) }
         // What is new, shown with samples: only in the trial app.
         var trialOpen by remember { mutableStateOf(graph.bridge.trial) }
+        var trialInner by remember { mutableStateOf<(() -> Unit)?>(null) }
         var puzzlesOpen by remember { mutableStateOf(false) }
         // The Ayarlar list stays where it was after a page of it was open (D158).
         val settingsScroll = androidx.compose.foundation.rememberScrollState()
@@ -564,7 +565,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             todoOpen -> { todoOpen = false; true }
             billsOpen -> { billsOpen = false; true }
             mapOpen && trialOpen -> { val f = graph.maps(scope).flight; if (f.value != null) f.value = null else mapOpen = false; true }
-            trialOpen -> { trialOpen = false; true }
+            trialOpen -> { val inner = trialInner; if (inner != null) inner() else trialOpen = false; true }
             linkOpen -> { linkOpen = false; true }
             puzzlesOpen -> { puzzlesOpen = false; true }
             mapOpen -> { val f = graph.maps(scope).flight; if (f.value != null) f.value = null else mapOpen = false; true }
@@ -1034,6 +1035,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     hub.desk.wayTo(io.github.ahmetdurmus1218.jarvis.core.map.MapEnd("Kordon (örnek)", io.github.ahmetdurmus1218.jarvis.core.map.LatLon(40.1553, 26.4142)), io.github.ahmetdurmus1218.jarvis.core.map.MapEnd("Örnek başlangıç", io.github.ahmetdurmus1218.jarvis.core.map.LatLon(40.1420, 26.4060)))
                     mapOpen = true
                 },
+                onInner = { trialInner = it },
             ) { trialOpen = false }
             // Over the trial list as well: the wheel opens from there. What is chosen on it must not stay behind the list.
             if (toolsOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.ToolsSheet(

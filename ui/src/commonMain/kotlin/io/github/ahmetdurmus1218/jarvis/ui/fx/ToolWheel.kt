@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextMeasurer
@@ -77,13 +78,18 @@ fun ToolWheel(tools: List<WheelTool>, start: Int = 0, modifier: Modifier = Modif
     val m = rememberTextMeasurer(24)
     val list by rememberUpdatedState(tools)
     val clock by rememberSeconds(true)
-    val drag = rememberDraggableState { d -> scope.launch { at.snapTo(at.value - d / 260f) } }
+    // One card for about a thumb's width, on every screen.
+    val step = 92f * LocalDensity.current.density
+    val drag = rememberDraggableState { d -> scope.launch { at.snapTo(at.value - d / step) } }
     Canvas(
         modifier.fillMaxWidth().height(236.dp).clipToBounds()
             .clearAndSetSemantics { contentDescription = "Araç çarkı, sağa sola çevirin. Aynı araçlar aşağıda." }
             .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
-                val goal = (at.value - v / 260f * 0.32f).roundToInt().toFloat()
-                scope.launch { at.animateTo(goal.coerceIn(at.value - n, at.value + n), spring(dampingRatio = 0.82f, stiffness = 90f)) }
+                // Worked out after the last push has moved the wheel: a quick one comes with its end in the same frame.
+                scope.launch {
+                    val goal = (at.value - v / step * 0.32f).roundToInt().toFloat()
+                    at.animateTo(goal.coerceIn(at.value - n, at.value + n), spring(dampingRatio = 0.82f, stiffness = 90f))
+                }
             })
             .pointerInput(Unit) {
                 detectTapGestures { p ->
