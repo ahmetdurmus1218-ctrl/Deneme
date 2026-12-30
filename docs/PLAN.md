@@ -428,7 +428,7 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] Değişiklik notu ve sayılar kullanıcıya gösterildi; yayın onayı alındı ("Evet", 2026-12-22).
 - Denenmedi: gerçek telefon, kullanıcının bilgisayarı.
 
-## Sonraki sürüm (1.30.0) — Kolaylıklar ve üç boyutlu hareketler — deneme beğenildi, yayına hazırlanıyor
+## v1.30.0 — Kolaylıklar ve üç boyutlu hareketler — yayında
 - [x] Yedek nokta: `eced3ac` (deneme çalışmasından önceki son hal). Asıl Rick'in yayını değişmedi.
 - [x] A1–A5: Geri al, kopyala/paylaş, adımlar, Faturalarım, kaldığı yere dönme (D155–D158, D165).
 - [x] B1–B6 ve C1–C4: cevap çekirdekten doğar, cam çark, küplere dağılan yazı, çizilen yol ve 3B şehir, dolan küre, bulmaca kutlaması, fatura cüzdanı (D159–D163).
@@ -438,10 +438,10 @@ anlatır: hangi model, ne boyut, onayla indirme (D99).
 - [x] 1.29.0 ayrıca yayınlanmayacak; içindekiler 1.30.0'da (kullanıcı, 2026-12-29).
 - [x] Kullanıcı denemeyi beğendi: "uygulamaya entegre edilsin". Her yeniliğe sesle ve yazıyla ulaşma (D166).
 - [x] Tam CI yeşil (751ba9c, çalışma 52731324095); resimlere bakıldı, küre 1.28.0 ile karşılaştırıldı. İlk çalışmada araç çarkının hiç durmayan saati ekran testini bitirmiyordu; düzeltildi.
-- [ ] v1.30.0 yayını. Yayın isteği gönderildikten sonra "publish" bitene kadar başka hiçbir şey gönderilmez (yoksa GitHub 403 verir).
+- [x] v1.30.0 yayını (da0d9f9, 2026-12-30): özetler, imza (1.28.0 ile aynı) ve izinler denetlendi. Kural: yayın isteğinden sonra "publish" bitene kadar hiçbir şey gönderilmez (yoksa GitHub 403 verir).
 - [ ] C5–C10 (ses okyanusu, hafıza takımyıldızı, zaman tüneli, kurulum, belge, ışık kapısı): kullanıcı seçecek.
 
-## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — 1.30.0 ile birlikte çıkacak
+## v1.29.0 — Yabancı yazıyı çevirme ve Türkçe bulmacalar — 1.30.0 ile birlikte yayında
 - [x] Yazı okuma: 14 dil, alfabeyi kendisi bulur, 27 örnek resimde denendi (D152).
 - [x] Çeviri: cihazdaki beyin; fotoğrafın üstünde ve altında gösterim; kamera, resim seçme, dosya, ekran yolları.
 - [x] Sudoku, mayın tarlası, kare karalamaca: üretici, ipucu, kayıt, ekran (D153).
