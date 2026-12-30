@@ -30,12 +30,15 @@ sealed interface Offer {
 
     /** A step on this PC that waits for a yes (D150): question [id] of PcDesk. [byHand]: only the button counts, not a spoken yes. */
     data class Pc(val id: Long, val byHand: Boolean) : Offer
+
+    /** A bill as it was understood (D154): shown on a card and kept only after "Kaydet". */
+    data class KeepBill(val draft: io.github.ahmetdurmus1218.jarvis.core.bills.BillDraft) : Offer
 }
 
 /** "evet", "olur", "tabii", "yap" … / "hayır", "gerek yok", "boşver" … as an answer to an offer. */
 object OfferReply {
     private val YES = Regex(
-        "^(?:evet|olur|tabii|tabi|tamam|peki|hadi|yap|yapalim|ac|kur|bak|ara|lutfen|isterim|elbette|aynen|olsun|hay hay|" +
+        "^(?:evet|kaydet|olur|tabii|tabi|tamam|peki|hadi|yap|yapalim|ac|kur|bak|ara|lutfen|isterim|elbette|aynen|olsun|hay hay|" +
             "evet lutfen|tamam yap|olur yap|evet yap|evet bak|tabii ki|tabiki|ok|okey|e tabi|kesinlikle|harika)" +
             "(?: (?:lutfen|olur|yap|bak|ac|kur|ara|hadi|tabii|tamam|evet|rick))*$",
     )

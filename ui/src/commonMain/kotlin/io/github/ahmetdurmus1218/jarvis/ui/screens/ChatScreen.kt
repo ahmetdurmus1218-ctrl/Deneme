@@ -57,6 +57,9 @@ import io.github.ahmetdurmus1218.jarvis.ui.Turn
 import io.github.ahmetdurmus1218.jarvis.ui.components.HudCore
 import io.github.ahmetdurmus1218.jarvis.ui.components.SceneCard
 import io.github.ahmetdurmus1218.jarvis.ui.components.SourceChips
+import io.github.ahmetdurmus1218.jarvis.ui.fx.AnswerStage
+import io.github.ahmetdurmus1218.jarvis.ui.fx.BornCard
+import io.github.ahmetdurmus1218.jarvis.ui.fx.moving
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -256,6 +259,8 @@ fun ChatScreen(
                         onOpenDrawing = controller::openDrawing,
                         workshop = controller.workshop,
                         onSuggestion = { input = it },
+                        tools = remember(controller) { TurnTools(controller) },
+                        preparing = preparing,
                     )
                 } else {
                     Stage(
@@ -269,6 +274,7 @@ fun ChatScreen(
                         onOffer = controller::answerOffer,
                         standby = standbyOn,
                         onMore = { controller.setTyping(true) },
+                        onKeepBill = controller::keepBill,
                         onPull = onPull,
                         onRelease = onRelease,
                     )
@@ -690,6 +696,7 @@ private fun Stage(
     standby: Boolean = false,
     /** "Ayrıntılar aşağıda": the message list, where the cards, the details and the sources are (D102). */
     onMore: () -> Unit = {},
+    onKeepBill: ((Long, io.github.ahmetdurmus1218.jarvis.core.bills.BillDraft) -> Unit)? = null,
     onPull: (Float) -> Unit = {},
     onRelease: (Float) -> Unit = {},
 ) {
@@ -745,7 +752,10 @@ private fun Stage(
             }
             last.error?.let { Text(if (io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.isCannot(it)) it else "Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center) }
             // "Hangisini açayım?" is answered with a name, not with yes / no buttons.
-            if (last.offer != null && last.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat && onOffer != null) {
+            val bill = last.offer as? io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.KeepBill
+            if (bill != null && onOffer != null) {
+                BillOfferCard(bill.draft, last.offerAnswer, onKeep = { d -> onKeepBill?.invoke(last.id, d) ?: onOffer(last.id, true) }) { onOffer(last.id, false) }
+            } else if (last.offer != null && last.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat && onOffer != null) {
                 OfferRow(last.offerAnswer) { yes -> onOffer(last.id, yes) }
             }
             if (last.done && hasMore(last)) {
@@ -890,6 +900,8 @@ private fun Conversation(
     onOpenDrawing: (StudioScene?) -> Unit = {},
     workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel? = null,
     onSuggestion: (String) -> Unit,
+    tools: TurnTools? = null,
+    preparing: String? = null,
 ) {
     // The list comes up already at the newest exchange, so nothing has to scroll while the screen is being laid out.
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = turns.lastIndex.coerceAtLeast(0))
@@ -959,7 +971,7 @@ private fun Conversation(
                     }
                 }
                 items(turns, key = { it.id }) { turn ->
-                    TurnView(turn, turn === last, onFeedback, onOffer, onGuide, decode, onOpenDrawing, workshop)
+                    TurnView(turn, turn === last, onFeedback, onOffer, onGuide, decode, onOpenDrawing, workshop, tools, preparing)
                 }
             }
         }
@@ -1047,6 +1059,7 @@ private fun SpeechModelBar(offer: SpeechModelOffer, onDone: (Boolean) -> Unit) {
         Modifier.fillMaxWidth().background(JarvisColors.Surface).padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (active != null && active.total > 0) io.github.ahmetdurmus1218.jarvis.ui.fx.DownloadSphere(active.bytes.toFloat() / active.total, false, 84.dp)
         when {
             active != null -> Text(
                 "${offer.what} indiriliyor (${done + 1}/${offer.items.size}): ${formatBytes(active.bytes)} / ${formatBytes(active.total)}" +
@@ -1075,6 +1088,8 @@ private fun TurnView(
     decode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null },
     onOpenDrawing: (StudioScene?) -> Unit = {},
     workshop: io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopModel? = null,
+    tools: TurnTools? = null,
+    preparing: String? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1090,20 +1105,29 @@ private fun TurnView(
                 )
             }
         }
-        if (!turn.done && turn.scenes.isEmpty()) {
+        val waiting = !turn.done && turn.scenes.isEmpty() && turn.working == null && turn.steps.isNotEmpty() && latest
+        // The answer is born from the core (D159): the stage opens when the wait is more than a moment, and folds as the first words come.
+        var staged by remember(turn.id) { mutableStateOf(false) }
+        var skipped by remember(turn.id) { mutableStateOf(false) }
+        if (waiting && !staged && !skipped && moving) LaunchedEffect(turn.id) { kotlinx.coroutines.delay(350); staged = true }
+        val topic = remember(turn.user) { io.github.ahmetdurmus1218.jarvis.core.scene.SkyTopic.of(turn.user) }
+        if (staged && !skipped && latest && moving && (waiting || turn.scenes.isNotEmpty())) AnswerStage(turn.user, topic, !waiting) { skipped = true }
+        if (waiting) {
+            Thinking(turn, preparing, tools)
+        } else if (!turn.done && turn.scenes.isEmpty()) {
             Text(turn.working ?: if (turn.tools.isEmpty()) "…" else "Araçlar: ${turn.tools.joinToString(", ")}", color = JarvisColors.TextDim, fontSize = 13.sp)
         }
         val inlineDrawing = turn.drawing?.takeIf { drawing ->
             drawing.image != null && drawing.mode in setOf(StudioScene.MODE_PICTURE, StudioScene.MODE_VIDEO)
         }
-        turn.photo?.let { TranslatedPhoto(it, decode) }
+        turn.photo?.let { TranslatedPhoto(it, fresh = latest && remember(turn.id) { !turn.done }, decode) }
         inlineDrawing?.let { drawing -> DrawingView(drawing, decode) { onOpenDrawing(drawing) } }
         if (turn.inStudio && inlineDrawing == null) {
             OutlinedButton(onClick = { onOpenDrawing(turn.drawing) }) {
                 Text(if (turn.done) "🎨 Stüdyo'da aç" else "🎨 Stüdyo'da izle")
             }
         }
-        turn.scenes.forEachIndexed { i, scene -> key(turn.id, i) { if (latest) Appear { SceneCard(scene) } else SceneCard(scene) } }
+        turn.scenes.forEachIndexed { i, scene -> key(turn.id, i) { if (latest && i == 0 && staged && moving) BornCard { SceneCard(scene) } else if (latest) Appear { SceneCard(scene) } else SceneCard(scene) } }
         turn.detay?.takeIf { it.isNotBlank() && turn.done }?.let {
             Text(it.replace("**", ""), color = JarvisColors.TextDim, fontSize = 13.sp)
         }
@@ -1129,14 +1153,41 @@ private fun TurnView(
         FileRow(turn, latest)
         if (turn.interrupted) Text("yarıda kesildi", color = JarvisColors.TextDim, fontSize = 11.sp)
         turn.error?.let { Text(if (io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.isCannot(it)) it else "Hata: $it", color = JarvisColors.Red, fontWeight = FontWeight.SemiBold) }
+        if (latest && turn.error != null && tools != null) {
+            if (turn.steps.isNotEmpty()) StepLines(turn.steps)
+            FailedActions(onAgain = { tools.controller.askAgain(turn.id) }, onModels = { onGuide(io.github.ahmetdurmus1218.jarvis.ui.GuideNav.Open(io.github.ahmetdurmus1218.jarvis.core.router.Guide.Place.MODELS)) })
+        }
         if (latest) {
             if (turn.done && (turn.guide != null || turn.guideMore.isNotEmpty())) GuideCard(turn.guide, turn.guideMore, onGuide)
-            if (turn.offer != null && turn.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat) {
+            val bill = turn.offer as? io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.KeepBill
+            if (bill != null) {
+                BillOfferCard(bill.draft, turn.offerAnswer, onKeep = { d -> tools?.controller?.keepBill(turn.id, d) ?: onOffer(turn.id, true) }) { onOffer(turn.id, false) }
+            } else if (turn.offer != null && turn.offer !is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat) {
                 OfferRow(turn.offerAnswer) { yes -> onOffer(turn.id, yes) }
-            } else if (turn.done && turn.error == null && turn.scenes.any { it.sahne.ses.isNotBlank() }) {
-                FeedbackRow(turn.feedback) { good -> onFeedback(turn.id, good) }
             }
         }
+        if (turn.done && turn.error == null && turn.offer == null && turn.scenes.any { it.sahne.ses.isNotBlank() }) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                AnswerActions({ turn.plain() }, onShare = tools?.takeIf { it.shares }?.let { t -> { t.controller.share(turn.id) } })
+                if (latest) FeedbackRow(turn.feedback) { good -> onFeedback(turn.id, good) }
+            }
+        }
+    }
+}
+
+/** What an answer in the list can ask of the controller (D155–D157). */
+class TurnTools(val controller: JarvisController) {
+    /** The phone has a share sheet; the PC has only its clipboard, and "Kopyala" is that. */
+    val shares: Boolean get() = controller.phone
+}
+
+/** The question is asked and no word has come yet: what Rick is doing, and the way to stop it. */
+@Composable
+private fun Thinking(turn: Turn, preparing: String?, tools: TurnTools?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (preparing != null) Text(preparing, color = JarvisColors.TextDim, fontSize = 13.sp)
+        StepLines(turn.steps)
+        if (tools != null) OutlinedButton(onClick = { tools.controller.stopEverything() }) { Text("■ Durdur") }
     }
 }
 

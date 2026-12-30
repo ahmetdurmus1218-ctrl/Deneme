@@ -273,6 +273,9 @@ class LinkStateStore(private val store: TextStore) {
         s.copy(factsGone = m)
     }
 
+    /** "Geri al": the fact is here again, so the other device must not be told to delete it. */
+    fun factBack(key: String) = update { s -> s.copy(factsGone = s.factsGone - key) }
+
     companion object {
         const val FILE = "link.json"
         const val MAX_GONE = 500

@@ -67,7 +67,12 @@ data class Turn(
     val workshopId: String? = null,
     /** A photo whose writing was translated (D152): shown with the Turkish over it. Not kept with the chat. */
     val photo: PhotoTranslation? = null,
-)
+    /** What Rick did and does for this answer (D155), shown until the first words come. */
+    val steps: List<io.github.ahmetdurmus1218.jarvis.core.assistant.WorkStep> = emptyList(),
+) {
+    /** The answer as plain text, to copy or to hand to another app. */
+    fun plain(): String = (scenes.joinToString(" ") { it.sahne.ses } + (detay?.takeIf { it.isNotBlank() }?.let { "\n\n" + it.replace("**", "") } ?: "")).trim()
+}
 
 /** [picture]: the photo turned upright; [pairs]: its pieces of writing, where they stand and what they say. */
 class PhotoTranslation(val picture: ByteArray, val pairs: List<io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate.Pair>)
@@ -1223,9 +1228,14 @@ class JarvisController(
         getReady(force = true)
     }
 
-    fun deleteChat(id: String) {
-        chats?.delete(id)
-        if (chat?.id == id) newChat()
+    /** Deletes a chat and says how to bring it back: with its place in the list, and on screen again if it was open. */
+    fun deleteChat(id: String): (() -> Unit)? {
+        val store = chats ?: return null
+        val saved = store.load(id)
+        val open = chat?.id == id
+        store.delete(id)
+        if (open) newChat()
+        return saved?.let { { store.restore(it); if (open && chat == null && _turns.value.isEmpty()) openChat(id) } }
     }
 
     fun renameChat(id: String, title: String) {
@@ -1416,7 +1426,7 @@ class JarvisController(
     private var givenFile: GivenFile? = null
     /** The first sentence after a file is about the file, even without a job word in it. */
     private var givenFresh = false
-    private val phone get() = bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID
+    internal val phone get() = bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID
 
     /** The user gave Rick a file (＋ → Dosya ver, or dropped on the window): Rick asks what to do with it. */
     fun giveFile(file: GivenFile) {
@@ -2486,9 +2496,12 @@ class JarvisController(
             }
             try {
                 assistant.ask(clean, history, recall, boost, timing = timing).collect { ev ->
-                    watch.cancel()
-                    ack.cancel()
-                    _preparing.value = null
+                    // The lines about what Rick is doing are no answer yet: the model may still be loading.
+                    if (ev !is AssistantEvent.Working) {
+                        watch.cancel()
+                        ack.cancel()
+                        _preparing.value = null
+                    }
                     handle(id, ev, timing)
                 }
                 brains?.touch()
@@ -2664,8 +2677,15 @@ class JarvisController(
                 }
                 val inApp = ev.command is QuickCommand.ShowPlanet || ev.command is QuickCommand.HandControl || ev.command is QuickCommand.Home ||
                     ev.command == QuickCommand.Sleep || ev.command == QuickCommand.Back || ev.command == QuickCommand.MainScreen || ev.command is QuickCommand.Page ||
-                    ev.command == QuickCommand.Emergency || ev.command is QuickCommand.Puzzle
-                if (ev.command == QuickCommand.Map || ev.command is QuickCommand.Emergency || ev.command is QuickCommand.Puzzle) openScreen(ev.command) else if (inApp) _appCommands.tryEmit(ev.command)
+                    ev.command == QuickCommand.Emergency || ev.command is QuickCommand.Puzzle || ev.command is QuickCommand.Bills
+                (ev.command as? QuickCommand.Bills)?.let { b ->
+                    billsTouched()
+                    (b.action as? io.github.ahmetdurmus1218.jarvis.core.bills.BillAction.Paid)?.bill?.let { bill ->
+                        undos.offer("${bill.name} ödendi olarak işaretlendi") { assistant.bills?.setPaid(bill.id, false); billsTouched() }
+                    }
+                }
+                val showBills = (ev.command as? QuickCommand.Bills)?.action == io.github.ahmetdurmus1218.jarvis.core.bills.BillAction.Show
+                if (showBills || ev.command == QuickCommand.Map || ev.command is QuickCommand.Emergency || ev.command is QuickCommand.Puzzle) openScreen(ev.command) else if (inApp) _appCommands.tryEmit(ev.command)
                 // "Önce sor" for this kind of task (Ayarlar): the question first, the action after "evet".
                 if (!inApp && io.github.ahmetdurmus1218.jarvis.core.assistant.AskFirst.asks(ev.command, settings.state.value.askFirst)) {
                     val said = _turns.value.firstOrNull { it.id == id }?.user.orEmpty()
@@ -2690,7 +2710,10 @@ class JarvisController(
                 updateTurn(id) { it.copy(scenes = listOf(scene), done = true) }
                 say(scene.sahne.ses, timing)
             }
-            is AssistantEvent.ToolCall -> updateTurn(id) { it.copy(tools = it.tools + ev.name) }
+            is AssistantEvent.ToolCall -> updateTurn(id) {
+                it.copy(tools = it.tools + ev.name, steps = io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.merge(it.steps, io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.done(ev.name, ev.input, ev.output, ev.ok)))
+            }
+            is AssistantEvent.Working -> updateTurn(id) { it.copy(steps = io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.merge(it.steps, ev.steps)) }
             is AssistantEvent.SceneReady -> {
                 updateTurn(id) { it.copy(scenes = it.scenes + ev.scene) }
                 say(ev.scene.sahne.ses, timing)
@@ -2725,6 +2748,35 @@ class JarvisController(
     }
 
     // ---- offers ("… ayım mı?") ----
+
+    /** The words searched for in the chat list, and where that list stands (D158). */
+    val chatSearch = androidx.compose.runtime.mutableStateOf("")
+    val chatListState = androidx.compose.foundation.lazy.LazyListState()
+
+    /** The last thing deleted or ticked off, for "Geri al" (D156). */
+    val undos = Undos(scope)
+
+    private val _billsChanged = MutableStateFlow(0)
+    /** Goes up whenever the list of bills changes, for the reminder and the open panel (D154). */
+    val billsChanged: StateFlow<Int> = _billsChanged.asStateFlow()
+    fun billsTouched() { _billsChanged.value++ }
+
+    /** "Kaydet" on the bill card, with what the user corrected in it. */
+    fun keepBill(turnId: Long, draft: io.github.ahmetdurmus1218.jarvis.core.bills.BillDraft) {
+        updateTurn(turnId) { it.copy(offer = io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.KeepBill(draft)) }
+        answerOffer(turnId, true, "Kaydet")
+        continueAfter = null
+    }
+
+    /** "Tekrar dene" under an answer that could not be made: the same question again. */
+    fun askAgain(turnId: Long) { _turns.value.firstOrNull { it.id == turnId }?.user?.takeIf { it.isNotBlank() }?.let { send(it) } }
+
+    /** "Paylaş" under an answer: Android's own share sheet; the user picks the app and the person there. */
+    fun share(turnId: Long) {
+        val text = _turns.value.firstOrNull { it.id == turnId }?.plain()?.takeIf { it.isNotBlank() } ?: return
+        scope.launch { bridge.execute(QuickCommand.Device(io.github.ahmetdurmus1218.jarvis.core.device.DeviceAction.Share(text)))?.let { showNotice(it) } }
+    }
+
 
     /** The newest turn, if it holds an offer nobody has answered yet. */
     private fun pendingOffer(): Turn? = _turns.value.lastOrNull()?.takeIf { it.offer != null && it.offerAnswer == null && it.done }
@@ -2769,6 +2821,12 @@ class JarvisController(
             }
             is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.WebLookup -> lookUpOnline(id, offer)
             is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.AskWhat -> finishWith(id, "Peki.")
+            is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.KeepBill -> {
+                val at = io.github.ahmetdurmus1218.jarvis.core.time.NowProvider.System.now()
+                val kept = assistant.bills?.add(offer.draft)
+                _billsChanged.value++
+                finishWith(id, kept?.let { io.github.ahmetdurmus1218.jarvis.core.bills.BillCommands.saved(it, io.github.ahmetdurmus1218.jarvis.core.bills.Days.of(at)) } ?: "Faturalar bu cihazda tutulamıyor.")
+            }
             is io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.Pc ->
                 pcTurn(id, { pc?.approve(offer.id, spoken = said != null && voiceTalk, progress = it) }) { finishWith(id, "Bu sorunun süresi doldu; isterseniz yeniden söyleyin.") }
             io.github.ahmetdurmus1218.jarvis.core.assistant.Offer.News -> {
@@ -2785,7 +2843,7 @@ class JarvisController(
         val finished = _turns.value.filter { it.id != turnId && it.done && it.error == null && it.scenes.isNotEmpty() }
         // The model's own answer first; a quick command's line ("Fener açıldı.") only when there is none.
         val last = finished.lastOrNull { it.assistantText != null } ?: finished.lastOrNull()
-        val text = last?.let { t -> (t.scenes.joinToString(" ") { it.sahne.ses } + (t.detay?.let { "\n$it" } ?: "")).trim() }
+        val text = last?.plain()
         return QuickCommand.Device(share.copy(text = text))
     }
 
@@ -2834,7 +2892,7 @@ class JarvisController(
      */
     private fun failTurn(id: Long, reason: String) {
         val said = io.github.ahmetdurmus1218.jarvis.core.assistant.Cannot.because(reason)
-        updateTurn(id) { it.copy(done = true, error = said) }
+        updateTurn(id) { it.copy(done = true, error = said, steps = io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.failed(it.steps)) }
         say(said)
         if (queued == 0 && _mode.value == CoreMode.THINKING) _mode.value = CoreMode.IDLE
     }

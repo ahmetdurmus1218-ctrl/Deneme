@@ -183,6 +183,11 @@ fun ItemRow(item: LockedItem, status: ItemStatus?, installed: Boolean, partial: 
             else -> "Kurulu değil · ${item.host}" to JarvisColors.TextDim
         }
         Text(text, color = color, fontSize = 13.sp)
+        val loading = status is ItemStatus.Downloading && status.total > 0
+        io.github.ahmetdurmus1218.jarvis.ui.fx.DownloadSphere(
+            if (loading) ((status as ItemStatus.Downloading).bytes.toFloat() / status.total).coerceIn(0f, 1f) else if (status is ItemStatus.Verifying) 1f else null,
+            done = installed || status is ItemStatus.Done, modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally),
+        )
         if (status is ItemStatus.Downloading && status.total > 0) {
             LinearProgressIndicator(progress = { (status.bytes.toFloat() / status.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
         }

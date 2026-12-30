@@ -308,6 +308,9 @@ class AppGraph(
     /** The user's to-do list ("not al: …", "yapılacaklarım neler"). */
     val todos = io.github.ahmetdurmus1218.jarvis.core.todo.TodoList(textStore) { NowProvider.System.now().epochMillis }
 
+    /** The user's bills (D154), sealed like the rest: written down and reminded of, never paid. */
+    val bills = io.github.ahmetdurmus1218.jarvis.core.bills.BillBook(textStore) { NowProvider.System.now().epochMillis }
+
     /** Sudoku and the other puzzles (D153): the games in progress. */
     val puzzles = io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleShelf(textStore)
 
@@ -405,12 +408,14 @@ class AppGraph(
         home = home,
         library = library,
         todos = todos,
+        bills = bills,
         briefing = {
             val now = NowProvider.System.now()
             io.github.ahmetdurmus1218.jarvis.core.briefing.Briefing.Input(
                 now = now,
                 place = io.github.ahmetdurmus1218.jarvis.core.time.Places.byName(settings.state.value.city),
                 todos = todos.items(),
+                bills = bills.open(),
                 reading = library.books().filter { it.status == io.github.ahmetdurmus1218.jarvis.core.library.BookStatus.READING },
                 home = home.state(now.epochMillis),
                 facts = memory.list().size,
@@ -528,7 +533,10 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
         var libraryOpen by remember { mutableStateOf(false) }
         var workshopOpen by remember { mutableStateOf(false) }
         var todoOpen by remember { mutableStateOf(false) }
+        var billsOpen by remember { mutableStateOf(false) }
         var puzzlesOpen by remember { mutableStateOf(false) }
+        // The Ayarlar list stays where it was after a page of it was open (D158).
+        val settingsScroll = androidx.compose.foundation.rememberScrollState()
         var puzzleAsk by remember { mutableStateOf<io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleKind.Ask?>(null) }
         // The offline map (D146).
         var mapOpen by remember { mutableStateOf(false) }
@@ -552,9 +560,10 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             libraryOpen -> { libraryOpen = false; true }
             workshopOpen -> { if (graph.workshop.open.value != null) graph.workshop.hide() else workshopOpen = false; true }
             todoOpen -> { todoOpen = false; true }
+            billsOpen -> { billsOpen = false; true }
             linkOpen -> { linkOpen = false; true }
             puzzlesOpen -> { puzzlesOpen = false; true }
-            mapOpen -> { mapOpen = false; true }
+            mapOpen -> { val f = graph.maps(scope).flight; if (f.value != null) f.value = null else mapOpen = false; true }
             sleeping -> { sleeping = false; true }
             controller.mode.value == CoreMode.LISTENING || controller.mode.value == CoreMode.SPEAKING -> { controller.stopEverything(); true }
             tab == Tab.SETTINGS && settingsPage != null -> { settingsPage = null; true }
@@ -569,6 +578,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             libraryOpen = false
             workshopOpen = false
             todoOpen = false
+            billsOpen = false
             puzzlesOpen = false
             linkOpen = false
             mapOpen = false
@@ -622,6 +632,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Home -> c.action.notice()?.let { notice = it }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Back -> goBack()
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.MainScreen -> closeAll()
+                    is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Bills -> { sleeping = false; toolsOpen = false; menuOpen = false; billsOpen = true }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Map -> { sleeping = false; toolsOpen = false; menuOpen = false; mapOpen = true }
                     is io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Puzzle -> { sleeping = false; toolsOpen = false; menuOpen = false; puzzleAsk = c.ask; puzzlesOpen = true }
                     io.github.ahmetdurmus1218.jarvis.core.router.QuickCommand.Emergency -> { sleeping = false; emergencyOpen = true; emergencyTopic = io.github.ahmetdurmus1218.jarvis.core.emergency.Emergency.sectionFor(controller.turns.value.lastOrNull()?.user.orEmpty()) }
@@ -787,6 +798,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☕", "Kahve falı", "Fincan fotoğrafını seçin") { ask(io.github.ahmetdurmus1218.jarvis.ui.screens.QUESTION_FORTUNE, graph.bridge::pickImageJpeg) },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("☀", "Günlük brifing", "Günün özeti, yapılacaklar") { tab = Tab.RICK; controller.send("Rick, brifing ver") },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("✅", "Yapılacaklar", "Listeniz; \"not al\" demeniz yeter") { todoOpen = true },
+            io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🧾", "Faturalarım", "Tutar ve son gün; zamanı gelince hatırlatırım", favourite = true) { billsOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard(if (phone) "💻" else "📱", "Bağlantı", if (phone) "PC ile ses üzerinden" else "Telefon ile ses üzerinden") { linkRequest = null; linkOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🏠", "Ev", "Işıklar ve kahve (simülasyon)") { homeOpen = true },
             io.github.ahmetdurmus1218.jarvis.ui.screens.ToolCard("🖐", if (settings.handNav) "El ile yönetimi kapat" else "El ile yönet", "Uygulamayı elinizle gezin") { handNavToggle() },
@@ -821,6 +833,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                 }
             }
         }
+        androidx.compose.runtime.CompositionLocalProvider(LocalUndos provides controller.undos, io.github.ahmetdurmus1218.jarvis.ui.fx.LocalFxArt provides remember { { path: String -> graph.bridge.bundledImage(path) } }) {
         Box(Modifier.fillMaxSize().background(JarvisColors.Background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             if (handFull && handCam != null) io.github.ahmetdurmus1218.jarvis.ui.screens.HandNavBackdrop(handCam, handState)
             val camera = graph.bridge.camera
@@ -950,6 +963,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                             settingsPage, onPage = { settingsPage = it },
                             fullOffline = settings.fullOffline, onFullOffline = { v -> graph.settings.update { it.copy(fullOffline = v) } },
                             version = graph.bridge.appVersion,
+                            scroll = settingsScroll,
                         ) { page ->
                             when (page) {
                                 SettingsPage.MODELS -> ModelsScreen(graph.bridge, graph.registry, graph.installer, titled = false)
@@ -1018,6 +1032,10 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
             }
             if (homeOpen) HomePanel(graph.home) { homeOpen = false }
             if (todoOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.TodoPanel(graph.todos) { todoOpen = false }
+            if (billsOpen) {
+                val changed by controller.billsChanged.collectAsState()
+                io.github.ahmetdurmus1218.jarvis.ui.screens.BillsPanel(graph.bills, changed, onChange = controller::billsTouched) { billsOpen = false }
+            }
             if (puzzlesOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.PuzzlePanel(graph.puzzles, puzzleAsk) { puzzlesOpen = false }
             if (linkOpen) io.github.ahmetdurmus1218.jarvis.ui.screens.LinkPanel(graph, controller, linkRequest) { linkOpen = false; linkRequest = null }
             if (workshopOpen) io.github.ahmetdurmus1218.jarvis.ui.workshop.WorkshopPanel(
@@ -1059,6 +1077,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     }
                 }) { waking = false }
             }
+            UndoBar(controller.undos, Modifier.align(Alignment.BottomCenter))
             notice?.let { n ->
                 Text(
                     if (n.startsWith("🧠")) n else "🏠 $n", color = JarvisColors.Amber, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 12.sp,
@@ -1087,6 +1106,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                     graph.settings.update { it.copy(handNav = false) }
                 }
             }
+        }
         }
     }
 }

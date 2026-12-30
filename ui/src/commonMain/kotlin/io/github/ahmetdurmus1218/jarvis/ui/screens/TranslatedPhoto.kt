@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -51,7 +52,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.ahmetdurmus1218.jarvis.core.vision.PhotoTranslate
 import io.github.ahmetdurmus1218.jarvis.ui.PhotoTranslation
+import io.github.ahmetdurmus1218.jarvis.ui.fx.CubeText
+import io.github.ahmetdurmus1218.jarvis.ui.fx.moving
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,10 +65,14 @@ import kotlin.math.roundToInt
  * off, "Büyüt" (or a tap) opens it over the whole screen, where two fingers bring it closer.
  */
 @Composable
-fun TranslatedPhoto(photo: PhotoTranslation, decode: (ByteArray) -> ImageBitmap?) {
+fun TranslatedPhoto(photo: PhotoTranslation, fresh: Boolean = false, decode: (ByteArray) -> ImageBitmap?) {
     val picture = remember(photo) { decode(photo.picture) } ?: return
     var original by remember(photo) { mutableStateOf(false) }
     var large by remember(photo) { mutableStateOf(false) }
+    // The words turn into Turkish once, the first time the photo is seen (D161); a tap shows the end at once.
+    val turning = remember(photo) { androidx.compose.animation.core.Animatable(if (fresh && moving && photo.pairs.any { it.text != null }) 0f else 1f) }
+    androidx.compose.runtime.LaunchedEffect(photo) { if (turning.value < 1f) turning.animateTo(1f, androidx.compose.animation.core.tween(CubeText.MILLIS, 250, androidx.compose.animation.core.LinearEasing)) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val ratio = picture.width.toFloat() / picture.height.coerceAtLeast(1)
         Overlay(
@@ -72,7 +80,8 @@ fun TranslatedPhoto(photo: PhotoTranslation, decode: (ByteArray) -> ImageBitmap?
             Modifier.heightIn(max = 420.dp).aspectRatio(ratio.coerceIn(0.45f, 2.6f), matchHeightConstraintsFirst = ratio < 0.8f)
                 .clip(RoundedCornerShape(16.dp)).background(JarvisColors.Surface)
                 .border(1.dp, JarvisColors.GlassBorder, RoundedCornerShape(16.dp))
-                .clickable(onClickLabel = "Büyüt") { large = true },
+                .clickable(onClickLabel = "Büyüt") { if (turning.value < 1f) scope.launch { turning.snapTo(1f) } else large = true },
+            turning = { turning.value },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { original = !original }) { Text(if (original) "Çeviriyi göster" else "Aslını göster") }
@@ -112,7 +121,7 @@ private fun Large(picture: ImageBitmap, pairs: List<PhotoTranslate.Pair>, origin
 }
 
 @Composable
-private fun Overlay(picture: ImageBitmap, pairs: List<PhotoTranslate.Pair>, original: Boolean, modifier: Modifier, zoom: Float = 1f, shift: Offset = Offset.Zero) {
+private fun Overlay(picture: ImageBitmap, pairs: List<PhotoTranslate.Pair>, original: Boolean, modifier: Modifier, zoom: Float = 1f, shift: Offset = Offset.Zero, turning: () -> Float = { 1f }) {
     val measurer = rememberTextMeasurer(64)
     val said = if (original) "Fotoğrafın aslı" else "Çevrilmiş fotoğraf: " + pairs.mapNotNull { it.text }.joinToString(". ")
     Box(modifier.semantics { contentDescription = said }) {
@@ -121,7 +130,21 @@ private fun Overlay(picture: ImageBitmap, pairs: List<PhotoTranslate.Pair>, orig
             val w = picture.width * fit; val h = picture.height * fit
             val left = (size.width - w) / 2 + shift.x; val top = (size.height - h) / 2 + shift.y
             drawImage(picture, dstOffset = androidx.compose.ui.unit.IntOffset(left.roundToInt(), top.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()))
-            if (!original) for (p in pairs) label(measurer, p, left, top, w, h)
+            val k = turning()
+            if (!original && k >= 1f) for (p in pairs) label(measurer, p, left, top, w, h)
+            if (!original && k < 1f) with(CubeText) {
+                val shown = pairs.filter { it.text != null }
+                shown.forEachIndexed { i, p ->
+                    val pad = max(2f, p.block.h * h / p.block.lines * 0.12f); val bw = p.block.w * w; val bh = p.block.h * h
+                    if (bw < 6f || bh < 4f) return@forEachIndexed
+                    val box = Rect(Offset(left + p.block.x * w, top + p.block.y * h), Size(bw, bh))
+                    block(
+                        picture, box, Rect(p.block.x * picture.width, p.block.y * picture.height, (p.block.x + p.block.w) * picture.width, (p.block.y + p.block.h) * picture.height),
+                        box.inflate(pad), k, left, w, shown.size, i * 101,
+                    ) { label(measurer, p, left, top, w, h) }
+                }
+                sweep(k, left, top, w, h)
+            }
         }
     }
 }

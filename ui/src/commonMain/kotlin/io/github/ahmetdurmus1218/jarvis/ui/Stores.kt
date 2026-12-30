@@ -264,6 +264,9 @@ class ChatStore(private val files: AppFiles, private val clock: () -> Long = { i
         updateMemos { it - id }
     }
 
+    /** A chat just deleted, back in its old place ("Geri al"): its date does not change. */
+    fun restore(chat: io.github.ahmetdurmus1218.jarvis.core.chat.SavedChat) = save(chat)
+
     fun deleteAll() {
         _entries.value.forEach { files.write(file(it.id), "") }
         writeIndex(emptyList())

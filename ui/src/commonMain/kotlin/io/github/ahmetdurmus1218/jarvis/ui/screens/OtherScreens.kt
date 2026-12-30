@@ -101,6 +101,7 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
         if (items.isEmpty()) Text("Bu sürümün kilit dosyasında model yok.", color = JarvisColors.Amber)
         val queued by installer.queued.collectAsState()
         val firstBook = items.firstOrNull { it.kind == "zim" }?.group
+        var asking by remember { mutableStateOf<String?>(null) }
         items.groupBy { it.group }.forEach { (groupId, group) ->
             if (groupId == firstBook) {
                 Text("📚 Kitaplar", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
@@ -122,7 +123,8 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
             val inQueue = group.any { it.id in queued }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (groupMissing.isEmpty()) {
-                    TextButton(enabled = !inQueue, onClick = { group.forEach { installer.delete(it) } }) { Text("Sil") }
+                    TextButton(enabled = !inQueue, onClick = { asking = groupId }) { Text("Sil") }
+                    if (asking == groupId) DeleteModelQuestion(group, onNo = { asking = null }) { asking = null; group.forEach { installer.delete(it) } }
                 } else {
                     val label = if (missing.size > 1) "İndir (${missing.size} dosya, ${formatBytes(missing.sumOf { it.size })})" else "İndir"
                     TextButton(enabled = !inQueue, onClick = {
@@ -172,6 +174,18 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
     }
 }
 
+/** A model, a map or a book is gigabytes to download again: asked first, with what it means (D156). */
+@Composable
+private fun DeleteModelQuestion(group: List<io.github.ahmetdurmus1218.jarvis.core.models.LockedItem>, onNo: () -> Unit, onYes: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onNo,
+        title = { Text("Silinsin mi?") },
+        text = { Text("${group.first().title}\n\n${formatBytes(group.sumOf { it.size })} yer açılır. Yeniden kullanmak isterseniz aynı dosyayı tekrar indirmeniz gerekir.") },
+        dismissButton = { TextButton(onClick = onNo) { Text("Vazgeç") } },
+        confirmButton = { TextButton(onClick = onYes) { Text("Evet, sil", color = JarvisColors.Red) } },
+    )
+}
+
 @Composable
 fun MemoryScreen(
     memory: MemoryStore,
@@ -189,6 +203,9 @@ fun MemoryScreen(
     var docMsg by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    val undos = io.github.ahmetdurmus1218.jarvis.ui.LocalUndos.current
+    // "Geri al" also works after this page was left, when its own scope is gone.
+    val undoScope = undos?.scope ?: scope
     var facts by remember { mutableStateOf<List<Fact>>(emptyList()) }
     var enabled by remember { mutableStateOf(true) }
     var refresh by remember { mutableStateOf(0) }
@@ -216,7 +233,10 @@ fun MemoryScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(f.text, modifier = Modifier.weight(1f))
-                TextButton(onClick = { scope.launch { memory.remove(f.id); refresh++ } }) { Text("Sil") }
+                TextButton(onClick = {
+                    scope.launch { memory.remove(f.id); refresh++ }
+                    undos?.offer("Hafızadan silindi: ${f.text}") { undoScope.launch { memory.restore(f); refresh++ } }
+                }) { Text("Sil") }
             }
         }
         if (facts.isNotEmpty()) {

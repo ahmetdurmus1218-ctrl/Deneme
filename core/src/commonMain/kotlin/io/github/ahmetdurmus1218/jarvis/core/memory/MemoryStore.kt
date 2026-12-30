@@ -17,6 +17,8 @@ interface MemoryStore {
     /** Adds a fact unless an equivalent one exists. Returns true if stored. */
     suspend fun add(text: String): Boolean
     suspend fun remove(id: Long)
+    /** Gives back a fact just deleted ("Geri al"), at its old place, even while the memory is switched off. */
+    suspend fun restore(fact: Fact)
     suspend fun removeMatching(query: String): Int
     suspend fun clear()
 
@@ -48,6 +50,10 @@ class InMemoryMemoryStore(private val clock: () -> Long = { 0L }) : MemoryStore 
     }
 
     override suspend fun remove(id: Long) { facts.removeAll { it.id == id } }
+
+    override suspend fun restore(fact: Fact) {
+        if (facts.none { it.id == fact.id }) { facts += fact; facts.sortBy { it.id } }
+    }
 
     override suspend fun removeMatching(query: String): Int {
         val q = MemoryStore.dedupeKey(query)
@@ -95,6 +101,13 @@ class PersistentMemoryStore(
     }
 
     override suspend fun remove(id: Long) = lock.withLock { state = state.copy(facts = state.facts.filter { it.id != id }); save() }
+
+    override suspend fun restore(fact: Fact) = lock.withLock {
+        if (state.facts.none { it.id == fact.id }) {
+            state = state.copy(facts = (state.facts + SavedFact(fact.id, fact.text, fact.createdAtMillis)).sortedBy { it.id })
+            save()
+        }
+    }
 
     override suspend fun removeMatching(query: String): Int = lock.withLock {
         val q = MemoryStore.dedupeKey(query)

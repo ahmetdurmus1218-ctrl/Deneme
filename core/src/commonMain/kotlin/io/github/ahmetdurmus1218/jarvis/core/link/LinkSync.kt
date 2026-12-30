@@ -18,6 +18,11 @@ class SyncedMemoryStore(
         inner.remove(id)
     }
 
+    override suspend fun restore(fact: Fact) {
+        link.factBack(MemoryStore.dedupeKey(fact.text))
+        inner.restore(fact)
+    }
+
     override suspend fun removeMatching(query: String): Int {
         val q = MemoryStore.dedupeKey(query)
         if (q.isBlank()) return 0

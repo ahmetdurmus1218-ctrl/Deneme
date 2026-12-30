@@ -86,6 +86,7 @@ import io.github.ahmetdurmus1218.jarvis.core.puzzles.PuzzleShelf
 import io.github.ahmetdurmus1218.jarvis.core.puzzles.SavedPuzzle
 import io.github.ahmetdurmus1218.jarvis.core.puzzles.Sudoku
 import io.github.ahmetdurmus1218.jarvis.core.puzzles.SudokuGame
+import io.github.ahmetdurmus1218.jarvis.ui.fx.moving
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -111,6 +112,8 @@ fun PuzzlePanel(shelf: PuzzleShelf, ask: PuzzleKind.Ask?, onClose: () -> Unit) {
     // "Yarım kalan oyun silinsin mi?"
     var sure by remember(ask) { mutableStateOf<Pair<PuzzleKind, Level>?>(firstSure) }
     fun begin(k: PuzzleKind, l: Level) { kind = k; wanted = l; sure = null }
+    // One party for every puzzle solved just now (D163).
+    var party by remember { mutableStateOf(0) }
     LaunchedEffect(kind, wanted) {
         val k = kind; val l = wanted
         if (k == null || l == null) return@LaunchedEffect
@@ -152,7 +155,7 @@ fun PuzzlePanel(shelf: PuzzleShelf, ask: PuzzleKind.Ask?, onClose: () -> Unit) {
                 }
                 game == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Hazırlanıyor…", color = JarvisColors.TextDim) }
                 else -> {
-                    val keep: (SavedPuzzle) -> Unit = { shelf.keep(k, it) }
+                    val keep: (SavedPuzzle) -> Unit = { if (it.won && shelf.game(k)?.won != true) party++; shelf.keep(k, it) }
                     val next: () -> Unit = { begin(k, game.level) }
                     when (k) {
                         PuzzleKind.SUDOKU -> SudokuView(game, keep, next)
@@ -169,6 +172,7 @@ fun PuzzlePanel(shelf: PuzzleShelf, ask: PuzzleKind.Ask?, onClose: () -> Unit) {
                 }
             }
         }
+        if (party > 0) androidx.compose.runtime.key(party) { io.github.ahmetdurmus1218.jarvis.ui.fx.Confetti(Modifier.matchParentSize()) }
     }
 }
 
@@ -515,6 +519,9 @@ private fun ColumnScope.NonogramView(saved: SavedPuzzle, keep: (SavedPuzzle) -> 
     val m = rememberTextMeasurer(64)
     val n = g.side
     val p = g.picture
+    // A game that was already solved when it is opened shows its colours at once.
+    val flip = remember { androidx.compose.animation.core.Animatable(if (g.won) 1f else 0f) }
+    LaunchedEffect(g.won) { if (!g.won) flip.snapTo(0f) else if (!moving) flip.snapTo(1f) else flip.animateTo(1f, androidx.compose.animation.core.tween(1_300)) }
     fun move(new: NonogramGame, step: Boolean = true) {
         if (new.saved == g.saved) return
         if (step) undo += g
@@ -548,7 +555,13 @@ private fun ColumnScope.NonogramView(saved: SavedPuzzle, keep: (SavedPuzzle) -> 
         for (i in 0 until n * n) {
             val o = Offset(left + i % n * c, top + i / n * c)
             when (g.mark(i)) {
-                Nonogram.BLACK -> drawRect(if (g.won) JarvisColors.Cyan else JarvisColors.Text, Offset(o.x + c * 0.05f, o.y + c * 0.05f), Size(c * 0.9f, c * 0.9f))
+                Nonogram.BLACK -> if (!g.won) drawRect(JarvisColors.Text, Offset(o.x + c * 0.05f, o.y + c * 0.05f), Size(c * 0.9f, c * 0.9f)) else {
+                    // The finished picture turns over to its colours, square by square from the corner (D163).
+                    val k = ((flip.value * 1.9f - (i % n + i / n) / (2f * n) * 0.9f)).coerceIn(0f, 1f)
+                    val open = kotlin.math.abs(kotlin.math.cos(k * kotlin.math.PI.toFloat())).coerceAtLeast(0.06f)
+                    val w = c * (0.9f + 0.1f * k)
+                    drawRect(if (k < 0.5f) JarvisColors.Text else io.github.ahmetdurmus1218.jarvis.ui.fx.partyColour(i % n, i / n, n), Offset(o.x + c / 2 - w * open / 2, o.y + (c - w) / 2), Size(w * open, w))
+                }
                 Nonogram.EMPTY -> if (!g.won) {
                     drawLine(JarvisColors.TextDim, Offset(o.x + c * 0.32f, o.y + c * 0.32f), Offset(o.x + c * 0.68f, o.y + c * 0.68f), c * 0.06f)
                     drawLine(JarvisColors.TextDim, Offset(o.x + c * 0.68f, o.y + c * 0.32f), Offset(o.x + c * 0.32f, o.y + c * 0.68f), c * 0.06f)

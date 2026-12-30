@@ -37,6 +37,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 /** Yapılacaklar: the same list as "not al: …" / "yapılacaklarım neler?". */
 @Composable
 fun TodoPanel(list: TodoList, onClose: () -> Unit) {
+    val undos = io.github.ahmetdurmus1218.jarvis.ui.LocalUndos.current
     var items by remember { mutableStateOf(list.items()) }
     var text by remember { mutableStateOf("") }
     fun refresh() { items = list.items() }
@@ -68,10 +69,17 @@ fun TodoPanel(list: TodoList, onClose: () -> Unit) {
                         color = if (t.done) JarvisColors.TextDim else JarvisColors.Text,
                         textDecoration = if (t.done) TextDecoration.LineThrough else null,
                     )
-                    TextButton(onClick = { list.remove(t.id); refresh() }) { Text("sil", fontSize = 10.sp, color = JarvisColors.TextDim) }
+                    TextButton(onClick = {
+                        list.remove(t.id); refresh()
+                        undos?.offer("Silindi: ${t.text}") { list.restore(listOf(t)); refresh() }
+                    }) { Text("sil", fontSize = 10.sp, color = JarvisColors.TextDim) }
                 }
             }
-            if (items.any { it.done }) OutlinedButton(onClick = { list.clearDone(); refresh() }) { Text("Tamamlananları temizle", fontSize = 12.sp) }
+            if (items.any { it.done }) OutlinedButton(onClick = {
+                val gone = items.filter { it.done }
+                list.clearDone(); refresh()
+                undos?.offer("${gone.size} tamamlanan iş silindi") { list.restore(gone); refresh() }
+            }) { Text("Tamamlananları temizle", fontSize = 12.sp) }
         }
     }
 }

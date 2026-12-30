@@ -65,6 +65,8 @@ sealed interface AssistantEvent {
     data class WebRequested(val lookup: Offer.WebLookup, val scene: VerifiedScene) : AssistantEvent
     /** A hard question is talked over first (the inner council, D57): [step] is shown while it runs. */
     data class Deliberating(val step: String) : AssistantEvent
+    /** What Rick is doing right now (D155), for the lines under the question. */
+    data class Working(val steps: List<WorkStep>) : AssistantEvent
 }
 
 /**
@@ -82,6 +84,8 @@ class Assistant(
     /** The user's books, for the library commands (null: not available). */
     private val library: io.github.ahmetdurmus1218.jarvis.core.library.Library? = null,
     private val todos: io.github.ahmetdurmus1218.jarvis.core.todo.TodoList? = null,
+    /** The user's bills (D154; null: not available). */
+    val bills: io.github.ahmetdurmus1218.jarvis.core.bills.BillBook? = null,
     /** The offline daily briefing's facts (null: no briefing). */
     private val briefing: (suspend () -> io.github.ahmetdurmus1218.jarvis.core.briefing.Briefing.Input)? = null,
     /** Lessons from the user's corrections / likes and the idle research notebook (null: off). */
@@ -264,6 +268,22 @@ class Assistant(
                 return@flow
             }
         }
+        bills?.let { book ->
+            val at = now.now()
+            io.github.ahmetdurmus1218.jarvis.core.bills.BillCommands.parse(userText, book, at)?.let { action ->
+                val said = io.github.ahmetdurmus1218.jarvis.core.bills.BillCommands.say(action, book, io.github.ahmetdurmus1218.jarvis.core.bills.Days.of(at))
+                if (action is io.github.ahmetdurmus1218.jarvis.core.bills.BillAction.Add) {
+                    // Written down only after "Kaydet": a misheard amount must not end up in the list.
+                    emit(AssistantEvent.Offered(Offer.KeepBill(action.draft), VerifiedScene(Sahne(said))))
+                } else {
+                    val paid = (action as? io.github.ahmetdurmus1218.jarvis.core.bills.BillAction.Paid)?.bill
+                    paid?.let { book.setPaid(it.id, true) }
+                    val after = if (paid == null) said else io.github.ahmetdurmus1218.jarvis.core.bills.BillCommands.say(action, book, io.github.ahmetdurmus1218.jarvis.core.bills.Days.of(at))
+                    emit(AssistantEvent.Quick(QuickCommand.Bills(action), VerifiedScene(Sahne(after))))
+                }
+                return@flow
+            }
+        }
         library?.let { lib ->
             io.github.ahmetdurmus1218.jarvis.core.library.LibraryCommands.parse(userText, lib)?.let { action ->
                 val said = io.github.ahmetdurmus1218.jarvis.core.library.LibraryCommands.apply(lib, action)
@@ -398,6 +418,7 @@ class Assistant(
             // And papers that have nothing to do with it are not a source either.
             val near = inDocuments || (tools["belge_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeAraTool)?.isNear(userText) != false
             val calls = (if (inDocuments) listOf("belge_ara") else if (near) listOf("wiki_ara", "belge_ara") else listOf("wiki_ara")).mapNotNull { name -> tools[name]?.let { name to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(userText))) } }
+            emit(AssistantEvent.Working(Steps.searching(calls.map { it.first })))
             val results = runTools(calls, turn)
             results.forEach { emit(it) }
             val nothing = results.none { it is AssistantEvent.ToolCall && it.ok } && lessons.none { !it.liked } && notes.isEmpty()
@@ -473,6 +494,7 @@ class Assistant(
         }
 
         emit(AssistantEvent.Deliberating("iç meclis: öneri"))
+        emit(AssistantEvent.Working(listOf(WorkStep(Steps.THINK, "Önce kendi içimde tartışıyorum…", WorkStep.State.RUNNING))))
         val proposal = speak("$question\n\n$COUNCIL_PROPOSE") ?: return
         emit(AssistantEvent.Deliberating("iç meclis: eleştiri"))
         val doubt = speak("$question\n\nÖnerilen cevap:\n$proposal\n\n$COUNCIL_DOUBT")
@@ -584,6 +606,8 @@ class Assistant(
         var calls = 0
         var gaveUp = false
         val emittedScenes = mutableListOf<VerifiedScene>()
+        // Numbers and quotes are compared with a source only when there is one (section 5.4).
+        emit(AssistantEvent.Working(listOfNotNull(Steps.writing(), Steps.willCheck().takeIf { evidence.isNotEmpty() })))
         fun notThere(scene: Sahne) = giveUp && emittedScenes.isEmpty() && ToolTalk.saysNotThere(scene)
         try {
         while (true) {
@@ -626,7 +650,9 @@ class Assistant(
                     emit(finish(listOf(Sahne(TOOLS_SPENT)), null, emptyList(), evidence, knowledge, raw))
                     return false
                 }
+                emit(AssistantEvent.Working(Steps.searching(toolCalls.map { it.first })))
                 runTools(toolCalls, turn).forEach { emit(it) }
+                emit(AssistantEvent.Working(listOfNotNull(Steps.writing(), Steps.willCheck().takeIf { evidence.isNotEmpty() })))
                 continue
             }
             if (emittedScenes.isEmpty() && parseToolCalls(raw) != null) {
@@ -654,7 +680,9 @@ class Assistant(
                 val look = LOOK_UP.filter { (near || it != "belge_ara") && tools[it] != null && turn.called.none { c -> c.first == it } }
                     .map { it to JsonObject(mapOf("sorgu" to kotlinx.serialization.json.JsonPrimitive(asked))) }
                 if (look.isNotEmpty()) {
+                    emit(AssistantEvent.Working(Steps.searching(look.map { it.first })))
                     runTools(look, turn).forEach { emit(it) }
+                    emit(AssistantEvent.Working(listOf(Steps.writing())))
                 }
                 messages += ChatMessage(Role.USER, ToolTalk.ANSWER_NOW)
                 continue
@@ -1005,6 +1033,7 @@ object QuickResponder {
         is QuickCommand.Home -> Sahne("")
         is QuickCommand.Library -> Sahne("")
         is QuickCommand.Todo -> Sahne("")
+        is QuickCommand.Bills -> Sahne("")
         QuickCommand.Sleep -> Sahne("Uyku moduna geçiyorum. İki alkışla uyandırabilirsiniz.")
         QuickCommand.Back -> Sahne("Geri döndüm.")
         QuickCommand.MainScreen -> Sahne("Ana ekrandayım.")

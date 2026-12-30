@@ -64,6 +64,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
+import io.github.ahmetdurmus1218.jarvis.core.map.CityAhead
+import io.github.ahmetdurmus1218.jarvis.ui.fx.moving
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.ahmetdurmus1218.jarvis.core.map.Fix
 import io.github.ahmetdurmus1218.jarvis.core.map.Geo
 import io.github.ahmetdurmus1218.jarvis.core.map.LatLon
@@ -227,7 +232,15 @@ fun MapScreen(
         }
     }
 
-    val overlay = remember(s.routes, s.chosen, s.picked, s.found, s.ends, s.saved, s.driving, s.guidance?.let { (it.done / 60).toInt() }) { overlayOf(s) }
+    // A new way is drawn from its start to its end once (D162); until then the map is drawn without it.
+    val animated = moving && s.routes.isNotEmpty() && !s.driving
+    val growing = remember(s.routes, s.driving) { androidx.compose.animation.core.Animatable(if (animated) 0f else 1f) }
+    LaunchedEffect(growing) { if (growing.value < 1f) { delay(260); growing.animateTo(1f, androidx.compose.animation.core.tween(1_900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) } }
+    val laid by remember(growing) { androidx.compose.runtime.derivedStateOf { growing.value > 0.9f } }
+    var flight by hub.flight
+    fun fly(r: Route) { scope.launch { val c = withContext(Dispatchers.Default) { runCatching { CityAhead.of(map, r) }.getOrNull() }; if (c == null) locationProblem = "Bu yol için üç boyutlu uçuş hazırlanamadı." else flight = MapFlight(c, s.ends.lastOrNull()?.name ?: "Varış", (if (c.whole) "Yolun tamamı" else "Yolun son bölümü: ${RoadWords.distance(c.meters)}") + " · toplam " + RoadWords.distance(r.meters) + ", " + RoadWords.time(r.seconds)) } }
+
+    val overlay = remember(laid, s.routes, s.chosen, s.picked, s.found, s.ends, s.saved, s.driving, s.guidance?.let { (it.done / 60).toInt() }) { overlayOf(s, laid) }
 
     fun choosePlace(p: Place) {
         when (val k = seeking) {
@@ -253,7 +266,7 @@ fun MapScreen(
         MapCanvas(
             scene, viewState, if (night) MapStyle.NIGHT else MapStyle.DAY, overlay,
             puckAt?.let { Puck(it, s.fix?.accuracy ?: 10.0, puckTurn, s.driving) }, calm = s.driving,
-            onView = { view = it }, onHand = { follow = false },
+            onView = { view = it }, onHand = { follow = false; if (growing.value < 1f) scope.launch { growing.snapTo(1f) } },
             onTap = { spot, at ->
                 if (s.driving) return@MapCanvas
                 if (spot != null) scope.launch { desk.pickSign(spot.name, spot.kind, spot.at) }
@@ -265,6 +278,7 @@ fun MapScreen(
             },
             onHold = { at -> if (!s.driving) scope.launch { val p = desk.spotAt(at); val k = seeking; if (k is Seeking.End) choosePlace(p) else desk.pick(p) } },
         )
+        if (growing.value < 1f) s.route?.let { RouteGrows(it, view, growing.value) }
         Text(RickMap.CREDIT, color = (if (night) Color.White else Color.Black).copy(alpha = 0.5f), fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 3.dp))
 
         // ---- buttons on the map ----
@@ -298,15 +312,40 @@ fun MapScreen(
             if (!panel) LaunchedEffect(Unit) { bottomPanel = 0 }
             if (panel) Box(side.align(Alignment.BottomStart).onSizeChanged { bottomPanel = it.height }.padding(10.dp).padding(bottom = 12.dp)) {
                 when {
-                    s.ends.isNotEmpty() -> Ways(s, desk, hub, formatTime, now, showSteps, { showSteps = it }, { focusStep = it }) { ask(MapAsk.Begin) }
+                    s.ends.isNotEmpty() -> Ways(s, desk, hub, formatTime, now, showSteps, { showSteps = it }, { focusStep = it }, { growing.value }, ::fly) { ask(MapAsk.Begin) }
                     s.picked != null -> PlaceCard(s.picked!!, s, desk, onCall)
                     s.found.isNotEmpty() -> FoundList(s, desk)
                     else -> {}
                 }
             }
         }
+        flight?.let { f -> io.github.ahmetdurmus1218.jarvis.ui.fx.CityFlight(f.city, f.title, f.said) { flight = null } }
+    }
+    DisposableEffect(Unit) { onDispose { hub.flight.value = null } }
+}
+
+/** The chosen way growing over the map as light, with the traveller at its head. */
+@Composable
+private fun RouteGrows(r: Route, view: MapView, k: Float) = Canvas(Modifier.fillMaxSize()) {
+    val goal = r.meters * k
+    val p = Path(); var o = Offset.Zero
+    val step = (r.points / 1_200).coerceAtLeast(1)
+    for (i in 0 until r.points step step) {
+        if (r.along[i] > goal) break
+        val (x, y) = view.screen(r.point(i)); o = Offset(x, y)
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    val (hx, hy) = view.screen(r.at(goal)); val head = Offset(hx, hy); p.lineTo(hx, hy)
+    val d = density
+    fun line(c: Color, w: Float) = drawPath(p, c, style = androidx.compose.ui.graphics.drawscope.Stroke(w * d, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    line(GO.copy(alpha = 0.22f), 17f); line(Color(0xFF1550C0), 8.5f); line(GO, 6.5f); line(Color.White.copy(alpha = 0.75f), 1.8f)
+    if (k < 0.995f) {
+        drawCircle(GO.copy(alpha = 0.25f), 20 * d, head); drawCircle(Color.White, 9 * d, head); drawCircle(GO, 6.5f * d, head)
     }
 }
+
+/** A flight that is open over the map: the city, and its two lines. */
+class MapFlight(val city: CityAhead, val title: String, val said: String)
 
 private fun startView(map: RickMap, s: MapState): MapView {
     val at = s.picked?.at ?: s.fix?.at?.takeIf(map::covers)
@@ -323,7 +362,7 @@ private fun zoomFor(p: Place, now: Double): Double = when (p.kind) {
 
 private fun near(r: Route, p: LatLon, meters: Double): Boolean = (0 until r.points - 1).any { i -> io.github.ahmetdurmus1218.jarvis.core.map.SegmentHit.of(p, r.line[i * 2], r.line[i * 2 + 1], r.line[i * 2 + 2], r.line[i * 2 + 3]).meters < meters }
 
-private fun overlayOf(s: MapState): MapOverlay {
+private fun overlayOf(s: MapState, ways: Boolean = true): MapOverlay {
     val pins = ArrayList<MapOverlay.Pin>()
     if (!s.driving && s.routes.isEmpty()) for (o in s.saved) when (o.kind) {
         Saved.Kind.HOME -> pins += MapOverlay.Pin(o.at, MapOverlay.PinLook.HOME); Saved.Kind.WORK -> pins += MapOverlay.Pin(o.at, MapOverlay.PinLook.WORK)
@@ -332,7 +371,7 @@ private fun overlayOf(s: MapState): MapOverlay {
     s.found.forEachIndexed { i, p -> if (i < 20) pins += MapOverlay.Pin(p.at, MapOverlay.PinLook.FOUND, "${i + 1}") }
     s.ends.forEachIndexed { i, e -> e.at?.let { pins += MapOverlay.Pin(it, if (i == 0) MapOverlay.PinLook.START else if (i == s.ends.size - 1) MapOverlay.PinLook.END else MapOverlay.PinLook.STOP, if (i in 1 until s.ends.size - 1) "$i" else "") } }
     s.picked?.let { pins += MapOverlay.Pin(it.at, MapOverlay.PinLook.FOUND) }
-    val routes = s.routes.mapIndexed { i, r ->
+    val routes = if (!ways) emptyList() else s.routes.mapIndexed { i, r ->
         val done = if (s.driving && i == s.chosen) s.guidance?.done ?: 0.0 else 0.0
         MapOverlay.RouteLine(r.line, i == s.chosen, if (done > 0) (r.along.asList().binarySearch(done).let { if (it < 0) -it - 2 else it }).coerceAtLeast(0) else 0, r.by == Travel.FOOT)
     }
@@ -493,7 +532,7 @@ private fun WayEnds(desk: MapDesk, s: MapState, onEdit: (Int) -> Unit) = Panel(M
 }
 
 @Composable
-private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> String, now: () -> Long, steps: Boolean, onSteps: (Boolean) -> Unit, onStep: (LatLon) -> Unit, onBegin: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
+private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> String, now: () -> Long, steps: Boolean, onSteps: (Boolean) -> Unit, onStep: (LatLon) -> Unit, grown: () -> Float, onFly: (Route) -> Unit, onBegin: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
     val r = s.route
     if (s.busy) { Text("Yol hesaplanıyor…", color = JarvisColors.TextDim, fontSize = 14.sp); LinearProgressIndicator(Modifier.fillMaxWidth(), color = GO) }
     s.notice?.let { Text(it, color = JarvisColors.Amber, fontSize = 14.sp) }
@@ -515,7 +554,7 @@ private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> 
                 Modifier.widthIn(min = 118.dp, max = if (s.routes.size == 1) 340.dp else 190.dp).clip(RoundedCornerShape(12.dp)).background(if (on) JarvisColors.SurfaceHigh else Color.Transparent)
                     .border(1.dp, if (on) GO else JarvisColors.Glass, RoundedCornerShape(12.dp)).clickable { desk.choose(i) }.padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                Text(RoadWords.time(x.seconds), color = if (on) Color(0xFF4CC38A) else JarvisColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(RoadWords.time(if (on && grown() < 1f) (x.seconds * grown()).coerceAtLeast(60.0).coerceAtMost(x.seconds) else x.seconds), color = if (on) Color(0xFF4CC38A) else JarvisColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(RoadWords.distance(x.meters) + (if (on) " · varış " + clock(formatTime(now() + (x.seconds * 1000).toLong())) else ""), color = JarvisColors.TextDim, fontSize = 13.sp, maxLines = 1)
                 val note = listOfNotNull("paralı yol".takeIf { x.toll }, "feribot".takeIf { x.ferry }, x.via.ifEmpty { null }).joinToString(" · ")
                 if (note.isNotEmpty()) Text(note, color = JarvisColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -527,6 +566,7 @@ private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> 
         // A way between two other places: it can be driven from where the user is.
         else if (hub.location != null) Pill("Konumumdan başlat", "navigation", filled = true, enabled = !s.busy, label = "Bulunduğum yerden başlat") { onBegin() }
         Pill(if (steps) "Yolları göster" else "Adımlar", "route") { onSteps(!steps) }
+        Pill("3B uçuş", "explore", label = "Yolu üç boyutlu göster") { onFly(r) }
     }
     if (r.by == Travel.CAR) Text("Süre, yolun hız sınırına göre; canlı trafik internetsiz bilinemez.", color = JarvisColors.TextDim, fontSize = 11.sp)
 }
@@ -595,7 +635,7 @@ private fun Missing(s: MapState, hub: MapHub, install: () -> Unit, installing: F
         Text("Bütün Türkiye: yollar, sokaklar, eczane, hastane, akaryakıt, durak ve daha fazlası; araç, yaya ve bisiklet için sesli yol tarifi. Bir kez indirilir, sonra internet hiç gerekmez. Konumunuz cihazdan çıkmaz.", color = JarvisColors.TextDim, fontSize = 14.sp)
         val item = hub.items.firstOrNull()
         if (item == null) Text("Bu sürümde harita dosyası henüz yok.", color = JarvisColors.TextDim, fontSize = 14.sp)
-        else if (installing != null) { Text("Harita indiriliyor… %${(installing * 100).toInt()}", color = JarvisColors.Text, fontSize = 14.sp); LinearProgressIndicator({ installing }, Modifier.fillMaxWidth(), color = GO) }
+        else if (installing != null) { Text("Harita indiriliyor… %${(installing * 100).toInt()}", color = JarvisColors.Text, fontSize = 14.sp); io.github.ahmetdurmus1218.jarvis.ui.fx.DownloadSphere(installing, false, modifier = Modifier.align(Alignment.CenterHorizontally)); LinearProgressIndicator({ installing }, Modifier.fillMaxWidth(), color = GO) }
         else Pill("Haritayı indir · ${size(item.size)}", "layers", filled = true, onClick = install)
         Text(RickMap.CREDIT, color = JarvisColors.TextDim, fontSize = 11.sp)
     }

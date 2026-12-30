@@ -67,6 +67,15 @@ class TodoList(private val store: TextStore, private val clock: () -> Long = { 0
         save()
     }
 
+    /** Gives back what was just deleted ("Geri al"), at its old place; the other device hears of it as a new change. */
+    fun restore(items: List<Todo>) {
+        val have = state.items.map { it.id }.toSet()
+        val back = items.filter { it.id !in have }.map { it.copy(changedAt = clock()) }
+        if (back.isEmpty()) return
+        state = state.copy(items = (state.items + back).sortedBy { it.id }, gone = state.gone - back.map { key(it.text) }.toSet())
+        save()
+    }
+
     fun clearDone(): Int {
         val done = state.items.filter { it.done }
         state = state.copy(items = state.items.filter { !it.done }, gone = withGone(done))

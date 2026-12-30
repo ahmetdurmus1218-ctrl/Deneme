@@ -65,6 +65,8 @@ fun SettingsHome(
     fullOffline: Boolean,
     onFullOffline: (Boolean) -> Unit,
     version: String,
+    /** Where the list stands; held outside so it is the same after a page was open (D158). */
+    scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
     content: @Composable (SettingsPage) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(JarvisUi.page)) {
@@ -80,7 +82,6 @@ fun SettingsHome(
             Box(Modifier.weight(1f).fillMaxWidth()) { content(page) }
             return@Column
         }
-        val scroll = rememberScrollState()
         PageScrollOf(scroll)
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),

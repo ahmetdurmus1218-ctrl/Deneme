@@ -78,7 +78,9 @@ fun ChatListPanel(
 ) {
     val entries by controller.chatList.collectAsState()
     val current by controller.chatId.collectAsState()
-    var query by remember { mutableStateOf("") }
+    // Kept with the controller (D158): the phone's drawer closes when a chat is opened, and the search must still be there.
+    var query by controller.chatSearch
+    val undos = io.github.ahmetdurmus1218.jarvis.ui.LocalUndos.current
     var results by remember(query, entries) { mutableStateOf<List<ChatEntry>?>(null) }
     var searchError by remember(query, entries) { mutableStateOf(false) }
     LaunchedEffect(query, entries) {
@@ -127,7 +129,7 @@ fun ChatListPanel(
         val now = NowProvider.System.now()
         val dayStart = now.epochMillis - ((now.hour * 60L + now.minute) * 60_000L)
         val groups = shown.map { Chats.group(it.updated, now.epochMillis, dayStart) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = controller.chatListState) {
             item {
                 if (!controller.keepsChats || !controller.settings.state.value.saveChats) {
                     Text("Sohbetler kaydedilmiyor (Ayarlar → Gizlilik).", color = JarvisColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
@@ -157,7 +159,10 @@ fun ChatListPanel(
                     onMenu = { menuFor = if (menuFor == e.id) null else e.id },
                     onRename = { renaming = e.id; menuFor = null },
                     onRenamed = { t -> controller.renameChat(e.id, t); renaming = null },
-                    onDelete = { controller.deleteChat(e.id); menuFor = null },
+                    onDelete = {
+                        controller.deleteChat(e.id)?.let { back -> undos?.offer("Sohbet silindi: ${e.title}", back) }
+                        menuFor = null
+                    },
                 )
             }
             if (entries.isNotEmpty() && query.isBlank()) item {

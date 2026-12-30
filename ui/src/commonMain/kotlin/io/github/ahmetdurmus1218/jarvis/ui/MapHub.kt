@@ -40,6 +40,9 @@ class MapHub(
     private val scope: CoroutineScope,
     private val rate: () -> Float = { 1f },
 ) {
+    /** The flight open over the map (D162); the back button closes it first. */
+    val flight = androidx.compose.runtime.mutableStateOf<io.github.ahmetdurmus1218.jarvis.ui.map.MapFlight?>(null)
+
     /** Where the user's own places are kept (sealed like the rest). */
     class TextFiles(val read: (String) -> String?, val write: (String, String) -> Unit)
 

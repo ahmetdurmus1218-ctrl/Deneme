@@ -33,6 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ahmetdurmus1218.jarvis.ui.fx.ToolWheel
+import io.github.ahmetdurmus1218.jarvis.ui.fx.WheelTool
+import io.github.ahmetdurmus1218.jarvis.ui.fx.moving
+import io.github.ahmetdurmus1218.jarvis.ui.fx.toolArt
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 
 /**
@@ -68,6 +72,11 @@ fun ToolsSheet(cards: List<ToolCard>, highlight: String? = null, onClose: () -> 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp).background(JarvisColors.TextDim.copy(alpha = 0.4f), RoundedCornerShape(50)))
+            // The glass wheel (D160); the tiles below stay as they were.
+            if (moving) {
+                val wheel = cards.mapNotNull { c -> toolArt(c.title)?.let { art -> WheelTool(c.title, art) { onClose(); c.onClick() } } }
+                ToolWheel(wheel, wheel.indexOfFirst { it.title == highlight }.coerceAtLeast(0))
+            }
             val tiles = cards.filter { it.favourite }
             tiles.chunked(3).forEach { row ->
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

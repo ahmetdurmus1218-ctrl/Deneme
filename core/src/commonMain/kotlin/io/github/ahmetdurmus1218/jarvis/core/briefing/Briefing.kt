@@ -34,6 +34,8 @@ object Briefing {
         val userName: String = "",
         /** Titles Rick read by itself while idle since the last day (research notebook). */
         val readTitles: List<String> = emptyList(),
+        /** The unpaid bills (D154). */
+        val bills: List<io.github.ahmetdurmus1218.jarvis.core.bills.Bill> = emptyList(),
     )
 
     fun scenes(i: Input): List<Sahne> {
@@ -62,6 +64,7 @@ object Briefing {
         } else {
             Sahne("Listenizde ${open.size} iş var.", Gorsel(GorselTip.LISTE, baslik = "Yapılacaklar", ogeler = open.take(5).map { it.text }))
         }
+        io.github.ahmetdurmus1218.jarvis.core.bills.BillReminder.text(i.bills, io.github.ahmetdurmus1218.jarvis.core.bills.Days.of(n))?.let { out += Sahne("Yaklaşan faturalar. $it") }
         i.reading.firstOrNull()?.let { b ->
             out += Sahne("Okumakta olduğunuz kitap ${b.title}" + (b.page?.let { "; $it. sayfadasınız." } ?: "."), Gorsel(GorselTip.BASLIK, baslik = "📚 ${b.title}"))
         }
