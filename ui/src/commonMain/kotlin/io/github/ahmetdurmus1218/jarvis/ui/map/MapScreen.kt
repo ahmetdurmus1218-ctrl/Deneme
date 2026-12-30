@@ -560,7 +560,7 @@ private fun Ways(s: MapState, desk: MapDesk, hub: MapHub, formatTime: (Long) -> 
                 Modifier.widthIn(min = 118.dp, max = if (s.routes.size == 1) 340.dp else 190.dp).clip(RoundedCornerShape(12.dp)).background(if (on) JarvisColors.SurfaceHigh else Color.Transparent)
                     .border(1.dp, if (on) GO else JarvisColors.Glass, RoundedCornerShape(12.dp)).clickable { desk.choose(i) }.padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                Text(RoadWords.time(if (on && grown() < 1f) (x.seconds * grown()).coerceAtLeast(60.0).coerceAtMost(x.seconds) else x.seconds), color = if (on) Color(0xFF4CC38A) else JarvisColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(if (on && grown() == 0f) "… dk" else RoadWords.time(if (on && grown() < 1f) (x.seconds * grown()).coerceAtLeast(60.0).coerceAtMost(x.seconds) else x.seconds), color = if (on) Color(0xFF4CC38A) else JarvisColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(RoadWords.distance(x.meters) + (if (on) " · varış " + clock(formatTime(now() + (x.seconds * 1000).toLong())) else ""), color = JarvisColors.TextDim, fontSize = 13.sp, maxLines = 1)
                 val note = listOfNotNull("paralı yol".takeIf { x.toll }, "feribot".takeIf { x.ferry }, x.via.ifEmpty { null }).joinToString(" · ")
                 if (note.isNotEmpty()) Text(note, color = JarvisColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

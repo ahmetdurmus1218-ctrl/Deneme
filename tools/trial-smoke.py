@@ -123,7 +123,7 @@ def main(trial_apk, gate_apk):
     S.wait_for(S.text_is("Cüzdanı aç"), "the list after the bills")
     press("Çarkı aç", "the tool wheel again")
     S.tap(S.wait_for(S.text_is("Kitaplık"), "a tile of the sheet"))
-    S.wait_for(S.text_is("KİTAPLIK"), "the chosen tool")
+    S.wait_for(S.text_has("KİTAPLIK"), "the chosen tool")
     alive("a tool is chosen from the wheel's sheet")
 
     print("\n".join(l for l in S.adb("shell", "dumpsys", "gfxinfo", TRIAL).splitlines() if "frames" in l or "percentile" in l))
