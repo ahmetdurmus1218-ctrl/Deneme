@@ -3416,3 +3416,9 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **İlk sonuç (telefon, 1.0):** kütüphane 9.0.11, birimler `mtk-dsp mtk-mdla`, küçük hesap doğru. "Dosyaya yazma" 7 (yanlış sıra) döndü: kütüphane bunu
   ağ ilk kez çalıştırılmadan önce ister, 1.0 sonra istiyordu. Hata bizdeydi. 1.1'de sıra düzeldi, adımlar birbirinden bağımsız, sahte kütüphane de aynı kuralı
   uyguluyor. Boş bellek 8,0 GB, bellek 63,3 GB/sn, depo 3,58 GB/sn; işlemcide i8mm, sve2 ve sme2 var.
+- **İkinci sonuç (telefon, 1.1): beş adımın beşi de geçti.** Geri yükleme doğru (8.756 bayt). 128 × 1024 × 1024'lük FP16 çarpım 0,42 ms, 635 GFLOP/sn,
+  `mtk-mdla` üzerinde. Adres değiştirme doğru: 1 adres, 6 liste, sapma 0,00021; normal çalışma sonra da bozulmadı. Ayrı program olarak çalıştı.
+  Boş bellek 7,7 GB, bellek 65,9 GB/sn, depo 3,62 GB/sn.
+- **Bunun söylemediği:** 35B'nin dosyaları başka bir telefonda, MediaTek derleyicisiyle yapılmış. Bu sürücünün onları kabul edip etmediği ancak onlardan biri
+  yüklenince anlaşılır. En küçük anlamlı parça `1.net` (49.301.537 bayt, bir katman). Tamamı telefonda yaklaşık 20 GB.
+- **Lisans:** motorun kodu MIT. Derlenmiş dosyalara MediaTek'in derleyici lisansı uygulanabilir (yapan kişi de öyle yazıyor); bu yüzden depoya ve APK'ya konmaz.
