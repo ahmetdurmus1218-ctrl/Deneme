@@ -36,6 +36,17 @@ object GateProtocol {
     const val MSG_LAN_OPEN = 13
     const val MSG_LAN_OPENED = 14
 
+    /**
+     * A model that is a folder of many files (D169, Qwen4 35B on the chip). MSG_BUNDLE is one approved download, checked against
+     * the gate's own lock like every other; KEY_PIECES says which pieces Rick already has. The gate asks for a file when it
+     * needs it (MSG_BUNDLE_FILE with KEY_INDEX) and gets it as MSG_BUNDLE_FD; it tells every piece that is on disk and whose
+     * SHA-256 was right (MSG_BUNDLE_PIECE), so Rick can keep the record next to its files. MSG_PONG carries KEY_BUNDLES.
+     */
+    const val MSG_BUNDLE = 15
+    const val MSG_BUNDLE_FILE = 16
+    const val MSG_BUNDLE_FD = 17
+    const val MSG_BUNDLE_PIECE = 18
+
     const val KEY_ITEM_ID = "itemId"
     const val KEY_URL = "url"
     const val KEY_SHA256 = "sha256"
@@ -54,6 +65,8 @@ object GateProtocol {
     const val KEY_HOSTS = "hosts"
     const val KEY_CODE = "code"
     const val KEY_LAN = "lan"
+    const val KEY_BUNDLES = "bundles"
+    const val KEY_INDEX = "index"
     const val KEY_LAN_PERMITTED = "lanPermitted"
     const val CODE_LAN_PERMISSION = "lan-permission"
     /** StatusActivity extra: ask Android for the local network permission right away. */

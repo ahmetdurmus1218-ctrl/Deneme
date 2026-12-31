@@ -17,6 +17,8 @@ import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import androidx.core.os.BundleCompat
+import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
+import io.github.ahmetdurmus1218.jarvis.core.models.PieceSet
 import io.github.ahmetdurmus1218.jarvis.core.net.ParallelRanges
 import io.github.ahmetdurmus1218.jarvis.core.net.PieceProgress
 import java.util.concurrent.ConcurrentHashMap
@@ -133,6 +135,14 @@ class GateService : Service() {
                     putString(GateProtocol.KEY_VERSION, BuildInfo.version(this@GateService))
                     putBoolean(GateProtocol.KEY_LAN, true)
                     putBoolean(GateProtocol.KEY_LAN_PERMITTED, lan.permitted())
+                    putBoolean(GateProtocol.KEY_BUNDLES, true)
+                }
+                GateProtocol.MSG_BUNDLE -> startBundle(data, replyTo)
+                GateProtocol.MSG_BUNDLE_FD -> {
+                    val fd = BundleCompat.getParcelable(data, GateProtocol.KEY_FD, ParcelFileDescriptor::class.java)
+                    val wanted = bundleFiles[data.getString(GateProtocol.KEY_ITEM_ID)]?.remove(data.getInt(GateProtocol.KEY_INDEX, -1))
+                    // Nobody waits for it any more: closed at once.
+                    if (wanted == null || !wanted.complete(fd)) runCatching { fd?.close() }
                 }
                 GateProtocol.MSG_LAN_FIND -> lanExecutor.execute { lanFind(replyTo) }
                 GateProtocol.MSG_LAN_OPEN -> data.getString(GateProtocol.KEY_HOST).orEmpty().let { h -> lanExecutor.execute { lanOpen(h, replyTo) } }
@@ -193,6 +203,72 @@ class GateService : Service() {
                     putLong(GateProtocol.KEY_BYTES, bytes)
                 }
             } finally {
+                cancelFlags.remove(req.itemId, flag)
+                if (linked) runCatching { replyTo?.binder?.unlinkToDeath(death, 0) }
+                mainHandler.post { leaveForeground() }
+            }
+        }
+    }
+
+    /** The files the gate asked Rick for and waits to get, for each bundle that is being fetched. */
+    private val bundleFiles = ConcurrentHashMap<String, ConcurrentHashMap<Int, java.util.concurrent.CompletableFuture<ParcelFileDescriptor?>>>()
+
+    /** A model of many files (D169): the same rules as one file, with the list that both apps carry. */
+    private fun startBundle(data: Bundle, replyTo: Messenger?) {
+        val req = GateRequest(
+            itemId = data.getString(GateProtocol.KEY_ITEM_ID).orEmpty(),
+            url = data.getString(GateProtocol.KEY_URL).orEmpty(),
+            sha256 = data.getString(GateProtocol.KEY_SHA256).orEmpty(),
+            size = data.getLong(GateProtocol.KEY_SIZE),
+            fileName = data.getString(GateProtocol.KEY_FILE_NAME).orEmpty(),
+        )
+        val flag = AtomicBoolean(false)
+        cancelFlags.put(req.itemId, flag)?.set(true)
+        val death = IBinder.DeathRecipient { flag.set(true) }
+        val linked = replyTo?.binder?.let { b -> runCatching { b.linkToDeath(death, 0) }.isSuccess } ?: false
+        enterForeground()
+        executor.execute {
+            val log = GateLog(this)
+            val waiting = ConcurrentHashMap<Int, java.util.concurrent.CompletableFuture<ParcelFileDescriptor?>>()
+            try {
+                if (flag.get()) throw GateException("İptal edildi")
+                val item = downloader.validate(req)
+                val bundle = FileBundle.of(item) ?: throw GateException("Dosya listesi yok")
+                val done = PieceSet.decode(data.getString(GateProtocol.KEY_PIECES), bundle.pieces.size) ?: PieceSet(bundle.pieces.size)
+                bundleFiles[item.id] = waiting
+                val host = GateBundle(downloader).download(
+                    bundle, done, flag,
+                    open = { file ->
+                        val wanted = java.util.concurrent.CompletableFuture<ParcelFileDescriptor?>()
+                        waiting[file.index] = wanted
+                        reply(replyTo, GateProtocol.MSG_BUNDLE_FILE) { putInt(GateProtocol.KEY_INDEX, file.index) }
+                        val fd = try {
+                            wanted.get(20, java.util.concurrent.TimeUnit.SECONDS)
+                        } catch (_: java.util.concurrent.TimeoutException) {
+                            null
+                        } finally {
+                            waiting.remove(file.index)
+                        } ?: throw GateException("Rick dosyayı açamadı")
+                        ParcelFileDescriptor.AutoCloseOutputStream(fd)
+                    },
+                    onPiece = { i -> reply(replyTo, GateProtocol.MSG_BUNDLE_PIECE) { putInt(GateProtocol.KEY_INDEX, i) } },
+                    progress = { b -> reply(replyTo, GateProtocol.MSG_PROGRESS) { putLong(GateProtocol.KEY_BYTES, b); putLong(GateProtocol.KEY_TOTAL, item.size) } },
+                )
+                log.add("${item.fileName} · ${bundle.files.size} dosya · $host · tamam")
+                reply(replyTo, GateProtocol.MSG_DONE) {
+                    putLong(GateProtocol.KEY_BYTES, item.size)
+                    putString(GateProtocol.KEY_HOST, host)
+                }
+            } catch (e: Exception) {
+                val bytes = (e as? GateException)?.bytes ?: 0
+                log.add("${req.fileName} · hata: ${e.message}")
+                reply(replyTo, GateProtocol.MSG_ERROR) {
+                    putString(GateProtocol.KEY_MESSAGE, e.message ?: e.javaClass.simpleName)
+                    putLong(GateProtocol.KEY_BYTES, bytes)
+                }
+            } finally {
+                bundleFiles.remove(req.itemId, waiting)
+                waiting.values.forEach { w -> w.complete(null) }
                 cancelFlags.remove(req.itemId, flag)
                 if (linked) runCatching { replyTo?.binder?.unlinkToDeath(death, 0) }
                 mainHandler.post { leaveForeground() }

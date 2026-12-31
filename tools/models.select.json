@@ -54,6 +54,23 @@
       "about": "Gemma 4'ün küçük kardeşi E2B. Daha hızlı ve daha az bellek ister, ama daha az bilgilidir. Resim görür, ses duyar. 12 GB'tan az RAM'li telefonlar için."
     },
     {
+      "id": "llm-qwen4-35b-chip",
+      "kind": "llm-chip",
+      "platforms": [
+        "android"
+      ],
+      "title": "Qwen4 35B (yapay zekâ çipinde)",
+      "group": "llm-android-qwen4-chip",
+      "minRamGb": 16,
+      "license": "apache-2.0",
+      "source": {
+        "type": "bundle",
+        "list": "bundles/qwen4-35b-chip.txt",
+        "saveAs": "qwen4-35b-cip"
+      },
+      "about": "Alibaba'nın Qwen4 35B-A3B modeli, telefonun yapay zekâ çipi için hazırlanmış. Yalnız Dimensity 9500 çipli, 16 GB RAM'li telefonlarda çalışır. Yazıya cevap verir; resim ve ses için Gemma kullanılır. Belleğin çoğunu alır: açık uygulamalar arka planda kapanabilir. Siz seçmedikçe çalışmaz."
+    },
+    {
       "id": "llm-qwen35-9b-q4km",
       "kind": "llm",
       "platforms": [

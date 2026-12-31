@@ -1,0 +1,150 @@
+diff -u a/chat.cpp npu/chat.cpp
+--- a/chat.cpp	2026-12-31 15:20:31.504288197 +0000
++++ npu/chat.cpp	2026-12-31 15:20:51.973935265 +0000
+@@ -2291,14 +2291,13 @@
+         return std::printf("usage: chat GRAMS PLACES FLOOR NEW IDS\n       chat GRAMS PLACES FLOOR serve PORT\n"), 2;
+     if (serves && std::getenv("KEEP")) { // Only keeps the port, and starts this program again on the next one when it is needed.
+         unsetenv("KEEP");
+-        const int port = std::atoi(argv[5]);
+         constexpr int LIFE = 100;
+         setenv("LIFE", "100", 1);
+-        const std::string inside = std::to_string(port + 1), context = std::to_string(u32(setting("CONTEXT", MOST_BLOCKS * BLOCK)));
++        const std::string inside = std::string(argv[5]) + ".in", context = std::to_string(u32(setting("CONTEXT", MOST_BLOCKS * BLOCK)));
+         static int life[2]; // The engine gets the end to read from.
+         if (pipe2(life, O_CLOEXEC))
+             return std::printf("FAIL no pipe\n"), 1;
+-        return Keeper{"{\"model\": \"Qwen4 35B A3B\", \"context\": " + context + "}", std::getenv("SECRET") ? std::getenv("SECRET") : "", port, port + 1, [&] {
++        return Keeper{"{\"model\": \"Qwen4 35B A3B\", \"context\": " + context + "}", std::getenv("SECRET") ? std::getenv("SECRET") : "", argv[5], inside, [&] {
+                           const pid_t p = fork();
+                           if (!p) // Between the two only what is safe while other threads hold locks. The name of the pipe is always the same.
+                               dup2(life[0], LIFE), execl("/proc/self/exe", argv[0], argv[1], argv[2], argv[3], "serve", inside.c_str(), nullptr), _exit(127);
+@@ -2366,7 +2365,7 @@
+         if (server.load())
+             std::printf("a chat of %u tokens is back after %.2f s\n", m.position, (now() - before) / 1e6);
+         phone.busy(false);
+-        const bool good = server.run(std::atoi(argv[5]));
++        const bool good = server.run(argv[5]);
+         std::printf("leaves at %u tokens\n", m.position), std::fflush(stdout), _exit(good ? 0 : 1);
+     }
+     for (size_t i = 0; i < prompts.size(); ++i) {
+Common subdirectories: a/host and npu/host
+diff -u a/keeper.h npu/keeper.h
+--- a/keeper.h	2026-12-31 15:20:31.505177740 +0000
++++ npu/keeper.h	2026-12-31 15:20:51.972871042 +0000
+@@ -7,6 +7,7 @@
+ //
+ // The keeper greets the app itself, and passes everything else on.
+ #pragma once
++#include "door.h"
+ #include <algorithm>
+ #include <atomic>
+ #include <cerrno>
+@@ -15,8 +16,6 @@
+ #include <cstdio>
+ #include <functional>
+ #include <mutex>
+-#include <netinet/in.h>
+-#include <netinet/tcp.h>
+ #include <poll.h>
+ #include <string>
+ #include <sys/socket.h>
+@@ -26,20 +25,12 @@
+ 
+ struct Keeper {
+     std::string hello, secret;       // What it says to the app, and what the app has to know.
+-    int port, inside;                // Where the app asks, and where the engine listens.
++    std::string port, inside;        // Where the app asks, and where the engine listens.
+     std::function<pid_t()> begin;    // Start an engine.
+     double usual = 18;               // Seconds that a start takes, from the last one.
+ 
+     static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+-    static int joined(int port) { // A connection to the engine, or -1.
+-        const int s = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), yes = 1;
+-        sockaddr_in there{};
+-        there.sin_family = AF_INET, there.sin_port = htons(port), there.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+-        if (::connect(s, reinterpret_cast<sockaddr *>(&there), sizeof there))
+-            return ::close(s), -1;
+-        ::setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+-        return s;
+-    }
++    static int joined(const std::string &port) { return door::join(port); } // A connection to the engine, or -1.
+     static bool send(int to, const std::string &all) {
+         for (size_t at = 0; at < all.size();) {
+             const ssize_t n = ::send(to, all.data() + at, all.size() - at, MSG_NOSIGNAL);
+@@ -201,13 +192,10 @@
+     }
+     // Serve for good. Returns only when the port cannot be had.
+     bool run() {
+-        const int door = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), yes = 1;
+-        ::setsockopt(door, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+-        sockaddr_in at{};
+-        at.sin_family = AF_INET, at.sin_port = htons(port), at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+-        if (::bind(door, reinterpret_cast<sockaddr *>(&at), sizeof at) || ::listen(door, 8))
+-            return std::printf("FAIL port %d: %s\n", port, std::strerror(errno)), false;
+-        std::printf("keeping port %d\n", port);
++        const int door = door::open(port, 8);
++        if (door < 0)
++            return std::printf("FAIL no door: %s\n", std::strerror(errno)), false;
++        std::printf("keeping the door\n");
+         std::thread([this] {
+             for (;; ::usleep(500000))
+                 watch();
+@@ -215,7 +203,6 @@
+         for (int one; (one = ::accept4(door, nullptr, nullptr, SOCK_CLOEXEC)) >= 0 || errno == EINTR || errno == ECONNABORTED;) {
+             if (one < 0)
+                 continue;
+-            ::setsockopt(one, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+             std::thread([this, one] { serve(one); }).detach();
+         }
+         return false;
+Common subdirectories: a/prompts and npu/prompts
+diff -u a/serve.h npu/serve.h
+--- a/serve.h	2026-12-31 15:20:31.505598726 +0000
++++ npu/serve.h	2026-12-31 15:20:51.973152103 +0000
+@@ -1,4 +1,4 @@
+-// The engine as a program that stays, for an app on the same phone. It listens on 127.0.0.1 and speaks lines of text:
++// The engine as a program that stays, for an app on the same phone. It listens at a door of the app's own, see door.h, and speaks lines of text:
+ //
+ //   > ENGINE1 secret                      < HELLO {"model": ..., "context": ...}
+ //   > GEN most shared id id id ...     < READ done total | WORDS id id ... | DONE stop|length|loop|stopped {...} | FAIL why
+@@ -17,6 +17,7 @@
+ // the time that the model needs to read its text. So before a chat makes room for another one, it is put away, and each
+ // question goes to the one that knows most of its text already.
+ #pragma once
++#include "door.h"
+ #include "form.h"
+ #include "taste.h"
+ #include <algorithm>
+@@ -32,8 +33,6 @@
+ #include <functional>
+ #include <map>
+ #include <mutex>
+-#include <netinet/in.h>
+-#include <netinet/tcp.h>
+ #include <string>
+ #include <sys/socket.h>
+ #include <sys/stat.h>
+@@ -443,18 +442,13 @@
+         return true;
+     }
+     // Serve for good, or until nobody has asked for `idle` seconds. Returns false when the port cannot be had.
+-    bool run(int port, u32 answers = ~0u) {
+-        const int door = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), yes = 1;
+-        ::setsockopt(door, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+-        sockaddr_in here{};
+-        here.sin_family = AF_INET, here.sin_port = htons(port), here.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+-        if (::bind(door, reinterpret_cast<sockaddr *>(&here), sizeof here) || ::listen(door, 4))
+-            return std::printf("FAIL port %d: %s\n", port, std::strerror(errno)), false;
+-        std::printf("serving on port %d\n", port);
++    bool run(const std::string &port, u32 answers = ~0u) {
++        const int door = door::open(port, 4);
++        if (door < 0)
++            return std::printf("FAIL no door: %s\n", std::strerror(errno)), false;
++        std::printf("serving\n");
+         std::thread([this, door] {
+             for (int one; (one = ::accept4(door, nullptr, nullptr, SOCK_CLOEXEC)) >= 0;) {
+-                const int yes = 1;
+-                ::setsockopt(one, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+                 const timeval patience{5, 0}; // Nobody else is answered while one does not take its lines.
+                 ::setsockopt(one, SOL_SOCKET, SO_SNDTIMEO, &patience, sizeof patience);
+                 std::thread([this, one] { listen_to(one); }).detach();

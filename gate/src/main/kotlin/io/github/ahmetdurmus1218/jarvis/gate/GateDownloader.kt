@@ -155,7 +155,7 @@ class GateDownloader(
      * Follows redirects from [startUrl] with the allowlist checked on every hop and returns the first
      * non-redirect response (the caller closes it).
      */
-    private fun open(startUrl: String, range: String?, bytesSoFar: Long, http: OkHttpClient = client): Response {
+    internal fun open(startUrl: String, range: String?, bytesSoFar: Long, http: OkHttpClient = client): Response {
         var url = startUrl
         for (hop in 0..DownloadPolicy.MAX_REDIRECTS) {
             when (val v = DownloadPolicy.checkUrl(url)) {

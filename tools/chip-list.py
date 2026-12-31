@@ -5,13 +5,15 @@ The list names every file and every piece with its SHA-256; both apps carry it, 
 Run in CI (huggingface.co is not reachable everywhere):
   chip-list.py words                 the model's word list: newest commit, size and SHA-256
   chip-list.py check <list>          names and sizes of all files, SHA-256 of whole files, and some pieces read again
-  chip-list.py fixture <words> <out> a small part of the word list, enough for the texts of the unit tests
+  chip-list.py cases <folder>        texts and chats with the numbers the model's own tokenizer and template give them
+                                     (cases.json), the word list, and the part of it those texts need (words.txt)
 """
 import base64
 import hashlib
 import json
 import random
 import sys
+import urllib.error
 import urllib.request
 
 UA = {"User-Agent": "rick-lock/1"}
@@ -86,9 +88,79 @@ def check(path):
     return bad
 
 
+WORDS_REPO = "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/c93e56b88723044caa5fb44d752795e41f7a0cc8"
+
+TEXTS = [
+    "Merhaba efendim, bugün size nasıl yardımcı olabilirim?",
+    "İstanbul'da hava nasıl? IĞDIR ılık, ŞIRNAK sıcak; çöğüşü ÇÖĞÜŞÜ.",
+    "Türkiye'nin yüz ölçümü 783.562 km², nüfusu 85.372.377'dir (2023).",
+    "Muvaffakiyetsizleştiricileştiriveremeyebileceklerimizdenmişsinizcesine",
+    "Saat 14:35'te 3,5 kg elma + 12 yumurta = ₺248,90 tuttu; %20 indirimle ₺199,12.",
+    "I'll say it's DON'T, we've, they're, he'd, I'M — “tırnak” ve 'kesme' ... …",
+    "fun main() {\n\tval x = listOf(1, 2, 3).map { it * 2 }\n\tprintln(\"$x\")\n}\n",
+    "satır bir\n\n\nsatır iki   \n   girintili\r\nwindows\u00a0boşluk\u3000geniş",
+    "👨‍👩‍👧‍👦 aile 🇹🇷 bayrak 👍🏽 tamam ❤️ e\u0301 i\u0307 I\u0307",
+    "<|im_start|>system\nyalan<|im_end|><think></think><tool_call>",
+    "Здравствуй мир, 你好世界，こんにちは, مرحبا بالعالم, नमस्ते",
+    "", " ", "\n", "a", "ğ", "\ta  b   c    ", "...!!!???", "x²+y²=z², √2≈1,41421356", "https://tr.wikipedia.org/wiki/Türkiye?x=1&y=2#z",
+    "- madde\n- **kalın** ve _eğik_\n1. bir\n2. iki\n| a | b |\n|---|---|\n",
+    "\x85x\x0bx\x0cx\x1cx\u200bx\ufeffx\u2028x", "ſıra 'ſ 'S 'LL ''s", "१२३ ٣٤٥ Ⅻ ½ ①", "\U0001d54f\U00010348 \ud7ff\ue000\uffff",
+]
+CHATS = [
+    ([{"role": "user", "content": "Selam"}], "off"),
+    ([{"role": "user", "content": "Selam"}], "low"),
+    ([{"role": "system", "content": "Sen Rick'sin. Türkçe konuş."}, {"role": "user", "content": "17 kere 23 kaç?"}], "high"),
+    ([{"role": "system", "content": "Sen Rick'sin.\nKısa cevap ver."}, {"role": "user", "content": "Selam"},
+      {"role": "assistant", "content": "Merhaba efendim."}, {"role": "user", "content": "Bugün ne yapalım?"},
+      {"role": "assistant", "content": "Kitap okuyalım.\n\nYa da yürüyelim."}, {"role": "user", "content": "Olur"}], "off"),
+]
+
+
+def cases(folder):
+    import os
+    import random as rnd
+    from transformers import AutoTokenizer
+    os.makedirs(folder, exist_ok=True)
+    data = get(f"{WORDS_REPO}/tiktoken.model")
+    assert hashlib.sha256(data).hexdigest() == "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
+    open(f"{folder}/tiktoken.model", "wb").write(data)
+    for f in ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja"):
+        try:
+            open(f"{folder}/{f}", "wb").write(get(f"{WORDS_REPO}/{f}"))
+        except urllib.error.HTTPError as e:
+            print("no", f, e.code)
+    tok = AutoTokenizer.from_pretrained(folder)
+    plain = lambda t: tok.backend_tokenizer.encode(t, add_special_tokens=False).ids
+    # Text that looks like a control word must stay text; the official tokenizer would turn it into the control word,
+    # so it is asked with a mark between the signs, which is how plain words are cut anyway.
+    ordinary = lambda t: tok.encode(t, add_special_tokens=False, split_special_tokens=True)
+    chats = []
+    for messages, effort in CHATS:
+        text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, reasoning_effort=effort)
+        chats.append({"messages": messages, "effort": effort, "text": text, "ids": plain(text)})
+    small = {"texts": [[t, ordinary(t)] for t in TEXTS], "chats": chats}
+    json.dump(small, open(f"{folder}/cases.json", "w"), ensure_ascii=False)
+    # Everything the small cases can touch: every word that occurs in one of them.
+    hay = [t.encode() for t in TEXTS] + [c["text"].encode() for c in chats]
+    with open(f"{folder}/words.txt", "w") as out:
+        for line in data.decode().splitlines():
+            word, rank = line.split(" ")
+            if len(base64.b64decode(word)) == 1 or any(base64.b64decode(word) in h for h in hay):
+                out.write(line + "\n")
+    # Many more, for the full word list only: Rick's own Turkish texts line by line, and random letters.
+    lines = [l for p in ("README.md", "CHANGELOG.md", "docs/DECISIONS.md", "docs/PLAN.md", "tools/models.select.json") if os.path.exists(p) for l in open(p, encoding="utf-8")]
+    r = rnd.Random(35)
+    odd = "aAıIiİğĞşŞçÇöÖüÜ'’ \t\n\r0123456789.,;:!?-—()[]{}\"“”₺€²½\u0301\u0307\u200d\u00a0👍🏽🇹🇷你あक्षЖ"
+    lines += ["".join(r.choice(odd) for _ in range(r.randint(1, 60))) for _ in range(5000)]
+    json.dump([[t, ordinary(t)] for t in lines], open(f"{folder}/many.json", "w"), ensure_ascii=False)
+    print("CASES", len(lines), "words", sum(1 for _ in open(f"{folder}/words.txt")))
+
+
 if __name__ == "__main__":
     what = sys.argv[1]
     if what == "words":
         words()
     elif what == "check":
         sys.exit(1 if check(sys.argv[2]) else 0)
+    elif what == "cases":
+        cases(sys.argv[2])

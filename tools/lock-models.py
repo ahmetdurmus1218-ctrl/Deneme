@@ -218,7 +218,19 @@ def resolve_kiwix_release(src):
 # Fields of a select entry that describe an item without changing what is downloaded.
 DESCRIPTIVE = ("title", "about", "minRamGb", "minVramGb")
 
-RESOLVERS = {"hf": resolve_hf, "github": resolve_github, "kiwix": resolve_kiwix_zim, "kiwix-release": resolve_kiwix_release, "url": resolve_url}
+def resolve_bundle(src):
+    """A model that is a folder of many files (D169). Its list lies in the repo and is part of both apps; the item's
+    SHA-256 is that of the list, which in turn has the SHA-256 of every piece (tools/chip-list.py checks it)."""
+    text = open(src["list"], "rb").read()
+    lines = text.decode().splitlines()
+    size = sum(int(a[1]) for a in (l.split(" ") for l in lines) if a[0].isdigit())
+    base = lines[0].removeprefix("B ")
+    rev = base.split("/resolve/")[1].split("/")[0]
+    return {"url": base, "fileName": src["saveAs"], "size": size, "sha256": hashlib.sha256(text).hexdigest(),
+            "revision": rev, "origin": f"list:{src['list']}"}
+
+
+RESOLVERS = {"bundle": resolve_bundle, "hf": resolve_hf, "github": resolve_github, "kiwix": resolve_kiwix_zim, "kiwix-release": resolve_kiwix_release, "url": resolve_url}
 
 
 def main():

@@ -3,7 +3,9 @@
 
 Mirrors the runtime rules in core (DownloadPolicy). Exit code 1 on any violation.
 """
+import hashlib
 import json
+import os
 import re
 import sys
 from urllib.parse import urlparse
@@ -15,10 +17,44 @@ ALLOWED_HOSTS = [r"huggingface\.co", r".+\.huggingface\.co", r"hf\.co", r".+\.hf
 EXT_ANDROID = (".litertlm", ".onnx", ".gguf", ".zim", ".tar.bz2", ".json", ".txt", ".task", ".tflite", ".safetensors", ".tensors", ".onnx_data", ".rickmap")
 EXT_DESKTOP_BINARY = (".zip",)
 FORBIDDEN = (".apk", ".dex", ".so", ".jar", ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".msi")
-KINDS = {"llm", "stt", "tts", "zim", "embedding", "binary", "vision", "mmproj", "picture", "llm-part", "llm-draft", "voice", "music", "map"}
+KINDS = {"llm", "llm-chip", "stt", "tts", "zim", "embedding", "binary", "vision", "mmproj", "picture", "llm-part", "llm-draft", "voice", "music", "map"}
 PLATFORMS = {"android", "desktop"}
 REQUIRED = {"id": str, "kind": str, "platforms": list, "title": str, "group": str, "url": str, "host": str,
             "fileName": str, "size": int, "sha256": str, "revision": str, "origin": str}
+
+
+def check_bundle(it):
+    """A folder of many files (D169): the item names the list by its SHA-256, and the list is held to the same rules."""
+    tag, errors, names, real, base = it["id"], [], set(), 0, ""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", it.get("origin", "").removeprefix("list:"))
+    if not it.get("origin", "").startswith("list:bundles/") or not os.path.isfile(path):
+        return [f"{tag}: no list"]
+    text = open(path, "rb").read()
+    if hashlib.sha256(text).hexdigest() != it["sha256"]:
+        errors.append(f"{tag}: the list is not the locked one")
+    if not re.fullmatch(r"[a-z0-9-]+", it.get("fileName", "")) or it.get("platforms") != ["android"]:
+        errors.append(f"{tag}: bad folder name or platform")
+    size = end = 0
+    for line in text.decode().splitlines():
+        a = line.split(" ")
+        if a[0] == "B":
+            base = a[1]
+            u = urlparse(base)
+            if u.scheme != "https" or not any(re.fullmatch(p, u.hostname or "") for p in ALLOWED_HOSTS) or not re.search(r"/resolve/[0-9a-f]{40}(/|$)", base):
+                errors.append(f"{tag}: bad address {base}")
+        elif a[0] == "F":
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", a[1]) or a[1].lower().endswith(FORBIDDEN) or a[1].lower() in names:
+                errors.append(f"{tag}: bad file name {a[1]}")
+            names.add(a[1].lower())
+            size, end = int(a[2]), 0
+        else:
+            at, n = int(a[0]), int(a[1])
+            if at < end or n <= 0 or n > 64 << 20 or at + n > size or not re.fullmatch(r"[0-9a-f]{64}", a[2]):
+                errors.append(f"{tag}: bad piece {line}")
+            end, real = at + n, real + n
+    if real != it["size"]:
+        errors.append(f"{tag}: the pieces have {real} bytes, not {it['size']}")
+    return errors
 
 
 def main(path):
@@ -61,6 +97,9 @@ def main(path):
         name = it.get("fileName", "").lower()
         if name.endswith(FORBIDDEN):
             errors.append(f"{tag}: forbidden extension {name}")
+        if it.get("kind") == "llm-chip":
+            errors += check_bundle(it)
+            continue
         if "android" in it.get("platforms", []) and not name.endswith(EXT_ANDROID):
             errors.append(f"{tag}: extension not allowed on android: {name}")
         if not name.endswith(EXT_ANDROID) and not (it.get("kind") == "binary" and name.endswith(EXT_DESKTOP_BINARY)

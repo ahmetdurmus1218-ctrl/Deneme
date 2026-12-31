@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.core.net
 
+import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
 
@@ -99,10 +100,28 @@ object DownloadPolicy {
     /** Full pre-flight check of a locked item before any network request. */
     fun check(item: LockedItem, platform: Platform, urlCheck: (String) -> Verdict = ::checkUrl): Verdict {
         if (platform.key !in item.platforms) return Verdict.Denied("Bu öğe bu platform için değil")
+        if (item.kind == FileBundle.CHIP_BRAIN) return checkBundle(item)
         urlCheck(item.url).let { if (it is Verdict.Denied) return it }
         checkFileName(item.fileName, platform, item.kind).let { if (it is Verdict.Denied) return it }
         if (item.size <= 0 || item.size > MAX_BYTES) return Verdict.Denied("Boyut sınırı aşıldı")
         if (item.offset < 0 || item.offset > Long.MAX_VALUE - item.size) return Verdict.Denied("Geçersiz dosya parçası")
+        if (!isSha256(item.sha256)) return Verdict.Denied("Geçersiz SHA-256")
+        return Verdict.Allowed
+    }
+
+    /** The whole of a folder of many files may be this large (D169); each of its files is in the apps' own list. */
+    const val MAX_BUNDLE_BYTES: Long = 24L * 1024 * 1024 * 1024
+
+    /**
+     * A model that is a folder of files (D169). Its files have names of their own ("0.net", "words.q8"), so the extension
+     * list cannot help here; what counts instead is that every file, its address and the SHA-256 of every piece stand in
+     * the list that both apps carry ([FileBundle.parse] refuses a list with a forbidden name or address).
+     */
+    private fun checkBundle(item: LockedItem): Verdict {
+        val bundle = runCatching { FileBundle.of(item) }.getOrNull() ?: return Verdict.Denied("Dosya listesi yok")
+        if (!Regex("^[a-z0-9-]{1,60}$").matches(item.fileName)) return Verdict.Denied("Geçersiz klasör adı")
+        if (item.size != bundle.bytes || item.size > MAX_BUNDLE_BYTES) return Verdict.Denied("Boyut sınırı aşıldı")
+        if (bundle.files.any { checkUrl(it.url) is Verdict.Denied } || checkUrl(item.url) is Verdict.Denied) return Verdict.Denied("İzin listesinde olmayan adres")
         if (!isSha256(item.sha256)) return Verdict.Denied("Geçersiz SHA-256")
         return Verdict.Allowed
     }

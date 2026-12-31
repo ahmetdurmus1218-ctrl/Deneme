@@ -7,15 +7,17 @@ plugins {
 }
 
 // models.lock.json (repo root) is compiled into core as a string constant, so the apps carry the
-// exact hashes they were built with and cannot be pointed at other files at runtime.
+// exact hashes they were built with and cannot be pointed at other files at runtime. The same goes for the list
+// of the files that Qwen4 35B has for the phone's AI chip (D169).
 val generateLockedModels = tasks.register("generateLockedModels") {
-    val input = rootProject.layout.projectDirectory.file("models.lock.json")
+    val sources = mapOf(
+        "LOCKED_MODELS_JSON" to rootProject.layout.projectDirectory.file("models.lock.json").asFile,
+        "QWEN4_CHIP_FILES" to rootProject.layout.projectDirectory.file("bundles/qwen4-35b-chip.txt").asFile,
+    )
     val outDir = layout.buildDirectory.dir("generated/lock/kotlin")
-    inputs.file(input).optional()
+    inputs.files(sources.values).optional()
     outputs.dir(outDir)
     doLast {
-        val src = input.asFile
-        val json = if (src.exists()) src.readText() else """{"schemaVersion":1,"items":[]}"""
         fun escape(part: String) = buildString {
             for (c in part) when (c) {
                 '\\' -> append("\\\\")
@@ -27,23 +29,27 @@ val generateLockedModels = tasks.register("generateLockedModels") {
             }
         }
         // A JVM string constant holds at most 65535 bytes (UTF-8): the file goes in as pieces joined at start.
-        val pieces = ArrayList<String>()
-        var at = 0
-        while (at < json.length) {
-            var end = minOf(json.length, at + 8_000)
-            if (end < json.length && Character.isHighSurrogate(json[end - 1])) end--
-            pieces += escape(json.substring(at, end))
-            at = end
+        fun constant(name: String, text: String): String {
+            val pieces = ArrayList<String>()
+            var at = 0
+            while (at < text.length) {
+                var end = minOf(text.length, at + 8_000)
+                if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+                pieces += escape(text.substring(at, end))
+                at = end
+            }
+            return "internal val $name: String get() = listOf(\n" + pieces.joinToString("") { "    \"$it\",\n" } + ").joinToString(\"\")\n"
         }
-        val file = outDir.get().file("io/github/ahmetdurmus1218/jarvis/core/models/LockedModelsJson.kt").asFile
-        file.parentFile.mkdirs()
-        file.writeText(
-            "package io.github.ahmetdurmus1218.jarvis.core.models\n\n" +
-                "/** Generated from models.lock.json at build time. Do not edit. */\n" +
-                "internal val LOCKED_MODELS_JSON: String = listOf(\n" +
-                pieces.joinToString("") { "    \"$it\",\n" } +
-                ").joinToString(\"\")\n"
-        )
+        val dir = outDir.get().file("io/github/ahmetdurmus1218/jarvis/core/models").asFile
+        dir.mkdirs()
+        for ((name, src) in sources) {
+            val text = if (src.exists()) src.readText() else if (name == "LOCKED_MODELS_JSON") """{"schemaVersion":1,"items":[]}""" else ""
+            val file = File(dir, if (name == "LOCKED_MODELS_JSON") "LockedModelsJson.kt" else "Qwen4ChipFiles.kt")
+            file.writeText(
+                "package io.github.ahmetdurmus1218.jarvis.core.models\n\n" +
+                    "/** Generated from ${src.name} at build time. Do not edit. */\n" + constant(name, text),
+            )
+        }
     }
 }
 
