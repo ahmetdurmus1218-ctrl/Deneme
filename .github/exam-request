@@ -1,2 +1,2 @@
-# 15: paperwork with traps, programs, a game, a video job and a drawing (hard.py)
-hard gemma-26b qwen-35b glimmer-ora glimmer-3
+# 16: the three-valued Glimmer again, repacked without loss for the stock engine (repack.py)
+ask glimmer-ternary

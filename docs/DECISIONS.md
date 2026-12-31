@@ -3464,3 +3464,16 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Güvenlik:** önbellekle başlamazsa, süreç kapanırsa ya da kart dolarsa `uzman-onbellegi-yok-<id>.txt` yazılır, beyin eski hâliyle açılır.
 - Arayüz, dosyalar ve öteki beyinler değişmedi; yeni indirme yok.
 - **Ayrılan:** `-lm none` (sabitlenmiş bellek) 16 GB RAM'de ~9 GB'ı kilitler; denenmedi.
+
+## D171 — Muse Glimmer 1.5 ve zor sınav (yalnız sınav, Rick'e girmedi)
+
+- **İstek (2026-12-31):** Glimmer 1.5 sınava girsin; bizim yaptığımız küçültme yolları onda da denensin; açılmayan hâllere çözüm bulunsun; videodaki gibi evrak,
+  kod, oyun, video işleme ve görsel soruları eklensin. Hepsi GitHub'da.
+- Glimmer 27,9 milyar parametre, uzmansız: uzman budama ve uzman önbelleği (D170) uygulanamaz. Lisansı Apache 2.0. b12977 mimariyi ve DFlash 2 yardımcısını tanıyor.
+  Hep düşünür; kalıptaki ad `reasoning_effort` (low / medium / high / xhigh). Sınavda "low", ötekilerin "düşünmeden" hâlinin karşılığı sayıldı.
+- Denenen hâller: Ora 2,5 bit (8,9 GB), bartowski IQ2_XXS (8,9 GB), unsloth IQ3_XXS (13,1 GB), budanmış 9984 (mkurman), üç değerli (lavendercomputing, 7,0 GB) ve
+  burada Türkçe dersle sıkıştırılan IQ1_M / IQ2_XXS (`exam.yml` "press").
+- **Üç değerli hâl:** PrismML'in PTQ1_0 paketi (tür 143) resmî llama.cpp'de yok. `tools/exam/repack.py` aynı değerleri resmî Q2_0 paketine (tür 42) çevirir.
+  İki motorun kendi çözme koduyla karşılaştırıldı: 2.560.000 ağırlıkta 0 fark. Dosya büyür (ağırlık başına 1,75 → 2,25 bit).
+- **Zor sınav (`hard.py`):** 27 evrak sorusu (doğru cevapları program hesaplar, biçim de sayılır) ve 6 üretim işi (mutabakat, yılan oyunu, video işleme, KDV sayfası,
+  dönen küp, SVG). Üretilen program ağsız kafeste çalıştırılıp denetlenir. Denetleyiciler doğru ve bilerek bozuk örneklerle sınandı.

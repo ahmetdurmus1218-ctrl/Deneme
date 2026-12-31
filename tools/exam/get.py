@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Downloads one brain for the exam into <dir> and prints the path of its (first) file: get.py <name> <dir>.
 Rick's own brains come from models.lock.json; the others are named here and checked against the hash Hugging Face lists."""
-import hashlib, json, os, re, sys, time, urllib.request
+import hashlib, json, os, re, subprocess, sys, time, urllib.request
 
 LOCK = {"tel-e2b": "llm-gemma4-e2b-litertlm", "tel-e4b": "llm-gemma4-e4b-litertlm", "tel-12b": "llm-gemma4-12b-litertlm",
         "qwen-4b": "llm-qwen35-4b-q4km", "qwen-9b": "llm-qwen35-9b-q4km", "gemma-e4b": "llm-gemma4-e4b-gguf", "gemma-12b": "llm-gemma4-12b-qat",
@@ -79,7 +79,13 @@ def main():
     if "-00001-of-00002" in file:
         second = next(s for s in info["siblings"] if s["rfilename"] == file.replace("-00001-of-", "-00002-of-"))
         fetch(f"https://huggingface.co/{repo}/resolve/{info['sha']}/{second['rfilename']}", os.path.join(dest, os.path.basename(second["rfilename"])), second["lfs"]["sha256"])
-    print(fetch(f"https://huggingface.co/{repo}/resolve/{info['sha']}/{file}", os.path.join(dest, os.path.basename(file)), sha))
+    got = fetch(f"https://huggingface.co/{repo}/resolve/{info['sha']}/{file}", os.path.join(dest, os.path.basename(file)), sha)
+    if name == "glimmer-ternary":  # its packing is Prism's own; the same three values in the packing stock llama.cpp reads
+        subprocess.run([sys.executable, "-m", "pip", "-q", "install", "--break-system-packages", "numpy"], check=True, stdout=sys.stderr)
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "repack.py"), got, got + ".q2_0.gguf"], check=True, stdout=sys.stderr)
+        os.remove(got); got += ".q2_0.gguf"
+        print("repacked", os.path.getsize(got), file=sys.stderr)
+    print(got)
 
 
 if __name__ == "__main__":
