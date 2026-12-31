@@ -125,7 +125,10 @@ struct Net {
         TRY(n.NeuronCompilation_finish(made));
         return now() - t;
     }
-    void ready() { TRY(n.NeuronExecution_create(made, &go)); }
+    void ready() {
+        TRY(n.NeuronExecution_create(made, &go));
+        TRY(n.NeuronExecution_setBoostHint(go, 100));
+    }
     void in(u32 i, Buffer &b, size_t at, size_t bytes) { TRY(n.NeuronExecution_setInputFromMemory(go, i, nullptr, b.memory, at, bytes)); }
     void to(Buffer &b, size_t bytes) { TRY(n.NeuronExecution_setOutputFromMemory(go, 0, nullptr, b.memory, 0, bytes)); }
     double run() {
@@ -155,6 +158,27 @@ static std::vector<List> lists() {
     if (d) closedir(d);
     std::sort(found.begin(), found.end(), [](const List &a, const List &b) { return a.fd < b.fd; });
     return found;
+}
+// The kinds of shared memory that this program holds, to see where the commands are if they are not where they should be.
+static std::string kinds() {
+    std::map<std::string, int> all;
+    DIR *d = opendir("/proc/self/fd");
+    while (dirent *e = d ? readdir(d) : nullptr) {
+        char t[256];
+        const ssize_t k = readlinkat(dirfd(d), e->d_name, t, 255);
+        if (k <= 0) continue;
+        std::string s(t, size_t(k));
+        if (s.find("dmabuf") == std::string::npos) continue;
+        std::string name;
+        for (char c : s)
+            if (c < '0' || c > '9') name += c;
+        ++all[name.substr(0, 50)];
+    }
+    if (d) closedir(d);
+    std::string s;
+    for (auto &[name, k] : all)
+        if (s.size() < 220) s += text(" %s x%d", name.c_str(), k);
+    return s.empty() ? " yok" : s;
 }
 static void sync(int fd, bool end) {
     dma_buf_sync s{uint64_t(DMA_BUF_SYNC_RW | (end ? DMA_BUF_SYNC_END : DMA_BUF_SYNC_START))};
@@ -217,6 +241,9 @@ static bool chip() {
     if (!open) return line("kutuphane", "YOK", why), false;
     line("kutuphane", "OK", n.name);
     const char *step = "surum";
+    std::mt19937 random(1);
+    std::uniform_real_distribution<float> some(-1, 1);
+    std::vector<Any> units;
     try {
         Version v{};
         TRY(n.Neuron_getVersion(&v));
@@ -224,7 +251,6 @@ static bool chip() {
         step = "birimler";
         u32 many = 0;
         std::string all;
-        std::vector<Any> units;
         TRY(n.Neuron_getDeviceCount(&many));
         for (u32 i = 0; i < std::min(many, 16u); ++i) {
             Any u = nullptr;
@@ -237,8 +263,6 @@ static bool chip() {
 
         // A small sum whose result is known: 32 times half the sum of 64 numbers.
         step = "hesap";
-        std::mt19937 random(1);
-        std::uniform_real_distribution<float> some(-1, 1);
         Net a;
         a.create();
         const std::vector<uint16_t> w(32 * 64, half(.5f)), zero(32);
@@ -247,6 +271,11 @@ static bool chip() {
                   bias = a.operand(TENSOR_FLOAT16, {32}, zero.data(), 64), act = a.operand(INT32, {}, &none, 4), y = a.operand(TENSOR_FLOAT16, {1, 32});
         a.finish(FULLY_CONNECTED, {x, wa, bias, act}, {x}, y);
         const double took = a.compile();
+        // The driver gives a network away only before the first thing that runs it.
+        size_t bytes = 0;
+        std::vector<char> file;
+        int refused = n.NeuronCompilation_getCompiledNetworkSize(a.made, &bytes);
+        if (!refused) file.resize(bytes), refused = n.NeuronCompilation_storeCompiledNetwork(a.made, file.data(), bytes);
         a.ready();
         Buffer xs(4096), ys(4096);
         float sum = 0;
@@ -267,10 +296,7 @@ static bool chip() {
 
         // The 35B comes as finished networks, so the driver must take one back from a file.
         step = "geri-yukleme";
-        size_t bytes = 0;
-        TRY(n.NeuronCompilation_getCompiledNetworkSize(a.made, &bytes));
-        std::vector<char> file(bytes);
-        TRY(n.NeuronCompilation_storeCompiledNetwork(a.made, file.data(), bytes));
+        if (refused) throw Failed{text("dosyaya yazma: %d, %zu bayt", refused, bytes)};
         Net b;
         TRY(n.NeuronModel_restoreFromCompiledNetwork(&b.model, &b.made, file.data(), bytes));
         b.ready();
@@ -280,8 +306,14 @@ static bool chip() {
         const double again = wrong(want, ys);
         line(step, again < .01 ? "OK" : "HATA", text("sapma %.5f, %zu bayt", again, bytes));
 
+    } catch (const Failed &f) {
+        line(step, "HATA", f.why);
+    }
+
+    // On its own, so that a step that fails above does not hide what this one says.
+    step = "hiz";
+    try {
         // Matrices that arrive while it runs, as a brain's weights do: 128 x 1024 times 1024 x 1024.
-        step = "hiz";
         constexpr u32 R = 128, H = 1024;
         constexpr size_t W = size_t(2) * H * H, X = size_t(2) * R * H;
         Net m;
@@ -325,7 +357,6 @@ static bool chip() {
             for (auto &t : team) t.join();
         }
         auto bind = [&](size_t which) { m.in(0, bx, 0, X), m.in(1, bank, which * W, W), m.to(by, X); };
-        n.NeuronExecution_setBoostHint(m.go, 100);
         bind(0);
         m.run();
         const double e0 = wrong(truth[0], by);
@@ -346,16 +377,26 @@ static bool chip() {
         if (e1 >= .02) throw Failed{text("ikinci matris sapma %.5f", e1)};
         struct Word { size_t list, at; u32 value; };
         std::vector<Word> moved;
+        std::map<u32, int> steps;
+        size_t changed = 0;
         auto after = lists();
         for (size_t k = 0; k < before.size() && k < after.size(); ++k) {
             if (after[k].fd != before[k].fd || after[k].bytes != before[k].bytes) continue;
             sync(after[k].fd, false);
             for (size_t i = 0; i < first[k].size(); ++i)
-                if (after[k].at[i] - first[k][i] == u32(W >> 5)) moved.push_back({k, i, after[k].at[i]});
+                if (const u32 by_ = after[k].at[i] - first[k][i]) {
+                    ++changed, ++steps[by_];
+                    if (by_ == u32(W >> 5)) moved.push_back({k, i, after[k].at[i]});
+                }
             sync(after[k].fd, true);
         }
         if (moved.empty()) {
-            line(step, "YOK", text("%zu liste, adres bulunamadi", before.size()));
+            std::vector<std::pair<int, u32>> most;
+            for (auto [by_, k] : steps) most.push_back({-k, by_});
+            std::sort(most.begin(), most.end());
+            std::string seen;
+            for (size_t i = 0; i < std::min(most.size(), size_t(3)); ++i) seen += text(" %dx0x%x", -most[i].first, most[i].second);
+            line(step, "YOK", text("%zu liste, adres bulunamadi, %zu soz degisti", before.size(), changed) + seen + ", bellekler:" + kinds());
             return true;
         }
         bind(0);

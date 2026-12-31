@@ -1,6 +1,6 @@
 // A stand-in for the phone's Neuron library, only for tests: it does the sums on the processor and keeps a "list of
 // commands" whose words say where a matrix lies, as the real driver does. FAKE (on Android the property
-// debug.rick.chip) picks what goes wrong: crash, hang, wrong, refuse, nolist, fixed (the list is there but changes
+// debug.rick.chip) picks what goes wrong: crash, hang, wrong, refuse, nolist, nostore, fixed (the list is there but changes
 // nothing), inside (it only works in an Android process, not in a program of its own).
 #include "../native/neuron.h"
 #include <android/hardware_buffer.h>
@@ -41,7 +41,7 @@ static uint16_t half(float f) {
     return uint16_t((x >> 16 & 0x8000) | (e <= 0 ? 0 : e >= 31 ? 0x7C00 : (u32(e) << 10 | (x >> 13 & 1023)) + (x >> 12 & 1)));
 }
 struct Model { std::vector<std::vector<u32>> dims; std::map<int, std::vector<char>> values; int op = 0; std::vector<u32> in; };
-struct Made { Model *m; };
+struct Made { Model *m; bool used = false; };
 struct Memory { const AHardwareBuffer *b; };
 struct Place { const AHardwareBuffer *b = nullptr; size_t at = 0; };
 struct Run {
@@ -87,12 +87,17 @@ API NeuronModel_restoreFromCompiledNetwork(Any *m, Any *c, const void *b, size_t
 API NeuronCompilation_create(Any m, Any *c) { *c = new Made{static_cast<Model *>(m)}; return 0; }
 API NeuronCompilation_setPreference(Any, int32_t) { return 0; }
 API NeuronCompilation_finish(Any) { return 0; }
-API NeuronCompilation_getCompiledNetworkSize(Any, size_t *n) { *n = sizeof(Model *); return 0; }
+API NeuronCompilation_getCompiledNetworkSize(Any c, size_t *n) {
+    if (static_cast<Made *>(c)->used || mode() == "nostore") return 7; // As the real one does once something runs it.
+    *n = sizeof(Model *);
+    return 0;
+}
 API NeuronCompilation_storeCompiledNetwork(Any c, void *b, size_t n) { std::memcpy(b, &static_cast<Made *>(c)->m, n); return 0; }
 API NeuronCompilation_getInputPaddedSize(Any, int32_t, size_t *n) { *n = 128; return 0; }
 API NeuronCompilation_getOutputPaddedSize(Any, int32_t, size_t *n) { *n = 64; return 0; }
 API NeuronMemory_createFromAHardwareBuffer(const AHardwareBuffer *b, Any *m) { *m = new Memory{b}; return 0; }
 API NeuronExecution_create(Any c, Any *r) {
+    static_cast<Made *>(c)->used = true;
     auto *x = new Run{static_cast<Made *>(c)->m, {}, {}};
     if (x->m->op == BATCH_MATMUL && mode() != "nolist") {
         x->fd = int(syscall(SYS_memfd_create, "dmabuf:APUCB0:1:APUSYS", 0u));

@@ -3413,3 +3413,6 @@ document search's model. The walk runs in two parts side by side (`--part screen
   kendi yazdığı adresler kullanılır). Her adım işlemcinin sonucuyla karşılaştırılır. Ayrıca bellek ve depo hızı ölçülür.
 - Önce ayrı program olarak, eksik kalırsa Android süreci içinde denenir. Çökerse ya da takılırsa uygulama ayakta kalır ve hangi adımda kaldığını yazar.
 - Çip bu makinelerde olmadığından testler sahte bir kütüphaneyle yapılır; gerçek sonuç yalnız telefondan gelir. 35B'nin hazır dosyaları burada denenmez.
+- **İlk sonuç (telefon, 1.0):** kütüphane 9.0.11, birimler `mtk-dsp mtk-mdla`, küçük hesap doğru. "Dosyaya yazma" 7 (yanlış sıra) döndü: kütüphane bunu
+  ağ ilk kez çalıştırılmadan önce ister, 1.0 sonra istiyordu. Hata bizdeydi. 1.1'de sıra düzeldi, adımlar birbirinden bağımsız, sahte kütüphane de aynı kuralı
+  uyguluyor. Boş bellek 8,0 GB, bellek 63,3 GB/sn, depo 3,58 GB/sn; işlemcide i8mm, sve2 ve sme2 var.

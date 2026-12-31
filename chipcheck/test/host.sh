@@ -19,8 +19,9 @@ for p in check careful; do
   want ok '^yer-degistirme\|OK\|8 adres' $p; want ok '^bitti\|OK' $p
 done
 want wrong '^hesap\|HATA'
+want nostore '^geri-yukleme\|HATA'; grep -q '^yer-degistirme|OK' "$T/out"
 want refuse '^hesap\|HATA\|.*NeuronModel_finish'
-want nolist '^yer-degistirme\|YOK'
+want nolist '^yer-degistirme\|YOK\|0 liste, adres bulunamadi, 0 soz degisti, bellekler: yok'
 want fixed '^yer-degistirme\|HATA'
 want crash '^geri-yukleme\|OK'; ! grep -q '^hiz\|^bitti' "$T/out"
 LIMIT=3 want hang '^geri-yukleme\|OK'; ! grep -q "^hiz\|^bitti" "$T/out"

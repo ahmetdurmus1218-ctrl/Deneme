@@ -183,7 +183,7 @@ public final class MainActivity extends Activity {
         row(card, "", DIM, "Depo hızı", Verdict.value(rest[0], "depo-hizi"));
         page.addView(card);
 
-        report = "Rick Çip Denemesi 1.0\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY
+        report = "Rick Çip Denemesi 1.1\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY
             + "\nbellek: " + memory + String.format(Locale.ROOT, "\npil: %.1f derece", heat) + "\nyol: " + way
             + (chip[1] == null ? "" : "\nçip programı " + chip[1]) + (rest[1] == null ? "" : "\nölçüm programı " + rest[1])
             + "\n" + chip[0].trim() + "\n" + rest[0].trim() + other;
