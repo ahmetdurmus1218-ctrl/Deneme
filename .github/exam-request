@@ -1,2 +1,2 @@
-# 10: which smaller forms of the 35B exist
-cards
+# 11: does the 35B keep its Turkish when it is pressed as small as the phone needs it?
+ask qwen-35b-1s qwen-35b-1m qwen-35b-2xxs qwen-35b-think qwen-35b-1s-think
