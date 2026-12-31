@@ -73,6 +73,8 @@ class AndroidModelStorage(
 
     // ---- A model that is a folder of many files (D169) ----
 
+    fun freeBytes(): Long = dir.usableSpace
+
     fun partialBundle(item: LockedItem, bundle: FileBundle) = BundleFolder(bundle, File(partialDir, item.sha256 + ".parts"))
 
     fun finishedPieces(item: LockedItem, bundle: FileBundle): PieceSet =

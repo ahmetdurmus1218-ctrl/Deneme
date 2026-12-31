@@ -116,7 +116,12 @@ class ChipBrain(
         session?.let { return it }
         if (closed) throw ChipFailure("Bu beyin kapatıldı")
         if (!loaded) loading = true
-        return Session(host.connect()).also { session = it; it.link.send("ROOM $ROOM_FRONT") }
+        return try {
+            Session(host.connect()).also { session = it; it.link.send("ROOM $ROOM_FRONT") }
+        } catch (e: Exception) {
+            drop() // it did not open: nothing is loading any more
+            throw e as? IOException ?: ChipFailure("Çipin motoru açılamadı: ${e.message}")
+        }
     }
 
     private fun words(): Qwen4Words = words ?: Qwen4Words.parse(host.words()).also { words = it }

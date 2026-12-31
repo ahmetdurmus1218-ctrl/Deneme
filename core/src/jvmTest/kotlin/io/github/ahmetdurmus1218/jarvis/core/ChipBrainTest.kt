@@ -200,6 +200,19 @@ class ChipBrainTest {
         assertEquals("çip yok", assertFailsWith<IOException> { runBlocking { alone.stream(listOf(user("a")), quick).toList() } }.message)
     }
 
+    /** A program that cannot be started must not leave Rick saying "loading" for ever. */
+    @Test
+    fun anEngineThatDoesNotOpenIsNotLoading() = runBlocking<Unit> {
+        val host = Scripted(listOf("WORDS ${n("tamam")} $END", "DONE stop {}")).apply { refuse = "çip yok" }
+        val b = brain(host)
+        assertEquals("çip yok", assertFailsWith<IOException> { b.stream(listOf(user("a")), quick).toList() }.message)
+        assertFalse(b.inMemory)
+        assertFalse(b.loadingModel())
+        assertEquals(null, b.preparing())
+        host.refuse = null
+        assertEquals("tamam", b.stream(listOf(user("a")), quick).toList().joinToString(""))
+    }
+
     @Test
     fun anEngineThatFallsSilentIsGivenUp() = runBlocking<Unit> {
         val host = Scripted(listOf("READ 1 5"))

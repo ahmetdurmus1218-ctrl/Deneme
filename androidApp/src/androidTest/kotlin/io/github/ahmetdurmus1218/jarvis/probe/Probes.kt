@@ -505,8 +505,12 @@ class Probes : Instrumentation() {
     private fun bundle(out: Bundle): Boolean = runBlocking {
         val storage = AndroidModelStorage(targetContext) { null }
         val list = io.github.ahmetdurmus1218.jarvis.core.models.FileBundle.of(chipItem)!!
-        val gate = io.github.ahmetdurmus1218.jarvis.android.GateClient(targetContext, storage)
         storage.delete(chipItem)
+        // A phone without room is told before anything comes; the rest runs whatever the emulator's own disk is.
+        val full = io.github.ahmetdurmus1218.jarvis.android.GateClient(targetContext, storage) { 5_000_000_000L }.download(chipItem) { }
+        out.putString("full", "$full")
+        check("yer yetmiyor" in (full as io.github.ahmetdurmus1218.jarvis.ui.DownloadOutcome.Failed).message && storage.partialBytes(chipItem) == 0L) { "no word about the room" }
+        val gate = io.github.ahmetdurmus1218.jarvis.android.GateClient(targetContext, storage) { Long.MAX_VALUE }
         /** Downloads until [enough] pieces are recorded, then stops it as the user would. */
         suspend fun some(enough: Int): io.github.ahmetdurmus1218.jarvis.ui.DownloadOutcome = kotlinx.coroutines.coroutineScope {
             val stop = launch {

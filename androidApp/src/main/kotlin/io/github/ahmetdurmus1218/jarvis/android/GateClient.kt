@@ -38,10 +38,12 @@ import kotlin.coroutines.resume
  * descriptor of the destination file and receives progress. Kale itself has no network access.
  * After the gate reports success, Kale recomputes the SHA-256 on its own copy.
  */
-class GateClient(private val context: Context, private val storage: AndroidModelStorage) : Downloader, io.github.ahmetdurmus1218.jarvis.ui.WebGate {
+class GateClient(private val context: Context, private val storage: AndroidModelStorage, private val freeBytes: () -> Long = { storage.freeBytes() }) : Downloader, io.github.ahmetdurmus1218.jarvis.ui.WebGate {
     private companion object {
         const val BIND_TIMEOUT_MS = 15_000L
         const val QUERY_TIMEOUT_MS = 30_000L
+        /** Left free on the phone beside a model of many files. */
+        const val SPARE_BYTES = 2_000_000_000L
         const val OLD_GATE = "Rick Kapı'nın bu sürümü çok dosyalı modelleri indiremiyor. Rick Kapı'yı da (rick-kapi.apk) Rick'le aynı sürüme güncelleyin, sonra İndir'e yeniden basın."
     }
 
@@ -230,6 +232,9 @@ class GateClient(private val context: Context, private val storage: AndroidModel
             // An older Kapı would stay silent for ever: it is asked first.
             service.send(Message.obtain(null, GateProtocol.MSG_PING).apply { replyTo = replies })
             if (withTimeoutOrNull(BIND_TIMEOUT_MS) { hello.await() } != true) return DownloadOutcome.Failed(OLD_GATE)
+            // The files get their full size at once without taking the room, so a full phone would show only hours later.
+            val short = withContext(Dispatchers.IO) { item.size - bundle.bytesOf(done) + SPARE_BYTES - freeBytes() }
+            if (short > 0) return DownloadOutcome.Failed("Telefonda yer yetmiyor: ${io.github.ahmetdurmus1218.jarvis.core.models.formatBytes(short)} daha boşaltın, sonra İndir'e yeniden basın.", bundle.bytesOf(done))
             withContext(Dispatchers.IO) { bundle.files.forEach { disk.prepare(it.index) } }
             service.send(Message.obtain(null, GateProtocol.MSG_BUNDLE).apply {
                 replyTo = replies
