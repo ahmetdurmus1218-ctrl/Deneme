@@ -1,4 +1,2 @@
-# 3: Rick's own brains with Rick's own files, the 26B made smaller for Turkish, and the pages of brains others made Turkish
-cards
-ask qwen-4b qwen-9b gemma-e4b gemma-12b gemma-26b tel-e2b tel-e4b tel-12b
-slim gemma-26b 64 48 96
+# 4: brains that others made Turkish, and the 27B they came from
+ask tr-9b bilge-9b bilge-sohbet tr-26b tr-27b base-27b

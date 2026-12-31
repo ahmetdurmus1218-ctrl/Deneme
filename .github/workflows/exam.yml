@@ -91,6 +91,9 @@ jobs:
           case "$NAME" in
             tel-*) "$RUNNER_TEMP/v/bin/python" tools/exam/run.py phone - "$M" "$NAME" out.json ;;
             *) X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+               case "$NAME" in *-27b) if [ "$(stat -c %s "$M")" -gt 15000000000 ]; then
+                 "$(dirname "$X")/llama-quantize" --allow-requantize "$M" "$RUNNER_TEMP/small.gguf" Q3_K_M > q.log 2>&1 || { tail -20 q.log; exit 1; }
+                 rm "$M"; M="$RUNNER_TEMP/small.gguf"; ls -la "$M"; fi ;; esac
                python3 tools/exam/run.py gguf "$X" "$M" "$NAME" out.json ;;
           esac
       - if: always()

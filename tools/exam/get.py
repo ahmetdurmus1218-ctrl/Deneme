@@ -15,6 +15,14 @@ HF = {
     # The same ternary form of Rick's own Qwen3.5 brains (Bonsai 2 white paper: "built on Qwen3.5-2B, 4B, and 9B").
     "bonsai-9b": ("prism-ml/Ternary-Bonsai-2-9B-gguf", "main", r"(Q2_0(-g64)?|g64)\.gguf$"),
     "bonsai-4b": ("prism-ml/Ternary-Bonsai-2-4B-gguf", "main", r"(Q2_0(-g64)?|g64)\.gguf$"),
+    # Brains that others trained in Turkish (community files; only read by llama.cpp on the exam's throw-away machine).
+    "tr-9b": ("veripazari/Mergen-TR-Qwen3.5-9B-GGUF-TURKISH", "main", r"q4_k_m\.gguf$"),
+    "bilge-9b": ("DenizDius/Bilge-9B-Talimat-GGUF", "main", r"q4_k_m\.gguf$"),
+    "bilge-sohbet": ("AlperKTS/KTS-Bilge-9B-Sohbet-GGUF", "main", r"q4_k_m\.gguf$"),
+    "tr-26b": ("webbrain-one/gemma4-turkish-26b-a4b-pruned-gguf", "main", r"q4_k_m\.gguf$"),
+    # Too big for 16 GB as they are: both are pressed the same way, from Q4_K_M to Q3_K_M (exam.yml).
+    "tr-27b": ("UgurI/Qwen3.8-27B-Turkish-CPT-GGUF", "main", r"q4_k_m\.gguf$"),
+    "base-27b": ("unsloth/Qwen3.8-27B-GGUF", "main", r"q4_k_m\.gguf$"),
 }
 
 
@@ -45,7 +53,7 @@ def main():
         return
     repo, rev, file = HF[name]
     info = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true", timeout=60))
-    found = [s for s in info["siblings"] if re.search(r"(^|[-/])" + file, s["rfilename"]) and "mtp" not in s["rfilename"].lower()]
+    found = [s for s in info["siblings"] if re.search(r"(^|[-./])" + file, s["rfilename"], re.I) and not re.search("mtp|compat", s["rfilename"], re.I)]
     found.sort(key=lambda s: "g64" not in s["rfilename"])  # older repos call the packing that upstream reads "g64"
     print("files:", [(s["rfilename"], s.get("size")) for s in info["siblings"] if s["rfilename"].endswith(".gguf")], file=sys.stderr)
     file, sha = found[0]["rfilename"], found[0]["lfs"]["sha256"]
