@@ -78,10 +78,27 @@ jobs:
       - name: The brain (SHA-256 checked)
         run: python3 tools/exam/get.py "$NAME" "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
       - name: llama.cpp as Rick's PC uses it
-        if: ${{ !startsWith(matrix.job.name, 'tel-') && matrix.job.name != 'loyal-27b' }}
+        if: ${{ !startsWith(matrix.job.name, 'tel-') && matrix.job.name != 'loyal-27b' && matrix.job.name != 'glimmer-ternary' }}
         run: |
           curl -fsSL --retry 5 -o l.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz
           mkdir -p "$RUNNER_TEMP/l" && tar xzf l.tar.gz -C "$RUNNER_TEMP/l"
+      # The same llama.cpp with one more line. Its weights are folded with a Hadamard transform that only build_lora_mm undoes, so the engine lets
+      # in just the kinds of model somebody has read. In muse-glimmer.cpp of b12977 every projection goes through build_lora_mm (D171).
+      - name: The same llama.cpp, with Glimmer let in to folded weights
+        if: matrix.job.name == 'glimmer-ternary'
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          git init -q src && cd src && git fetch -q --depth 1 https://github.com/ggml-org/llama.cpp refs/tags/b12977 && git checkout -q FETCH_HEAD && git rev-parse HEAD
+          python3 - <<'PY'
+          p = "src/llama-model.cpp"; s = open(p).read(); a = "            case LLM_ARCH_QWEN3NEXT:\n                break;\n            default:\n                throw std::runtime_error(format(\n                    \"prism.hadamard: arch"
+          assert s.count(a) == 1
+          open(p, "w").write(s.replace(a, "            case LLM_ARCH_MUSE_GLIMMER:\n" + a))
+          PY
+          git diff --stat
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF > cm.log || { tail -40 cm.log; exit 1; }
+          cmake --build build -j "$(nproc)" --target llama-server > b.log 2>&1 || { tail -60 b.log; exit 1; }
+          mkdir -p ../l && cp build/bin/llama-server ../l/
       # The 27B ternary model needs its maker's patch on one commit of llama.cpp. The hash is the one two independent projects name.
       - name: llama.cpp with the ternary patch
         if: matrix.job.name == 'loyal-27b'

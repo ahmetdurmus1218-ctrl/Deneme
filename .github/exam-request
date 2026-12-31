@@ -1,2 +1,2 @@
-# 16: the three-valued Glimmer again, repacked without loss for the stock engine (repack.py)
+# 17: the three-valued Glimmer, with the stock engine built with one line more (D171)
 ask glimmer-ternary
