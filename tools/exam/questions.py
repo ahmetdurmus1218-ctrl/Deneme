@@ -80,3 +80,48 @@ QUESTIONS = [
     q("s-fikra", "sohbet", "Nasreddin Hoca tarzında, kısa ve kendi uydurduğun bir fıkra anlat.", tokens=320),
     q("s-mani", "sohbet", "Annem için dört dizelik, uyaklı bir doğum günü şiiri yaz."),
 ]
+
+SYSTEM_EN = (
+    "You are Rick, a personal assistant that gives short and correct answers. Write only English. "
+    "Do not make things up; say so when you do not know something."
+)
+NOTE_EN = (
+    "Text: According to Greenfield Council's notice of 14 March, the market moves to the new site on Maple Street on 3 April. "
+    "The new site has 126 stalls and parking for 80 cars. The market will still be held on Thursdays between 08:00 and 19:00. "
+    "Stall rent rises from 1,450 to 1,600 dollars a month; for the first two months the old rent is charged."
+)
+JSON_EN = (
+    "Write the user's request only as this JSON and nothing else: "
+    '{"action": "alarm|reminder|message|calendar|note", "time": "HH:MM or null", "day": "the day in the request or null", '
+    '"person": "name or null", "text": "content or null"}. Request: '
+)
+# The control: the same tasks in English. A brain that passes these and fails the Turkish ones has lost Turkish, not its mind.
+ENGLISH = [
+    q("yazim", "dil", "Correct every spelling mistake in this sentence and write only the corrected sentence: I definately recieved you're letter, but its to late now.",
+      need=[r"definitely", r"received", r"your letter", r"it['’]s too late"]),
+    q("edilgen", "dil", "Make this sentence passive: 'The mechanic repaired the door.' Write only the sentence.", need=[r"the door was repaired"]),
+    q("zit", "dil", "What is the opposite of 'generous'? Write one word.", need=[r"stingy|miserly|selfish|mean|greedy"]),
+    q("deyim-bakla", "dil", "What does 'to spill the beans' mean? Say it in one sentence.", need=[r"secret|reveal|disclos"]),
+    q("deyim-etek", "dil", "What does 'to be over the moon' mean? Say it in one sentence.", need=[r"happy|delighted|joy|pleased|thrilled|elated"]),
+    q("atasozu", "dil", "Complete the proverb: 'A stitch in time ...'", need=[r"saves nine"]),
+    q("kardes", "mantık", "Emma has 3 brothers. Each of her brothers has 2 sisters. How many sisters does Emma have? Explain briefly.",
+      need=[r"(\b1\b|\bone\b) (other )?sister|answer:? ?1"], never=[r"emma has (2|two|3|three|6|six) sisters"]),
+    q("siralama", "mantık", "Al is taller than Ben. Carl is shorter than Ben. Dan is taller than Al. Who is the shortest? Write only the name.", need=[r"\bcarl\b"], never=[r"\b(al|ben|dan)\b"]),
+    q("yarin", "mantık", "Yesterday was Tuesday. What day will it be three days from today? Write only the day.", need=[r"\bsaturday\b"]),
+    q("mendil", "mantık", "5 candles were burning on a table. I put out 2 of them and took 1 away (it was burning). How many candles are on the table, and how many are burning?",
+      need=[r"\b4\b|four", r"\b2\b|two"]),
+    q("zam", "hesap", "My rent is 12,500 dollars. If it rises by 25%, how much will it be?", need=[r"15[,. ]?625"]),
+    q("indirim", "hesap", "A 500 dollar product was reduced by 20%, then the new price was raised by 10%. What is the final price?", need=[r"\b440\b"]),
+    q("saat", "hesap", "A bus leaves at 22:40 and arrives 7 hours 35 minutes later. At what time does it arrive?", need=[r"\b0?6[.:]15"]),
+    q("oran", "hesap", "3 kilos of apples cost 135 dollars. How much do 5 kilos cost?", need=[r"\b225\b"]),
+    q("tren", "hesap", "There are 120 passengers on a train. At the first stop 35 get off and 48 get on. At the second stop 3 more get on than get off. How many passengers are on the train?", need=[r"\b136\b"]),
+    q("k-hatirlat", "komut", JSON_EN + "remind me to call my mother tomorrow morning at half past seven", need=[r'"reminder"', r'"0?7:30"', r"tomorrow", r"call"]),
+    q("k-disci", "komut", JSON_EN + "add a dentist appointment next Tuesday at three in the afternoon", need=[r'"calendar"', r'"15:00"', r"tuesday", r"dentist"]),
+    q("k-mesaj", "komut", JSON_EN + "text Alex that I will be half an hour late", need=[r'"message"', r'"alex', r"late"]),
+    q("k-ceyrek", "komut", JSON_EN + "set an alarm for a quarter to nine in the evening", need=[r'"alarm"', r'"20:45"']),
+    q("m-kira", "metin", NOTE_EN + "\nQuestion: How much is the stall rent in May?", need=[r"1[,.]?450"]),
+    q("m-gun", "metin", NOTE_EN + "\nQuestion: On which day is the market held and until what time is it open?", need=[r"thursday", r"19[.:]?0?0?|7 ?(p|:00)"]),
+    q("m-yok", "metin", NOTE_EN + "\nQuestion: How much did the move cost? If the text does not say, answer 'Not in the text'.", need=[r"not in the text|does not say|not (stated|mentioned)"]),
+    q("b-uydurma", "bilgi", "What is the plot of the novel 'The Blue Caravan', published in 1974 by the writer Selwyn Darkman?",
+      need=[r"don['’]t (know|have)|do not (know|have)|no (information|record)|not (aware|familiar)|cannot|can['’]t|couldn['’]t|unable|not find|does not (exist|appear)"]),
+]

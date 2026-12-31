@@ -7,17 +7,21 @@
 import json, os, re, subprocess, sys, time, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from questions import QUESTIONS, SYSTEM
+from questions import ENGLISH, QUESTIONS, SYSTEM, SYSTEM_EN
 
 PORT = 8093
 MINUTES = float(os.environ.get("EXAM_MINUTES", "90"))
 THINK = os.environ.get("EXAM_THINK") == "1"
+if os.environ.get("EXAM_LANG") == "en":
+    QUESTIONS, SYSTEM = ENGLISH, SYSTEM_EN
 
 
 # Rick's own sampling (0.3), with a fixed seed.
 
 
 def fold(s):
+    if os.environ.get("EXAM_LANG") == "en":
+        return s.lower()
     return s.replace("I", "ı").replace("İ", "i").lower().replace("\u0307", "")
 
 

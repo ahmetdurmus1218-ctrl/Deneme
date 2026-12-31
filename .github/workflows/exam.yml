@@ -29,7 +29,7 @@ jobs:
               if not w: continue
               assert all(re.fullmatch(r"[a-z0-9-]+", x) for x in w), line
               if w[0] == "cards": cards = "yes"
-              elif w[0] == "ask": ask += [{"name": x.removesuffix("-think"), "think": "1" if x.endswith("-think") else "0"} for x in w[1:]]
+              elif w[0] == "ask": ask += [{"name": x.removesuffix("-think").removesuffix("-en"), "think": "1" if x.endswith("-think") else "0", "lang": "en" if x.endswith("-en") else "tr"} for x in w[1:]]
               elif w[0] == "slim": slim.append({"name": w[1], "keep": " ".join(w[2:])})
               else: raise SystemExit("unknown line: " + line)
           print("ask=" + json.dumps(ask)); print("slim=" + json.dumps(slim)); print("cards=" + cards)
@@ -45,7 +45,7 @@ jobs:
   ask:
     needs: plan
     if: needs.plan.outputs.ask != '[]'
-    name: ask ${{ matrix.job.name }} ${{ matrix.job.think == '1' && 'thinking' || '' }}
+    name: ask ${{ matrix.job.name }} ${{ matrix.job.think == '1' && 'thinking' || '' }} ${{ matrix.job.lang }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -55,6 +55,7 @@ jobs:
     env:
       NAME: ${{ matrix.job.name }}
       EXAM_THINK: ${{ matrix.job.think }}
+      EXAM_LANG: ${{ matrix.job.lang }}
     steps:
       - uses: actions/checkout@v5
         with:
