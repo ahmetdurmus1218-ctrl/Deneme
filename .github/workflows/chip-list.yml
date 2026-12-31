@@ -1,0 +1,16 @@
+name: chip-list
+# Checks the list of the 35B's files (D169) against Hugging Face. Runs only when the list or its tool changes.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['bundles/**', 'tools/chip-list.py', '.github/workflows/chip-list.yml']
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/chip-list.py words
+      - run: python3 tools/chip-list.py check bundles/qwen4-35b-chip.txt
