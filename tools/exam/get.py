@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Downloads one brain for the exam into <dir> and prints the path of its (first) file: get.py <name> <dir>.
 Rick's own brains come from models.lock.json; the others are named here and checked against the hash Hugging Face lists."""
-import hashlib, json, os, sys, time, urllib.request
+import hashlib, json, os, re, sys, time, urllib.request
 
 LOCK = {"tel-e2b": "llm-gemma4-e2b-litertlm", "tel-e4b": "llm-gemma4-e4b-litertlm", "tel-12b": "llm-gemma4-12b-litertlm",
         "qwen-4b": "llm-qwen35-4b-q4km", "qwen-9b": "llm-qwen35-9b-q4km", "gemma-e4b": "llm-gemma4-e4b-gguf", "gemma-12b": "llm-gemma4-12b-qat",
@@ -9,9 +9,12 @@ LOCK = {"tel-e2b": "llm-gemma4-e2b-litertlm", "tel-e4b": "llm-gemma4-e4b-litertl
 PARTS = {"qwen-35b": ["llm-qwen4-35b-a3b-ngram"]}
 HF = {
     # The revision and hash that baremetal.llm and SolemnLlama both name.
-    "loyal-27b": ("LoyalAI/loyal-6gb", "5a1e0aadca6e25468146e0ef18e1f191102de693", "loyal-6gb.gguf"),
+    "loyal-27b": ("LoyalAI/loyal-6gb", "5a1e0aadca6e25468146e0ef18e1f191102de693", r"loyal-6gb\.gguf$"),
     # The packing that llama.cpp itself reads.
-    "bonsai-27b": ("prism-ml/Ternary-Bonsai-2.5-27B-GGUF", "main", "Ternary-Bonsai-2.5-27B-Q2_0.gguf"),
+    "bonsai-27b": ("prism-ml/Ternary-Bonsai-2.5-27B-GGUF", "main", r"(Q2_0(-g64)?|g64)\.gguf$"),
+    # The same ternary form of Rick's own Qwen3.5 brains (Bonsai 2 white paper: "built on Qwen3.5-2B, 4B, and 9B").
+    "bonsai-9b": ("prism-ml/Ternary-Bonsai-2-9B-gguf", "main", r"(Q2_0(-g64)?|g64)\.gguf$"),
+    "bonsai-4b": ("prism-ml/Ternary-Bonsai-2-4B-gguf", "main", r"(Q2_0(-g64)?|g64)\.gguf$"),
 }
 
 
@@ -42,7 +45,10 @@ def main():
         return
     repo, rev, file = HF[name]
     info = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true", timeout=60))
-    sha = next(s["lfs"]["sha256"] for s in info["siblings"] if s["rfilename"] == file)
+    found = [s for s in info["siblings"] if re.search(r"(^|[-/])" + file, s["rfilename"]) and "mtp" not in s["rfilename"].lower()]
+    found.sort(key=lambda s: "g64" not in s["rfilename"])  # older repos call the packing that upstream reads "g64"
+    print("files:", [(s["rfilename"], s.get("size")) for s in info["siblings"] if s["rfilename"].endswith(".gguf")], file=sys.stderr)
+    file, sha = found[0]["rfilename"], found[0]["lfs"]["sha256"]
     print(fetch(f"https://huggingface.co/{repo}/resolve/{info['sha']}/{file}", os.path.join(dest, os.path.basename(file)), sha))
 
 

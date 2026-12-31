@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the lesson from which slim.py learns what Turkish use needs: the full brain's own answers to everyday requests (none of
-them in the exam) and Turkish Wikipedia articles. teach.py <llama-server> <model> <out.txt>"""
+them in the exam), Turkish Wikipedia articles and any Turkish texts named. teach.py <llama-server> <model> <out.txt> [text ...]"""
 import json, os, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -64,6 +64,8 @@ def main():
             except Exception as e:  # noqa: BLE001 - a page less
                 print("no page:", title, e)
         time.sleep(1)
+    for f in sys.argv[4:]:
+        texts.append(open(f, encoding="utf-8").read()[:9000])
     s, begin = Server(exe, model), time.time()
     for a in ASKED:
         m = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": a}]

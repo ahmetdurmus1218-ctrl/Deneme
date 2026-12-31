@@ -14,6 +14,9 @@ MINUTES = float(os.environ.get("EXAM_MINUTES", "90"))
 THINK = os.environ.get("EXAM_THINK") == "1"
 
 
+# Rick's own sampling (0.3), with a fixed seed.
+
+
 def fold(s):
     return s.replace("I", "ı").replace("İ", "i").lower().replace("\u0307", "")
 
@@ -52,7 +55,7 @@ class Server:
                 time.sleep(2)
 
     def ask(self, messages, tokens):
-        body = {"messages": messages, "temperature": 0, "max_tokens": tokens + (1500 if THINK else 0), "cache_prompt": True,
+        body = {"messages": messages, "temperature": 0.3, "top_k": 40, "top_p": 0.95, "seed": 7, "max_tokens": tokens + (1500 if THINK else 0), "cache_prompt": True,
                 "chat_template_kwargs": {"enable_thinking": THINK}}
         r = urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         d = json.load(urllib.request.urlopen(r, timeout=2400))
@@ -72,7 +75,7 @@ class Phone:
 
     def ask(self, messages, tokens):
         m = self.m
-        c = self.e.create_conversation(messages=messages[:-1], sampler_config=m.SamplerConfig(top_k=1, top_p=1.0, temperature=0.0),
+        c = self.e.create_conversation(messages=messages[:-1], sampler_config=m.SamplerConfig(top_k=40, top_p=0.95, temperature=0.3, seed=7),
                                        thinking_config=m.ThinkingConfig(enable_thinking=THINK), max_output_tokens=tokens)
         with c:
             begin = time.time()
