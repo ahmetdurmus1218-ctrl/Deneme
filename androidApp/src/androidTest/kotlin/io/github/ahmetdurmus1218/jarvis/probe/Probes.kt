@@ -518,7 +518,7 @@ class Probes : Instrumentation() {
                 while (list.pieces.count { storage.finishedPieces(chipItem, list)[it.index] } < enough && System.currentTimeMillis() < until) kotlinx.coroutines.delay(200)
                 gate.cancel()
             }
-            gate.download(chipItem) { }.also { stop.cancel() }
+            gate.download(chipItem) { }.also { stop.cancel(null) }
         }
         try {
             val first = some(12)
@@ -586,9 +586,9 @@ class Probes : Instrumentation() {
             check(one == "Merhaba" && programs() == 2 && llm.loaded()) { "first answer" }
             // Stopped in the middle by the user; the next question is answered.
             val heard = StringBuilder()
-            val job = launch(kotlinx.coroutines.Dispatchers.Default) { ask("say").collect { synchronized(heard) { heard.append(it) } } }
+            val job = launch(kotlinx.coroutines.Dispatchers.IO) { ask("say").collect { synchronized(heard) { heard.append(it) } } }
             while ("bir" !in synchronized(heard) { heard.toString() }) kotlinx.coroutines.delay(20)
-            job.cancel()
+            job.cancel(null)
             job.join()
             val three = answer("devam")
             out.putString("three", three)
