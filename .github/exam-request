@@ -1,3 +1,4 @@
-# 2: the ternary brains, Qwen4 35B and the phone's own engine; the others run elsewhere
+# 3: Rick's own brains with Rick's own files, the 26B made smaller for Turkish, and the pages of brains others made Turkish
 cards
-ask bonsai-9b bonsai-4b bonsai-27b loyal-27b qwen-35b tel-e2b tel-e4b
+ask qwen-4b qwen-9b gemma-e4b gemma-12b gemma-26b tel-e2b tel-e4b tel-12b
+slim gemma-26b 64 48 96

@@ -124,7 +124,7 @@ jobs:
         run: |
           set -eu
           M="$(tail -1 "$RUNNER_TEMP/path")"; X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
-          python3 tools/exam/teach.py "$X" "$M" lesson.txt
+          python3 tools/exam/teach.py "$X" "$M" lesson.txt README.md docs/changelog/v1.28.0.md docs/changelog/v1.27.0.md
           "$(dirname "$X")/llama-imatrix" -m "$M" -f lesson.txt -o "$RUNNER_TEMP/use.gguf" -c 1024 --parse-special > im.log 2>&1 || { tail -30 im.log; exit 1; }
           tail -5 im.log
       - name: Smaller brains and their exam

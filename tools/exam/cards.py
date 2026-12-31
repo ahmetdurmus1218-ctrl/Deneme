@@ -70,17 +70,7 @@ def layout(url, mb=48):
         print(f"   {size / 1e9:7.3f} GB  {n:3d} x {kind} {dims} type {t}")
 
 
-card("LoyalAI/loyal-6gb", 14000)
-card("prism-ml/Ternary-Bonsai-2.5-27B-GGUF", 9000)
-for who in ("TUBITAK", "tubitak-bilgem", "BILGEM", "bilge-llm"):
-    search("bilge", author=who)
-for s in ("bilge", "turkish 27b", "türkçe gguf", "turkish gemma", "turkish qwen3.5", "turkish qwen3.8", "ternary turkish"):
-    search(s)
-for a in ("Trendyol", "ytu-ce-cosmos", "TURKCELL", "KUIS-AI", "alibayram"):
-    search("", author=a)
-items = {i["id"]: i for i in json.load(open("models.lock.json", encoding="utf-8"))["items"]}
-for i in ("llm-gemma4-26b-a4b-qat", "llm-qwen4-35b-a3b"):
-    try:
-        layout(items[i]["url"])
-    except Exception as e:  # noqa: BLE001
-        print(i, type(e).__name__, e)
+for repo in ("UgurI/Qwen3.8-27B-Turkish-CPT-GGUF", "UgurI/Qwen3.8-27B-Turkish-CPT-Beta", "webbrain-one/gemma4-turkish-26b-a4b-pruned-gguf",
+             "webbrain-one/gemma4-turkish-26b-a4b-pruned", "veripazari/Mergen-TR-Qwen3.5-9B-GGUF-TURKISH", "SelimKeskin/Mergen-TR-Qwen3.5-9B-GGUF-TURKISH",
+             "AlperKTS/KTS-Bilge-9B-Sohbet-GGUF", "DenizDius/Bilge-9B-Talimat-GGUF", "prism-ml/Ternary-Bonsai-2-9B-gguf", "BILGEM-AI/Bilge-9B-base"):
+    card(repo, 9000)

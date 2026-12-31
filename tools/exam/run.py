@@ -71,6 +71,7 @@ class Phone:
     def __init__(self, model):
         import litert_lm
         self.m = litert_lm
+        os.makedirs("cache", exist_ok=True)
         self.e = litert_lm.Engine(model, backend=litert_lm.Backend.CPU(), max_num_tokens=4096, cache_dir="cache")
 
     def ask(self, messages, tokens):
