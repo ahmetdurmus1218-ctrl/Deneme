@@ -1,6 +1,6 @@
 diff -u a/chat.cpp npu/chat.cpp
 --- a/chat.cpp	2026-12-31 15:20:31.504288197 +0000
-+++ npu/chat.cpp	2026-12-31 15:20:51.973935265 +0000
++++ npu/chat.cpp	2026-12-31 15:35:36.331430767 +0000
 @@ -2291,14 +2291,13 @@
          return std::printf("usage: chat GRAMS PLACES FLOOR NEW IDS\n       chat GRAMS PLACES FLOOR serve PORT\n"), 2;
      if (serves && std::getenv("KEEP")) { // Only keeps the port, and starts this program again on the next one when it is needed.
@@ -18,6 +18,15 @@ diff -u a/chat.cpp npu/chat.cpp
                            const pid_t p = fork();
                            if (!p) // Between the two only what is safe while other threads hold locks. The name of the pipe is always the same.
                                dup2(life[0], LIFE), execl("/proc/self/exe", argv[0], argv[1], argv[2], argv[3], "serve", inside.c_str(), nullptr), _exit(127);
+@@ -2358,7 +2357,7 @@
+         m.reset(), m.watcher = setting("WATCH", 1), calm = setting("CALM", 1);
+         static Phone phone{m, reader, warm, {}};
+         static Serve<Phone> server{phone, "Qwen4 35B A3B", std::getenv("SECRET") ? std::getenv("SECRET") : "", context};
+-        server.idle = setting("IDLE", 0), server.soon = setting("SOON", 20), server.shelf = own_file("chat.state");
++        server.idle = setting("IDLE", 0), server.soon = setting("SOON", 20), server.shelf = setting("SHELF", 0) ? own_file("chat.state") : std::string();
+         // For two seconds, because Android gives memory back a moment after an app has closed.
+         server.short_of_memory = [poor = 0]() mutable { return (poor = phone.rest() ? poor + 1 : 0) >= 8; };
+         m.wished = std::atoi(argv[2]), m.for_others = size_t(setting("ROOM", std::atoi(argv[3]) + setting("SPARE", 250)));
 @@ -2366,7 +2365,7 @@
          if (server.load())
              std::printf("a chat of %u tokens is back after %.2f s\n", m.position, (now() - before) / 1e6);

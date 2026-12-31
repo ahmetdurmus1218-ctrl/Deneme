@@ -121,7 +121,6 @@ def cases(folder):
     import random as rnd
     import ast
     import tiktoken
-    from jinja2.sandbox import ImmutableSandboxedEnvironment
     os.makedirs(folder, exist_ok=True)
     data = get(f"{WORDS_REPO}/tiktoken.model")
     assert hashlib.sha256(data).hexdigest() == "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
@@ -136,26 +135,19 @@ def cases(folder):
     for n in names:
         if n.startswith("token") and n.endswith(".py"):
             source = get(f"{WORDS_REPO}/{n}").decode()
-            print(source[:14000])
             for node in ast.walk(ast.parse(source)):
-                if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and "PAT" in t.id for t in node.targets):
+                if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pat_str" for t in node.targets):
                     pattern = ast.literal_eval(node.value)
     print("CONFIG", json.dumps({k: v for k, v in config.items() if k != "chat_template"})[:6000])
-    template = config.get("chat_template") or get(f"{WORDS_REPO}/chat_template.jinja").decode()
-    print("TEMPLATE", template)
+    encoder = get(f"{WORDS_REPO}/encoding_qwen4.py")
+    print("ENCODER", hashlib.sha256(encoder).hexdigest(), len(encoder))
+    print(encoder.decode())
     ranks = {base64.b64decode(l.split()[0]): int(l.split()[1]) for l in data.splitlines() if l}
     control = {v["content"]: int(k) for k, v in config.get("added_tokens_decoder", {}).items()}
     enc = tiktoken.Encoding("qwen4", pat_str=pattern, mergeable_ranks=ranks, special_tokens=control)
     # Text that looks like a control word must stay text.
     ordinary = enc.encode_ordinary
-    env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
-    env.filters["tojson"] = lambda x, **k: json.dumps(x, ensure_ascii=False)
-    env.globals["raise_exception"] = lambda m: (_ for _ in ()).throw(ValueError(m))
     chats = []
-    for messages, effort in CHATS:
-        text = env.from_string(template).render(messages=messages, add_generation_prompt=True, reasoning_effort=effort)
-        print("CHAT", effort, repr(text))
-        chats.append({"messages": messages, "effort": effort, "text": text, "ids": enc.encode(text, allowed_special="all")})
     small = {"texts": [[t, ordinary(t)] for t in TEXTS], "chats": chats}
     json.dump(small, open(f"{folder}/cases.json", "w"), ensure_ascii=False)
     # Everything the small cases can touch: every word that occurs in one of them.
