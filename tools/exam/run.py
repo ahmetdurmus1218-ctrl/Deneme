@@ -88,13 +88,17 @@ class Phone:
         self.e.close()
 
 
+# Thinking is slow on the runner and Rick uses it for hard questions, so only those are asked with it.
+ASKED = [q for q in QUESTIONS if not THINK or q["group"] in ("mantık", "hesap")]
+
+
 def main():
     kind, exe, model, name, out = sys.argv[1:6]
     brain = Phone(model) if kind == "phone" else Server(exe, model)
     end, rows = time.time() + MINUTES * 60, []
-    for q in QUESTIONS:
+    for q in ASKED:
         if time.time() > end:
-            print(f"!! time is up, {len(QUESTIONS) - len(rows)} questions not asked", flush=True)
+            print(f"!! time is up, {len(ASKED) - len(rows)} questions not asked", flush=True)
             break
         messages, said, speed, read = [{"role": "system", "content": SYSTEM}], [], None, None
         begin = time.time()

@@ -1,2 +1,2 @@
-# 4: brains that others made Turkish, and the 27B they came from
-ask tr-9b bilge-9b bilge-sohbet tr-26b tr-27b base-27b
+# 5: Bilge in the packing our llama.cpp reads; logic and sums with thinking on
+ask bilge-9b qwen-4b-think qwen-9b-think bonsai-9b-think bonsai-27b-think gemma-e4b-think gemma-12b-think gemma-26b-think tr-9b-think
