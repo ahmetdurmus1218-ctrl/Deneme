@@ -3403,3 +3403,13 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Sonradan Türkçe eğitimi:** Qwen 27B'nin Türkçe eğitilmiş hâli eğitimsiziyle aynı puanı aldı (24); Mergen 9B'nin yazısı bozuk. Kendi eğitimimiz önerilmiyor.
 - **Sınırlar:** her beyin bir kez sınandı, 2–3 puanlık fark şans olabilir; uzman sayımında Vikipedi'nin bazı sayfaları inmedi (429); hız yalnız GitHub'ın
   işlemcisinde ölçüldü.
+
+## D168 — Rick Çip Denemesi: telefonun çipi bize açık mı?
+- **İstek:** "Evet, kontrol uygulamasını hazırla APK ver." (Dimensity 9500'lü telefon)
+- Rick'ten ayrı, izinsiz, 0,4 MB'lık bir uygulama (`chipcheck/`). Gradle kullanmaz, Rick'in derlemesine karışmaz. `chip.yml` yalnız `.github/chip-request`
+  değişince çalışır ve "ön sürüm" yayımlar. Test anahtarıyla imzalıdır.
+- Çipin kütüphanesi telefonda durur, ada göre açılır. MediaTek'in başlık dosyası, derleyicisi ya da onlarla yapılmış bir dosya depoya da APK'ya da girmez.
+- Adımlar: kütüphane, sürüm, küçük hesap, derlenmiş ağı geri yükleme, 1024 × 1024'lük matris, adres değiştirme (35B motorunun yolu; yalnız sürücünün
+  kendi yazdığı adresler kullanılır). Her adım işlemcinin sonucuyla karşılaştırılır. Ayrıca bellek ve depo hızı ölçülür.
+- Önce ayrı program olarak, eksik kalırsa Android süreci içinde denenir. Çökerse ya da takılırsa uygulama ayakta kalır ve hangi adımda kaldığını yazar.
+- Çip bu makinelerde olmadığından testler sahte bir kütüphaneyle yapılır; gerçek sonuç yalnız telefondan gelir. 35B'nin hazır dosyaları burada denenmez.

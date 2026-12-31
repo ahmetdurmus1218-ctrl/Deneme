@@ -5,7 +5,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 
 ## Şimdi — Türkçe sınav bitti, karar bekleniyor (D167)
 - [x] 25 beyin sınandı, rapor kullanıcıya verildi (2026-12-31).
-- [ ] Onay bekliyor: Dimensity 9500 telefonun özel çip motorunu kabul edip etmediğine bakan küçük kontrol uygulaması.
+- [~] Rick Çip Denemesi (D168): onaylandı, hazırlandı; telefondaki sonuç bekleniyor.
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).
 - [ ] Onay bekliyor: beş küçük düzeltme (yerel komutta sohbetin yeniden okunması, "Otomatik"te beynin hemen bırakılması, PC cevabının geç seslendirilmesi,
       telefondan PC'ye giden soruda önceki sohbetin olmaması, takvimin "Cuma"yı anlamaması).

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small app that only looks at what this phone's chip can do (D168). No permission at all: no internet either. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.ahmetdurmus1218.jarvis.cipkontrol"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37" />
+    <application android:label="@string/name" android:icon="@drawable/icon" android:theme="@style/Check" android:allowBackup="false"
+        android:extractNativeLibs="true" android:hasCode="true">
+        <!-- Libraries that belong to the phone. Android lets an app load them only if it names them. -->
+        <uses-native-library android:name="libneuronusdk_adapter.9.mtk.so" android:required="false" />
+        <uses-native-library android:name="libneuronusdk_adapter.mtk.so" android:required="false" />
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name=".ChipService" android:exported="false" android:process=":cip" />
+    </application>
+</manifest>

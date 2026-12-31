@@ -1,0 +1,25 @@
+package io.github.ahmetdurmus1218.jarvis.cipkontrol;
+
+/** Plain main, no framework: `java -ea VerdictTest`. */
+public final class VerdictTest {
+    private static final String FOUR = "liste|OK|x\nkutuphane|OK|x\nsurum|OK|9.0.3\nhesap|OK|a\ngeri-yukleme|OK|b\nhiz|OK|c\n";
+
+    private static void is(String output, String ended, int state, String title, int rows) {
+        Verdict v = new Verdict(output, ended);
+        if (v.state != state || !v.title.equals(title) || v.rows.size() != rows)
+            throw new AssertionError(output + " -> " + v.state + " " + v.title + " " + v.rows.size());
+    }
+
+    public static void main(String[] a) {
+        is(FOUR + "yer-degistirme|OK|d\nbitti|OK|cip\n", null, Verdict.GOOD, "Çip motoru çalışıyor", 5);
+        is(FOUR + "yer-degistirme|YOK|d\nbitti|OK|cip\n", null, Verdict.PART, "Çip çalışıyor, hızlı yol kapalı", 5);
+        is(FOUR + "yer-degistirme|HATA|d\nbitti|OK|cip\n", null, Verdict.PART, "Çip çalışıyor, hızlı yol kapalı", 5);
+        is(FOUR, "durdu (139)", Verdict.PART, "Çip çalışıyor, hızlı yol kapalı", 5);
+        is("kutuphane|YOK|x\nbitti|OK|cip\n", null, Verdict.BAD, "Çip motoru kullanılamıyor", 1);
+        is("kutuphane|OK|x\nsurum|OK|1\nhesap|HATA|compute: 5\nbitti|OK|cip\n", null, Verdict.BAD, "Çip denemesi tamamlanmadı", 2);
+        is("kutuphane|OK|x\nhesap|OK|x\ngeri-yukleme|OK|x\n", "takıldı", Verdict.BAD, "Çip denemesi tamamlanmadı", 4);
+        is("", "başlamadı", Verdict.BAD, "Çip motoru kullanılamıyor", 1);
+        if (!Verdict.value("hiz|OK|5 GB\n", "hiz").equals("5 GB") || !Verdict.value("", "hiz").equals("ölçülemedi")) throw new AssertionError();
+        System.out.println("Verdict: all cases right.");
+    }
+}
