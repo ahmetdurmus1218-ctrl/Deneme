@@ -53,7 +53,7 @@ jobs:
     name: On an emulator, with and without a stand-in chip
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +71,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: The file of the 35B, from the address and with the SHA-256 that are in the app
+        run: |
+          J=chipcheck/java/io/github/ahmetdurmus1218/jarvis/cipkontrol/MainActivity.java
+          curl -fL --retry 3 --max-time 120 -o 0.net "$(grep -oE 'https://huggingface.co/[^"]+' "$J")"
+          echo "$(grep -oE 'FILE_SHA256 = "[0-9a-f]{64}' "$J" | cut -d'"' -f2)  0.net" | sha256sum -c
+          test "$(stat -c %s 0.net)" = "$(grep -oE 'FILE_BYTES = [0-9]+' "$J" | grep -oE '[0-9]+')"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -78,7 +84,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 chipcheck/test/emulator.py dist/rick-cip-denemesi.apk dist/fake.apk
+          script: python3 chipcheck/test/emulator.py dist/rick-cip-denemesi.apk dist/fake.apk 0.net
       - name: Screenshots as text (for reviewing from the log)
         if: always()
         continue-on-error: true

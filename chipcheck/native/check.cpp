@@ -230,16 +230,22 @@ static std::vector<std::string> names() {
     return found;
 }
 
-static bool chip() {
+static bool library(const std::string &only = "") {
     std::string why;
     bool open = false;
     for (const std::string &s : names()) {
+        if (!only.empty() && s != only) continue;
         n = Api();
         if ((open = n.open(s))) break;
         why += s + ": " + n.missing.substr(0, 110) + "; ";
     }
     if (!open) return line("kutuphane", "YOK", why), false;
     line("kutuphane", "OK", n.name);
+    return true;
+}
+
+static bool chip() {
+    if (!library()) return false;
     const char *step = "surum";
     std::mt19937 random(1);
     std::uniform_real_distribution<float> some(-1, 1);
@@ -417,6 +423,93 @@ static bool chip() {
     return true;
 }
 
+// One finished network of the 35B, `phone/0.net` of charlesnchr/Qwen4-35B-A3B-Dimensity-9500: the front of its first
+// layer for 16 words. The app has checked by its SHA-256 that it is this file. Its author made it on another phone, so
+// this shows whether the driver here takes his files and runs them. The sizes are those of his 0.plan.
+static void layer(const char *path, const std::string &only) {
+    if (!library(only)) return;
+    const char *step = "yukleme";
+    try {
+        Version v{};
+        TRY(n.Neuron_getVersion(&v));
+        line("surum", "OK", text("%u.%u.%u", v.major, v.minor, v.patch));
+        FILE *f = std::fopen(path, "rb");
+        if (!f) throw Failed{"dosya okunamadi"};
+        std::vector<char> file;
+        std::vector<char> part(1 << 20);
+        for (size_t k; (k = std::fread(part.data(), 1, part.size(), f)) > 0;) file.insert(file.end(), part.begin(), part.begin() + long(k));
+        std::fclose(f);
+        Net a;
+        double t = now();
+        TRY(n.NeuronModel_restoreFromCompiledNetwork(&a.model, &a.made, file.data(), file.size()));
+        a.ready();
+        t = now() - t;
+        line(step, "OK", text("%zu bayt, %.0f ms, %zu liste", file.size(), t * 1e3, lists().size()));
+
+        step = "calisma";
+        constexpr size_t WORDS = 65536; // 16 words of 2,048 numbers in half precision.
+        const size_t ins[] = {WORDS, 1048576, 49152}, outs[] = {2048, WORDS, 16384, 32, WORDS, 32768, 32768, 256, 1024};
+        std::vector<Buffer> in, to;
+        in.reserve(3), to.reserve(9);
+        // As in his engine: the library names the room of the small ones, and only one row of the large ones.
+        auto room = [](size_t bytes, size_t told) { return bytes >= 4096 ? bytes : told; };
+        for (u32 i = 0; i < 3; ++i) {
+            size_t told = 0;
+            TRY(n.NeuronCompilation_getInputPaddedSize(a.made, int32_t(i), &told));
+            in.emplace_back(std::max(ins[i], told) + 4096);
+            in[i].with([&](char *p) { std::memset(p, 0, ins[i]); });
+            a.in(i, in[i], 0, room(ins[i], told));
+        }
+        for (u32 i = 0; i < 9; ++i) {
+            size_t told = 0;
+            TRY(n.NeuronCompilation_getOutputPaddedSize(a.made, int32_t(i), &told));
+            to.emplace_back(std::max(outs[i], told) + 4096);
+            to[i].with([&](char *p) { std::memset(p, 0, outs[i]); });
+            TRY(n.NeuronExecution_setOutputFromMemory(a.go, i, nullptr, to[i].memory, 0, room(outs[i], told)));
+        }
+        auto words = [&](unsigned seed) {
+            std::mt19937 random(seed);
+            std::uniform_real_distribution<float> some(-1, 1);
+            in[0].with([&](char *p) {
+                for (size_t i = 0; i < WORDS / 2; ++i) {
+                    const uint16_t h = half(some(random));
+                    std::memcpy(p + 2 * i, &h, 2);
+                }
+            });
+        };
+        auto result = [&] {
+            std::vector<float> r(WORDS / 2);
+            to[1].with([&](char *p) {
+                for (size_t i = 0; i < r.size(); ++i) r[i] = whole(reinterpret_cast<uint16_t *>(p)[i]);
+            });
+            return r;
+        };
+        words(1);
+        const double first = a.run();
+        const auto one = result();
+        double size = 0;
+        for (float x : one) size += double(x) * x;
+        size = std::sqrt(size / double(one.size()));
+        double best = 9;
+        int runs = 0;
+        for (const double until = now() + .5; now() < until || runs < 5; ++runs) best = std::min(best, a.run());
+        line(step, std::isfinite(size) && size > 0 ? "OK" : "HATA", text("ilk %.2f ms, en iyi %.2f ms, %d kez, buyukluk %.3f%s", first * 1e3, best * 1e3, runs, size, Buffer::plain ? ", duz bellek" : ""));
+
+        // The same words must give the same numbers, and others must not.
+        step = "tekrar";
+        const double same = wrong(one, to[1]);
+        words(2);
+        a.run();
+        const double other = wrong(one, to[1]);
+        words(1);
+        a.run();
+        const double again = wrong(one, to[1]);
+        line(step, same < .001 && again < .001 && other > .01 ? "OK" : "HATA", text("ayni metin %.5f %.5f, baska metin %.3f", same, again, other));
+    } catch (const Failed &f) {
+        line(step, "HATA", f.why);
+    }
+}
+
 static void processor(const std::string &folder) {
     std::map<long, int, std::greater<>> cores;
     const int many = int(sysconf(_SC_NPROCESSORS_CONF));
@@ -519,6 +612,8 @@ static void processor(const std::string &folder) {
 
 static int work(const char *what, const char *folder) {
     if (!std::strcmp(what, "cip")) chip();
+    else if (!std::strcmp(what, "dosya")) layer(folder, "");
+    else if (!std::strcmp(what, "dosya10")) layer(folder, "libneuronusdk_adapter.10.mtk.so"); // The phone's newer one.
     else processor(folder);
     line("bitti", "OK", what);
     return 0;

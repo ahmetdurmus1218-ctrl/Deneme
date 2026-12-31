@@ -3422,3 +3422,6 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Bunun söylemediği:** 35B'nin dosyaları başka bir telefonda, MediaTek derleyicisiyle yapılmış. Bu sürücünün onları kabul edip etmediği ancak onlardan biri
   yüklenince anlaşılır. En küçük anlamlı parça `1.net` (49.301.537 bayt, bir katman). Tamamı telefonda yaklaşık 20 GB.
 - **Lisans:** motorun kodu MIT. Derlenmiş dosyalara MediaTek'in derleyici lisansı uygulanabilir (yapan kişi de öyle yazıyor); bu yüzden depoya ve APK'ya konmaz.
+- **1.2 (istek: "Evet, düğmeyi ekle yeni APK ver"):** "35B dosya denemesi". Planlanan `1.net` tek başına çalışmıyor (uzmanların adresleri ayrı dosyalarda);
+  yerine `0.net` seçildi: 18.808.094 bayt, ilk katmanın başı, 16 kelime. Tarayıcı indirir, uygulama yalnız seçilen dosyayı okur ve SHA-256'sını denetler.
+  Yükler, rastgele girdiyle çalıştırır; aynı girdinin aynı, başkasının başka sonuç verdiğine bakar. Olmazsa telefondaki `…adapter.10` kütüphanesiyle de dener.

@@ -10,7 +10,7 @@ g++ "${F[@]}" -O1 -fsanitize=address,undefined native/check.cpp -ldl -pthread -o
 wait
 export ASAN_OPTIONS=detect_leaks=0
 want() { # <mode> <the line that must be there> [program]
-  FAKE="$1" LD_LIBRARY_PATH="$T" timeout "${LIMIT:-20}" "$T/${3:-check}" cip "$T" > "$T/out" 2> "$T/err" || true
+  FAKE="$1" LD_LIBRARY_PATH="$T" timeout "${LIMIT:-20}" "$T/${3:-check}" "${WHAT:-cip}" "${GIVE:-$T}" > "$T/out" 2> "$T/err" || true
   grep -qE "$2" "$T/out" || { echo "FAIL $1: no '$2' in:"; cat "$T/out" "$T/err"; exit 1; }
   echo "ok   $1: $(grep -E "$2" "$T/out" | head -1)"
 }
@@ -25,6 +25,15 @@ want nolist '^yer-degistirme\|YOK\|0 liste, adres bulunamadi, 0 soz degisti, bel
 want fixed '^yer-degistirme\|HATA'
 want crash '^geri-yukleme\|OK'; ! grep -q '^hiz\|^bitti' "$T/out"
 LIMIT=3 want hang '^geri-yukleme\|OK'; ! grep -q "^hiz\|^bitti" "$T/out"
+# The file of the 35B; here any 2 MB will do.
+head -c 2000000 /dev/urandom > "$T/net"; export GIVE="$T/net" WHAT=dosya
+for p in check careful; do want ok '^yukleme\|OK\|2000000' $p; want ok '^calisma\|OK' $p; want ok '^tekrar\|OK' $p; done
+want refusefile '^yukleme\|HATA\|.*restoreFromCompiledNetwork.*: 4'
+want nofile '^calisma\|HATA\|.*compute.*: 5'
+want drift '^tekrar\|HATA'
+want crash '^yukleme\|OK'; ! grep -q '^calisma\|^bitti' "$T/out"
+GIVE=/none want ok '^yukleme\|HATA\|dosya okunamadi'
+unset GIVE WHAT
 LD_LIBRARY_PATH= "$T/check" cip "$T" | tee "$T/out"; grep -q '^kutuphane|YOK' "$T/out"
 "$T/careful" islemci "$T" | tee "$T/out"; grep -q '^bellek-hizi|OK' "$T/out"; grep -q '^depo-hizi|' "$T/out"; [ ! -e "$T/hiz.bin" ]
 echo "All native checks behave."

@@ -1,6 +1,6 @@
 // A stand-in for the phone's Neuron library, only for tests: it does the sums on the processor and keeps a "list of
 // commands" whose words say where a matrix lies, as the real driver does. FAKE (on Android the property
-// debug.rick.chip) picks what goes wrong: crash, hang, wrong, refuse, nolist, nostore, fixed (the list is there but changes
+// debug.rick.chip) picks what goes wrong: crash, hang, wrong, refuse, nolist, nostore, refusefile, nofile, drift, fixed (the list is there but changes
 // nothing), inside (it only works in an Android process, not in a program of its own).
 #include "../native/neuron.h"
 #include <android/hardware_buffer.h>
@@ -44,8 +44,9 @@ struct Model { std::vector<std::vector<u32>> dims; std::map<int, std::vector<cha
 struct Made { Model *m; bool used = false; };
 struct Memory { const AHardwareBuffer *b; };
 struct Place { const AHardwareBuffer *b = nullptr; size_t at = 0; };
+constexpr int FINISHED = 1000; // A finished network from a file: halves its first input.
 struct Run {
-    Model *m; Place in[2], to; int fd = -1; u32 *list = nullptr; u32 copy[8]{}; int boost = 0; bool stale = true;
+    Model *m; Place in[3], to, more[9]; int fd = -1; u32 *list = nullptr; u32 copy[8]{}; int boost = 0; bool stale = true;
 };
 // Open for the time of one run, as a driver would.
 struct Open {
@@ -79,6 +80,11 @@ API NeuronModel_suppressOutputConversion(Any, bool) { return 0; }
 API NeuronModel_finish(Any) { return mode() == "refuse" ? 4 : 0; }
 API NeuronModel_getSupportedOperationsForDevices(Any, const Any *d, u32, bool *ok) { *ok = d[0] == reinterpret_cast<Any>(1); return 0; }
 API NeuronModel_restoreFromCompiledNetwork(Any *m, Any *c, const void *b, size_t n) {
+    if (n > 1000) {
+        if (mode() == "refusefile") return 4;
+        *m = new Model, static_cast<Model *>(*m)->op = FINISHED, *c = new Made{static_cast<Model *>(*m)};
+        return 0;
+    }
     if (n != sizeof(Model *)) return 4;
     auto *x = *static_cast<Model *const *>(b);
     *m = x, *c = new Made{x};
@@ -98,7 +104,7 @@ API NeuronCompilation_getOutputPaddedSize(Any, int32_t, size_t *n) { *n = 64; re
 API NeuronMemory_createFromAHardwareBuffer(const AHardwareBuffer *b, Any *m) { *m = new Memory{b}; return 0; }
 API NeuronExecution_create(Any c, Any *r) {
     static_cast<Made *>(c)->used = true;
-    auto *x = new Run{static_cast<Made *>(c)->m, {}, {}};
+    auto *x = new Run{static_cast<Made *>(c)->m, {}, {}, {}};
     if (x->m->op == BATCH_MATMUL && mode() != "nolist") {
         x->fd = int(syscall(SYS_memfd_create, "dmabuf:APUCB0:1:APUSYS", 0u));
         if (ftruncate(x->fd, 4096)) return 1;
@@ -117,12 +123,25 @@ API NeuronExecution_setInputFromMemory(Any r, u32 i, const Operand *, Any m, siz
     }
     return 0;
 }
-API NeuronExecution_setOutputFromMemory(Any r, u32, const Operand *, Any m, size_t at, size_t) { static_cast<Run *>(r)->to = {static_cast<Memory *>(m)->b, at}; return 0; }
+API NeuronExecution_setOutputFromMemory(Any r, u32 i, const Operand *, Any m, size_t at, size_t) {
+    auto *x = static_cast<Run *>(r);
+    x->more[i] = {static_cast<Memory *>(m)->b, at};
+    if (!i) x->to = x->more[0];
+    return 0;
+}
 API NeuronExecution_compute(Any r) {
     auto *x = static_cast<Run *>(r);
     const std::string how = mode();
-    if (how == "crash" && x->m->op == BATCH_MATMUL) *reinterpret_cast<volatile int *>(16) = 1;
-    if (how == "hang" && x->m->op == BATCH_MATMUL) for (;;) sleep(1);
+    if (how == "crash" && x->m->op != FULLY_CONNECTED) *reinterpret_cast<volatile int *>(16) = 1;
+    if (how == "hang" && x->m->op != FULLY_CONNECTED) for (;;) sleep(1);
+    if (x->m->op == FINISHED) {
+        if (how == "nofile") return 5;
+        const Open to = map(x->more[1].b), from = map(x->in[0].b);
+        static float drift = .5f;
+        if (how == "drift") drift += .1f;
+        for (int i = 0; i < 32768; ++i) reinterpret_cast<uint16_t *>(to.p)[i] = half(whole(reinterpret_cast<uint16_t *>(from.p)[i]) * drift);
+        return 0;
+    }
     const Open to = map(x->to.b), from = map(x->in[0].b);
     char *y = to.p + x->to.at;
     auto *a = reinterpret_cast<uint16_t *>(from.p + x->in[0].at);

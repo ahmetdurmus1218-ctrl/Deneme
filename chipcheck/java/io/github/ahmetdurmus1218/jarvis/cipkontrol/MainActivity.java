@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.cipkontrol;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -11,10 +12,12 @@ import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.provider.DocumentsContract;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -26,10 +29,14 @@ import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +46,11 @@ public final class MainActivity extends Activity {
     private static final int[] COLOURS = {0xFF5BD08A, 0xFFFFC04D, 0xFFFF7B72};
     private static final String[] MARKS = {"✓", "!", "✕"};
     private static final int INK = 0xFFF1F3F5, DIM = 0xFFA9B1BB, CARD = 0xFF1B2027, HOT = 0xFFFF7A2F;
+    /** One small finished file of the 35B, at a fixed version. The browser fetches it; this app cannot reach the internet. */
+    private static final String FILE = "https://huggingface.co/charlesnchr/Qwen4-35B-A3B-Dimensity-9500/resolve/05c5cc6e1e07e4e8d2000902cccee94bec566333/phone/0.net?download=true";
+    private static final String FILE_SHA256 = "fb2fdd9f7de357f1f5febb92b1cff0dac85b07a9a60b92e256ed3717d02af485";
+    private static final long FILE_BYTES = 18808094;
+    private static final int PICK = 1;
     private LinearLayout page;
     private boolean working;
     private String report;
@@ -57,29 +69,135 @@ public final class MainActivity extends Activity {
             page.setPadding(dp(20) + i.left, dp(24) + i.top, dp(20) + i.right, dp(24) + i.bottom);
             return insets;
         });
-        welcome();
+        welcome(null);
     }
 
-    private void welcome() {
+    private void welcome(String problem) {
         page.removeAllViews();
         page.addView(text("Rick Çip Denemesi", 28, INK, true));
         page.addView(text("Telefonun yapay zekâ çipine küçük bir hesap yaptırır, belleği ve depoyu ölçer. Yaklaşık 10 saniye sürer.", 16, INK, false));
         page.addView(text("İnternet izni yoktur. Rick'e ve dosyalarınıza dokunmaz. Sonuç yalnız bu ekranda görünür.", 15, DIM, false));
         page.addView(button("Denemeyi başlat", true, v -> start()));
+        fileCard(problem);
     }
 
-    private void start() {
-        if (working) return;
+    /** The second trial: does the phone take a file of the 35B? */
+    private void fileCard(String problem) {
+        LinearLayout card = card();
+        card.addView(text("35B dosya denemesi", 20, INK, true));
+        card.addView(text("35B beynin 19 MB'lık tek bir dosyası bu telefonda çalışıyor mu?", 15, INK, false));
+        if (problem != null) card.addView(text(problem, 15, COLOURS[2], false));
+        card.addView(button("1. Dosyayı indir (19 MB)", false, v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(FILE)));
+            } catch (ActivityNotFoundException e) {
+                ((Button) v).setText("Tarayıcı bulunamadı");
+            }
+        }));
+        card.addView(button("2. İnen dosyayı seç", true, v -> pick()));
+        card.addView(text("İndirmeyi tarayıcınız yapar. Dosya, İndirilenler klasöründe 0.net adıyla durur.", 13, DIM, false));
+        page.addView(card);
+    }
+
+    private void pick() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"));
+        try {
+            startActivityForResult(i, PICK);
+        } catch (ActivityNotFoundException e) {
+            welcome("Bu telefonda dosya seçici açılamadı.");
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK && result == RESULT_OK && data != null && data.getData() != null && !working) tryFile(data.getData());
+    }
+
+    private void tryFile(Uri from) {
+        TextView step = busy("Dosya denetleniyor…");
+        new Thread(() -> {
+            File file = new File(getCacheDir(), "katman.net");
+            String problem = fetch(from, file);
+            if (problem != null) {
+                file.delete();
+                runOnUiThread(() -> {
+                    idle();
+                    welcome(problem);
+                });
+                return;
+            }
+            runOnUiThread(() -> step.setText("Dosya çipte çalıştırılıyor…"));
+            String[] out = program("dosya", file.getPath(), 45);
+            Verdict v = Verdict.file(out[0], out[1]);
+            String way = "kütüphane 9";
+            String other = "";
+            if (v.state != Verdict.GOOD) {
+                // The phone may have a newer library as well.
+                String[] newer = program("dosya10", file.getPath(), 45);
+                Verdict w = Verdict.file(newer[0], newer[1]);
+                if (w.good > v.good) {
+                    String[] swap = out;
+                    out = newer;
+                    newer = swap;
+                    v = w;
+                    way = "kütüphane 10";
+                }
+                other = "\nöteki kütüphane" + (newer[1] == null ? ":" : " (" + newer[1] + "):") + "\n" + newer[0].trim();
+            }
+            file.delete();
+            Verdict verdict = v;
+            String[] best = out;
+            String with = way;
+            String rest = other;
+            runOnUiThread(() -> show(verdict, best, null, with, rest));
+        }).start();
+    }
+
+    /** Copies the chosen file to where the check can read it. Returns null, or what is wrong with it. */
+    private String fetch(Uri from, File to) {
+        try (InputStream in = getContentResolver().openInputStream(from); OutputStream out = new FileOutputStream(to)) {
+            if (in == null) return "Dosya açılamadı. Yeniden seçin.";
+            MessageDigest sum = MessageDigest.getInstance("SHA-256");
+            byte[] part = new byte[1 << 16];
+            long all = 0;
+            for (int n; (n = in.read(part)) > 0; ) {
+                all += n;
+                if (all > FILE_BYTES) return "Bu, beklenen dosya değil. 1. düğmeyle inen 0.net dosyasını seçin.";
+                sum.update(part, 0, n);
+                out.write(part, 0, n);
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : sum.digest()) hex.append(String.format(Locale.ROOT, "%02x", b));
+            if (hex.toString().equals(FILE_SHA256)) return null;
+            return all == FILE_BYTES ? "Dosya bozuk. Silip yeniden indirin." : "Dosya eksik ya da başka bir dosya. İndirme bitince 0.net dosyasını seçin.";
+        } catch (IOException | SecurityException | NoSuchAlgorithmException e) {
+            return "Dosya okunamadı: " + e.getMessage();
+        }
+    }
+
+    private TextView busy(String what) {
         working = true;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         page.removeAllViews();
         page.addView(text("Rick Çip Denemesi", 28, INK, true));
-        TextView step = text("Çip deneniyor…", 18, INK, false);
+        TextView step = text(what, 18, INK, false);
         page.addView(step);
         page.addView(text("Lütfen ekranı açık tutun.", 15, DIM, false));
+        return step;
+    }
+
+    private void idle() {
+        working = false;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void start() {
+        if (working) return;
+        TextView step = busy("Çip deneniyor…");
         new Thread(() -> {
             // First as a program of its own, as the 35B's engine runs. Then, if something is missing, inside an Android process.
-            String[] chip = program("cip", 30);
+            String[] chip = program("cip", getCacheDir().getPath(), 30);
             String way = "ayrı program";
             String other = "";
             Verdict first = new Verdict(chip[0], chip[1]);
@@ -94,19 +212,19 @@ public final class MainActivity extends Activity {
                 other = "\nöteki yol" + (inside[1] == null ? ":" : " (" + inside[1] + "):") + "\n" + inside[0].trim();
             }
             runOnUiThread(() -> step.setText("Bellek ve depo ölçülüyor…"));
-            String[] rest = program("islemci", 30);
+            String[] rest = program("islemci", getCacheDir().getPath(), 30);
             String[] c = chip;
             String w = way;
             String o = other;
-            runOnUiThread(() -> show(c, rest, w, o));
+            runOnUiThread(() -> show(new Verdict(c[0], c[1]), c, rest, w, o));
         }).start();
     }
 
     /** Runs the check as a program of its own. Returns what it wrote, and null or how it ended early. */
-    private String[] program(String what, int seconds) {
+    private String[] program(String what, String on, int seconds) {
         String folder = getApplicationInfo().nativeLibraryDir;
         try {
-            ProcessBuilder b = new ProcessBuilder(folder + "/libcheck.so", what, getCacheDir().getPath());
+            ProcessBuilder b = new ProcessBuilder(folder + "/libcheck.so", what, on);
             b.environment().put("LD_LIBRARY_PATH", folder);
             Process p = b.redirectErrorStream(true).start();
             ByteArrayOutputStream all = new ByteArrayOutputStream();
@@ -159,10 +277,9 @@ public final class MainActivity extends Activity {
         return new String[] {out, ended};
     }
 
-    private void show(String[] chip, String[] rest, String way, String other) {
-        working = false;
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        Verdict v = new Verdict(chip[0], chip[1]);
+    /** `rest`: the measurements of memory and storage, or null after the trial of a file. */
+    private void show(Verdict v, String[] chip, String[] rest, String way, String other) {
+        idle();
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         getSystemService(ActivityManager.class).getMemoryInfo(m);
         Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -179,21 +296,23 @@ public final class MainActivity extends Activity {
         page.addView(card);
         card = card();
         row(card, "", DIM, "Bellek", memory);
-        row(card, "", DIM, "Bellek hızı", Verdict.value(rest[0], "bellek-hizi"));
-        row(card, "", DIM, "Depo hızı", Verdict.value(rest[0], "depo-hizi"));
+        if (rest != null) {
+            row(card, "", DIM, "Bellek hızı", Verdict.value(rest[0], "bellek-hizi"));
+            row(card, "", DIM, "Depo hızı", Verdict.value(rest[0], "depo-hizi"));
+        }
         page.addView(card);
 
-        report = "Rick Çip Denemesi 1.1\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY
+        report = "Rick Çip Denemesi 1.2" + (rest == null ? " (35B dosyası)" : "") + "\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY
             + "\nbellek: " + memory + String.format(Locale.ROOT, "\npil: %.1f derece", heat) + "\nyol: " + way
-            + (chip[1] == null ? "" : "\nçip programı " + chip[1]) + (rest[1] == null ? "" : "\nölçüm programı " + rest[1])
-            + "\n" + chip[0].trim() + "\n" + rest[0].trim() + other;
+            + (chip[1] == null ? "" : "\nçip programı " + chip[1]) + (rest == null || rest[1] == null ? "" : "\nölçüm programı " + rest[1])
+            + "\n" + chip[0].trim() + (rest == null ? "" : "\n" + rest[0].trim()) + other;
         page.addView(button("Sonucu kopyala", true, b -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Rick Çip Denemesi", report));
             ((Button) b).setText("Kopyalandı, sohbete yapıştırın");
         }));
         page.addView(button("Paylaş", false, b -> startActivity(Intent.createChooser(
             new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report), null))));
-        page.addView(button("Yeniden dene", false, b -> start()));
+        page.addView(button("Başa dön", false, b -> welcome(null)));
         TextView all = text(report, 12, DIM, false);
         all.setTypeface(Typeface.MONOSPACE);
         all.setTextIsSelectable(true);
