@@ -70,7 +70,10 @@ def layout(url, mb=48):
         print(f"   {size / 1e9:7.3f} GB  {n:3d} x {kind} {dims} type {t}")
 
 
-for repo in ("UgurI/Qwen3.8-27B-Turkish-CPT-GGUF", "UgurI/Qwen3.8-27B-Turkish-CPT-Beta", "webbrain-one/gemma4-turkish-26b-a4b-pruned-gguf",
-             "webbrain-one/gemma4-turkish-26b-a4b-pruned", "veripazari/Mergen-TR-Qwen3.5-9B-GGUF-TURKISH", "SelimKeskin/Mergen-TR-Qwen3.5-9B-GGUF-TURKISH",
-             "AlperKTS/KTS-Bilge-9B-Sohbet-GGUF", "DenizDius/Bilge-9B-Talimat-GGUF", "prism-ml/Ternary-Bonsai-2-9B-gguf", "BILGEM-AI/Bilge-9B-base"):
-    card(repo, 9000)
+for repo, chars in (("litert-community/gemma-4-E2B-it-litert-lm", 16000), ("litert-community/gemma-4-E4B-it-litert-lm", 14000),
+                    ("litert-community/gemma-4-12B-it-litert-lm", 9000), ("mortenfc/gemma-4-litert-npu", 9000), ("OliverUlm/gemma-4-E4B-it-qat-sm8650-litertlm", 6000),
+                    ("dfkozlov/gemma-4-E4B-it-litert-lm", 6000), ("assassinshadow/Gemma-4-E4B-it-text-SM8450-LiteRT-LM-NPU", 6000)):
+    card(repo, chars)
+search("gemma-4 litert npu")
+search("gemma-4 E4B npu")
+search("litertlm mediatek")
