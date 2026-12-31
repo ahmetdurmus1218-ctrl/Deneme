@@ -3360,3 +3360,46 @@ document search's model. The walk runs in two parts side by side (`--part screen
   bir Stüdyo çizimi varken çizime aittir.
 - "Tabelayı çevir" artık yol tarifi kartı yerine kamerayı hemen açar. "Fotoğraftaki yazı" denirse iki yol da gösterilir, çünkü fotoğraf zaten çekilmiş olabilir.
 - Konuşma küresini çizen dosyalar 1.28.0 ile aynıdır.
+
+## D167 — Türkçe sınav: hangi beyin, hangi küçültme
+- **İstek:** "Hepsini Türkçe sınava sok. Türkçeye çevrilebilir mi, bizim modeller küçültülüp büyütülebilir mi, araştır."
+- Sınav `tools/exam/` içindedir (41 soru, 33'ü puanlı); `.github/exam-request` değişince `exam.yml` GitHub'ın makinelerinde çalıştırır. Uygulamaya girmez.
+- Otomatik puanlar bütün cevaplar okunarak düzeltildi (aynı kural her beyine uygulandı). Adlar `get.py` içindeki adlardır; `gemma-26b-96` Rick'in 26B'sinin
+  `slim.py` ile 128 uzmandan 96'ya indirilmiş hâlidir.
+
+| Beyin | Dil | Çeviri | Mantık | Hesap | Komut | Metin | Bilgi | Toplam /33 |
+|---|---|---|---|---|---|---|---|---|
+| gemma-26b-96 | 10/10 | 2/3 | 2/4 | 4/5 | 4/4 | 2/3 | 4/4 | 28 |
+| gemma-26b | 9/10 | 3/3 | 1/4 | 5/5 | 4/4 | 2/3 | 4/4 | 28 |
+| qwen-35b | 7/10 | 2/3 | 1/4 | 5/5 | 4/4 | 3/3 | 4/4 | 26 |
+| tr-27b | 5/10 | 3/3 | 2/4 | 4/5 | 4/4 | 2/3 | 4/4 | 24 |
+| base-27b | 6/10 | 3/3 | 2/4 | 4/5 | 4/4 | 2/3 | 3/4 | 24 |
+| bilge-9b | 10/10 | 3/3 | 1/4 | 3/5 | 2/4 | 1/3 | 4/4 | 24 |
+| qwen-35b-1m | 5/10 | 3/3 | 2/4 | 3/5 | 4/4 | 3/3 | 4/4 | 24 |
+| qwen-35b-1s | 4/10 | 2/3 | 2/4 | 5/5 | 4/4 | 3/3 | 4/4 | 24 |
+| gemma-12b | 6/10 | 2/3 | 2/4 | 4/5 | 4/4 | 2/3 | 3/4 | 23 |
+| bilge-sohbet | 8/10 | 2/3 | 0/4 | 4/5 | 3/4 | 2/3 | 4/4 | 23 |
+| tel-12b | 5/10 | 2/3 | 2/4 | 4/5 | 4/4 | 2/3 | 3/4 | 22 |
+| qwen-35b-2xxs | 4/10 | 2/3 | 2/4 | 4/5 | 3/4 | 3/3 | 4/4 | 22 |
+| tel-e4b | 5/10 | 3/3 | 2/4 | 3/5 | 3/4 | 2/3 | 3/4 | 21 |
+| gemma-e4b | 5/10 | 3/3 | 2/4 | 4/5 | 3/4 | 2/3 | 2/4 | 21 |
+| tr-26b | 8/10 | 1/3 | 0/4 | 4/5 | 4/4 | 2/3 | 2/4 | 21 |
+| bonsai-27b | 3/10 | 3/3 | 2/4 | 5/5 | 3/4 | 2/3 | 2/4 | 20 |
+| gemma-26b-64 | 6/10 | 2/3 | 1/4 | 0/5 | 4/4 | 2/3 | 4/4 | 19 |
+| qwen-9b | 3/10 | 2/3 | 1/4 | 4/5 | 3/4 | 2/3 | 3/4 | 18 |
+| tr-9b | 5/10 | 1/3 | 2/4 | 4/5 | 1/4 | 2/3 | 3/4 | 18 |
+| tel-e2b | 4/10 | 3/3 | 1/4 | 3/5 | 2/4 | 3/3 | 1/4 | 17 |
+| qwen-4b | 1/10 | 2/3 | 1/4 | 3/5 | 3/4 | 2/3 | 2/4 | 14 |
+| loyal-27b | 0/10 | 2/3 | 1/4 | 5/5 | 3/4 | 2/3 | 0/4 | 13 |
+| gemma-26b-48 | 3/10 | 2/3 | 1/4 | 0/5 | 2/4 | 2/3 | 3/4 | 13 |
+| bonsai-9b | 2/10 | 1/3 | 1/4 | 2/5 | 1/4 | 2/3 | 1/4 | 10 |
+| bonsai-4b | 1/10 | 0/3 | 0/4 | 2/5 | 1/4 | 2/3 | 1/4 | 7 |
+
+- Düşünerek (mantık + hesap, 9 soru): gemma-26b 9, gemma-12b 9, bonsai-27b 8, gemma-e4b 8, qwen-35b 8, qwen-35b-1s 8, qwen-9b 7, bonsai-9b 6, qwen-4b 5, tr-9b 2.
+- İngilizce karşılaştırma (23 soru): qwen-9b 18, base-27b 18, bonsai-9b 17, loyal-27b 16, qwen-4b 15, bonsai-4b 15, bonsai-27b 15.
+- **Üçlü sayıya küçültme** (Bonsai, Loyal) Türkçeyi İngilizceden çok daha fazla bozuyor; yalnız Bonsai 27B'de ikisi benzer düşüyor. Rick'e alınmadı.
+- **Uzman çıkarma:** Türkçe metinde en az çalışan 32 uzman çıkınca 14,44 GB → 11,22 GB, puan aynı (28). 64 uzmanda (8,0 GB) hesap tümüyle bozuluyor.
+  Çıkarma ağırlıkları değiştirmediği için küçük dosya, eldeki dosyadan yeni indirme olmadan üretilebilir. Rick'e eklenmesi onay ve daha uzun bir sınav bekliyor.
+- **Sonradan Türkçe eğitimi:** Qwen 27B'nin Türkçe eğitilmiş hâli eğitimsiziyle aynı puanı aldı (24); Mergen 9B'nin yazısı bozuk. Kendi eğitimimiz önerilmiyor.
+- **Sınırlar:** her beyin bir kez sınandı, 2–3 puanlık fark şans olabilir; uzman sayımında Vikipedi'nin bazı sayfaları inmedi (429); hız yalnız GitHub'ın
+  işlemcisinde ölçüldü.
