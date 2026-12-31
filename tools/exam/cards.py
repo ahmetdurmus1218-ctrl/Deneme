@@ -70,10 +70,7 @@ def layout(url, mb=48):
         print(f"   {size / 1e9:7.3f} GB  {n:3d} x {kind} {dims} type {t}")
 
 
-for repo, chars in (("litert-community/gemma-4-E2B-it-litert-lm", 16000), ("litert-community/gemma-4-E4B-it-litert-lm", 14000),
-                    ("litert-community/gemma-4-12B-it-litert-lm", 9000), ("mortenfc/gemma-4-litert-npu", 9000), ("OliverUlm/gemma-4-E4B-it-qat-sm8650-litertlm", 6000),
-                    ("dfkozlov/gemma-4-E4B-it-litert-lm", 6000), ("assassinshadow/Gemma-4-E4B-it-text-SM8450-LiteRT-LM-NPU", 6000)):
+for repo, chars in (("usyless/gemma-4-E4B-it-mt6993-npu", 16000), ("mortenfc/gemma-4-litert-npu", 6000), ("litert-community/Gemma4-E4B-IT-Tensor-NPU", 6000)):
     card(repo, chars)
-search("gemma-4 litert npu")
-search("gemma-4 E4B npu")
-search("litertlm mediatek")
+for words in ("mt6993", "mt6991", "dimensity 9500", "dimensity", "mediatek npu", "gemma-4 mediatek", "gemma-4 mt6993", "litert mt6993", "qwen mt6993", "gemma-4-12B npu", "gemma4 12b litertlm"):
+    search(words)
