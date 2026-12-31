@@ -65,7 +65,7 @@ class Server:
                 "chat_template_kwargs": {"enable_thinking": THINK}}
         if EFFORT:
             body.update(reasoning_effort=EFFORT, max_tokens=tokens + (3000 if THINK else 900))
-            body["chat_template_kwargs"] = {"reasoning_strength": EFFORT}
+            body["chat_template_kwargs"] = {"reasoning_effort": EFFORT}
         r = urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         d = json.load(urllib.request.urlopen(r, timeout=2400))
         t = d.get("timings", {})

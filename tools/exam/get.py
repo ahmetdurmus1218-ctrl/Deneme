@@ -28,10 +28,14 @@ HF = {
     "qwen-35b-2xxs": ("unsloth/Qwen4-35B-A3B-GGUF", "main", r"UD-IQ2_XXS-00001-of-00002\.gguf$"),
     # Muse Glimmer 1.5 (30B, every part works for every word): ready-made sizes, its drafter, and the file the exam presses itself.
     "glimmer-2xxs": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"UD-IQ2_XXS\.gguf$"),
-    "glimmer-2xl": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"UD-Q2_K_XL\.gguf$"),
-    "glimmer-3s": ("bartowski/Muse-Glimmer-1.5-30B-GGUF", "main", r"Q3_K_S\.gguf$"),
+    "glimmer-b2": ("bartowski/Muse-Glimmer-1.5-30B-GGUF", "main", r"30B-IQ2_XXS\.gguf$"),
+    "glimmer-ora": ("oracomputing/Muse-Glimmer-1.5-30B-Ora-GGUF", "main", r"Ora-2\.5bpw\.gguf$"),
+    "glimmer-3": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"UD-IQ3_XXS\.gguf$"),
+    # Made smaller by others: half of the middle layers' width cut away, and only three values a weight. The biggest file that fits.
+    "glimmer-pruned": ("mkurman/muse-glimmer-1.5-pruned-9984-GGUF", "main", None),
+    "glimmer-ternary": ("lavendercomputing/Muse-Glimmer-1.5-30B-Ternary-GGUF", "main", None),
     "glimmer-src": ("ggml-org/Muse-Glimmer-1.5-30B-GGUF", "main", r"Q8_0\.gguf$"),
-    "glimmer-drafter": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"dflash.*\.gguf$"),
+    "glimmer-drafter": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"^dflash.*Q4_K_M\.gguf$"),
     "base-27b": ("unsloth/Qwen3.8-27B-GGUF", "main", r"q4_k_m\.gguf$"),
 }
 
@@ -63,6 +67,9 @@ def main():
         return
     repo, rev, file = HF[name]
     info = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true", timeout=60))
+    if file is None:
+        fits = [s for s in info["siblings"] if s["rfilename"].endswith(".gguf") and 4e9 < s.get("size", 0) < 13.3e9]
+        file = re.escape(max(fits, key=lambda s: s["size"])["rfilename"]) + "$" if fits else r"\.gguf$"
     found = [s for s in info["siblings"] if re.search(r"(^|[-./])" + file, s["rfilename"], re.I) and not re.search("mtp|dflash|mmproj|draft", s["rfilename"], re.I)]
     if name == "glimmer-drafter":
         found = [s for s in info["siblings"] if re.search(file, s["rfilename"], re.I)]
