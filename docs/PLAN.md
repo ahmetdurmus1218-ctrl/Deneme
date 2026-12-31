@@ -6,7 +6,8 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 ## Şimdi — Türkçe sınav bitti, karar bekleniyor (D167)
 - [x] 25 beyin sınandı, rapor kullanıcıya verildi (2026-12-31).
 - [x] Rick Çip Denemesi 1.1 (D168): telefonda beş adımın beşi de geçti, 35B motorunun yolu açık.
-- [~] Rick Çip Denemesi 1.2: 35B'nin 19 MB'lık tek dosyasını telefonda deneme (onaylandı); telefondaki sonuç bekleniyor. Geçerse 20 GB'lık tam deneme ayrıca sorulur.
+- [x] Rick Çip Denemesi 1.2: 35B'nin tek dosyası telefonda açıldı ve doğru çalıştı.
+- [ ] Onay bekliyor: 35B'yi çip motoruyla tam deneme (yaklaşık 20 GB, bir kez iner).
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).
 - [ ] Onay bekliyor: beş küçük düzeltme (yerel komutta sohbetin yeniden okunması, "Otomatik"te beynin hemen bırakılması, PC cevabının geç seslendirilmesi,
       telefondan PC'ye giden soruda önceki sohbetin olmaması, takvimin "Cuma"yı anlamaması).

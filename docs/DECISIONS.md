@@ -3425,3 +3425,6 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **1.2 (istek: "Evet, düğmeyi ekle yeni APK ver"):** "35B dosya denemesi". Planlanan `1.net` tek başına çalışmıyor (uzmanların adresleri ayrı dosyalarda);
   yerine `0.net` seçildi: 18.808.094 bayt, ilk katmanın başı, 16 kelime. Tarayıcı indirir, uygulama yalnız seçilen dosyayı okur ve SHA-256'sını denetler.
   Yükler, rastgele girdiyle çalıştırır; aynı girdinin aynı, başkasının başka sonuç verdiğine bakar. Olmazsa telefondaki `…adapter.10` kütüphanesiyle de dener.
+- **Üçüncü sonuç (telefon, 1.2): 35B'nin hazır dosyası çalışıyor.** `0.net` 31 ms'de yüklendi (8 liste); ilk çalışma 2,13 ms, en iyi 0,76 ms (438 kez).
+  Aynı girdi birebir aynı, başka girdi başka sonuç verdi. Böylece başka marka telefonda derlenmiş ağları bu sürücü (9.0.11) kabul ediyor.
+  Bilinmeyen: beynin tamamının hızı, ısısı, bellek baskısı ve bu motorla Türkçesi. Bunlar ancak bütün dosyalarla ölçülür.
