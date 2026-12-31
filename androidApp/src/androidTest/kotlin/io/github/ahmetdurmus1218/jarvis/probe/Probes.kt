@@ -586,7 +586,7 @@ class Probes : Instrumentation() {
             check(one == "Merhaba" && programs() == 2 && llm.loaded()) { "first answer" }
             // Stopped in the middle by the user; the next question is answered.
             val heard = StringBuilder()
-            val job = launch(kotlinx.coroutines.Dispatchers.IO) { ask("say").collect { synchronized(heard) { heard.append(it) } } }
+            val job = launch { ask("say").collect { synchronized(heard) { heard.append(it) } } }
             while ("bir" !in synchronized(heard) { heard.toString() }) kotlinx.coroutines.delay(20)
             job.cancel(null)
             job.join()
