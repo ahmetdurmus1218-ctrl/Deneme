@@ -70,16 +70,6 @@ def layout(url, mb=48):
         print(f"   {size / 1e9:7.3f} GB  {n:3d} x {kind} {dims} type {t}")
 
 
-for repo, chars in (("unsloth/Muse-Glimmer-1.5-30B-GGUF", 5000), ("ggml-org/Muse-Glimmer-1.5-30B-GGUF", 3500), ("bartowski/Muse-Glimmer-1.5-30B-GGUF", 1500),
-                    ("oracomputing/Muse-Glimmer-1.5-30B-Ora-GGUF", 6000)):
+for repo, chars in (("mkurman/muse-glimmer-1.5-pruned-9984-GGUF", 6000), ("mkurman/muse-glimmer-1.5-pruned-9984", 6000), ("lavendercomputing/Muse-Glimmer-1.5-30B-Ternary-GGUF", 9000),
+                    ("Ryma/Muse-Glimmer-1.5-30B-p100-ternary-GGUF", 7000), ("sambit9238/Muse-Glimmer-1.5-30B-FFN-Pruned10-GGUF", 4000), ("magnitudedev/Muse-Glimmer-1.5-30B-GGUF", 4000)):
     card(repo, chars)
-for words in ("Muse-Glimmer-1.5", "Muse-Glimmer-1.5 magnitude", "Muse-Glimmer-1.5 2bit", "Muse-Glimmer-1.5 pruned", "Muse-Glimmer-1.5 turkish", "Muse-Glimmer-1.5 litert", "Muse-Glimmer-1.5 ternary"):
-    search(words)
-d = json.loads(get("https://huggingface.co/api/models/unsloth/Muse-Glimmer-1.5-30B-GGUF?blobs=true"))
-small = min((x for x in d["siblings"] if re.search(r"IQ[12].*\.gguf$", x["rfilename"])), key=lambda x: x["size"])
-layout(f"https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/{d['sha']}/{small['rfilename']}")
-for m in ("unsloth/Muse-Glimmer-1.5-30B", "meta-llama/Muse-Glimmer-1.5-30B", "facebook/Muse-Glimmer-1.5-30B"):
-    try:
-        print("\n===== template", m); print(get(f"https://huggingface.co/{m}/raw/main/chat_template.jinja").decode()[:9000]); break
-    except Exception as e:  # noqa: BLE001
-        print(e)
