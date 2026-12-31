@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChipFailure
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChipHost
+import io.github.ahmetdurmus1218.jarvis.core.llm.ChipLines
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChipLink
 import io.github.ahmetdurmus1218.jarvis.core.models.BundleFolder
 import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
@@ -106,7 +107,7 @@ class ChipPhone(
 
     private fun why(what: String): String {
         val last = synchronized(log) { log.lastOrNull { "FAIL" in it } ?: log.lastOrNull() } ?: return what
-        return explain("$what: ${last.removePrefix("FAIL ")}")
+        return if ("FAIL" in last) ChipLines.turkish(last.substringAfter("FAIL ")) else "$what: $last"
     }
 
     @Synchronized
@@ -135,8 +136,5 @@ class ChipPhone(
          */
         fun supported(context: Context): Boolean =
             engine(context) != null && (Build.SOC_MODEL.substringBefore('-').trim() == "MT6993" || Build.SUPPORTED_ABIS.firstOrNull() == "x86_64")
-
-        fun explain(message: String): String =
-            if ("chip library" in message) "Telefonun çip kitaplığı açılmadı; bir sistem güncellemesi onu değiştirmiş olabilir" else message
     }
 }

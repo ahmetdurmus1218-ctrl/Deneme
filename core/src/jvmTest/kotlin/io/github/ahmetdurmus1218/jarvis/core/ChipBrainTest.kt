@@ -200,6 +200,16 @@ class ChipBrainTest {
         assertEquals("çip yok", assertFailsWith<IOException> { runBlocking { alone.stream(listOf(user("a")), quick).toList() } }.message)
     }
 
+    /** What the engine says in English reaches the user in Turkish. */
+    @Test
+    fun theEnginesWordsAreToldInTurkish() = runBlocking<Unit> {
+        fun told(why: String) = assertFailsWith<IOException> { runBlocking { brain(Scripted(listOf("FAIL $why"))).stream(listOf(user("a")), quick).toList() } }.message!!
+        assertTrue("ortasında durdu" in told("The model stopped in the middle, and starts again"))
+        assertTrue("boş bellek" in told("The model could not start. Is there enough free memory?"))
+        assertTrue("sığmıyor" in told("the text has 17000 tokens and there is room for 16384"))
+        assertEquals("Çipin motoru cevap veremedi (odd)", told("odd"))
+    }
+
     /** A program that cannot be started must not leave Rick saying "loading" for ever. */
     @Test
     fun anEngineThatDoesNotOpenIsNotLoading() = runBlocking<Unit> {

@@ -56,7 +56,7 @@ class ChipProgramTest {
         val toy = System.getenv("CHIP_TOY")?.let(::File) ?: return@runBlocking
         val dir = kotlin.io.path.createTempDirectory("chip").toFile()
         val own = File(dir, "own").apply { mkdirs() }
-        File(dir, "toy.words").writeText("${n("Merhaba")} $END\n${n("bir")} slow slow slow slow slow slow ${n("iki")} $END\n${n("üç")} $END\ncrash\n${n("beş")} $END\n")
+        File(dir, "toy.words").writeText("${n("Merhaba")} $END\n${n("bir ")} slow slow slow slow slow slow ${n("iki")} $END\n${n("üç")} $END\ncrash\n${n("beş")} $END\n")
         val host = object : ChipHost {
             var program: Process? = null
             override fun words() = LIST
@@ -91,7 +91,7 @@ class ChipProgramTest {
             assertEquals("Merhaba", b.stream(chat, quick).toList().joinToString(""))
             var heard = ""
             val job = launch { b.stream(chat + rick("Merhaba") + user("say"), quick).collect { heard += it } }
-            while ("bir" !in heard) delay(5)
+            while ("bir " !in heard) delay(5)
             job.cancelAndJoin()
             assertFalse("iki" in heard)
             assertEquals("üç", b.stream(chat + user("devam"), quick).toList().joinToString(""))

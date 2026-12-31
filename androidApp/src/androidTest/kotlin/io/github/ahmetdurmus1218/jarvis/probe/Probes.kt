@@ -563,7 +563,7 @@ class Probes : Instrumentation() {
         File(disk.folder, phone.WORDS).writeText(words.toString())
         fun n(t: String) = t.encodeToByteArray().joinToString(" ") { (it.toInt() and 0xFF).toString() }
         val end = io.github.ahmetdurmus1218.jarvis.core.llm.Qwen4Words.IM_END
-        File(disk.folder, "toy.words").writeText("${n("Merhaba")} $end\n${n("bir")} slow slow slow slow slow slow ${n("iki")} $end\n${n("üç")} $end\ncrash\n${n("beş")} $end\n")
+        File(disk.folder, "toy.words").writeText("${n("Merhaba")} $end\n${n("bir ")} slow slow slow slow slow slow ${n("iki")} $end\n${n("üç")} $end\ncrash\n${n("beş")} $end\n")
         storage.commit(chipItem, disk.folder.absolutePath)
         val llm = io.github.ahmetdurmus1218.jarvis.android.AndroidLlm(targetContext, storage)
         fun engine() = llm.pick(ModelRegistry.bundled, chipItem.id)!!
@@ -584,10 +584,10 @@ class Probes : Instrumentation() {
             val one = answer("Selam")
             out.putString("one", "$one, programs ${programs()}")
             check(one == "Merhaba" && programs() == 2 && llm.loaded()) { "first answer" }
-            // Stopped in the middle by the user; the next question is answered.
+            // Stopped in the middle by the user (the toy sends one word, then three at a time: "bir " is out before it waits); the next question is answered.
             val heard = StringBuilder()
             val job = launch { ask("say").collect { synchronized(heard) { heard.append(it) } } }
-            while ("bir" !in synchronized(heard) { heard.toString() }) kotlinx.coroutines.delay(20)
+            while ("bir " !in synchronized(heard) { heard.toString() }) kotlinx.coroutines.delay(20)
             job.cancel(null)
             job.join()
             val three = answer("devam")

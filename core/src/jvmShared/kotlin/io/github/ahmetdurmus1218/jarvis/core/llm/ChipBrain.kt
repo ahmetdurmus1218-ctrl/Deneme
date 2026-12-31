@@ -146,7 +146,7 @@ class ChipBrain(
                         }
                     }
                     is ChipLines.Line.Done -> return line.reason
-                    is ChipLines.Line.Fail -> throw ChipFailure(line.why)
+                    is ChipLines.Line.Fail -> throw ChipFailure(ChipLines.turkish(line.why))
                     ChipLines.Line.Other -> {}
                 }
             }

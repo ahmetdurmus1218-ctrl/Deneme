@@ -118,6 +118,15 @@ class Qwen4Reply(words: Qwen4Words, thinking: Boolean) {
 
 /** The lines between Rick and the chip's engine (its own protocol, D169). */
 object ChipLines {
+    /** The engine's own words for what went wrong, as the user may read them. */
+    fun turkish(why: String): String = when {
+        "stopped in the middle" in why -> "Çipin motoru cevabın ortasında durdu; bir sonraki soruda yeniden başlar"
+        "could not start" in why || "memory" in why -> "Model açılamadı; telefonda yeterli boş bellek olmayabilir"
+        "chip library" in why -> "Telefonun çip kitaplığı açılmadı; bir sistem güncellemesi onu değiştirmiş olabilir"
+        "there is room for" in why -> "Metin bu beynin penceresine sığmıyor"
+        else -> "Çipin motoru cevap veremedi ($why)"
+    }
+
     sealed interface Line {
         /** The model is being loaded: so many seconds so far, and what it usually takes. */
         data class Load(val seconds: Int, val usual: Int) : Line
