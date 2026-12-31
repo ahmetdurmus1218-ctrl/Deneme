@@ -12,8 +12,10 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] 641 + 1 dosyalık indirme (Kapı): kaldığı yerden sürer, her parça iki kez denetlenir.
 - [x] Sözcük parçalayıcı ve sohbet biçimi modelin kendi programıyla birebir (GitHub'da 226 bin sözcüklük gerçek listeyle).
 - [x] Beyin ve Modeller ekranlarında satır; "Otomatik" onu hiç seçmez; çökerse eski beyin cevaplar.
-- [ ] Sanal telefonda taklit motorla sınama ve gerçek dosyaların ilk parçalarının inmesi (CI).
-- [ ] Ekran görüntüleri kullanıcıya, sonra sürüm onayı. Gerçek hız, ısı, bellek ve Türkçe ancak telefonda ölçülür.
+- [x] Sanal telefonda taklit motorla sınama ve gerçek dosyaların ilk parçalarının inmesi; tam CI yeşil (77f9e80, çalışma 53021711987).
+- [x] Ekran görüntüleri gönderildi, kullanıcı v1.31.0 yayınını onayladı (2026-12-31).
+- [ ] Yayından sonra: özet, imza ve izin denetimi; 1.30.0'ın üstüne güncelleme sınaması (önceki turlar 1.27.0 ile yapılmıştı).
+- [ ] Telefonda ilk ölçüm: gerçek hız, ısı, bellek ve Türkçe.
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).
 - [ ] Onay bekliyor: beş küçük düzeltme (yerel komutta sohbetin yeniden okunması, "Otomatik"te beynin hemen bırakılması, PC cevabının geç seslendirilmesi,
       telefondan PC'ye giden soruda önceki sohbetin olmaması, takvimin "Cuma"yı anlamaması).
