@@ -490,6 +490,22 @@ def model_probe(probe):
         raise SystemExit(probe + " probe failed")
 
 
+def app_probe(probe):
+    """A probe that needs no files of its own."""
+    out = adb("shell", "am", "instrument", "-w", "-e", "probe", probe, PROBES, check=False)
+    print(out)
+    if "INSTRUMENTATION_RESULT: result=PASS" not in out:
+        print(adb("logcat", "-d", "-s", "RickChip", "RickGate", "AndroidRuntime", "DEBUG", check=False)[-6000:])
+        raise SystemExit(probe + " probe failed")
+
+
+def chip_brain():
+    """The 35B on the phone's AI chip (D169): the engine's program and the start of the real 20 GB download."""
+    adb("install", "-r", find_apk(APK_DIR, "androidApp-release-androidTest.apk"))
+    app_probe("chip")
+    app_probe("bundle")
+
+
 def fetch_test_zim():
     return fetch_pinned(TEST_ZIM_URL, TEST_ZIM_SHA, "test.zim")
 
@@ -1394,6 +1410,7 @@ FIRST_STEPS = {
     "handoff": ("hand-off: 'YouTube'dan … aç' goes to YouTube (or the browser) and is logged", lambda: handoff()),
     "app": ("APK from a workshop program (v1.23): made on the phone, installed, opened, no permission", lambda: app_export()),
     "floating": ("floating Rick: overlay permission → Settings toggle → face over the home screen → tap / hold", lambda: floating_rick()),
+    "chip": ("the 35B's engine as a program next to Rick, and its real files through Kapı: stopped and resumed (D169)", lambda: chip_brain()),
     "onnx": ("ONNX Runtime 1.32 and sherpa-onnx in one app; the voice model's tokenizer (D109)", lambda: onnx_probe()),
 }
 
@@ -1477,6 +1494,9 @@ def screens_tour(apk_dir, first_steps):
     model_probe("depth")
     step("the document search's model ON the device: a question lies near its answer (D149)")
     model_probe("meaning")
+    if "chip" not in first_steps:
+        step(FIRST_STEPS["chip"][0])
+        chip_brain()
     small_map = os.path.join(apk_dir, "canakkale.rickmap")
     if os.path.exists(small_map):
         step("the offline map ON the device: a small real map is opened, searched and asked for ways (D146)")

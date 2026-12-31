@@ -85,6 +85,20 @@ jobs:
           path: ${{ runner.temp }}/whisper
           key: voice-files-${{ hashFiles('models.lock.json') }}
       - run: python3 tools/fetch-models.py "$RUNNER_TEMP/whisper" stt-whisper-small tts-piper-tr
+      - name: The chip brain's stand-in engine (D169), checked and handed to the unit tests
+        run: |
+          python3 - <<'PY'
+          import re, subprocess
+          commit = re.search(r'chipCommit = "([0-9a-f]{40})"', open("androidApp/build.gradle.kts").read())[1]
+          def git(*a): subprocess.run(["git", "-C", "/tmp/chip", *a], check=True)
+          subprocess.run(["git", "init", "-q", "/tmp/chip"], check=True)
+          git("fetch", "-q", "--depth", "1", "https://github.com/charlesnchr/mediatek-npu-engine.git", commit)
+          git("checkout", "-q", "FETCH_HEAD")
+          PY
+          patch -p1 --no-backup-if-mismatch -d /tmp/chip/npu -i "$PWD/androidApp/src/main/chip/rick.patch"
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -I androidApp/src/main/chip -I /tmp/chip/npu androidApp/src/chiptest/toy.cpp -o /tmp/chip-toy
+          timeout 120 python3 -I androidApp/src/chiptest/host.py /tmp/chip-toy
+          echo "CHIP_TOY=/tmp/chip-toy" >> "$GITHUB_ENV"
       - name: Unit tests (core, ui, desktop incl. UI walkthrough, gate, APK maker)
         timeout-minutes: 25 # about 10 usually; a test that never ends must not run for hours
         env:
@@ -119,7 +133,7 @@ jobs:
       - name: Android lint
         run: ./gradlew --no-daemon :androidApp:lintRelease :gate:lintRelease :appshell:lintRelease
       - name: Build APKs
-        run: ./gradlew --no-daemon :androidApp:assembleRelease :androidApp:assembleReleaseAndroidTest :gate:assembleRelease :handstest:assembleDebug
+        run: ./gradlew --no-daemon -Pjarvis.chipToy=true :androidApp:assembleRelease :androidApp:assembleReleaseAndroidTest :gate:assembleRelease :handstest:assembleDebug
       - name: The shrunk app still has what the device probes borrow (D149)
         run: python3 -I tools/check-probe-refs.py androidApp/build/outputs/apk/release/androidApp-x86_64-release.apk androidApp/build/outputs/apk/androidTest/release/androidApp-release-androidTest.apk
       - name: R8 took nothing away that is still looked up by name (D149)

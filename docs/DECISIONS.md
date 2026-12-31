@@ -3428,3 +3428,23 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Üçüncü sonuç (telefon, 1.2): 35B'nin hazır dosyası çalışıyor.** `0.net` 31 ms'de yüklendi (8 liste); ilk çalışma 2,13 ms, en iyi 0,76 ms (438 kez).
   Aynı girdi birebir aynı, başka girdi başka sonuç verdi. Böylece başka marka telefonda derlenmiş ağları bu sürücü (9.0.11) kabul ediyor.
   Bilinmeyen: beynin tamamının hızı, ısısı, bellek baskısı ve bu motorla Türkçesi. Bunlar ancak bütün dosyalarla ölçülür.
+
+## D169 — Qwen4 35B telefonun yapay zekâ çipinde, isteğe bağlı dördüncü beyin
+- **İstek:** "Tamam ver" (D168'in sonuçlarından sonra). Kurulu hiçbir dosya silinmez, yeniden inmez; 35B yalnız kullanıcı seçince cevaplar.
+- **Motor:** `charlesnchr/mediatek-npu-engine` (MIT), commit `91b11e38`. Uygulama derlenirken kaynağı çekilir, `rick.patch` uygulanır, NDK ile
+  `librickchip.so` olur (Android yalnız uygulamayla kurulan programı çalıştırır). Deponun AGPL lisanslı aracı alınmaz.
+- **Yama:** TCP yerine Rick'in özel klasöründe bir soket dosyası (Kale'nin İnternet izni yok, `127.0.0.1` de kapalı), her bağlantıda gizli anahtar,
+  sohbeti diske yazan bölüm kapalı (şifresiz dururdu), kendi başlık dosyamız (`neuron/api`), MediaTek'inki değil.
+- **Ayrı program:** çökerse Rick ayakta kalır. Rick kapanınca borunun ucu kapanır, program da biter. Boşta 10 dakika sonra belleği bırakır.
+- **Dosyalar:** `bundles/qwen4-35b-chip.txt` her dosyanın adını, boyunu ve parça özetlerini tutar (642 dosya, 19,8 GB); kilit dosyasındaki SHA-256 bu
+  listenin özetidir. Kapı altı koldan indirir, her parçayı denetler; Kale hepsini yeniden denetler, bozuk çıkan parça tek başına yeniden iner.
+  Derlenmiş ağlar MediaTek'in derleyici lisansına girebilir: depoya ve APK'ya konmaz, kullanıcı Hugging Face'ten kendi telefonuna indirir.
+- **Kelimeler:** model kendi parçalayıcısını Python olarak getiriyor. Aynısı Kotlin'de yazıldı (`Qwen4Words`, `Qwen4Talk`); GitHub'da modelin kendi
+  programıyla 11 binden çok metinde ve dört sohbette birebir çıktı. Modelin biçim dosyası okunarak incelendi ve yalnız o özetteyken çalıştırılır.
+- **Seçim:** `BrainChoice` onu basamak saymaz: "Otomatik", düşünme seviyesi ve zor soru ona geçmez. Yalnız Dimensity 9500'de (MT6993) görünür.
+- **Bellek:** tek beyin. Gemma kapanmadan çip yüklenmez, çip bitmeden Gemma yüklenmez. Android Rick'i bellek yüzünden kapatırsa (D128) o beyin atlanır.
+- **Geri düşme:** cevap başlamadan hata olursa soruyu eski beyin cevaplar ve Rick bunu söyler; üst üste iki hatada kullanıcı yeniden seçene kadar bırakılır.
+  Resim ve ses her zaman Gemma'dadır.
+- **Sınama:** çip burada yok. Sahte beyinli aynı program (`src/chiptest/toy.cpp`) gerçek kanal ve bekçiyle bellek denetçileri altında, birim testinde ve
+  sanal telefonda çalışır; yayın APK'larına girmez (`-Pjarvis.chipToy=true`).
+- **Bilinmeyen:** gerçek hız, ısı, bellek baskısı ve bu motorla Türkçe. Yalnız telefonda ölçülür; sayı uydurulmaz.

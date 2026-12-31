@@ -70,7 +70,9 @@ class Qwen4WordsTest {
 
     @Test
     fun chatsAreTheModelsOwn() {
-        for (c in Json.parseToJsonElement(resource("cases.json").decodeToString()).jsonObject.getValue("chats").jsonArray) {
+        val chats = Json.parseToJsonElement(resource("cases.json").decodeToString()).jsonObject.getValue("chats").jsonArray
+        assertTrue(chats.size >= 4)
+        for (c in chats) {
             val o = c.jsonObject
             val messages = o.getValue("messages").jsonArray.map { m ->
                 ChatMessage(Role.valueOf(m.jsonObject.getValue("role").jsonPrimitive.content.uppercase()), m.jsonObject.getValue("content").jsonPrimitive.content)

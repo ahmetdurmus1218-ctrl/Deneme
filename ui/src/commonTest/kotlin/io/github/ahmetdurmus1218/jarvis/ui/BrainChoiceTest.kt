@@ -178,4 +178,44 @@ class BrainChoiceTest {
         val e2b = twelve.allBrains().first { it.id == "llm-gemma4-e2b-litertlm" }
         assertFalse(choice(Platform.ANDROID, setOf("llm-gemma4-e4b-litertlm"), 11.2).first.isInstalled(e2b))
     }
+
+    /** Qwen4 35B on the phone's AI chip (D169): there for the user to pick, never Rick's own choice. */
+    @Test
+    fun theChipsBrainAnswersOnlyWhenPicked() {
+        val chip = "llm-qwen4-35b-chip"
+        val files = Files()
+        val settings = SettingsStore(files)
+        fun on(fits: Boolean, installed: Set<String>) = BrainChoice(ModelRegistry.bundled, Platform.ANDROID, { it.id in installed }, { 15.5 }, settings, files, { fits }) { now }
+        // Another phone: it is not shown at all, and a choice from an old phone's backup does nothing.
+        val other = on(false, phoneBrains + chip)
+        assertTrue(other.allBrains().none { it.id == chip })
+        other.pick(chip)
+        assertEquals("llm-gemma4-e4b-litertlm", other.activeId())
+        other.pick(null)
+        // The right phone: the fourth line, last.
+        val b = on(true, phoneBrains + chip)
+        val item = b.allBrains().last()
+        assertEquals(chip, item.id)
+        assertEquals("Qwen4 35B (çip)", io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(item))
+        assertTrue(b.isInstalled(item))
+        assertTrue("yalnız siz seçince" in b.describe(item), b.describe(item))
+        assertTrue("kurulu değil" in on(true, phoneBrains).describe(item))
+        // Neither "Otomatik" at any level nor a hard question gets to it.
+        for (l in ThinkLevel.entries) {
+            b.setLevel(l)
+            assertTrue(b.activeId() != chip, "$l")
+            assertTrue(b.raiseForHardQuestion()?.id != chip)
+            assertTrue(b.raiseOneRung()?.id != chip)
+            b.drop()
+        }
+        assertTrue(b.rungs().none { it.id == chip })
+        b.setLevel(ThinkLevel.MEDIUM)
+        b.pick(chip)
+        assertEquals(chip, b.activeId())
+        assertEquals(chip, b.engineChoice())
+        assertNull(b.answered(chip))
+        assertTrue("Gemma 4 E4B" in b.answered("llm-gemma4-e4b-litertlm").orEmpty())
+        // Deleted: Rick's own choice answers again.
+        assertEquals("llm-gemma4-e4b-litertlm", on(true, phoneBrains).activeId())
+    }
 }

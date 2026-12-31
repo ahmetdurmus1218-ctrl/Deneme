@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import io.github.ahmetdurmus1218.jarvis.android.AndroidModelStorage
@@ -36,6 +37,8 @@ import java.nio.ByteOrder
  * brain: a small LiteRT-LM model answers through the engine class the real Gemma uses.
  * depth: the Studio's depth model on a real portrait: the person must come out nearer than the corners behind it.
  * meaning: the document search's model: a question must lie closer to its answer than to another sentence.
+ * bundle: the 35B's real files start to come through Kapı, are stopped, and go on from there (D169).
+ * chip: Rick's side of the chip's engine with the stand-in program: started, asked, stopped, fallen over, ended.
  * wiki: a real Wikipedia ZIM is opened with the app's AndroidZim (libzim on the device) and searched
  *   and read through the shared core Wikipedia logic, as wiki_ara / wiki_oku do.
  */
@@ -67,6 +70,8 @@ class Probes : Instrumentation() {
                 "brain" -> brain(out)
                 "depth" -> depth(out)
                 "meaning" -> meaning(out)
+                "bundle" -> bundle(out)
+                "chip" -> chip(out)
                 else -> error("unknown probe $probe")
             }
         } catch (t: Throwable) {
@@ -493,6 +498,108 @@ class Probes : Instrumentation() {
         // subject, arriving piece by piece, need the model, its tokenizer, the sampler and the callbacks to work.
         val words = said.split(Regex("\\s+")).count { w -> w.any(Char::isLetter) }
         pieces >= 3 && words >= 4 && ("Paris" in said || "France" in said)
+    }
+
+    private val chipItem get() = ModelRegistry.bundled.byId("llm-qwen4-35b-chip")!!
+
+    private fun bundle(out: Bundle): Boolean = runBlocking {
+        val storage = AndroidModelStorage(targetContext) { null }
+        val list = io.github.ahmetdurmus1218.jarvis.core.models.FileBundle.of(chipItem)!!
+        val gate = io.github.ahmetdurmus1218.jarvis.android.GateClient(targetContext, storage)
+        storage.delete(chipItem)
+        /** Downloads until [enough] pieces are recorded, then stops it as the user would. */
+        suspend fun some(enough: Int): io.github.ahmetdurmus1218.jarvis.ui.DownloadOutcome = kotlinx.coroutines.coroutineScope {
+            val stop = launch {
+                val until = System.currentTimeMillis() + 120_000
+                while (list.pieces.count { storage.finishedPieces(chipItem, list)[it.index] } < enough && System.currentTimeMillis() < until) kotlinx.coroutines.delay(200)
+                gate.cancel()
+            }
+            gate.download(chipItem) { }.also { stop.cancel() }
+        }
+        try {
+            val first = some(12)
+            val had = storage.partialBytes(chipItem)
+            out.putString("first", "$first, on disk $had")
+            val again = some(24)
+            val now = storage.partialBytes(chipItem)
+            out.putString("again", "$again, on disk $now")
+            val done = storage.finishedPieces(chipItem, list)
+            val disk = storage.partialBundle(chipItem, list)
+            val bad = disk.damaged({ done[it] })
+            out.putString("damaged", "$bad of ${list.pieces.count { done[it.index] }}")
+            // Room on the phone is taken only by what came: the files' empty parts take none.
+            val taken = disk.folder.listFiles()!!.sumOf { android.system.Os.stat(it.path).st_blocks * 512 }
+            out.putString("taken", "$taken for $now")
+            !storage.isInstalled(chipItem) && had > 0 && now > had && bad == emptySet<Int>() && taken < now + (300L shl 20) &&
+                "İptal" in (first as io.github.ahmetdurmus1218.jarvis.ui.DownloadOutcome.Failed).message
+        } finally {
+            storage.delete(chipItem)
+        }
+    }
+
+    private fun chip(out: Bundle): Boolean = runBlocking {
+        val phone = io.github.ahmetdurmus1218.jarvis.android.ChipPhone
+        check(phone.supported(targetContext)) { "this build has no stand-in engine (-Pjarvis.chipToy=true)" }
+        val storage = AndroidModelStorage(targetContext) { null }
+        val list = io.github.ahmetdurmus1218.jarvis.core.models.FileBundle.of(chipItem)!!
+        // The files are empty but have their names and sizes; the word list knows single bytes, filled up to its real size.
+        val disk = storage.partialBundle(chipItem, list)
+        list.files.forEach { disk.prepare(it.index) }
+        fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
+        val words = StringBuilder()
+        for (i in 0..255) words.append(b64(byteArrayOf(i.toByte()))).append(' ').append(i).append('\n')
+        val size = list.files.first { it.name == phone.WORDS }.size.toInt()
+        val extra = (size - words.length) % 4 + 4
+        for (n in 0 until extra) {
+            // Each line has 4 letters for 3 bytes, a space, three digits and the end of the line.
+            val letters = if (n < extra - 1) 8 else size - words.length - 5
+            words.append(b64(ByteArray(letters / 4 * 3) { -1 }.also { it[0] = n.toByte() })).append(' ').append(256 + n).append('\n')
+        }
+        check(words.length == size) { "${words.length} != $size" }
+        File(disk.folder, phone.WORDS).writeText(words.toString())
+        fun n(t: String) = t.encodeToByteArray().joinToString(" ") { (it.toInt() and 0xFF).toString() }
+        val end = io.github.ahmetdurmus1218.jarvis.core.llm.Qwen4Words.IM_END
+        File(disk.folder, "toy.words").writeText("${n("Merhaba")} $end\n${n("bir")} slow slow slow slow slow slow ${n("iki")} $end\n${n("üç")} $end\ncrash\n${n("beş")} $end\n")
+        storage.commit(chipItem, disk.folder.absolutePath)
+        val llm = io.github.ahmetdurmus1218.jarvis.android.AndroidLlm(targetContext, storage)
+        fun engine() = llm.pick(ModelRegistry.bundled, chipItem.id)!!
+        val config = io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig(maxTokens = 200)
+        fun ask(q: String) = engine().stream(
+            listOf(
+                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.SYSTEM, "Sen Rick'sin."),
+                io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage(io.github.ahmetdurmus1218.jarvis.core.llm.Role.USER, q),
+            ),
+            config,
+        )
+        suspend fun answer(q: String): String = StringBuilder().also { b -> ask(q).collect { b.append(it) } }.toString()
+        /** The programs that run from Rick's library folder now. */
+        fun programs() = File("/proc").listFiles()!!.count { p -> runCatching { android.system.Os.readlink("${p.path}/exe").endsWith(phone.ENGINE) }.getOrDefault(false) }
+        try {
+            check(storage.isInstalled(chipItem)) { "not installed" }
+            out.putString("brain", "${engine().id} / ${engine().brainId}")
+            val one = answer("Selam")
+            out.putString("one", "$one, programs ${programs()}")
+            check(one == "Merhaba" && programs() == 2 && llm.loaded()) { "first answer" }
+            // Stopped in the middle by the user; the next question is answered.
+            val heard = StringBuilder()
+            val job = launch(kotlinx.coroutines.Dispatchers.Default) { ask("say").collect { synchronized(heard) { heard.append(it) } } }
+            while ("bir" !in synchronized(heard) { heard.toString() }) kotlinx.coroutines.delay(20)
+            job.cancel()
+            job.join()
+            val three = answer("devam")
+            out.putString("three", three)
+            // It falls over: Rick stands, says why (no other brain is installed here), and the next question works.
+            val fell = runCatching { answer("çök") }.exceptionOrNull()?.message
+            out.putString("fell", "$fell")
+            val five = answer("yine")
+            out.putString("five", five)
+            check(llm.release(0) && programs() == 0) { "still running: ${programs()}" }
+            out.putString("left", "${programs()} programs")
+            three == "üç" && fell != null && five == "beş" && "iki" !in heard
+        } finally {
+            llm.release(0)
+            storage.delete(chipItem)
+        }
     }
 
     private fun depth(out: Bundle): Boolean = runBlocking {

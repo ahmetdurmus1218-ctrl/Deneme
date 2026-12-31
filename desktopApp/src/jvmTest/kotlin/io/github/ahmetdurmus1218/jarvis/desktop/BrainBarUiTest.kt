@@ -8,12 +8,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import io.github.ahmetdurmus1218.jarvis.core.llm.MockLlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.SpeedSample
@@ -39,7 +41,7 @@ class BrainBarUiTest {
 
     private val installed = setOf("llm-qwen35-4b-q4km", "llm-qwen35-9b-q4km", "llm-gemma4-12b-qat", "bin-llama-server-vulkan")
 
-    private class Bridge(private val base: PlatformBridge, installed: Set<String>, phoneRamGb: Double? = null) : PlatformBridge by base {
+    private class Bridge(private val base: PlatformBridge, installed: Set<String>, phoneRamGb: Double? = null, override val chipBrain: Boolean = false) : PlatformBridge by base {
         override val platform = if (phoneRamGb != null) io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID else base.platform
         private val ram = phoneRamGb
         override fun deviceInfo() = base.deviceInfo().let { d -> if (ram != null) d.copy(totalRamGb = ram) else d }
@@ -130,5 +132,72 @@ class BrainBarUiTest {
         rule.onNodeWithTag("brain-picker").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("✓ Gemma 4 12B", substring = false).fetchSemanticsNodes().isNotEmpty() }
         shot("40-telefon-12b-secili")
+    }
+
+    private fun phone(installed: Set<String>, chip: Boolean): AppGraph {
+        val graph = AppGraph(Bridge(AppUiTest.UiTestBridge(), installed, phoneRamGb = 15.5, chipBrain = chip), MockLlmEngine(tokenDelayMs = 0))
+        graph.settings.update { it.copy(wizardDone = true, handsFree = false, listenOnOpen = false) }
+        rule.setContent {
+            Box(Modifier.size(420.dp, 900.dp).testTag("app")) {
+                JarvisApp(graph) { "31 Ara 2026 18:40" }
+            }
+        }
+        return graph
+    }
+
+    private val gemmas = setOf("llm-gemma4-e2b-litertlm", "llm-gemma4-e4b-litertlm", "llm-gemma4-12b-litertlm")
+
+    private fun openPage(title: String) {
+        if (shown("‹ Ayarlar")) {
+            rule.onAllNodesWithText("‹ Ayarlar", substring = true).onFirst().performClick()
+        } else {
+            rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Araçlar").fetchSemanticsNodes().isNotEmpty() }
+            rule.openFromMenu("Ayarlar")
+        }
+        rule.waitUntil(5_000) { shown(title, part = false) }
+        rule.onAllNodesWithText(title, substring = false).onFirst().performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun shown(text: String, part: Boolean = true) = rule.onAllNodesWithText(text, substring = part).fetchSemanticsNodes().isNotEmpty()
+
+    /** The 35B on the phone's AI chip (D169): the fourth brain, by name, only when picked (screenshots 41 and 42). */
+    @Test
+    fun theChipsBrainIsAFourthLine() {
+        val graph = phone(gemmas + "llm-qwen4-35b-chip", chip = true)
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("brain-picker").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("brain-picker").performClick()
+        rule.waitUntil(5_000) { shown("Qwen4 35B (çip)", part = false) }
+        assertTrue(shown("yalnız siz seçince"))
+        shot("41-cip-beyin-secici")
+        rule.onAllNodesWithText("Qwen4 35B (çip)", substring = false).onFirst().performClick()
+        rule.waitUntil(5_000) { shown("🧠 Qwen4 35B (çip) ▾", part = false) }
+        assertEquals("llm-qwen4-35b-chip", graph.settings.state.value.llmId)
+        shot("42-cip-secili")
+    }
+
+    /** Settings → Beyin and Modeller (screenshots 43 and 44): what it costs is said before it is switched on or fetched. */
+    @Test
+    fun theChipsBrainInSettingsAndModels() {
+        phone(gemmas, chip = true)
+        openPage("Beyin")
+        rule.onAllNodesWithText("Belleğin çoğunu alır", substring = true).onFirst().performScrollTo()
+        assertTrue(shown("Qwen4 35B"))
+        shot("43-cip-ayarlar-beyin")
+        openPage("Modeller")
+        rule.waitUntil(5_000) { shown("Qwen4 35B (yapay zekâ çipinde)") }
+        rule.onAllNodesWithText("Qwen4 35B (yapay zekâ çipinde)", substring = true).onFirst().performScrollTo()
+        shot("44-cip-modeller")
+    }
+
+    /** Any other phone never hears of it. */
+    @Test
+    fun anotherPhoneIsNotOfferedTheChipsBrain() {
+        phone(gemmas, chip = false)
+        openPage("Beyin")
+        assertTrue(!shown("35B"))
+        openPage("Modeller")
+        rule.waitUntil(5_000) { shown("Gemma 4 12B") }
+        assertTrue(!shown("35B"))
     }
 }

@@ -107,6 +107,8 @@
         <!-- LiteRT-LM GPU backend (OpenCL); optional, CPU is used when missing. -->
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <!-- The phone maker's library for the AI chip (D169); only a Dimensity 9500 needs it. -->
+        <uses-native-library android:name="libneuronusdk_adapter.9.mtk.so" android:required="false" />
 
         <activity
             android:name=".android.MainActivity"

@@ -130,9 +130,13 @@ class AndroidModelStorage(
         piecesFile(item).delete()
     }
 
+    /** Set by the brain: an engine that still holds the files would keep their room on the phone taken. */
+    @Volatile var beforeBundleDelete: () -> Unit = {}
+
     override fun delete(item: LockedItem) {
         FileBundle.of(item)?.let { b ->
             marker(item).delete()
+            beforeBundleDelete()
             discard(file(item))
             discard(partialBundle(item, b).folder)
             piecesFile(item).delete()

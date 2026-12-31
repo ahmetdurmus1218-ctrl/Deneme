@@ -814,6 +814,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     /** Rick's own choice, for the brain behind the chip's. */
     @Volatile private var usualId: String? = null
     private var chipClosing: kotlinx.coroutines.Job? = null
+    init { storage.beforeBundleDelete = { synchronized(this) { closeChip() } } }
     private val chipScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     private fun chipBrain(registry: ModelRegistry, item: LockedItem, autoId: String?): LlmEngine {

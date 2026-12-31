@@ -3,11 +3,17 @@
 Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Release ile biter.
 İşaretler: `[x]` bitti · `[~]` kısmen / sonraki aşamaya taşındı · `[ ]` yapılmadı.
 
-## Şimdi — Türkçe sınav bitti, karar bekleniyor (D167)
+## Şimdi — Qwen4 35B telefonun yapay zekâ çipinde (D169, kullanıcı: "Tamam ver")
 - [x] 25 beyin sınandı, rapor kullanıcıya verildi (2026-12-31).
 - [x] Rick Çip Denemesi 1.1 (D168): telefonda beş adımın beşi de geçti, 35B motorunun yolu açık.
 - [x] Rick Çip Denemesi 1.2: 35B'nin tek dosyası telefonda açıldı ve doğru çalıştı.
-- [ ] Onay bekliyor: 35B'yi çip motoruyla tam deneme (yaklaşık 20 GB, bir kez iner).
+- [x] Onaylandı (2026-12-31): 35B, Rick'in içinde isteğe bağlı dördüncü beyin.
+- [x] Motor Rick'in yanında ayrı program olarak derlenir; konuşma bir soket dosyasından geçer, sohbet diske yazılmaz.
+- [x] 641 + 1 dosyalık indirme (Kapı): kaldığı yerden sürer, her parça iki kez denetlenir.
+- [x] Sözcük parçalayıcı ve sohbet biçimi modelin kendi programıyla birebir (GitHub'da 226 bin sözcüklük gerçek listeyle).
+- [x] Beyin ve Modeller ekranlarında satır; "Otomatik" onu hiç seçmez; çökerse eski beyin cevaplar.
+- [ ] Sanal telefonda taklit motorla sınama ve gerçek dosyaların ilk parçalarının inmesi (CI).
+- [ ] Ekran görüntüleri kullanıcıya, sonra sürüm onayı. Gerçek hız, ısı, bellek ve Türkçe ancak telefonda ölçülür.
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).
 - [ ] Onay bekliyor: beş küçük düzeltme (yerel komutta sohbetin yeniden okunması, "Otomatik"te beynin hemen bırakılması, PC cevabının geç seslendirilmesi,
       telefondan PC'ye giden soruda önceki sohbetin olmaması, takvimin "Cuma"yı anlamaması).
