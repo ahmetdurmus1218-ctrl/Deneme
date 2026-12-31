@@ -23,7 +23,8 @@ def case(name, title, *more, mode="", limit=60):
     button = S.wait_for(S.text_is("Denemeyi başlat"), "the start button")
     if name == "yok": picture("ilk")
     S.tap(button)
-    S.wait_for(S.text_is(title), f"{name}: {title}", timeout=limit)
+    S.wait_for(S.text_is("Sonucu kopyala"), f"{name}: the result", timeout=limit)
+    if S.find(S.text_is(title)) is None: sys.exit(f"{name}: not '{title}' but " + "\n".join(S.screen_texts()))
     picture(name)
     for t in more:
         S.wait_for(S.text_has(t), f"{name}: {t}", timeout=5)
@@ -43,17 +44,27 @@ def case(name, title, *more, mode="", limit=60):
 
 app, fake = sys.argv[1:]
 S.adb("install", app)
-r = case("yok", "Çip motoru kullanılamıyor", "Çip kütüphanesi açılmıyor", "Bellek hızı")
-assert "kutuphane|YOK" in r
-S.tap(S.wait_for(S.text_is("Sonucu kopyala"), "the copy button")) if S.find(S.text_is("Sonucu kopyala")) is not None else None
+failed = []
+
+
+def check(name, title, *more, says=(), **how):
+    """One case. A failed one does not keep the others from being seen."""
+    try:
+        r = case(name, title, *more, **how)
+        for t in says: assert t in r, f"the report lacks '{t}'"
+    except (AssertionError, SystemExit) as e:
+        picture(name + "-kusur")
+        print(f"FAIL {name}: {e}", flush=True)
+        failed.append(name)
+
+
+check("yok", "Çip motoru kullanılamıyor", "Çip kütüphanesi açılmıyor", "Bellek hızı", says=["kutuphane|YOK"])
 S.adb("install", "-r", fake)
-r = case("tamam", "Çip motoru çalışıyor", "35B'nin hızlı yolu açık", mode="ok")
-assert "yol: ayrı program" in r and "bitti|OK|cip" in r
-r = case("icerde", "Çip motoru çalışıyor", mode="inside")
-assert "yol: uygulama içi" in r
-r = case("liste-yok", "Çip çalışıyor, hızlı yol kapalı", "35B'nin hızlı yolu kapalı", mode="nolist")
-r = case("cokme", "Çip denemesi tamamlanmadı", "Program burada durdu", mode="crash")
-assert "çip programı durdu" in r and "öteki yol (durdu)" in r
-r = case("takilma", "Çip denemesi tamamlanmadı", "Program burada takıldı", mode="hang", limit=120)
+check("tamam", "Çip motoru çalışıyor", "35B'nin hızlı yolu açık", mode="ok", says=["yol: ayrı program", "bitti|OK|cip"])
+check("icerde", "Çip motoru çalışıyor", mode="inside", says=["yol: uygulama içi"])
+check("liste-yok", "Çip çalışıyor, hızlı yol kapalı", "35B'nin hızlı yolu kapalı", mode="nolist")
+check("cokme", "Çip denemesi tamamlanmadı", "Program burada durdu", mode="crash", says=["çip programı durdu", "öteki yol (durdu)"])
+check("takilma", "Çip denemesi tamamlanmadı", "Program burada takıldı", mode="hang", limit=120)
 S.adb("shell", "setprop", "debug.rick.chip", "''")
+if failed: sys.exit(f"failed: {failed}")
 print("The chip check behaves in all six cases.")

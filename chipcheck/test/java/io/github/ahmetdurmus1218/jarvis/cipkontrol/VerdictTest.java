@@ -19,7 +19,7 @@ public final class VerdictTest {
         is("kutuphane|OK|x\nsurum|OK|1\nhesap|HATA|compute: 5\nbitti|OK|cip\n", null, Verdict.BAD, "Çip denemesi tamamlanmadı", 2);
         is("kutuphane|OK|x\nhesap|OK|x\ngeri-yukleme|OK|x\n", "takıldı", Verdict.BAD, "Çip denemesi tamamlanmadı", 4);
         is("", "başlamadı", Verdict.BAD, "Çip motoru kullanılamıyor", 1);
-        if (!Verdict.value("hiz|OK|5 GB\n", "hiz").equals("5 GB") || !Verdict.value("", "hiz").equals("ölçülemedi")) throw new AssertionError();
+        if (!Verdict.value("hiz|OK|5.2 GB\n", "hiz").equals("5,2 GB") || !Verdict.value("", "hiz").equals("ölçülemedi")) throw new AssertionError();
         System.out.println("Verdict: all cases right.");
     }
 }

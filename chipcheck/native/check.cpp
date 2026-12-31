@@ -74,13 +74,18 @@ struct Failed { std::string why; };
 static Api n;
 
 struct Buffer {
+    static inline bool plain = false;
     AHardwareBuffer *raw = nullptr;
     Any memory = nullptr;
     explicit Buffer(size_t bytes) {
         AHardwareBuffer_Desc d{};
         d.width = u32(bytes), d.height = d.layers = 1, d.format = AHARDWAREBUFFER_FORMAT_BLOB;
         d.usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER;
-        TRY(AHardwareBuffer_allocate(&d, &raw));
+        // The kind that the 35B's engine uses; some systems give only the plain kind.
+        if (AHardwareBuffer_allocate(&d, &raw)) {
+            d.usage &= ~uint64_t(AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER), plain = true;
+            TRY(AHardwareBuffer_allocate(&d, &raw));
+        }
         TRY(n.NeuronMemory_createFromAHardwareBuffer(raw, &memory));
     }
     template <class F> void with(F f) {
@@ -328,7 +333,7 @@ static bool chip() {
         const double until = now() + .5;
         int runs = 0;
         while (now() < until || runs < 5) best = std::min(best, m.run()), ++runs;
-        line(step, e0 < .02 ? "OK" : "HATA", text("%.0f GFLOP/sn, %.2f ms, sapma %.5f, birim%s, %d kez", 2.0 * R * H * H / best / 1e9, best * 1e3, e0, takes.c_str(), runs));
+        line(step, e0 < .02 ? "OK" : "HATA", text("%.0f GFLOP/sn, %.2f ms, sapma %.5f, birim%s, %d kez%s", 2.0 * R * H * H / best / 1e9, best * 1e3, e0, takes.c_str(), runs, Buffer::plain ? ", duz bellek" : ""));
 
         // The other matrix, first as the driver wants it, then by the words alone.
         step = "yer-degistirme";
@@ -432,7 +437,7 @@ static void processor(const std::string &folder) {
         for (char *b : blocks) munmap(b, each);
         if (keep == 1) line("", "", "");
     }
-    line("bellek-hizi", "OK", text("%.1f GB/sn (%d is parcacigi)", best, with));
+    line("bellek-hizi", "OK", text("%.1f GB/sn (%d iş parçacığı)", best, with));
 
     // Pieces of 1.5 MB from all over a file, as experts that are not in memory would be read.
     const std::string path = folder + "/hiz.bin";
@@ -467,7 +472,7 @@ static void processor(const std::string &folder) {
             std::free(b);
         });
     for (auto &t : all) t.join();
-    line("depo-hizi", bad ? "HATA" : "OK", text("%.2f GB/sn%s", double(read) / (now() - start) / 1e9, direct ? "" : " (onbellekli)"));
+    line("depo-hizi", bad ? "HATA" : "OK", text("%.2f GB/sn%s", double(read) / (now() - start) / 1e9, direct ? "" : " (önbellekli)"));
     close(fd);
 }
 

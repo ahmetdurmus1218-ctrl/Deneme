@@ -47,6 +47,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20), dp(24), dp(20), dp(24)); // Older systems keep the bars out by themselves.
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(page);

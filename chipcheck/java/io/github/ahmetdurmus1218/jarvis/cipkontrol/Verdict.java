@@ -86,6 +86,6 @@ final class Verdict {
     /** A measured value, or a dash. */
     static String value(String output, String name) {
         String[] l = read(output).get(name);
-        return l == null ? "ölçülemedi" : l[0].equals("OK") ? l[1] : "ölçülemedi: " + l[1];
+        return l == null ? "ölçülemedi" : l[0].equals("OK") ? l[1].replaceAll("(\\d)\\.(\\d)", "$1,$2") : "ölçülemedi: " + l[1];
     }
 }

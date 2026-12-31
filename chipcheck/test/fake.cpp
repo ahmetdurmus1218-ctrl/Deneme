@@ -47,10 +47,16 @@ struct Place { const AHardwareBuffer *b = nullptr; size_t at = 0; };
 struct Run {
     Model *m; Place in[2], to; int fd = -1; u32 *list = nullptr; u32 copy[8]{}; int boost = 0; bool stale = true;
 };
-static char *map(const AHardwareBuffer *b) {
+// Open for the time of one run, as a driver would.
+struct Open {
+    AHardwareBuffer *b;
+    char *p;
+    ~Open() { AHardwareBuffer_unlock(b, nullptr); }
+};
+static Open map(const AHardwareBuffer *b) {
     void *p = nullptr;
     AHardwareBuffer_lock(const_cast<AHardwareBuffer *>(b), AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &p);
-    return static_cast<char *>(p);
+    return {const_cast<AHardwareBuffer *>(b), static_cast<char *>(p)};
 }
 constexpr u32 BASE = 0x1000000;
 #define API extern "C" __attribute__((visibility("default"))) int
@@ -112,8 +118,9 @@ API NeuronExecution_compute(Any r) {
     const std::string how = mode();
     if (how == "crash" && x->m->op == BATCH_MATMUL) *reinterpret_cast<volatile int *>(16) = 1;
     if (how == "hang" && x->m->op == BATCH_MATMUL) for (;;) sleep(1);
-    char *y = map(x->to.b) + x->to.at;
-    auto *a = reinterpret_cast<uint16_t *>(map(x->in[0].b) + x->in[0].at);
+    const Open to = map(x->to.b), from = map(x->in[0].b);
+    char *y = to.p + x->to.at;
+    auto *a = reinterpret_cast<uint16_t *>(from.p + x->in[0].at);
     if (x->m->op == FULLY_CONNECTED) {
         auto &w = x->m->values[int(x->m->in[1])];
         const auto *wp = reinterpret_cast<const uint16_t *>(w.data());
@@ -131,7 +138,8 @@ API NeuronExecution_compute(Any r) {
     const u32 R = 128, H = 1024;
     auto &done = known[at];
     if (done.empty()) {
-        const auto *w = reinterpret_cast<const uint16_t *>(map(x->in[1].b) + at);
+        const Open bank = map(x->in[1].b);
+        const auto *w = reinterpret_cast<const uint16_t *>(bank.p + at);
         std::vector<float> wf(size_t(H) * H), s(size_t(R) * H);
         for (size_t i = 0; i < wf.size(); ++i) wf[i] = whole(w[i]);
         for (u32 i = 0; i < R; ++i)
