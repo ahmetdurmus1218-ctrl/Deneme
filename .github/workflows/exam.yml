@@ -1,7 +1,8 @@
 name: exam
 # The Turkish exam (D167): the same questions for every brain, on GitHub's own machine. Runs only when .github/exam-request
 # changes. Its lines: "cards", "ask <brain> ...", "slim <brain> <experts kept> ...",
-# "press <type> ..." (Muse Glimmer pressed with a Turkish lesson) and "draft <brain> ..." (with and without its drafter). Nothing of it goes into Rick.
+# "press <type> ..." (Muse Glimmer pressed with a Turkish lesson) "draft <brain> ..." (with and without its drafter) and
+# "hard <brain> ..." (paperwork with traps, and programs that are run: hard.py). Nothing of it goes into Rick.
 on:
   push:
     branches: ['claude/**']
@@ -20,13 +21,14 @@ jobs:
       cards: ${{ steps.p.outputs.cards }}
       press: ${{ steps.p.outputs.press }}
       draft: ${{ steps.p.outputs.draft }}
+      hard: ${{ steps.p.outputs.hard }}
     steps:
       - uses: actions/checkout@v5
       - id: p
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re
-          ask, slim, press, draft, cards = [], [], [], [], "no"
+          ask, slim, press, draft, hard, cards = [], [], [], [], [], "no"
           for line in open(".github/exam-request", encoding="utf-8"):
               w = line.split("#")[0].split()
               if not w: continue
@@ -37,9 +39,10 @@ jobs:
               elif w[0] == "slim": slim.append({"name": w[1], "keep": " ".join(w[2:])})
               elif w[0] == "press": press += [x.upper().replace("-", "_") for x in w[1:]]
               elif w[0] == "draft": draft += w[1:]
+              elif w[0] == "hard": hard += [{"name": x, "group": g, "part": f"{n}/{m}"} for x in w[1:] for g, m in ((("evrak", 2), ("uretim", 3)) if x.startswith("glimmer") else (("evrak", 1), ("uretim", 2))) for n in range(1, m + 1)]
               else: raise SystemExit("unknown line: " + line)
           print("ask=" + json.dumps(ask)); print("slim=" + json.dumps(slim)); print("cards=" + cards)
-          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft))
+          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft)); print("hard=" + json.dumps(hard))
           PY
   cards:
     needs: plan
@@ -230,3 +233,45 @@ jobs:
           EXAM_ARGS="-md $D --spec-draft-n-max 7" python3 tools/exam/run.py gguf "$X" "$M" "$NAME-drafted" out.json
       - if: always()
         run: tail -c 1500 server.log 2>/dev/null || true
+  hard:
+    needs: plan
+    if: needs.plan.outputs.hard != '[]'
+    name: hard ${{ matrix.job.name }} ${{ matrix.job.group }} ${{ matrix.job.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.hard) }}
+    env:
+      NAME: ${{ matrix.job.name }}
+      EXAM_EFFORT: ${{ startsWith(matrix.job.name, 'glimmer') && 'low' || '' }}
+      EXAM_MINUTES: '135'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: What the programs need, and a cage without network for them
+        run: |
+          set -eu
+          which ffmpeg || { sudo apt-get update -q >/dev/null; sudo apt-get install -y -q ffmpeg >/dev/null; }
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          unshare -rn true
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install playwright
+          google-chrome --version
+      - name: The brain (SHA-256 checked) and llama.cpp as Rick's PC uses it
+        run: |
+          set -eu
+          curl -fsSL --retry 5 -o l.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz
+          mkdir -p "$RUNNER_TEMP/l" && tar xzf l.tar.gz -C "$RUNNER_TEMP/l"
+          python3 tools/exam/get.py "$NAME" "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
+      - name: The hard exam
+        env:
+          GROUP: ${{ matrix.job.group }}
+          PART: ${{ matrix.job.part }}
+          CHROME: /usr/bin/google-chrome
+        run: |
+          X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+          "$RUNNER_TEMP/v/bin/python" tools/exam/hard.py "$X" "$(tail -1 "$RUNNER_TEMP/path")" "$NAME" "$GROUP" "$PART"
+      - if: always()
+        run: free -m; tail -c 1500 server.log 2>/dev/null || true
