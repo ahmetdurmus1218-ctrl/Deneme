@@ -504,6 +504,7 @@ def chip_brain():
     adb("install", "-r", find_apk(APK_DIR, "androidApp-release-androidTest.apk"))
     app_probe("chip")
     app_probe("bundle")
+    reopen_kale()  # a probe ends the app it ran in
 
 
 def fetch_test_zim():
