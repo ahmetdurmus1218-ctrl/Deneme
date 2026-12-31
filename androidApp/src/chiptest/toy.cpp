@@ -75,6 +75,8 @@ int main(int argc, char **argv) {
             char c;
             for (ssize_t n; (n = ::read(f, &c, 1)) > 0 || (n < 0 && errno == EINTR);)
                 ;
+            if (f == 100) // The one with the model gives many gigabytes back first, so it leaves after the one that keeps the door.
+                ::usleep(600000);
             ::_exit(0);
         }).detach();
     const std::string secret = std::getenv("SECRET") ? std::getenv("SECRET") : "", door = argv[5];

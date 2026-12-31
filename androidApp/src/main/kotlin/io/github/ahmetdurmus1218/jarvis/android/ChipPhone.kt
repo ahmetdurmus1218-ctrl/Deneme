@@ -114,13 +114,18 @@ class ChipPhone(
     override fun stop() {
         val p = program ?: return
         program = null
+        val both = EnginePrograms.running(ENGINE)
         runCatching { p.outputStream.close() } // the end of the pipe: both programs leave
         if (!runCatching { p.waitFor(3, TimeUnit.SECONDS) }.getOrDefault(false)) p.destroyForcibly()
+        // The one that holds the model leaves a moment after the one that keeps the door. The next brain loads when this returns,
+        // so the memory has to be back by then.
+        EnginePrograms.awaitGone(both + EnginePrograms.running(ENGINE), LEAVE_MS).forEach { Log.w(TAG, "$it did not leave"); android.os.Process.killProcess(it) }
         door.delete()
     }
 
     companion object {
         private const val TAG = "RickChip"
+        private const val LEAVE_MS = 5_000L
         const val WORDS = "tiktoken.model"
         const val ENGINE = "librickchip.so"
         private const val CONNECT_MS = 10_000L

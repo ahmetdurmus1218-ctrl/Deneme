@@ -17,6 +17,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [ ] Yayından sonra: özet, imza ve izin denetimi; 1.30.0'ın üstüne güncelleme sınaması (önceki turlar 1.27.0 ile yapılmıştı).
 - [ ] Telefonda ilk ölçüm: gerçek hız, ısı, bellek ve Türkçe.
 - [x] PC'de 26B ve 35B için uzman önbelleği (D170): kod ve testler hazır, yayınlanmadı.
+- [ ] Çip beyni kapanırken iki program da beklenir (D172): düzeltildi, sonraki sürümde; tam GitHub sınaması bekleniyor.
 - [ ] D170'in kazancı kullanıcının ekran kartında ölçülecek; sonraki sürüm onayı.
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).
 - [ ] Onay bekliyor: beş küçük düzeltme (yerel komutta sohbetin yeniden okunması, "Otomatik"te beynin hemen bırakılması, PC cevabının geç seslendirilmesi,

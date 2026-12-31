@@ -3477,3 +3477,11 @@ document search's model. The walk runs in two parts side by side (`--part screen
   İki motorun kendi çözme koduyla karşılaştırıldı: 2.560.000 ağırlıkta 0 fark. Dosya büyür (ağırlık başına 1,75 → 2,25 bit).
 - **Zor sınav (`hard.py`):** 27 evrak sorusu (doğru cevapları program hesaplar, biçim de sayılır) ve 6 üretim işi (mutabakat, yılan oyunu, video işleme, KDV sayfası,
   dönen küp, SVG). Üretilen program ağsız kafeste çalıştırılıp denetlenir. Denetleyiciler doğru ve bilerek bozuk örneklerle sınandı.
+
+## D172 — Çip beyni kapanırken iki program da beklenir
+
+- **Hata (1.31.0'da da var):** 35B'nin motoru iki programdır: biri kapıyı tutar, öteki modeli bellekte taşır. `ChipPhone.stop()` yalnız birincisini bekliyordu; ölçümde
+  o 3 ms'de çıkarken ikincisi sürüyordu. İkincisi de kendiliğinden kapanır (kalıcı kalmaz), ama Rick "bellek boşaldı" deyip sıradaki beyni erken yükleyebilirdi.
+  Telefon ekranları sınaması 2026-12-31'de yakaladı ("still running: 1"); önceki turda zamanlama denk geldiği için geçmişti.
+- **Çözüm:** `EnginePrograms.awaitGone`: iki program da `/proc` listesinden çıkana (belleği geri verene) kadar beklenir; 5 saniyede çıkmayan sonlandırılır.
+- Sınama gevşetilmedi. Taklit motor artık gerçeği gibi 0,6 saniye geç kapanır; eski kod sınamadan her seferinde kalır.

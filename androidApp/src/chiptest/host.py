@@ -43,7 +43,11 @@ with tempfile.TemporaryDirectory() as d:
     say(f, f"GEN 100 0 {ids} 9"); w, r, end2 = answer(f); print(w, r, end2)
     assert end.startswith("FAIL") or w == [31, 32, END], "a crash was not told"
     # When Rick goes, both programs go.
-    p.stdin.close(); p.wait(5); time.sleep(0.3)
-    out = subprocess.run(["pgrep", "-f", door], capture_output=True, text=True).stdout.split()
-    assert not out, f"left behind: {out}"
+    here = lambda: subprocess.run(["pgrep", "-f", door], capture_output=True, text=True).stdout.split()  # noqa: E731
+    p.stdin.close(); p.wait(5)
+    # The one with the model leaves a moment later, so the app has to wait for both (EnginePrograms.kt); after 5 seconds it ends them.
+    assert here(), "the stand-in left at once, so this checks nothing"
+    until = time.time() + 5
+    while here() and time.time() < until: time.sleep(0.05)
+    assert not here(), f"left behind: {here()}"
     print(p.stdout.read()); print("ok")
