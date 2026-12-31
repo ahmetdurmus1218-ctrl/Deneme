@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.core.llm
 
+import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.text.Turkish
 import kotlinx.serialization.Serializable
@@ -52,6 +53,7 @@ object BrainLadder {
         "llm-gemma4-e2b-litertlm" to 10,
         "llm-gemma4-e4b-litertlm" to 20,
         "llm-gemma4-12b-litertlm" to 40,
+        "llm-qwen4-35b-chip" to 60, // only when the user picks it (D169)
         // PC
         "llm-qwen35-4b-q4km" to 15,
         "llm-gemma4-e4b-gguf" to 20,
@@ -148,7 +150,7 @@ object BrainLadder {
 
     /** The name the user sees: "Gemma 4 26B-A4B", without the file details (brackets, "QAT", "Q4_K_M"). */
     fun shortName(item: LockedItem): String =
-        item.title.substringBefore(" (").replace(Regex("\\s+(QAT|I?Q\\d\\w*)(?=\\s|$)"), "").trim()
+        item.title.substringBefore(" (").replace(Regex("\\s+(QAT|I?Q\\d\\w*)(?=\\s|$)"), "").trim() + if (item.kind == FileBundle.CHIP_BRAIN) " (çip)" else ""
 }
 
 /** What the user can tell Rick about its brain by voice (D136). */

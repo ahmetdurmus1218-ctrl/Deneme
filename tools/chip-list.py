@@ -13,6 +13,7 @@ import hashlib
 import json
 import random
 import sys
+import types
 import urllib.error
 import urllib.request
 
@@ -126,7 +127,7 @@ def cases(folder):
     assert hashlib.sha256(data).hexdigest() == "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
     open(f"{folder}/tiktoken.model", "wb").write(data)
     # The model brings its tokenizer as a program. It is only read here, never run: the pattern that cuts the text is a
-    # constant in it, the template is text in its settings, and tiktoken (which it uses itself) does the joining.
+    # constant in it, and tiktoken (which it uses itself) does the joining.
     repo, rev = WORDS_REPO.removeprefix("https://huggingface.co/").split("/resolve/")
     names = [n for n in tree(repo, rev, "") if "/" not in n]
     print("FILES", " ".join(n for n in names if not n.endswith(".safetensors")))
@@ -138,16 +139,31 @@ def cases(folder):
             for node in ast.walk(ast.parse(source)):
                 if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pat_str" for t in node.targets):
                     pattern = ast.literal_eval(node.value)
-    print("CONFIG", json.dumps({k: v for k, v in config.items() if k != "chat_template"})[:6000])
     encoder = get(f"{WORDS_REPO}/encoding_qwen4.py")
-    print("ENCODER", hashlib.sha256(encoder).hexdigest(), len(encoder))
-    print(encoder.decode())
+    # The chat format is a program too, with nothing in it but text work (json, re, dataclasses). It was read (D169), and only
+    # exactly that file is used.
+    assert hashlib.sha256(encoder).hexdigest() == "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7"
     ranks = {base64.b64decode(l.split()[0]): int(l.split()[1]) for l in data.splitlines() if l}
     control = {v["content"]: int(k) for k, v in config.get("added_tokens_decoder", {}).items()}
     enc = tiktoken.Encoding("qwen4", pat_str=pattern, mergeable_ranks=ranks, special_tokens=control)
     # Text that looks like a control word must stay text.
     ordinary = enc.encode_ordinary
+    module = types.ModuleType("encoding_qwen4")
+    sys.modules["encoding_qwen4"] = module
+    exec(compile(encoder, "encoding_qwen4.py", "exec"), module.__dict__)
+
+    class Tok:
+        def tokenize_segment(self, text, *, allow_special=False):
+            return enc.encode(text, allowed_special="all") if allow_special else ordinary(text)
+
+        def __getattr__(self, name):
+            return getattr(enc, name)
+
     chats = []
+    chat = module.Qwen4ChatEncoder(Tok())
+    for messages, effort in CHATS:
+        options = {"add_generation_prompt": True, "reasoning_effort": effort}
+        chats.append({"messages": messages, "effort": effort, "text": chat.render_string(messages, **options), "ids": chat.render_tokens(messages, **options)})
     small = {"texts": [[t, ordinary(t)] for t in TEXTS], "chats": chats}
     json.dump(small, open(f"{folder}/cases.json", "w"), ensure_ascii=False)
     # Everything the small cases can touch: every word that occurs in one of them.

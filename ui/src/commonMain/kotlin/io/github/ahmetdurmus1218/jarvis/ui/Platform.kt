@@ -19,6 +19,9 @@ interface PlatformBridge {
     /** The phone reminds of the bills at [atMs] with Rick closed (D165); null: nothing to remind of. */
     fun remindBills(atMs: Long?) {}
 
+    /** This phone's AI chip can run the brain made for it (Qwen4 35B, D169). */
+    val chipBrain: Boolean get() = false
+
     /** Decodes a bundled image (assets/<path>, e.g. "rick-eye/eye_base.jpg"); null if missing. */
     fun bundledImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = null
 

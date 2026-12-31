@@ -255,7 +255,7 @@ class AppGraph(
     ) { NowProvider.System.now().epochMillis }
     /** Which brain answers: picked by name, or Rick's measured choice (D136). */
     val brains: BrainChoice by lazy {
-        BrainChoice(registry, bridge.platform, { bridge.models.isInstalled(it) }, { bridge.deviceInfo().totalRamGb }, settings, files) {
+        BrainChoice(registry, bridge.platform, { bridge.models.isInstalled(it) }, { bridge.deviceInfo().totalRamGb }, settings, files, { bridge.chipBrain }) {
             NowProvider.System.now().epochMillis
         }.also { it.onPicked = { bridge.retryModels() } }
     }

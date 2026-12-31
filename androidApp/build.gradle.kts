@@ -83,6 +83,63 @@ val fetchSdCpp = tasks.register("fetchSdCpp") {
     }
 }
 
+// D169: the engine that runs Qwen4 35B on the phone's AI chip, a program of its own next to Rick. Its MIT source is fetched at a
+// pinned commit; src/main/chip/rick.patch lets it speak over a socket file instead of the network and keep no chat on
+// disk, and src/main/chip/neuron declares the calls of the chip's library, which only the phone has. Android runs only
+// programs that were installed with the app as lib*.so. The x86_64 one is a stand-in for the emulator tests
+// (-Pjarvis.chipToy=true); no release has it.
+val chipCommit = "91b11e384f5463701e5325bdf744586084b634f2"
+val chipToy = providers.gradleProperty("jarvis.chipToy").orNull == "true"
+val chipLibs = layout.buildDirectory.dir("generated/chip/jniLibs")
+val buildChipEngine = tasks.register("buildChipEngine") {
+    val source = layout.buildDirectory.dir("third-party/mediatek-npu-engine-$chipCommit")
+    val work = layout.buildDirectory.dir("generated/chip/source")
+    val own = layout.projectDirectory.dir("src/main/chip")
+    val toy = layout.projectDirectory.file("src/chiptest/toy.cpp")
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    inputs.property("commit", chipCommit)
+    inputs.property("toy", chipToy)
+    inputs.property("ndk", libs.versions.android.ndk.get())
+    inputs.dir(own)
+    inputs.file(toy)
+    outputs.dir(chipLibs)
+    doLast {
+        fun run(vararg cmd: String) {
+            val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            if (p.waitFor() != 0) throw GradleException("${cmd.joinToString(" ")} failed: $out")
+        }
+        val checkout = source.get().asFile
+        val marker = File(checkout, ".fetched")
+        if (!marker.isFile) {
+            checkout.deleteRecursively()
+            gitCheckout("https://github.com/charlesnchr/mediatek-npu-engine.git", chipCommit, checkout)
+            marker.writeText(chipCommit)
+        }
+        val npu = File(work.get().asFile, "npu")
+        npu.deleteRecursively()
+        npu.mkdirs()
+        // Only its C++ is taken; one of its tools has another licence and is not used.
+        File(checkout, "npu").listFiles()!!.filter { it.extension in setOf("cpp", "h", "hpp") }.forEach { it.copyTo(File(npu, it.name)) }
+        run("patch", "-p1", "--no-backup-if-mismatch", "-d", npu.path, "-i", own.file("rick.patch").asFile.path)
+        val os = System.getProperty("os.name").lowercase()
+        val host = if ("mac" in os) "darwin-x86_64" else if ("win" in os) "windows-x86_64" else "linux-x86_64"
+        val bin = ndk.get().asFile.resolve("toolchains/llvm/prebuilt/$host/bin")
+        val to = chipLibs.get().asFile
+        to.deleteRecursively()
+        fun build(target: String, abi: String, cpu: List<String>, main: String) {
+            val out = File(to, "$abi/librickchip.so")
+            out.parentFile.mkdirs()
+            run(
+                bin.resolve("clang++").path, "--target=$target-linux-android31", "-std=c++20", "-Wall", "-Wextra", "-O2", *cpu.toTypedArray(), "-static-libstdc++",
+                "-I", own.asFile.path, "-I", npu.path, main, "-landroid", "-s", "-Wl,-z,max-page-size=16384", "-o", out.path,
+            )
+        }
+        build("aarch64", "arm64-v8a", listOf("-march=armv8.2-a+fp16+fp16fml+dotprod"), File(npu, "chat.cpp").path)
+        if (chipToy) build("x86_64", "x86_64", emptyList(), toy.asFile.path)
+    }
+}
+
 /** Shallow checkout of one exact commit; git checks every object against the commit id. */
 fun gitCheckout(url: String, commit: String, target: File) {
     target.mkdirs()
@@ -181,6 +238,9 @@ android {
     // Programs made in the code workshop become APKs (v1.23): the unsigned :appshell template, as
     // assets/appshell/shell.apk; :packager fills and signs it on the phone.
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/appshell").get().asFile)
+
+    // The program for the phone's AI chip (D169), built by :buildChipEngine.
+    sourceSets.getByName("main").jniLibs.srcDir(chipLibs.get().asFile)
 
     // One APK per CPU type: rick.apk is the arm64 build (every Android 12+ phone is 64-bit ARM);
     // the x86_64 build exists only for the CI emulator. Shipping both in one APK doubled its size.
@@ -300,4 +360,4 @@ val copyShellApk by tasks.registering(Copy::class) {
 }
 
 // The workshop's Python runtime must be in place before the assets are merged.
-tasks.named("preBuild") { dependsOn(":fetchPyodide", ":fetchTessdata", copyShellApk) }
+tasks.named("preBuild") { dependsOn(":fetchPyodide", ":fetchTessdata", copyShellApk, buildChipEngine) }

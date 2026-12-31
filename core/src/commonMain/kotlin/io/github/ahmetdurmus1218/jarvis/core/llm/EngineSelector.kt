@@ -45,7 +45,8 @@ class EngineSelector(
                 }
                 emit(it)
             }
-            SpeedSample.of(brain, variant, first, start.elapsedNow(), pieces, cold)?.let { onSpeed.invoke(it) }
+            // Another brain may have stepped in (D169): its speed is not this one's.
+            if (e.brainId == brain) SpeedSample.of(brain, variant, first, start.elapsedNow(), pieces, cold)?.let { onSpeed.invoke(it) }
         }
     }
 

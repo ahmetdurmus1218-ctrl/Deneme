@@ -282,6 +282,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
         (app.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
     override fun lastExits(): List<String> = ExitLog.entries(app)
 
+    override val chipBrain: Boolean by lazy { ChipPhone.supported(app) }
     override fun modelNotice(): String? = AndroidLlm.takeNotice()
     override fun retryModels() = AndroidLlm.tryAgain()
 

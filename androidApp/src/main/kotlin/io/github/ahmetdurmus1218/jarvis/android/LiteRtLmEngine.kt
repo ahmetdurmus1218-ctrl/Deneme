@@ -14,6 +14,8 @@ import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.Conversation
+import io.github.ahmetdurmus1218.jarvis.core.llm.ChipBrain
+import io.github.ahmetdurmus1218.jarvis.core.llm.ChipWithHelper
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.ConversationTracker
 import io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout
@@ -23,6 +25,7 @@ import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
 import io.github.ahmetdurmus1218.jarvis.core.llm.PhoneMemory
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
 import io.github.ahmetdurmus1218.jarvis.core.llm.VisionLlm
+import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.models.Platform
@@ -714,11 +717,14 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     @Volatile private var speedUpPausedUntil = 0L
 
     /** A model is in memory now. */
-    fun loaded(): Boolean = cached?.inMemory == true
+    fun loaded(): Boolean = cached?.inMemory == true || chip?.inMemory == true
 
     /** Frees the loaded model's memory if no question needs it now (D104). */
     @Synchronized
-    fun release(idleMs: Long = 30_000): Boolean = cached?.releaseIfIdle(idleMs) ?: false
+    fun release(idleMs: Long = 30_000): Boolean {
+        val usual = cached?.releaseIfIdle(idleMs) ?: false
+        return (chip?.releaseIfIdle(idleMs) ?: false) || usual
+    }
 
     internal fun benchmarkInstalled(registry: ModelRegistry, id: String): Boolean =
         registry.forPlatform(Platform.ANDROID).firstOrNull { it.id == id }?.let(storage::isInstalled) == true
@@ -737,6 +743,7 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val before = synchronized(this) {
             check(!benchmarkRunning) { "Başka bir ölçüm çalışıyor." }
             benchmarkRunning = true
+            closeChip()
             (cached?.close() ?: benchmarkClosing).also {
                 cached = null
                 cachedWindow = null
@@ -792,17 +799,67 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false, autoId: String? = null): LlmEngine? {
         if (benchmarkRunning) return null
         noteChoice(chosenId)
+        val chipItem = chosenId?.let(registry::byId)?.takeIf { it.kind == FileBundle.CHIP_BRAIN && chipFits && storage.isInstalled(it) }
+        if (chipItem != null && chipItem.id !in failed && chipItem.id !in tooBig) return chipBrain(registry, chipItem, autoId)
+        chipItem?.let(::noticeTooBig)
+        closeChip()
+        return pickUsual(registry, chosenId, wideContext, autoId)
+    }
+
+    // ---- Qwen4 35B on the phone's AI chip (D169) ----
+
+    private val chipFits by lazy { ChipPhone.supported(context) }
+    private var chip: ChipBrain? = null
+    private var chipAndUsual: ChipWithHelper? = null
+    /** Rick's own choice, for the brain behind the chip's. */
+    @Volatile private var usualId: String? = null
+    private var chipClosing: kotlinx.coroutines.Job? = null
+    private val chipScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    private fun chipBrain(registry: ModelRegistry, item: LockedItem, autoId: String?): LlmEngine {
+        usualId = autoId
+        chipAndUsual?.let { return it }
+        val host = ChipPhone(
+            context, item, java.io.File(storage.pathOf(item)),
+            // Only one brain in memory: the other one closes before the chip's engine loads.
+            beforeLoad = {
+                val closing = synchronized(this) { (cached?.close() ?: benchmarkClosing).also { cached = null; benchmarkClosing = null } }
+                kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { closing?.join() } }
+            },
+            onResident = { guard.resident(item, it) },
+        )
+        val brain = ChipBrain(io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(item), item.id, host)
+        chip = brain
+        return ChipWithHelper(
+            brain,
+            helper = { synchronized(this) { pickUsual(registry, null, false, usualId) } },
+            onGiveUp = { synchronized(this) { failed += item.id } },
+            onFailure = { android.util.Log.w("RickChip", "answered by the usual brain: $it") },
+        ).also { chipAndUsual = it }
+    }
+
+    private fun closeChip() {
+        val old = chip ?: return
+        chip = null
+        chipAndUsual = null
+        chipClosing = chipScope.launch { old.close() }
+    }
+
+    private fun noticeTooBig(big: LockedItem) {
+        if (big.id !in tooBig || noticeGiven) return
+        noticeGiven = true
+        notice = "Telefonun belleği ${big.title.substringBefore(" (")} için yetmedi; Android Rick'i kapattı. " +
+            "Daha küçük modelle devam ediyorum. Ayarlar → Beyin'den yeniden seçebilirsiniz."
+    }
+
+    private fun pickUsual(registry: ModelRegistry, chosenId: String?, wideContext: Boolean, autoId: String?): LlmEngine? {
         val usable = registry.forPlatform(Platform.ANDROID)
             .filter { it.kind == "llm" && it.id !in failed && storage.isInstalled(it) }
         // Nothing else is installed: the model is tried again rather than having no brain at all.
         val installed = usable.filter { it.id !in crashed && it.id !in tooBig }.ifEmpty { usable }
         if (installed.isEmpty()) return null
         usable.firstOrNull { it.id in tooBig && (it.id == chosenId || chosenId == null) }?.let { big ->
-            if (installed.none { it.id == big.id } && !noticeGiven) {
-                noticeGiven = true
-                notice = "Telefonun belleği ${big.title.substringBefore(" (")} için yetmedi; Android Rick'i kapattı. " +
-                    "Daha küçük modelle devam ediyorum. Ayarlar → Beyin'den yeniden seçebilirsiniz."
-            }
+            if (installed.none { it.id == big.id }) noticeTooBig(big)
         }
         val choice = installed.firstOrNull { it.id == chosenId }
             ?: installed.firstOrNull { it.id == autoId }
@@ -813,8 +870,9 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val big = PhoneMemory.isBig(choice.size, ramGb * GIB)
         val window = LiteRtLmEngine.windowFor(ramGb, wideContext && !big)
         if (cached?.item?.id != choice.id || cachedWindow != window) {
-            val previousClose = cached?.close() ?: benchmarkClosing
+            val previousClose = cached?.close() ?: chipClosing ?: benchmarkClosing
             benchmarkClosing = null
+            chipClosing = null
             cachedWindow = window
             lateinit var selected: LiteRtLmEngine
             selected = LiteRtLmEngine(context, choice, storage.pathOf(choice), onLoadFailed = { item, _ ->

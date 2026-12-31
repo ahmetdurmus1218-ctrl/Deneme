@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ahmetdurmus1218.jarvis.core.memory.Fact
 import io.github.ahmetdurmus1218.jarvis.core.memory.MemoryStore
+import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.models.StorageCheck
 import io.github.ahmetdurmus1218.jarvis.core.models.formatBytes
@@ -70,7 +71,8 @@ fun ModelsScreen(bridge: PlatformBridge, registry: ModelRegistry, installer: Mod
     val status by installer.status.collectAsState()
     val version by installer.installedVersion.collectAsState()
     var msg by remember { mutableStateOf<String?>(null) }
-    val items = registry.forPlatform(bridge.platform)
+    // A brain for another phone's chip is never offered (D169).
+    val items = registry.forPlatform(bridge.platform).filter { it.kind != FileBundle.CHIP_BRAIN || bridge.chipBrain || bridge.models.isInstalled(it) }
     val gate by bridge.downloader.state.collectAsState()
     // Free space, read again after every install or delete.
     val free = remember(version, status.size) { runCatching { bridge.freeStorageBytes() }.getOrDefault(0L) }
@@ -322,6 +324,10 @@ fun NetworkLogScreen(events: List<NetworkEvent>, formatTime: (Long) -> String, t
     }
 }
 
+/** Under the 35B's switch (D169): what it costs, before it is switched on. */
+private const val CHIP_NOTE = "Telefonun yapay zekâ çipinde çalışır, yalnız siz açınca. Belleğin çoğunu alır: arka plandaki uygulamalar kapanabilir, telefon ısınabilir. " +
+    "Resim ve ses için yine Gemma kullanılır; çip cevap veremezse soruyu eski beyin cevaplar."
+
 @Composable
 fun SettingsScreen(
     bridge: PlatformBridge,
@@ -345,7 +351,7 @@ fun SettingsScreen(
     ScreenColumn("Ayarlar".takeIf { titled }) {
         if (page.shows(SettingsPage.BRAIN)) {
             Text("Model", fontWeight = FontWeight.SemiBold)
-            val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" }
+            val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" || it.kind == FileBundle.CHIP_BRAIN && bridge.chipBrain }
             Text("Hiçbiri seçilmezse \"Otomatik\": ${io.github.ahmetdurmus1218.jarvis.core.AssistantName.SHORT} bu cihazda ölçtüğü normal beyni kullanır, zor soruda bir üst beyne geçer ve 3 dakika boşta kalınca geri iner. Aynı seçim sohbetteki mesaj kutusunun altındaki 🧠 düğmesindedir. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)
             llms.forEach { m ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -356,6 +362,7 @@ fun SettingsScreen(
                             (if (installed) "✓ Kurulu" else "Kurulu değil · Modeller'den indirilir") + " · ${formatBytes(m.size)}",
                             color = if (installed) JarvisColors.Green else JarvisColors.TextDim, fontSize = 12.sp,
                         )
+                        if (m.kind == FileBundle.CHIP_BRAIN) Text(CHIP_NOTE, color = JarvisColors.TextDim, fontSize = 12.sp)
                     }
                     Switch(checked = s.llmId == m.id, onCheckedChange = { on -> settings.update { it.copy(llmId = if (on) m.id else null) } })
                 }
