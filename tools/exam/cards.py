@@ -70,7 +70,9 @@ def layout(url, mb=48):
         print(f"   {size / 1e9:7.3f} GB  {n:3d} x {kind} {dims} type {t}")
 
 
-for repo, chars in (("usyless/gemma-4-E4B-it-mt6993-npu", 16000), ("mortenfc/gemma-4-litert-npu", 6000), ("litert-community/Gemma4-E4B-IT-Tensor-NPU", 6000)):
+for repo, chars in (("charlesnchr/Qwen4-35B-A3B-Dimensity-9500", 30000), ("BrnCorp/wwt-whisper-turbo-en-npu-mediatek", 6000),
+                    ("BrnCorp/wwt-parakeet-ultra-npu-mediatek", 4000), ("zelusmeetai/Qwen3-1.7B-LiteRT-MT6993", 5000), ("usyless/embeddinggemma-2-mt6993-npu", 4000)):
     card(repo, chars)
-for words in ("mt6993", "mt6991", "dimensity 9500", "dimensity", "mediatek npu", "gemma-4 mediatek", "gemma-4 mt6993", "litert mt6993", "qwen mt6993", "gemma-4-12B npu", "gemma4 12b litertlm"):
+for words in ("35B A3B android", "35B A3B mobile", "26B A4B android", "gemma-4-26B litertlm", "26B litert", "moe mobile npu"):
     search(words)
+search("", author="charlesnchr")
