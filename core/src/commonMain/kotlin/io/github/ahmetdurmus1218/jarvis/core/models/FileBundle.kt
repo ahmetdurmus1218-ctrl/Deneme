@@ -7,14 +7,11 @@ import io.github.ahmetdurmus1218.jarvis.core.net.DownloadPolicy
  * apps, like models.lock.json, and names every file and the SHA-256 of every piece of it; nothing outside it is ever fetched
  * or used. What lies between the pieces of a file is empty: it is not downloaded and takes no room on the phone.
  */
-class FileBundle(val files: List<File>) {
+class FileBundle private constructor(val files: List<File>, val pieces: List<Piece>, /** The list as it is written. */ val text: String) {
     class File(val index: Int, val name: String, val url: String, val size: Long)
 
     /** [length] bytes of [file] from [offset] on. */
     class Piece(val index: Int, val file: File, val offset: Long, val length: Long, val sha256: String)
-
-    var pieces: List<Piece> = emptyList()
-        private set
 
     /** What is really downloaded and stored. */
     val bytes: Long by lazy { pieces.sumOf { it.length } }
@@ -71,7 +68,7 @@ class FileBundle(val files: List<File>) {
                 }
             }
             require(pieces.isNotEmpty()) { "Liste boş" }
-            return FileBundle(files).also { it.pieces = pieces }
+            return FileBundle(files, pieces, text)
         }
 
         private val byId: Map<String, Lazy<FileBundle>> = mapOf(

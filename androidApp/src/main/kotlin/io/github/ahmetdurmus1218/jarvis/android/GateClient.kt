@@ -12,15 +12,19 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
+import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
+import io.github.ahmetdurmus1218.jarvis.core.models.listSha256
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadOutcome
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadProgress
 import io.github.ahmetdurmus1218.jarvis.ui.DownloadState
 import io.github.ahmetdurmus1218.jarvis.ui.Downloader
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,6 +42,7 @@ class GateClient(private val context: Context, private val storage: AndroidModel
     private companion object {
         const val BIND_TIMEOUT_MS = 15_000L
         const val QUERY_TIMEOUT_MS = 30_000L
+        const val OLD_GATE = "Rick Kapı'nın bu sürümü çok dosyalı modelleri indiremiyor. Rick Kapı'yı da (rick-kapi.apk) Rick'le aynı sürüme güncelleyin, sonra İndir'e yeniden basın."
     }
 
     private val _state = MutableStateFlow<DownloadState>(DownloadState.Unavailable)
@@ -104,6 +109,7 @@ class GateClient(private val context: Context, private val storage: AndroidModel
     private suspend fun downloadLocked(item: LockedItem, onProgress: (DownloadProgress) -> Unit): DownloadOutcome {
         refresh()
         if (_state.value !is DownloadState.Ready) return DownloadOutcome.Failed("Kapı yüklü değil")
+        FileBundle.of(item)?.let { return downloadBundle(item, it, onProgress) }
         val dest: File = storage.partialFile(item)
         dest.parentFile?.mkdirs()
         // A gate that is installed but never answers (crashed, disabled) must not hang the wizard.
@@ -168,6 +174,101 @@ class GateClient(private val context: Context, private val storage: AndroidModel
             currentResult = null
             main.post { runCatching { context.unbindService(conn) } }
         }
+    }
+
+    /**
+     * A model that is a folder of many files (D169). Kapı fetches the pieces and asks for each file when it needs it; the files
+     * and the record of finished pieces are Rick's, so whatever ends the download early, the next one goes on from there.
+     * At the end Rick reads every piece again itself.
+     */
+    private suspend fun downloadBundle(item: LockedItem, bundle: FileBundle, onProgress: (DownloadProgress) -> Unit): DownloadOutcome {
+        val (service, conn) = withTimeoutOrNull(BIND_TIMEOUT_MS) { bind() }
+            ?: return DownloadOutcome.Failed("Kapı servisine bağlanılamadı")
+        // The files are opened and the record is written away from the screen's thread.
+        val worker = android.os.HandlerThread("rick-bundle").apply { start() }
+        val result = CompletableDeferred<DownloadOutcome>()
+        val hello = CompletableDeferred<Boolean>()
+        val disk = storage.partialBundle(item, bundle)
+        val done = storage.finishedPieces(item, bundle)
+        val replies = Messenger(object : Handler(worker.looper) {
+            override fun handleMessage(msg: Message) {
+                val data = msg.data
+                when (msg.what) {
+                    GateProtocol.MSG_PONG -> hello.complete(data.getBoolean(GateProtocol.KEY_BUNDLES))
+                    GateProtocol.MSG_PROGRESS -> onProgress(DownloadProgress(data.getLong(GateProtocol.KEY_BYTES), item.size))
+                    GateProtocol.MSG_BUNDLE_PIECE -> data.getInt(GateProtocol.KEY_INDEX, -1).takeIf { it in bundle.pieces.indices }?.let {
+                        done[it] = true
+                        storage.writePieces(item, done.encode())
+                    }
+                    GateProtocol.MSG_BUNDLE_FILE -> {
+                        val index = data.getInt(GateProtocol.KEY_INDEX, -1)
+                        val fd = runCatching { ParcelFileDescriptor.open(disk.prepare(index), ParcelFileDescriptor.MODE_READ_WRITE) }.getOrNull()
+                        runCatching {
+                            service.send(Message.obtain(null, GateProtocol.MSG_BUNDLE_FD).apply {
+                                this.data = Bundle().apply {
+                                    putString(GateProtocol.KEY_ITEM_ID, item.id)
+                                    putInt(GateProtocol.KEY_INDEX, index)
+                                    fd?.let { putParcelable(GateProtocol.KEY_FD, it) }
+                                }
+                            })
+                        }
+                        runCatching { fd?.close() } // Kapı has its own copy
+                    }
+                    GateProtocol.MSG_DONE -> result.complete(
+                        DownloadOutcome.Done(disk.folder.absolutePath, item.size, "", data.getString(GateProtocol.KEY_HOST) ?: item.host),
+                    )
+                    GateProtocol.MSG_ERROR -> result.complete(
+                        DownloadOutcome.Failed(gateMessage(data.getString(GateProtocol.KEY_MESSAGE) ?: "Bilinmeyen hata"), data.getLong(GateProtocol.KEY_BYTES)),
+                    )
+                }
+            }
+        })
+        activeService = service
+        activeItem = item.id
+        currentResult = result
+        try {
+            // An older Kapı would stay silent for ever: it is asked first.
+            service.send(Message.obtain(null, GateProtocol.MSG_PING).apply { replyTo = replies })
+            if (withTimeoutOrNull(BIND_TIMEOUT_MS) { hello.await() } != true) return DownloadOutcome.Failed(OLD_GATE)
+            withContext(Dispatchers.IO) { bundle.files.forEach { disk.prepare(it.index) } }
+            service.send(Message.obtain(null, GateProtocol.MSG_BUNDLE).apply {
+                replyTo = replies
+                data = Bundle().apply {
+                    putString(GateProtocol.KEY_ITEM_ID, item.id)
+                    putString(GateProtocol.KEY_URL, item.url)
+                    putString(GateProtocol.KEY_SHA256, item.sha256)
+                    putLong(GateProtocol.KEY_SIZE, item.size)
+                    putString(GateProtocol.KEY_FILE_NAME, item.fileName)
+                    putString(GateProtocol.KEY_PIECES, done.encode())
+                }
+            })
+            val outcome = result.await()
+            if (outcome !is DownloadOutcome.Done) return outcome
+            val job = currentCoroutineContext()
+            val damaged = withContext(Dispatchers.IO) { disk.damaged(keepGoing = { job.isActive }) } ?: throw kotlinx.coroutines.CancellationException("stopped")
+            if (damaged.isEmpty()) return outcome.copy(sha256 = bundle.listSha256())
+            // Only what is wrong is fetched again.
+            withContext(worker) { damaged.forEach { done[it] = false }; storage.writePieces(item, done.encode()) }
+            return DownloadOutcome.Failed("${damaged.size} parça bozuk indi; yalnız onlar yeniden iniyor", bundle.bytesOf(done))
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) {
+                cancel()
+                throw e
+            }
+            return DownloadOutcome.Failed(e.message ?: "Kapı hatası", bundle.bytesOf(done))
+        } finally {
+            activeService = null
+            activeItem = null
+            currentResult = null
+            worker.quitSafely()
+            Handler(Looper.getMainLooper()).post { runCatching { context.unbindService(conn) } }
+        }
+    }
+
+    private suspend fun <T> withContext(on: android.os.HandlerThread, block: () -> T): T {
+        val out = CompletableDeferred<Result<T>>()
+        Handler(on.looper).post { out.complete(runCatching(block)) }
+        return out.await().getOrThrow()
     }
 
     /**

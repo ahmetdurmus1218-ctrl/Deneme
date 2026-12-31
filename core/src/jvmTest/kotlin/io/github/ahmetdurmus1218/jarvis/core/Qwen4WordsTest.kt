@@ -11,6 +11,7 @@ import io.github.ahmetdurmus1218.jarvis.core.models.BundleFolder
 import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
 import io.github.ahmetdurmus1218.jarvis.core.models.ModelRegistry
 import io.github.ahmetdurmus1218.jarvis.core.models.PieceSet
+import io.github.ahmetdurmus1218.jarvis.core.models.listSha256
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.int
@@ -140,6 +141,7 @@ class Qwen4WordsTest {
         val b = FileBundle.parse(File("../bundles/qwen4-35b-chip.txt").readText())
         assertEquals(642, b.files.size)
         assertEquals(item.size, b.bytes)
+        assertEquals(item.sha256, b.listSha256())
         assertEquals(b.pieces.map { it.sha256 }, FileBundle.of(item)!!.pieces.map { it.sha256 })
     }
 

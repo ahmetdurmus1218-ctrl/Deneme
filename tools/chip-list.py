@@ -119,25 +119,43 @@ CHATS = [
 def cases(folder):
     import os
     import random as rnd
-    from transformers import AutoTokenizer
+    import ast
+    import tiktoken
+    from jinja2.sandbox import ImmutableSandboxedEnvironment
     os.makedirs(folder, exist_ok=True)
     data = get(f"{WORDS_REPO}/tiktoken.model")
     assert hashlib.sha256(data).hexdigest() == "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315"
     open(f"{folder}/tiktoken.model", "wb").write(data)
-    for f in ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja"):
-        try:
-            open(f"{folder}/{f}", "wb").write(get(f"{WORDS_REPO}/{f}"))
-        except urllib.error.HTTPError as e:
-            print("no", f, e.code)
-    tok = AutoTokenizer.from_pretrained(folder)
-    plain = lambda t: tok.backend_tokenizer.encode(t, add_special_tokens=False).ids
-    # Text that looks like a control word must stay text; the official tokenizer would turn it into the control word,
-    # so it is asked with a mark between the signs, which is how plain words are cut anyway.
-    ordinary = lambda t: tok.encode(t, add_special_tokens=False, split_special_tokens=True)
+    # The model brings its tokenizer as a program. It is only read here, never run: the pattern that cuts the text is a
+    # constant in it, the template is text in its settings, and tiktoken (which it uses itself) does the joining.
+    repo, rev = WORDS_REPO.removeprefix("https://huggingface.co/").split("/resolve/")
+    names = [n for n in tree(repo, rev, "") if "/" not in n]
+    print("FILES", " ".join(n for n in names if not n.endswith(".safetensors")))
+    config = json.loads(get(f"{WORDS_REPO}/tokenizer_config.json"))
+    pattern = None
+    for n in names:
+        if n.startswith("token") and n.endswith(".py"):
+            source = get(f"{WORDS_REPO}/{n}").decode()
+            print(source[:14000])
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and "PAT" in t.id for t in node.targets):
+                    pattern = ast.literal_eval(node.value)
+    print("CONFIG", json.dumps({k: v for k, v in config.items() if k != "chat_template"})[:6000])
+    template = config.get("chat_template") or get(f"{WORDS_REPO}/chat_template.jinja").decode()
+    print("TEMPLATE", template)
+    ranks = {base64.b64decode(l.split()[0]): int(l.split()[1]) for l in data.splitlines() if l}
+    control = {v["content"]: int(k) for k, v in config.get("added_tokens_decoder", {}).items()}
+    enc = tiktoken.Encoding("qwen4", pat_str=pattern, mergeable_ranks=ranks, special_tokens=control)
+    # Text that looks like a control word must stay text.
+    ordinary = enc.encode_ordinary
+    env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
+    env.filters["tojson"] = lambda x, **k: json.dumps(x, ensure_ascii=False)
+    env.globals["raise_exception"] = lambda m: (_ for _ in ()).throw(ValueError(m))
     chats = []
     for messages, effort in CHATS:
-        text = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True, reasoning_effort=effort)
-        chats.append({"messages": messages, "effort": effort, "text": text, "ids": plain(text)})
+        text = env.from_string(template).render(messages=messages, add_generation_prompt=True, reasoning_effort=effort)
+        print("CHAT", effort, repr(text))
+        chats.append({"messages": messages, "effort": effort, "text": text, "ids": enc.encode(text, allowed_special="all")})
     small = {"texts": [[t, ordinary(t)] for t in TEXTS], "chats": chats}
     json.dump(small, open(f"{folder}/cases.json", "w"), ensure_ascii=False)
     # Everything the small cases can touch: every word that occurs in one of them.

@@ -11,6 +11,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
+/** The SHA-256 of the list itself, which models.lock.json names. */
+fun FileBundle.listSha256(): String = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+
 /** The folder of a [FileBundle] on disk (D169). */
 class BundleFolder(val bundle: FileBundle, val folder: File) {
     /** The file with that number, at its full size. What is not written yet is empty and takes no room. */

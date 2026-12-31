@@ -3,7 +3,11 @@ package io.github.ahmetdurmus1218.jarvis.android
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import io.github.ahmetdurmus1218.jarvis.core.models.BundleFolder
+import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
+import io.github.ahmetdurmus1218.jarvis.core.models.FileState
 import io.github.ahmetdurmus1218.jarvis.core.models.LockedItem
+import io.github.ahmetdurmus1218.jarvis.core.models.PieceSet
 import io.github.ahmetdurmus1218.jarvis.ui.ImportOutcome
 import io.github.ahmetdurmus1218.jarvis.ui.ModelStorage
 import kotlinx.coroutines.Dispatchers
@@ -67,19 +71,56 @@ class AndroidModelStorage(
     private fun file(item: LockedItem) = File(dir, item.fileName)
     private fun marker(item: LockedItem) = File(dir, item.fileName + ".verified")
 
+    // ---- A model that is a folder of many files (D169) ----
+
+    fun partialBundle(item: LockedItem, bundle: FileBundle) = BundleFolder(bundle, File(partialDir, item.sha256 + ".parts"))
+
+    fun finishedPieces(item: LockedItem, bundle: FileBundle): PieceSet =
+        // Without the files an old record means nothing.
+        (if (partialBundle(item, bundle).folder.isDirectory) PieceSet.decode(readPieces(item), bundle.pieces.size) else null) ?: PieceSet(bundle.pieces.size)
+
+    /** What the last [check] found wrong, so that only those pieces are fetched again. */
+    private val damagedPieces = java.util.concurrent.ConcurrentHashMap<String, Set<Int>>()
+
+    /** Hundreds of files, some of them gigabytes: out of sight at once, deleted in the background. */
+    private fun discard(folder: File) {
+        if (!folder.exists()) return
+        val gone = File(partialDir, "silinen-" + System.nanoTime())
+        val target = if (folder.renameTo(gone)) gone else folder
+        kotlin.concurrent.thread(name = "rick-bundle-delete") { target.deleteRecursively() }
+    }
+
+    init {
+        // A deletion that the end of the app cut short.
+        partialDir.listFiles { f -> f.name.startsWith("silinen-") }?.takeIf { it.isNotEmpty() }?.let { left ->
+            kotlin.concurrent.thread(name = "rick-bundle-delete") { left.forEach { it.deleteRecursively() } }
+        }
+    }
+
     override fun isInstalled(item: LockedItem): Boolean {
         val f = file(item)
         val m = marker(item)
+        FileBundle.of(item)?.let { b ->
+            return m.isFile && m.readText().trim().equals(item.sha256, ignoreCase = true) && (f.list()?.size ?: 0) >= b.files.size
+        }
         return f.isFile && f.length() == item.size && m.isFile && m.readText().trim().equals(item.sha256, ignoreCase = true)
     }
 
     override fun pathOf(item: LockedItem): String = file(item).absolutePath
 
-    override fun partialBytes(item: LockedItem): Long = partialFile(item).let { if (it.isFile) it.length() else 0L }
+    override fun partialBytes(item: LockedItem): Long = FileBundle.of(item)?.let { it.bytesOf(finishedPieces(item, it)) } ?: partialFile(item).let { if (it.isFile) it.length() else 0L }
 
     override fun commit(item: LockedItem, tempPath: String) {
         val src = File(tempPath)
         val dst = file(item)
+        if (FileBundle.of(item) != null) {
+            marker(item).delete()
+            discard(dst)
+            if (!src.renameTo(dst)) throw java.io.IOException("Klasör yerine konamadı")
+            marker(item).writeText(item.sha256)
+            piecesFile(item).delete()
+            return
+        }
         dst.delete()
         if (!src.renameTo(dst)) {
             src.copyTo(dst, overwrite = true)
@@ -90,6 +131,13 @@ class AndroidModelStorage(
     }
 
     override fun delete(item: LockedItem) {
+        FileBundle.of(item)?.let { b ->
+            marker(item).delete()
+            discard(file(item))
+            discard(partialBundle(item, b).folder)
+            piecesFile(item).delete()
+            return
+        }
         file(item).delete()
         marker(item).delete()
         partialFile(item).delete()
@@ -121,12 +169,25 @@ class AndroidModelStorage(
 
     override suspend fun check(item: LockedItem, onBytes: (Long) -> Unit) = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
+        FileBundle.of(item)?.let { b ->
+            if (!marker(item).isFile) return@withContext FileState.MISSING
+            val bad = BundleFolder(b, file(item)).damaged(onBytes = onBytes) { job.isActive } ?: throw kotlinx.coroutines.CancellationException("stopped")
+            damagedPieces[item.id] = bad
+            return@withContext if (bad.isEmpty()) FileState.SOUND else FileState.DAMAGED
+        }
         io.github.ahmetdurmus1218.jarvis.core.models.InstalledFile.check(file(item), marker(item), item, onBytes) { job.isActive }
             ?: throw kotlinx.coroutines.CancellationException("stopped")
     }
 
-    override fun setAsideDamaged(item: LockedItem) =
-        io.github.ahmetdurmus1218.jarvis.core.models.InstalledFile.setAside(file(item), marker(item), quarantineDir)
+    override fun setAsideDamaged(item: LockedItem) {
+        val b = FileBundle.of(item) ?: return io.github.ahmetdurmus1218.jarvis.core.models.InstalledFile.setAside(file(item), marker(item), quarantineDir)
+        // The folder becomes an unfinished download again that lacks only the damaged pieces.
+        marker(item).delete()
+        val bad = damagedPieces.remove(item.id).orEmpty()
+        val back = partialBundle(item, b).folder
+        discard(back)
+        if (file(item).renameTo(back)) writePieces(item, PieceSet(b.pieces.size).also { s -> b.pieces.forEach { s[it.index] = it.index !in bad } }.encode())
+    }
 
     override fun quarantinedFiles(): List<Pair<String, Long>> =
         quarantineDir.listFiles()?.filter { it.isFile }?.map { it.name to it.length() }.orEmpty().sortedBy { it.first }

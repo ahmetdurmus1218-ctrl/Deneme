@@ -19,6 +19,7 @@ import android.os.RemoteException
 import androidx.core.os.BundleCompat
 import io.github.ahmetdurmus1218.jarvis.core.models.FileBundle
 import io.github.ahmetdurmus1218.jarvis.core.models.PieceSet
+import io.github.ahmetdurmus1218.jarvis.core.models.listSha256
 import io.github.ahmetdurmus1218.jarvis.core.net.ParallelRanges
 import io.github.ahmetdurmus1218.jarvis.core.net.PieceProgress
 import java.util.concurrent.ConcurrentHashMap
@@ -234,6 +235,7 @@ class GateService : Service() {
                 if (flag.get()) throw GateException("İptal edildi")
                 val item = downloader.validate(req)
                 val bundle = FileBundle.of(item) ?: throw GateException("Dosya listesi yok")
+                if (bundle.listSha256() != item.sha256) throw GateException("Dosya listesi kilit dosyasıyla eşleşmiyor")
                 val done = PieceSet.decode(data.getString(GateProtocol.KEY_PIECES), bundle.pieces.size) ?: PieceSet(bundle.pieces.size)
                 bundleFiles[item.id] = waiting
                 val host = GateBundle(downloader).download(
