@@ -26,6 +26,12 @@ HF = {
     "qwen-35b-1s": ("unsloth/Qwen4-35B-A3B-GGUF", "main", r"UD-IQ1_S-00001-of-00002\.gguf$"),
     "qwen-35b-1m": ("unsloth/Qwen4-35B-A3B-GGUF", "main", r"UD-IQ1_M-00001-of-00002\.gguf$"),
     "qwen-35b-2xxs": ("unsloth/Qwen4-35B-A3B-GGUF", "main", r"UD-IQ2_XXS-00001-of-00002\.gguf$"),
+    # Muse Glimmer 1.5 (30B, every part works for every word): ready-made sizes, its drafter, and the file the exam presses itself.
+    "glimmer-2xxs": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"UD-IQ2_XXS\.gguf$"),
+    "glimmer-2xl": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"UD-Q2_K_XL\.gguf$"),
+    "glimmer-3s": ("bartowski/Muse-Glimmer-1.5-30B-GGUF", "main", r"Q3_K_S\.gguf$"),
+    "glimmer-src": ("ggml-org/Muse-Glimmer-1.5-30B-GGUF", "main", r"Q8_0\.gguf$"),
+    "glimmer-drafter": ("unsloth/Muse-Glimmer-1.5-30B-GGUF", "main", r"dflash.*\.gguf$"),
     "base-27b": ("unsloth/Qwen3.8-27B-GGUF", "main", r"q4_k_m\.gguf$"),
 }
 
@@ -57,7 +63,9 @@ def main():
         return
     repo, rev, file = HF[name]
     info = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true", timeout=60))
-    found = [s for s in info["siblings"] if re.search(r"(^|[-./])" + file, s["rfilename"], re.I) and not re.search("mtp", s["rfilename"], re.I)]
+    found = [s for s in info["siblings"] if re.search(r"(^|[-./])" + file, s["rfilename"], re.I) and not re.search("mtp|dflash|mmproj|draft", s["rfilename"], re.I)]
+    if name == "glimmer-drafter":
+        found = [s for s in info["siblings"] if re.search(file, s["rfilename"], re.I)]
     found.sort(key=lambda s: "g64" not in s["rfilename"])  # older repos call the packing that upstream reads "g64"
     print("files:", [(s["rfilename"], s.get("size")) for s in info["siblings"] if s["rfilename"].endswith(".gguf")], file=sys.stderr)
     file, sha = found[0]["rfilename"], found[0]["lfs"]["sha256"]

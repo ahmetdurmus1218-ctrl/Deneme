@@ -12,6 +12,8 @@ from questions import ENGLISH, QUESTIONS, SYSTEM, SYSTEM_EN
 PORT = 8093
 MINUTES = float(os.environ.get("EXAM_MINUTES", "90"))
 THINK = os.environ.get("EXAM_THINK") == "1"
+# Muse Glimmer always thinks; how much is a word of its own ("low" stands for Rick's "not thinking").
+EFFORT = os.environ.get("EXAM_EFFORT", "")
 if os.environ.get("EXAM_LANG") == "en":
     QUESTIONS, SYSTEM = ENGLISH, SYSTEM_EN
 
@@ -61,9 +63,16 @@ class Server:
     def ask(self, messages, tokens):
         body = {"messages": messages, "temperature": 0.3, "top_k": 40, "top_p": 0.95, "seed": 7, "max_tokens": tokens + (1500 if THINK else 0), "cache_prompt": True,
                 "chat_template_kwargs": {"enable_thinking": THINK}}
+        if EFFORT:
+            body.update(reasoning_effort=EFFORT, max_tokens=tokens + (3000 if THINK else 900))
+            body["chat_template_kwargs"] = {"reasoning_strength": EFFORT}
         r = urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         d = json.load(urllib.request.urlopen(r, timeout=2400))
         t = d.get("timings", {})
+        if EFFORT:
+            c = d["choices"][0]
+            print(f"   ({c.get('finish_reason')}, {d['usage']['completion_tokens']} tokens, thought {len(c['message'].get('reasoning_content') or '')} letters, "
+                  f"drafted {t.get('draft_n')} kept {t.get('draft_n_accepted')})", flush=True)
         return d["choices"][0]["message"].get("content") or "", t.get("predicted_per_second"), t.get("prompt_per_second")
 
     def close(self):
@@ -94,6 +103,9 @@ class Phone:
 
 # Thinking is slow on the runner and Rick uses it for hard questions, so only those are asked with it.
 ASKED = [q for q in QUESTIONS if not THINK or q["group"] in ("mantık", "hesap")]
+# "2/3": the second of three machines that share the questions.
+part, parts = map(int, os.environ.get("EXAM_PART", "1/1").split("/"))
+ASKED = ASKED[part - 1::parts]
 
 
 def main():

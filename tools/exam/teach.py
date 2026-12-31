@@ -67,7 +67,7 @@ def main():
     for f in sys.argv[4:]:
         texts.append(open(f, encoding="utf-8").read()[:9000])
     s, begin = Server(exe, model), time.time()
-    for a in ASKED:
+    for a in ASKED[:int(os.environ.get("TEACH_ASK", "99"))]:
         m = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": a}]
         said, _, _ = s.ask(m, 260)
         prompt = post("/apply-template", {"messages": m, "chat_template_kwargs": {"enable_thinking": False}})["prompt"]
