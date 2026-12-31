@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Asks one brain the Turkish exam and prints every answer (D167).
+
+    python3 run.py gguf  <llama-server> <model.gguf> <name> <out.json>
+    python3 run.py phone -              <model.litertlm> <name> <out.json>
+"""
+import json, os, re, subprocess, sys, time, urllib.error, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from questions import QUESTIONS, SYSTEM
+
+PORT = 8093
+MINUTES = float(os.environ.get("EXAM_MINUTES", "90"))
+THINK = os.environ.get("EXAM_THINK") == "1"
+
+
+def fold(s):
+    return s.replace("I", "ı").replace("İ", "i").lower().replace("\u0307", "")
+
+
+def spoken(s):
+    s = re.sub(r"<think>.*?</think>", "", s, flags=re.S)
+    return s.strip()
+
+
+def mark(q, said):
+    """True / False, or None when a person has to read it."""
+    if not q["need"]:
+        return None
+    t = fold(said).replace("**", "")
+    return all(re.search(p, t, re.S) for p in q["need"]) and not any(re.search(p, t, re.S) for p in q["never"])
+
+
+def strange(said):
+    """Letters of other scripts: a sign that the brain leaves Turkish."""
+    return sorted(set(re.findall(r"[\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", said)))
+
+
+class Server:
+    def __init__(self, exe, model):
+        self.log = open("server.log", "w")
+        args = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(PORT), "-c", "4096", "-np", "1", "--jinja", "--cache-ram", "0"]
+        self.p = subprocess.Popen(args + os.environ.get("EXAM_ARGS", "").split(), stdout=self.log, stderr=self.log)
+        end = time.time() + 1500
+        while True:
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=5).read()
+                return
+            except OSError:
+                if self.p.poll() is not None or time.time() > end:
+                    sys.exit("the server did not start:\n" + open("server.log").read()[-6000:])
+                time.sleep(2)
+
+    def ask(self, messages, tokens):
+        body = {"messages": messages, "temperature": 0, "max_tokens": tokens + (1500 if THINK else 0), "cache_prompt": True,
+                "chat_template_kwargs": {"enable_thinking": THINK}}
+        r = urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        d = json.load(urllib.request.urlopen(r, timeout=2400))
+        t = d.get("timings", {})
+        return d["choices"][0]["message"].get("content") or "", t.get("predicted_per_second"), t.get("prompt_per_second")
+
+    def close(self):
+        self.p.terminate()
+
+
+class Phone:
+    """The phone's own engine and files, on the runner's processor."""
+    def __init__(self, model):
+        import litert_lm
+        self.m = litert_lm
+        self.e = litert_lm.Engine(model, backend=litert_lm.Backend.CPU(), max_num_tokens=4096, cache_dir="cache")
+
+    def ask(self, messages, tokens):
+        m = self.m
+        c = self.e.create_conversation(messages=messages[:-1], sampler_config=m.SamplerConfig(top_k=1, top_p=1.0, temperature=0.0),
+                                       thinking_config=m.ThinkingConfig(enable_thinking=THINK), max_output_tokens=tokens)
+        with c:
+            begin = time.time()
+            r = c.send_message(messages[-1]["content"])
+            text = str(r)
+            return text, len(text) / 3.2 / max(0.1, time.time() - begin), None
+
+    def close(self):
+        self.e.close()
+
+
+def main():
+    kind, exe, model, name, out = sys.argv[1:6]
+    brain = Phone(model) if kind == "phone" else Server(exe, model)
+    end, rows = time.time() + MINUTES * 60, []
+    for q in QUESTIONS:
+        if time.time() > end:
+            print(f"!! time is up, {len(QUESTIONS) - len(rows)} questions not asked", flush=True)
+            break
+        messages, said, speed, read = [{"role": "system", "content": SYSTEM}], [], None, None
+        begin = time.time()
+        try:
+            for turn in q["turns"]:
+                messages.append({"role": "user", "content": turn})
+                a, speed, read = brain.ask(messages, q["tokens"])
+                said.append(spoken(a))
+                messages.append({"role": "assistant", "content": said[-1]})
+        except Exception as e:  # noqa: BLE001 - one failed answer is a result too
+            said.append(f"!! {type(e).__name__}: {e}")
+        ok = mark(q, said[-1])
+        rows.append({"id": q["id"], "group": q["group"], "ok": ok, "said": said, "strange": strange(" ".join(said)),
+                     "seconds": round(time.time() - begin, 1), "tps": speed, "read": read})
+        print(f"## {q['id']} [{'?' if ok is None else 'OK' if ok else 'XX'}] {rows[-1]['seconds']} s {speed and round(speed, 1)} tok/s\n" + "\n--\n".join(said), flush=True)
+    brain.close()
+    marked = [r for r in rows if r["ok"] is not None]
+    groups = {}
+    for r in marked:
+        g = groups.setdefault(r["group"], [0, 0]); g[0] += bool(r["ok"]); g[1] += 1
+    speeds = sorted(r["tps"] for r in rows if r["tps"])
+    total = {"name": name, "right": sum(bool(r["ok"]) for r in marked), "of": len(marked), "groups": groups, "strange": sum(bool(r["strange"]) for r in rows),
+             "tps": speeds[len(speeds) // 2] if speeds else None, "rows": rows}
+    json.dump(total, open(out, "w", encoding="utf-8"), ensure_ascii=False)
+    print("##### TOTAL " + json.dumps({k: v for k, v in total.items() if k != "rows"}, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()

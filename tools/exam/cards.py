@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Reads model pages for the research (D167): cards, licences, files, and the expert layout of Rick's own MoE brains."""
+import json, os, re, struct, sys, urllib.parse, urllib.request
+
+
+def get(url, head=None):
+    h = {"User-Agent": "rick-ci"}
+    if head: h["Range"] = head
+    return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=120).read()
+
+
+def card(repo, chars):
+    try:
+        d = json.loads(get(f"https://huggingface.co/api/models/{repo}?blobs=true"))
+        c = d.get("cardData") or {}
+        print(f"\n===== {repo} sha={d['sha']} licence={c.get('license')} languages={c.get('language')} base={c.get('base_model')} gated={d.get('gated')} downloads={d.get('downloads')}")
+        for s in d["siblings"]:
+            if (s.get("size") or 0) > 5_000_000 or s["rfilename"].endswith((".patch", ".txt")):
+                print("  ", s["rfilename"], s.get("size"), (s.get("lfs") or {}).get("sha256"))
+        print(get(f"https://huggingface.co/{repo}/raw/main/README.md").decode("utf-8", "replace")[:chars])
+    except Exception as e:  # noqa: BLE001
+        print(f"\n===== {repo}: {e}")
+
+
+def search(words, **more):
+    try:
+        url = "https://huggingface.co/api/models?" + urllib.parse.urlencode({"search": words, "limit": 25, "sort": "downloads", **more})
+        print(f"\n===== search {words} {more or ''}")
+        for m in json.loads(get(url)):
+            print("  ", m["id"], m.get("downloads"), m.get("createdAt", "")[:10])
+    except Exception as e:  # noqa: BLE001
+        print("  ", e)
+
+
+def layout(url, mb=48):
+    """The head of a GGUF: its numbers and the tensors of one expert layer, without downloading the file."""
+    b, at = get(url, f"bytes=0-{mb * 1024 * 1024 - 1}"), 8
+    fixed = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
+
+    def num(f):
+        nonlocal at
+        v = struct.unpack_from("<" + f, b, at)[0]; at += struct.calcsize("<" + f); return v
+
+    def text():
+        nonlocal at
+        n = num("Q"); v = b[at:at + n]; at += n; return v.decode("utf-8", "replace")
+
+    def value(t):
+        if t in fixed: return num(fixed[t])
+        if t == 8: return text()
+        k, n = num("I"), num("Q")
+        v = [value(k) for _ in range(n)]
+        return v if n < 9 else f"[{n}]"
+
+    tensors, keys = num("Q"), num("Q")
+    print("\n===== layout", url.rsplit("/", 1)[-1], tensors, "tensors")
+    for _ in range(keys):
+        k, v = text(), value(num("I"))
+        if not k.startswith("tokenizer.") and len(str(v)) < 200: print("  ", k, "=", v)
+    total, rows = {}, []
+    for _ in range(tensors):
+        n = text(); dims = [num("Q") for _ in range(num("I"))]; t, off = num("I"), num("Q")
+        rows.append((off, n, dims, t))
+    rows.sort()
+    for (off, n, dims, t), nxt in zip(rows, rows[1:] + [None]):
+        size = nxt[0] - off if nxt else 0
+        kind = re.sub(r"blk\.\d+\.", "blk.N.", n)
+        x = total.setdefault((kind, str(dims), t), [0, 0]); x[0] += 1; x[1] += size
+    for (kind, dims, t), (n, size) in sorted(total.items(), key=lambda x: -x[1][1])[:45]:
+        print(f"   {size / 1e9:7.3f} GB  {n:3d} x {kind} {dims} type {t}")
+
+
+card("LoyalAI/loyal-6gb", 14000)
+card("prism-ml/Ternary-Bonsai-2.5-27B-GGUF", 9000)
+for who in ("TUBITAK", "tubitak-bilgem", "BILGEM", "bilge-llm"):
+    search("bilge", author=who)
+for s in ("bilge", "turkish 27b", "türkçe gguf", "turkish gemma", "turkish qwen3.5", "turkish qwen3.8", "ternary turkish"):
+    search(s)
+for a in ("Trendyol", "ytu-ce-cosmos", "TURKCELL", "KUIS-AI", "alibayram"):
+    search("", author=a)
+items = {i["id"]: i for i in json.load(open("models.lock.json", encoding="utf-8"))["items"]}
+for i in ("llm-gemma4-26b-a4b-qat", "llm-qwen4-35b-a3b"):
+    try:
+        layout(items[i]["url"])
+    except Exception as e:  # noqa: BLE001
+        print(i, type(e).__name__, e)

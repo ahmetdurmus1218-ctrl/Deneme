@@ -1,0 +1,139 @@
+name: exam
+# The Turkish exam (D167): the same questions for every brain, on GitHub's own machine. Runs only when .github/exam-request
+# changes. Its lines: "cards", "ask <brain> ...", "slim <brain> <experts kept> ...". Nothing of it goes into Rick.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/exam-request']
+permissions:
+  contents: read
+concurrency:
+  group: exam-${{ github.sha }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ask: ${{ steps.p.outputs.ask }}
+      slim: ${{ steps.p.outputs.slim }}
+      cards: ${{ steps.p.outputs.cards }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re
+          ask, slim, cards = [], [], "no"
+          for line in open(".github/exam-request", encoding="utf-8"):
+              w = line.split("#")[0].split()
+              if not w: continue
+              assert all(re.fullmatch(r"[a-z0-9-]+", x) for x in w), line
+              if w[0] == "cards": cards = "yes"
+              elif w[0] == "ask": ask += [{"name": x.removesuffix("-think"), "think": "1" if x.endswith("-think") else "0"} for x in w[1:]]
+              elif w[0] == "slim": slim.append({"name": w[1], "keep": " ".join(w[2:])})
+              else: raise SystemExit("unknown line: " + line)
+          print("ask=" + json.dumps(ask)); print("slim=" + json.dumps(slim)); print("cards=" + cards)
+          PY
+  cards:
+    needs: plan
+    if: needs.plan.outputs.cards == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/exam/cards.py
+  ask:
+    needs: plan
+    if: needs.plan.outputs.ask != '[]'
+    name: ask ${{ matrix.job.name }} ${{ matrix.job.think == '1' && 'thinking' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.ask) }}
+    env:
+      NAME: ${{ matrix.job.name }}
+      EXAM_THINK: ${{ matrix.job.think }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Machine
+        run: nproc; free -m; df -h / | tail -1; grep -m1 "model name" /proc/cpuinfo
+      - name: The brain (SHA-256 checked)
+        run: python3 tools/exam/get.py "$NAME" "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
+      - name: llama.cpp as Rick's PC uses it
+        if: ${{ !startsWith(matrix.job.name, 'tel-') && matrix.job.name != 'loyal-27b' }}
+        run: |
+          curl -fsSL --retry 5 -o l.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz
+          mkdir -p "$RUNNER_TEMP/l" && tar xzf l.tar.gz -C "$RUNNER_TEMP/l"
+      # The 27B ternary model needs its maker's patch on one commit of llama.cpp. The hash is the one two independent projects name.
+      - name: llama.cpp with the ternary patch
+        if: matrix.job.name == 'loyal-27b'
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 -o p.patch https://huggingface.co/LoyalAI/loyal-6gb/resolve/5a1e0aadca6e25468146e0ef18e1f191102de693/runtime/llama-cpp-explicit-post.patch
+          echo "ca5c760cb0879a83279f9d0675892b1b8b9e0f7b62a736bb960a87f8784c39b6  p.patch" | sha256sum -c
+          git init -q src && cd src && git fetch -q --depth 1 https://github.com/ggml-org/llama.cpp 1f1e6cb26a478c772d8d1c1d456f62ecd1a3be6c && git checkout -q FETCH_HEAD
+          git apply --stat ../p.patch && git apply ../p.patch
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF > cm.log || { tail -40 cm.log; exit 1; }
+          cmake --build build -j "$(nproc)" --target llama-server > b.log 2>&1 || { tail -60 b.log; exit 1; }
+          mkdir -p ../l && cp build/bin/llama-server ../l/
+      - name: The phone's own engine
+        if: startsWith(matrix.job.name, 'tel-')
+        run: python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install litert-lm-api==0.21.0
+      - name: The exam
+        run: |
+          set -eu
+          M="$(tail -1 "$RUNNER_TEMP/path")"
+          case "$NAME" in
+            tel-*) "$RUNNER_TEMP/v/bin/python" tools/exam/run.py phone - "$M" "$NAME" out.json ;;
+            *) X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+               python3 tools/exam/run.py gguf "$X" "$M" "$NAME" out.json ;;
+          esac
+      - if: always()
+        run: free -m; tail -c 1500 server.log 2>/dev/null || true
+  slim:
+    needs: plan
+    if: needs.plan.outputs.slim != '[]'
+    name: slim ${{ matrix.job.name }} to ${{ matrix.job.keep }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.slim) }}
+    env:
+      NAME: ${{ matrix.job.name }}
+      KEEP: ${{ matrix.job.keep }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: nproc; free -m; df -h / | tail -1
+      - name: Tools and the brain (SHA-256 checked)
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install gguf numpy
+          curl -fsSL --retry 5 -o l.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz
+          mkdir -p "$RUNNER_TEMP/l" && tar xzf l.tar.gz -C "$RUNNER_TEMP/l"
+          python3 tools/exam/get.py "$NAME" "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
+      - name: Which experts does Turkish use?
+        run: |
+          set -eu
+          M="$(tail -1 "$RUNNER_TEMP/path")"; X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+          python3 tools/exam/teach.py "$X" "$M" lesson.txt
+          "$(dirname "$X")/llama-imatrix" -m "$M" -f lesson.txt -o "$RUNNER_TEMP/use.gguf" -c 1024 --parse-special > im.log 2>&1 || { tail -30 im.log; exit 1; }
+          tail -5 im.log
+      - name: Smaller brains and their exam
+        run: |
+          set -eu
+          M="$(tail -1 "$RUNNER_TEMP/path")"; X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+          for k in $KEEP; do
+            "$RUNNER_TEMP/v/bin/python" tools/exam/slim.py "$M" "$RUNNER_TEMP/use.gguf" "$k" "$RUNNER_TEMP/slim.gguf"
+            ls -la "$RUNNER_TEMP/slim.gguf"
+            python3 tools/exam/run.py gguf "$X" "$RUNNER_TEMP/slim.gguf" "$NAME-$k" out.json || tail -c 3000 server.log
+            rm "$RUNNER_TEMP/slim.gguf"
+          done

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Downloads one brain for the exam into <dir> and prints the path of its (first) file: get.py <name> <dir>.
+Rick's own brains come from models.lock.json; the others are named here and checked against the hash Hugging Face lists."""
+import hashlib, json, os, sys, time, urllib.request
+
+LOCK = {"tel-e2b": "llm-gemma4-e2b-litertlm", "tel-e4b": "llm-gemma4-e4b-litertlm", "tel-12b": "llm-gemma4-12b-litertlm",
+        "qwen-4b": "llm-qwen35-4b-q4km", "qwen-9b": "llm-qwen35-9b-q4km", "gemma-e4b": "llm-gemma4-e4b-gguf", "gemma-12b": "llm-gemma4-12b-qat",
+        "gemma-26b": "llm-gemma4-26b-a4b-qat", "qwen-35b": "llm-qwen4-35b-a3b"}
+PARTS = {"qwen-35b": ["llm-qwen4-35b-a3b-ngram"]}
+HF = {
+    # The revision and hash that baremetal.llm and SolemnLlama both name.
+    "loyal-27b": ("LoyalAI/loyal-6gb", "5a1e0aadca6e25468146e0ef18e1f191102de693", "loyal-6gb.gguf"),
+    # The packing that llama.cpp itself reads.
+    "bonsai-27b": ("prism-ml/Ternary-Bonsai-2.5-27B-GGUF", "main", "Ternary-Bonsai-2.5-27B-Q2_0.gguf"),
+}
+
+
+def fetch(url, path, sha):
+    for n in range(5):
+        try:
+            h = hashlib.sha256()
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "rick-ci"}), timeout=600) as r, open(path, "wb") as o:
+                while b := r.read(1 << 20):
+                    h.update(b); o.write(b)
+            if h.hexdigest() == sha:
+                print("ok", os.path.basename(path), os.path.getsize(path), sha, file=sys.stderr)
+                return path
+            print("hash mismatch, again", file=sys.stderr)
+        except OSError as e:
+            print("again:", e, file=sys.stderr)
+        time.sleep(15 * (n + 1))
+    sys.exit("not downloaded: " + url)
+
+
+def main():
+    name, dest = sys.argv[1:3]
+    os.makedirs(dest, exist_ok=True)
+    if name in LOCK:
+        items = {i["id"]: i for i in json.load(open("models.lock.json", encoding="utf-8"))["items"]}
+        got = [fetch(i["url"], os.path.join(dest, i["fileName"]), i["sha256"]) for i in (items[x] for x in [LOCK[name]] + PARTS.get(name, []))]
+        print(got[0])
+        return
+    repo, rev, file = HF[name]
+    info = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true", timeout=60))
+    sha = next(s["lfs"]["sha256"] for s in info["siblings"] if s["rfilename"] == file)
+    print(fetch(f"https://huggingface.co/{repo}/resolve/{info['sha']}/{file}", os.path.join(dest, os.path.basename(file)), sha))
+
+
+if __name__ == "__main__":
+    main()
