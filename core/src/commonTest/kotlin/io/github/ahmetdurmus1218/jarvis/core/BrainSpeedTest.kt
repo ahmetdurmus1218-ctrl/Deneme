@@ -10,6 +10,8 @@ import io.github.ahmetdurmus1218.jarvis.core.link.SyncLesson
 import io.github.ahmetdurmus1218.jarvis.core.llm.BrainSpeed
 import io.github.ahmetdurmus1218.jarvis.core.llm.BrainSpeeds
 import io.github.ahmetdurmus1218.jarvis.core.llm.DraftChoice
+import io.github.ahmetdurmus1218.jarvis.core.llm.ExpertCache
+import io.github.ahmetdurmus1218.jarvis.core.llm.ExpertCacheChoice
 import io.github.ahmetdurmus1218.jarvis.core.llm.SpeedSample
 import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel
 import io.github.ahmetdurmus1218.jarvis.core.llm.ThinkPlan
@@ -65,6 +67,28 @@ class BrainSpeedTest {
         // Both measured: the faster one wins.
         assertTrue(DraftChoice.use(s(5, 9.0), s(5, 12.0)))
         assertFalse(DraftChoice.use(s(5, 12.0), s(5, 9.0)))
+    }
+
+    @Test
+    fun theExpertCacheIsMeasuredAndKeptOnlyWhenClearlyFaster() {
+        val (a, b) = ExpertCacheChoice.TRIES
+        fun s(n: Int, tps: Double) = BrainSpeed(500, tps, null, n, 0)
+        val today = s(DraftChoice.MIN_SAMPLES, 10.0)
+        fun next(vararg m: Pair<ExpertCache, BrainSpeed>, base: BrainSpeed? = today) =
+            ExpertCacheChoice.next("b", BrainSpeeds(m.associate { (c, v) -> "b#${c.variant}" to v }), base)
+        // Today's way is measured first.
+        assertNull(next(base = null))
+        assertNull(next(base = s(DraftChoice.MIN_SAMPLES - 1, 10.0)))
+        // Then one setting after the other.
+        assertEquals(a, next())
+        assertEquals(a, next(a to s(2, 9.0)))
+        assertEquals(b, next(a to s(3, 9.0)))
+        // A setting far slower than today is given up after one answer.
+        assertEquals(b, next(a to s(1, 5.0)))
+        // The fastest stays, but only when it is clearly faster than today's way.
+        assertEquals(a, next(a to s(3, 14.0), b to s(3, 12.0)))
+        assertEquals(b, next(a to s(3, 11.5), b to s(3, 12.0)))
+        assertNull(next(a to s(3, 10.5), b to s(1, 3.0)))
     }
 
     @Test

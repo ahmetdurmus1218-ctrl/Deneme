@@ -43,7 +43,7 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
         ) {
             // One brain at a time (D136): the old one stops now, the new one waits until it is gone.
             current?.close()
-            cached = LlamaServerEngine(choice, storage.pathOf(choice), File(storage.pathOf(server)), binDir, mmproj, wideContext, drafter, choice.id in MTP, speeds)
+            cached = LlamaServerEngine(choice, storage.pathOf(choice), File(storage.pathOf(server)), binDir, mmproj, wideContext, drafter, choice.id in MTP, choice.id in EXPERTS, speeds)
         }
         return cached
     }
@@ -72,6 +72,9 @@ class DesktopLlm(private val storage: ModelStorage, private val binDir: File) : 
 
         /** Brains whose file carries multi-token prediction heads (D136). */
         val MTP = setOf("llm-qwen35-9b-mtp")
+
+        /** Brains made of experts that do not fit on an 8 GB card whole (D170). */
+        val EXPERTS = setOf("llm-gemma4-26b-a4b-qat", "llm-qwen4-35b-a3b")
 
         /** GGUF brain → its drafter file in the lock file (D136). */
         val DRAFTERS = mapOf(

@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.desktop.llm
 
+import io.github.ahmetdurmus1218.jarvis.core.llm.ExpertCache
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.ContextPlan
@@ -233,6 +234,8 @@ class LlamaServerEngine(
     val drafterPath: String? = null,
     /** The brain file carries its own multi-token prediction heads (Qwen 3.5 9B MTP, D136). */
     val mtp: Boolean = false,
+    /** The brain is made of experts and does not fit on the card whole: its expert cache is measured too (D170). */
+    val experts: Boolean = false,
     /** The measured speeds, to drop the drafter where this card is not faster with it ([DraftChoice]). */
     private val speeds: () -> io.github.ahmetdurmus1218.jarvis.core.llm.BrainSpeeds? = { null },
     /** Unused this long, the brain leaves the card and memory (D136); the next question loads it again. */
@@ -283,7 +286,13 @@ class LlamaServerEngine(
     /** The speed-up the running server was started with. */
     @Volatile private var runningSpeedup: Speedup = Speedup.None
 
-    override val speedVariant: String? get() = if (runningSpeedup != Speedup.None) io.github.ahmetdurmus1218.jarvis.core.llm.DraftChoice.VARIANT else null
+    /** Set when this brain did not start, or stopped, with the expert cache (D170): it then runs without one. */
+    private val noCacheFile = File(binDir, "uzman-onbellegi-yok-$safeId.txt")
+
+    /** The expert cache the running server was started with. */
+    @Volatile private var runningCache: ExpertCache? = null
+
+    override val speedVariant: String? get() = runningCache?.variant ?: if (runningSpeedup != Speedup.None) io.github.ahmetdurmus1218.jarvis.core.llm.DraftChoice.VARIANT else null
 
     /**
      * The speed-up to start with (D136): the brain's own MTP heads, else its drafter file, else n-gram reuse; but
@@ -298,6 +307,16 @@ class LlamaServerEngine(
             drafterPath != null -> Speedup.Drafter(drafterPath)
             else -> Speedup.Ngram
         }
+    }
+
+    /** The expert cache to start with (D170), once the way it runs today is measured; null: none. */
+    internal fun expertCache(): ExpertCache? {
+        if (!experts || noCacheFile.exists()) return null
+        val s = speeds() ?: return null
+        // Without a speed-up to compare (it once failed to start), the plain speed is today's way.
+        val plain = s.plain(model.id)
+        val base = if (speedup() == Speedup.None) plain else s.drafted(model.id).takeIf { plain != null && plain.samples >= io.github.ahmetdurmus1218.jarvis.core.llm.DraftChoice.MIN_SAMPLES }
+        return io.github.ahmetdurmus1218.jarvis.core.llm.ExpertCacheChoice.next(model.id, s, base)
     }
 
     /** Where llama-server keeps the "already read" copy of Rick's instructions (D136); only those, no chat. */
@@ -332,19 +351,21 @@ class LlamaServerEngine(
         // refuses that, the old setting: 16-bit cache, flash attention left to llama.cpp, a smaller window.
         // A speed-up that keeps the server from starting is left out on the next try, and from then on.
         val wanted = speedup()
+        val cache = expertCache()
         val attempts = listOf(
-            Kv(planned, quantized = true) to wanted,
-            Kv(planned, quantized = true) to Speedup.None,
-            Kv((planned / 2).coerceAtLeast(FALLBACK_CTX), quantized = false) to Speedup.None,
+            Triple(Kv(planned, quantized = true), wanted, cache),
+            Triple(Kv(planned, quantized = true), wanted, null),
+            Triple(Kv(planned, quantized = true), Speedup.None, null),
+            Triple(Kv((planned / 2).coerceAtLeast(FALLBACK_CTX), quantized = false), Speedup.None, null),
         ).distinct()
         var lastError: Throwable? = null
         for ((i, attempt) in attempts.withIndex()) {
-            val (kv, speed) = attempt
+            val (kv, speed, expert) = attempt
             check(!closed) { ENGINE_CLOSED }
             val port = ServerSocket(0).use { it.localPort }
             // The last try also leaves more room on the card: a start that died may have run out of it.
             val margin = if (i < attempts.lastIndex || attempts.size == 1) marginMiB else maxOf(marginMiB, ROOMY_MARGIN_MIB)
-            val args = serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin, speed, slotDir.absolutePath)
+            val args = serverArgs(exe.absolutePath, modelPath, port, mmprojPath, kv, margin, speed, slotDir.absolutePath, expert)
             val key = newKey()
             // In the environment, not on the command line: other programs can read a command line.
             val p = ProcessBuilder(args).apply { environment()["LLAMA_API_KEY"] = key }.directory(exe.parentFile).redirectErrorStream(true).redirectOutput(File(binDir, "llama-server.log")).start().let(io.github.ahmetdurmus1218.jarvis.desktop.proc.ChildProcesses::adopt)
@@ -362,6 +383,8 @@ class LlamaServerEngine(
                 started = kv.context
                 startedKv = kv
                 runningSpeedup = speed
+                runningCache = expert
+                if (cache != null && expert == null) dropCache("start")
                 if (wanted != Speedup.None && speed == Speedup.None) runCatching { plainFile.writeText("${wanted::class.simpleName}\n") }
                 client = c
                 restored = false
@@ -489,6 +512,7 @@ class LlamaServerEngine(
                 // The process died (D143: the user would have read "java.io.IOException: closed"): it is started again, and
                 // asked once more when nothing was said yet.
                 if (closed || !died()) throw e
+                if (runningCache != null) dropCache("stopped")
                 if (sent) throw io.github.ahmetdurmus1218.jarvis.core.llm.BrainStopped(e)
                 try {
                     request(ensureStarted()).collect { emit(it) }
@@ -500,10 +524,15 @@ class LlamaServerEngine(
                 }
                 return
             }
-            if (sent || marginMiB >= ROOMY_MARGIN_MIB) throw IllegalStateException(CARD_FULL_MESSAGE, e)
+            // With the expert cache, the cache goes first (D170): the way it ran before had room enough.
+            val cached = runningCache != null
+            if (cached) dropCache("card full")
+            if (sent || (!cached && marginMiB >= ROOMY_MARGIN_MIB)) throw IllegalStateException(CARD_FULL_MESSAGE, e)
             lock.withLock {
-                marginMiB = ROOMY_MARGIN_MIB
-                runCatching { marginFile.parentFile?.mkdirs(); marginFile.writeText(ROOMY_MARGIN_MIB.toString()) }
+                if (!cached) {
+                    marginMiB = ROOMY_MARGIN_MIB
+                    runCatching { marginFile.parentFile?.mkdirs(); marginFile.writeText(ROOMY_MARGIN_MIB.toString()) }
+                }
                 stopServer()
             }
             try {
@@ -514,6 +543,11 @@ class LlamaServerEngine(
                 if (outOfCardMemory(e2)) throw IllegalStateException(CARD_FULL_MESSAGE, e2) else throw e2
             }
         }
+    }
+
+    /** The expert cache is left out from now on: this brain or card did not take it. */
+    private fun dropCache(why: String) {
+        runCatching { noCacheFile.parentFile?.mkdirs(); noCacheFile.writeText("$why\n") }
     }
 
     /** Whether the server's process is gone; its connection breaks a moment before the process ends. */
@@ -595,7 +629,7 @@ class LlamaServerEngine(
         fun serverArgs(
             exe: String, modelPath: String, port: Int, mmprojPath: String?,
             kv: Kv = Kv(FALLBACK_CTX, quantized = false), marginMiB: Int = DEFAULT_MARGIN_MIB,
-            speedup: Speedup = Speedup.None, slotDir: String? = null,
+            speedup: Speedup = Speedup.None, slotDir: String? = null, cache: ExpertCache? = null,
         ): List<String> = listOf(
             exe, "-m", modelPath,
             "--host", "127.0.0.1", "--port", port.toString(),
@@ -608,6 +642,8 @@ class LlamaServerEngine(
         ) + (if (kv.quantized) listOf("-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0") else emptyList()) +
             (mmprojPath?.let { listOf("--mmproj", it, "--no-mmproj-offload") } ?: emptyList()) +
             speedupArgs(speedup) +
+            // --fit counts the cache as part of what it leaves room for (tried with b12977, D170).
+            (cache?.let { listOf("--moe-cache-mib", it.mib.toString(), "--moe-cache-cpu-share", "%.2f".format(java.util.Locale.ROOT, it.cpuShare / 100.0)) } ?: emptyList()) +
             (slotDir?.let { listOf("--slot-save-path", it) } ?: emptyList())
 
         /** One way to start the server: the context in tokens and whether the KV cache is 8-bit. */

@@ -3448,3 +3448,19 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Sınama:** çip burada yok. Sahte beyinli aynı program (`src/chiptest/toy.cpp`) gerçek kanal ve bekçiyle bellek denetçileri altında, birim testinde ve
   sanal telefonda çalışır; yayın APK'larına girmez (`-Pjarvis.chipToy=true`).
 - **Bilinmeyen:** gerçek hız, ısı, bellek baskısı ve bu motorla Türkçe. Yalnız telefonda ölçülür; sayı uydurulmaz.
+
+## D170 — PC'de 26B ve 35B için uzman önbelleği, kendi ölçümüyle (sonraki sürüm)
+
+- **İstek (2026-12-31):** "bi yandan da onla uğraşsın, hem 35 için hem de 26B için": PC'deki iki büyük beyin hızlansın.
+- **Neden bu ayar:** ikisi de uzmanlardan oluşuyor ve 8 GB karta sığmıyor; sığmayan uzmanları işlemci hesaplıyor. llama.cpp b12977'deki `--moe-cache-mib`
+  sık kullanılan uzmanları kartta tutar; `--moe-cache-cpu-share` kartta olmayanların ne kadarını işlemcinin hesaplayacağıdır. Rick ikisini de kullanmıyordu.
+- **Burada ölçülen (b12977, Vulkan, yazılımsal ekran kartı, rastgele ağırlıklı küçük uzman model):**
+  - Önbellek açıkken olasılıklar, modelin tamamı karttayken çıkanla birebir aynı (40/40, fark 0). İşlemci payı açıkken fark, bugün de olan işlemci–kart
+    yuvarlama farkı kadar; ilk seçilen parça 40/40 aynı.
+  - `--fit` önbelleği hesaba katıyor: yer dar iken uzman katmanlarını karttan indirip önbelleğe yer açtı, bırakılan pay değişmedi.
+  - **Hız burada ölçülemez** (gerçek kart yok). Kazanç ya da kayıp makineye bağlı; llama.cpp'nin kendi belgesi de öyle diyor.
+- **Karar:** sabit ayar yok, kullanıcının PC'sinde ölçüm (`ExpertCacheChoice`): önce bugünkü hâl (`DraftChoice` bittikten sonra), sonra 2 GB / %50 ve
+  3 GB / %95, her biri 3 cevap, her yüklemede biri. En az %10 hızlıysa kalır. İlk cevabı bugünkü hızın %60'ından yavaşsa ayar hemen bırakılır.
+- **Güvenlik:** önbellekle başlamazsa, süreç kapanırsa ya da kart dolarsa `uzman-onbellegi-yok-<id>.txt` yazılır, beyin eski hâliyle açılır.
+- Arayüz, dosyalar ve öteki beyinler değişmedi; yeni indirme yok.
+- **Ayrılan:** `-lm none` (sabitlenmiş bellek) 16 GB RAM'de ~9 GB'ı kilitler; denenmedi.

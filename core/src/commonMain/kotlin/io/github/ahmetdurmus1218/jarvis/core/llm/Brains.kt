@@ -263,6 +263,44 @@ object DraftChoice {
     }
 }
 
+/**
+ * One size of llama.cpp's expert cache (D170): the brain's most used experts stay on the card ([mib]), and the
+ * processor works out [cpuShare] percent of the ones that are not there instead of sending them to the card.
+ */
+data class ExpertCache(val mib: Int, val cpuShare: Int) {
+    val variant: String get() = "uzman-$mib-$cpuShare"
+}
+
+/**
+ * The PC's brains made of experts (Gemma 4 26B, Qwen4 35B) do not fit on an 8 GB card, so part of them is worked
+ * out by the processor. The expert cache can make that faster or slower, depending on the card, the memory and
+ * the brain, so it is measured on the user's own computer like [DraftChoice]: first today's way, then each of
+ * [TRIES] for [MIN_SAMPLES] answers (one per load), then the fastest stays. It must be clearly faster to be kept.
+ */
+object ExpertCacheChoice {
+    val TRIES = listOf(ExpertCache(2048, 50), ExpertCache(3072, 95))
+    const val MIN_SAMPLES = 3
+
+    /** Kept only when it writes at least this much faster than today's way. */
+    const val WORTH_IT = 1.1
+
+    /** After one answer, a setting slower than this share of today's speed is not tried further. */
+    const val HOPELESS = 0.6
+
+    /** The setting to start [id] with; null is today's way. [base]: the measured speed of today's way. */
+    fun next(id: String, speeds: BrainSpeeds?, base: BrainSpeed?): ExpertCache? {
+        if (speeds == null || base == null || base.samples < DraftChoice.MIN_SAMPLES) return null
+        fun of(c: ExpertCache) = speeds["$id#${c.variant}"]
+        val open = TRIES.firstOrNull { c ->
+            val m = of(c)
+            m == null || m.samples == 0 || (m.samples < MIN_SAMPLES && m.tokensPerSec >= base.tokensPerSec * HOPELESS)
+        }
+        if (open != null) return open
+        val best = TRIES.maxByOrNull { of(it)?.tokensPerSec ?: 0.0 } ?: return null
+        return best.takeIf { (of(it)?.tokensPerSec ?: 0.0) >= base.tokensPerSec * WORTH_IT }
+    }
+}
+
 /** The measured speeds of every brain on this device (D136), kept between starts by the app. */
 @Serializable
 data class BrainSpeeds(val brains: Map<String, BrainSpeed> = emptyMap()) {

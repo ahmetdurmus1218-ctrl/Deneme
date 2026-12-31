@@ -301,6 +301,49 @@ class LlamaServerTest {
         llm.close()
     }
     @Test
+    fun theBigBrainsMeasureTheExpertCacheOnThisComputer() {
+        val registry = ModelRegistry(
+            ModelLock(
+                schemaVersion = 1,
+                items = listOf(
+                    item("llm-gemma4-26b-a4b-qat", "llm", "llm-desktop-gemma26", "g26.gguf"),
+                    item(DesktopLlm.PREFERRED, "llm", "llm-desktop-qwen", "qwen.gguf"),
+                    item("bin-llama-server-vulkan", "binary", "bin-llama", "llama.zip"),
+                ),
+            ),
+        )
+        val bin = Files.createTempDirectory("bin").toFile()
+        var speeds = io.github.ahmetdurmus1218.jarvis.core.llm.BrainSpeeds()
+        fun answers(id: String, variant: String?, tps: Double, n: Int) = repeat(n) {
+            speeds = speeds.with(io.github.ahmetdurmus1218.jarvis.core.llm.SpeedSample(id, variant, 300, tps, null), 1)
+        }
+        val llm = DesktopLlm(FakeStorage(mutableSetOf("bin-llama-server-vulkan", "llm-gemma4-26b-a4b-qat", DesktopLlm.PREFERRED)), bin)
+        val id = "llm-gemma4-26b-a4b-qat"
+        val big = llm.pick(registry, id, speeds = { speeds }) as LlamaServerEngine
+        val (first, second) = io.github.ahmetdurmus1218.jarvis.core.llm.ExpertCacheChoice.TRIES
+        assertNull(big.expertCache(), "today's way is measured first")
+        answers(id, "yardimci", 5.0, 5)
+        assertNull(big.expertCache(), "then without the speed-up")
+        answers(id, null, 4.0, 5)
+        assertEquals(LlamaServerEngine.Speedup.Ngram, big.speedup())
+        assertEquals(first, big.expertCache())
+        answers(id, first.variant, 6.5, 3)
+        assertEquals(LlamaServerEngine.Speedup.Ngram, big.speedup(), "the cache's answers do not count for the speed-up")
+        assertEquals(second, big.expertCache())
+        answers(id, second.variant, 5.2, 3)
+        assertEquals(first, big.expertCache(), "the faster one stays")
+        // A brain or card that did not take it runs as before, for good.
+        File(bin, "uzman-onbellegi-yok-$id.txt").writeText("start")
+        assertNull(big.expertCache())
+        // The 9B fits on the card whole and never tries it.
+        answers(DesktopLlm.PREFERRED, "yardimci", 5.0, 5)
+        answers(DesktopLlm.PREFERRED, null, 4.0, 5)
+        assertNull((llm.pick(registry, DesktopLlm.PREFERRED, speeds = { speeds }) as LlamaServerEngine).expertCache())
+        llm.close()
+        bin.deleteRecursively()
+    }
+
+    @Test
     fun drafterAndMtpBrainsAreFoundAndMeasured() {
         val registry = ModelRegistry(
             ModelLock(
@@ -448,6 +491,10 @@ class DesktopModelPairsTest {
         val drafter = LlamaServerEngine.serverArgs("x", "m.gguf", 1, "p.gguf", speedup = LlamaServerEngine.Speedup.Drafter("d.gguf"))
         assertEquals("d.gguf", drafter[drafter.indexOf("-md") + 1])
         assertEquals("p.gguf", drafter[drafter.indexOf("--mmproj") + 1], "pictures still work with a drafter")
+        assertFalse("--moe-cache-mib" in drafter)
+        val cached = LlamaServerEngine.serverArgs("x", "m.gguf", 1, null, cache = io.github.ahmetdurmus1218.jarvis.core.llm.ExpertCache(2048, 50))
+        assertEquals("2048", cached[cached.indexOf("--moe-cache-mib") + 1])
+        assertEquals("0.50", cached[cached.indexOf("--moe-cache-cpu-share") + 1])
     }
 
     @Test
