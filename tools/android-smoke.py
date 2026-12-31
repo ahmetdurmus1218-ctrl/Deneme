@@ -27,8 +27,18 @@ GATE = KALE + ".gate"
 PIN = "1234"
 
 
+# A command that never comes back is a failure that names itself, not a job that ends without a word after 85 minutes.
+ADB_TIMEOUT = 900
+ADB_QUICK = 90  # looking at the screen or reading a log
+
+
 def adb(*args, check=True):
-    r = subprocess.run(["adb", *args], capture_output=True, text=True, errors="replace")
+    limit = ADB_QUICK if args[0] in ("exec-out", "logcat") or args[:2] in (("shell", "dumpsys"), ("shell", "input"), ("shell", "pidof")) else ADB_TIMEOUT
+    try:
+        r = subprocess.run(["adb", *args], capture_output=True, text=True, errors="replace", timeout=limit)
+    except subprocess.TimeoutExpired as e:
+        so_far = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else e.stdout or ""
+        raise SystemExit(f"adb {' '.join(args)} did not come back in {limit} s; it had said: {so_far[-3000:]}")
     if check and r.returncode != 0:
         raise SystemExit(f"adb {' '.join(args)} failed ({r.returncode}): {r.stderr.strip()}")
     return r.stdout
@@ -1914,5 +1924,12 @@ if __name__ == "__main__":
             main()
     except SystemExit as e:
         if e.code not in (0, None):
-            dump_diagnostics()
-        raise
+            # The reason first: when the emulator itself is gone, nothing after this comes back.
+            print(f"\n=== failed: {e.code}", flush=True)
+            print(subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=30).stdout, flush=True)
+            print(subprocess.run("pgrep -a qemu-system | cut -c1-200; free -m; df -h / | tail -1", shell=True, capture_output=True, text=True).stdout, flush=True)
+            try:
+                dump_diagnostics()
+            except SystemExit as gone:
+                print(f"diagnostics cut short: {gone.code}", flush=True)
+        raise e
