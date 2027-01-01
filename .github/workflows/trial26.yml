@@ -65,6 +65,7 @@ jobs:
         run: |
           trial26/build.sh dist/rick-26b-denemesi.apk "$RUNNER_TEMP/w"
           bash tools/check-no-internet.sh dist/rick-26b-denemesi.apk
+          python3 trial26/test/api.py dist/rick-26b-denemesi.apk
       - name: A small stand-in for the 26B, and the app that takes it
         run: |
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install gguf numpy

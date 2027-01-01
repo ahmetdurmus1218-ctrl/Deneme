@@ -28,6 +28,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -94,7 +95,10 @@ public final class MainActivity extends Activity {
     private void damaged(String ranges, int empty) { getPreferences(MODE_PRIVATE).edit().putString("bozuk", ranges).putInt("bos", empty).commit(); }
 
     private Pieces pieces() throws IOException {
-        try (java.io.InputStream in = getAssets().open("pieces.bin")) { return new Pieces(in.readAllBytes(), Which.BYTES); }
+        byte[] table = new byte[(int) ((Which.BYTES + Pieces.SIZE - 1) / Pieces.SIZE) * 8];
+        // Not readAllBytes: Android has it only since 13.
+        try (DataInputStream in = new DataInputStream(getAssets().open("pieces.bin"))) { in.readFully(table); }
+        return new Pieces(table, Which.BYTES);
     }
 
     private void stopBrain() {
