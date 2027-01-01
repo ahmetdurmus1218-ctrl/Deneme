@@ -185,8 +185,8 @@ jobs:
       - run: |
           set -eu
           python3 trial26/repair.py rick-26b-onarma.bin $PIECES
-          sha256sum rick-26b-onarma.bin
-          gh release create "deneme26-onarma-$GITHUB_RUN_NUMBER" rick-26b-onarma.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+          sha256sum rick-26b-onarma*.bin
+          gh release create "deneme26-onarma-$GITHUB_RUN_NUMBER" rick-26b-onarma*.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Rick 26B Denemesi: onarma dosyası" --notes "İndirilen 26B dosyasının bozuk parçaları için. Rick 26B Denemesi uygulamasında \"Onarma dosyasını seç\" ile seçilir."
   slim:
     needs: plan

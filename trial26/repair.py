@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes a repair file with some pieces of the 26B (D174): repair.py <out> <piece or from-to> ...   Only those bytes are downloaded, and each
+"""Writes a repair file with some pieces of the 26B (D174): repair.py <out.bin> <piece or from-to> ...   Many pieces
+become several files of less than 1 GB (out-1.bin, out-2.bin, ...), each good by itself: a browser left a hole of 2.8 GB in the big one. Only those bytes are downloaded, and each
 piece is checked against assets/pieces.bin. The same layout as Pieces.java reads."""
 import hashlib, json, os, sys, time, urllib.request
 
@@ -13,6 +14,11 @@ def main():
     i = next(x for x in json.load(open(os.path.join(here, "..", "models.lock.json"), encoding="utf-8"))["items"] if x["id"] == "llm-gemma4-26b-a4b-qat")
     pieces = sorted({p for w in what for p in range(int(w.split("-")[0]), int(w.split("-")[-1]) + 1)})
     assert pieces and 0 <= pieces[0] and pieces[-1] < len(table) // 8, "no such piece"
+    files = [pieces[n:n + 111] for n in range(0, len(pieces), 111)]
+    for n, some in enumerate(files): write(out if len(files) == 1 else out.replace(".bin", f"-{n + 1}.bin"), some, table, i)
+
+
+def write(out, pieces, table, i):
     with open(out, "wb") as o:
         o.write(b"RICK-ONARMA-1\n")
         for p in pieces:
@@ -29,7 +35,7 @@ def main():
             else:
                 sys.exit(f"piece {p} could not be had")
             o.write(p.to_bytes(4, "big") + b)
-    print(len(pieces), "pieces,", os.path.getsize(out), "bytes")
+    print(out, len(pieces), "pieces,", os.path.getsize(out), "bytes")
 
 
 if __name__ == "__main__":
