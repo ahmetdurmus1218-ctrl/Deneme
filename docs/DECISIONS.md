@@ -3552,3 +3552,36 @@ document search's model. The walk runs in two parts side by side (`--part screen
   1.1 dosyayı 8 MB'lık 1722 parçada denetler (`assets/pieces.bin`: her parçanın SHA-256'sının ilk 8 baytı), sağlam parçaları saklar, bozukları adıyla söyler ve
   yalnız onların olduğu küçük bir onarma dosyasını kabul eder. Onarma dosyasını `trial26/repair.py` (sınav akışındaki `repair` satırı) resmî dosyadan çıkarır.
   Her parça listeyle, sonunda bütün dosya tam SHA-256 ile denetlenir. Uygulamanın internet izni yine yok.
+- **Dosyadaki delik (2027-01-01):** 1722 parçanın 333'ü bozuktu, 331'i bomboş: tarayıcı ortadaki 2,8 GB'ı indirmeden "bitti" demişti. Parçalar 1 GB'tan küçük üç dosya
+  olarak verildi, dosya telefonda onarıldı.
+- **Telefondaki sonuç (2027-01-01, vivo X300, Dimensity 9500, 16 GB, Android 17):**
+
+  | Ölçü | 8 uzman | 6 uzman |
+  |---|---|---|
+  | Hız (dört sorunun ortalaması) | 4,84 parça/sn | 5,74 |
+  | İlk kelime (80 parçalık soru) | 8,6 sn | 6–8 sn |
+  | 748 parçalık yazıyı okuma | 47,8 sn | – |
+  | Ölçümün sonunda, sıcakken | – | 5,22 |
+
+  Bellek yetti (sonda 10,5 GB boş), program kapanmadı. En iyisi 4 çekirdek. Uzmanları önden okutma şart: kapalıyken 0,19, açıkken 4 parça/sn.
+  Pil 27,3 → 39,5 derece, ısı durumu 3 (ağır): uzun süre kullanmak telefonu ısıtır.
+  6 uzmanlı program cevabında `from PILEX import Image` yazdı (8 uzmanlıda doğru). 6 uzman varsayılan olmamalı.
+- Sağlam 26B dosyası artık yalnız deneme uygulamasının içinde. Rick'e eklenirse uygulama dosyayı dışa verebilmeli; kullanıcı yeniden indirmemeli.
+
+## D175 — Resim sınavı ve Qwen3.8 Flash-Next (yalnız sınav, Rick'e girmedi)
+
+- **İstek (2027-01-01):** "Hem PC hem mobilde hem hızlı hem kaliteli hangisi."
+- `tools/exam/draw.py`: altı çizim (kişi, Türkçe tabela, davetiye, sayılı nesneler, tramvay, robot kedi) ve iki düzenleme; GitHub'da ekran kartsız, stable-diffusion.cpp.
+
+  | Model | Türkçe yazı | Nesne sayısı | 512, aynı makine | Bellek (512 / 1024) |
+  |---|---|---|---|---|
+  | Z-Image Turbo (Rick'te) | hepsi doğru | doğru | 419 sn | 3,9 / 4,3 GB |
+  | Qwen-Image 2.1 Turbo | bir nokta eksik (1024) | 3 yerine 2 elma | 468 sn | 4,2 / 4,9 GB |
+  | FLUX.2 klein (PC'de Rick'te) | hatalı | yanlış | 596 sn | 2,8 / 3,4 GB |
+  | FLUX.3 Image Klein (16 adım) | ilk üç resimde doğru | bakılmadı | 2005 sn | 3,2 / – GB |
+
+  Süreler işlemcinindir, ekran kartında sıralama değişebilir. Mage-Flow Turbo yanlış dosya seçildiği için bozuk çizdi, doğru dosyayla yeniden deneniyor.
+- **Düzenleme:** Qwen-Image yalnız isteneni değiştirdi; klein yağmurlukta pantolonu da kırmızı yaptı. Qwen-Image düzenlerken 7,6 GB (klein 3,8), lisansı ticari
+  kullanımda izin istiyor. Saydam arka plan yalnız onda.
+- **Karar:** çizim Z-Image'da, PC'de düzenleme klein'da kalır. Uygulama değişmedi.
+- **Qwen3.8 Flash-Next:** Türkçe sınavda 27/33, 68 GB, GitHub'da 0,8–2,4 parça/sn. 26B (28) ve 35B (26) ile aynı düzeyde, kat kat büyük: alınmadı.

@@ -19,7 +19,10 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] PC'de 26B ve 35B için uzman önbelleği (D170): kod ve testler hazır, yayınlanmadı.
 - [ ] Çip beyni kapanırken iki program da beklenir (D172): düzeltildi, tam GitHub sınaması geçti (53043328871); sonraki sürümde.
 - [x] Glimmer 1.5 sınavı ve zor sorular (D171) bitti; Rick'e alınmadı. Sıradaki: 1.32.0 (D170 + D172) için kullanıcı onayı.
-- [ ] 26B telefonda (D173): bellek ölçümü iyi çıktı; "Rick 26B Denemesi" (D174) hazırlandı, kullanıcının telefondaki sonucu bekleniyor. Üç beynin çok düşünerek Türkçe sınavı yapıldı (D171): 26B 32, 35B 29.
+- [x] 26B telefonda (D173, D174): kullanıcının telefonunda çalıştı (4,84 parça/sn, ilk kelime 8,6 sn, 39,5 derece). Çok düşünerek Türkçe sınav (D171): 26B 32, 35B 29.
+- [ ] 26B'yi Rick'in telefonuna isteğe bağlı beyin olarak ekleme: kullanıcı onayı bekliyor. Dosya deneme uygulamasından dışa aktarılmalı, yeniden indirilmemeli.
+- [x] Resim sınavı (D175): Z-Image kalıyor. Mage-Flow doğru dosyayla yeniden deneniyor.
+- [ ] `anAnswerIsCopied` testi bir kez düştü (eef2f69): sebebi aranıyor.
 - [ ] D170'in kazancı kullanıcının ekran kartında ölçülecek; sonraki sürüm onayı.
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).
 - [ ] Onay bekliyor: beş küçük düzeltme (yerel komutta sohbetin yeniden okunması, "Otomatik"te beynin hemen bırakılması, PC cevabının geç seslendirilmesi,

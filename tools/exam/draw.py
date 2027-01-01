@@ -13,7 +13,7 @@ VL4 = ("Qwen/Qwen3-VL-4B-Instruct-GGUF", r"Qwen3VL-4B-Instruct-Q4_K_M\.gguf$")
 THEIRS = {
     "qwen": [("unsloth/Qwen-Image-2.1-Turbo-GGUF", r"qwen-image-2\.1-turbo-Q4_K_M\.gguf$"), ("Qwen/Qwen3-VL-8B-Instruct-GGUF", r"Qwen3VL-8B-Instruct-Q4_K_M\.gguf$"),
              ("Comfy-Org/Qwen-Image-2.1", r"qwen_image_2\.1_vae_bf16\.safetensors$")],
-    "mage": [("Comfy-Org/Mage-Flow", r"diffusion_models/(?!.*edit).*turbo.*\.safetensors$"), VL4, ("Comfy-Org/Mage-Flow", r"vae/.*\.safetensors$")],
+    "mage": [("Comfy-Org/Mage-Flow", r"mage_flow_turbo_bf16\.safetensors$"), VL4, ("Comfy-Org/Mage-Flow", r"vae/.*\.safetensors$")],
     "flux3": [("leejet/flux-3-image-klein-GGUF", r"Q4_(0|K).*\.gguf$"), VL4],
 }
 EYES = ("Qwen/Qwen3-VL-8B-Instruct-GGUF", r"mmproj-Qwen3VL-8B-Instruct-F16\.gguf$")
