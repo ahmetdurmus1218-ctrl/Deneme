@@ -193,7 +193,8 @@ jobs:
         part: [screens, places, downloads]
     runs-on: ubuntu-latest
     # The walk took 33-44 minutes; the whole country's map (1.2 GB to download, D146) comes on top.
-    timeout-minutes: 85
+    # Twice that, when the emulator dies and the part starts again on a new one.
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache/restore@v4
@@ -223,6 +224,27 @@ jobs:
       - name: Test files, before the emulator starts
         run: python3 tools/android-smoke.py --fetch
       - name: Install, check permissions, run, download through Kapı
+        id: walk
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/android-smoke.py apks --download --part ${{ matrix.part }}
+      # Only the emulator's own death gets a second, new emulator (the whole part again); a failed check stays a failure.
+      - name: Was it the emulator that died?
+        id: gone
+        if: steps.walk.outcome == 'failure'
+        run: |
+          [ -f emulator-gone ] || { echo "The test itself failed, see above."; exit 1; }
+          echo "::warning::The emulator process died (${{ matrix.part }}); the whole part runs again on a new one."
+          rm emulator-gone
+      - name: The whole part again on a new emulator
+        if: steps.gone.outcome == 'success'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

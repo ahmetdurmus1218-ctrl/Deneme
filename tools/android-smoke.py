@@ -1944,6 +1944,12 @@ if __name__ == "__main__":
             print(f"\n=== failed: {e.code}", flush=True)
             print(subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=30).stdout, flush=True)
             print(subprocess.run("pgrep -a qemu-system | cut -c1-200; free -m; df -h / | tail -1", shell=True, capture_output=True, text=True).stdout, flush=True)
+            if subprocess.run(["pgrep", "-f", "qemu-system"], capture_output=True).returncode != 0:
+                # Not a word about the app: the emulator's own process ended. CI gives the part one new emulator.
+                print("=== THE EMULATOR PROCESS IS GONE; the kernel says:", flush=True)
+                print(subprocess.run("sudo -n dmesg | grep -iE 'qemu|segfault|trap|oom|killed|kvm' | tail -20; grep -m1 'model name' /proc/cpuinfo", shell=True, capture_output=True, text=True).stdout, flush=True)
+                open("emulator-gone", "w").close()
+                raise e
             try:
                 dump_diagnostics()
             except SystemExit as gone:
