@@ -1,4 +1,2 @@
-# 27: fast and good on both: the light picture models (at 1024 as on the PC, at 512 as on the phone)
-cards
-draw512 zimage klein mage qwen flux3
-draw klein mage
+# 28: where the time goes, every picture model on one machine
+speed

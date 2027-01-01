@@ -17,6 +17,7 @@ THEIRS = {
     "flux3": [("leejet/flux-3-image-klein-GGUF", r"Q4_(0|K).*\.gguf$"), VL4],
 }
 EYES = ("Qwen/Qwen3-VL-8B-Instruct-GGUF", r"mmproj-Qwen3VL-8B-Instruct-F16\.gguf$")
+TURBO = {"qwen": ("--sigmas", "qwen-image-2.1-turbo"), "mage": ("--type", "q4_K")}
 STEPS = {"zimage": 8, "qwen": 8, "klein": 4, "mage": 4, "flux3": 16}
 FISHER = ("A candid photo of an elderly fisherman mending a net on a wooden pier at sunrise, both hands clearly visible, weathered face, "
           "wool sweater, soft warm light, shallow depth of field")
@@ -63,6 +64,8 @@ def run(exe, files, prompt, out, steps, size, more=()):
     p = subprocess.run(a, capture_output=True, text=True, errors="replace")
     peak = next((int(x.split()[-1]) for x in p.stderr.splitlines() if "Maximum resident" in x), 0)
     print(f"{os.path.basename(files[0])} {size}x{size} {steps} steps: {time.time() - begin:.0f} s, peak {peak / 1048576:.1f} GB, exit {p.returncode}", flush=True)
+    for x in (p.stdout + p.stderr).splitlines():  # where the time goes: reading the words, the steps, the decoder
+        if re.search(r"taking|completed|generated in|s/it", x) and "|" not in x: print("   ", x.strip()[-150:], flush=True)
     if p.returncode or not os.path.exists(out):
         sys.exit((p.stdout + p.stderr)[-5000:])
 
@@ -84,7 +87,13 @@ def show(path, name):
 def main():
     exe, d, what, model, n = sys.argv[1:]
     os.makedirs(d, exist_ok=True); n = int(n)
-    turbo = {"qwen": ("--sigmas", "qwen-image-2.1-turbo"), "mage": ("--type", "q4_K")}.get(model, ())
+    if what == "speed":  # every model on one machine, so that the times can be compared
+        for m in ("zimage", "klein", "mage", "qwen", "flux3"):
+            got = files_of(m, d)
+            run(exe, got, DRAW[3], f"{m}.png", STEPS[m], 512, TURBO.get(m, ()))
+            os.remove(got[0])
+        return
+    turbo = TURBO.get(model, ())
     files = files_of(model, d)
     if what == "draw":
         for k in [n] if n else range(1, 7):
