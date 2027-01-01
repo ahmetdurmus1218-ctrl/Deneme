@@ -47,6 +47,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.VoiceChoice
 import io.github.ahmetdurmus1218.jarvis.ui.VoiceGender
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisColors
 import io.github.ahmetdurmus1218.jarvis.ui.theme.JarvisUi
+import io.github.ahmetdurmus1218.jarvis.ui.runsByHand
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

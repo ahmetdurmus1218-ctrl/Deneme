@@ -350,6 +350,8 @@ class ChipWithHelper(
             e.message ?: "bilinmeyen hata"
         }
         onFailure(why)
+        // Only one brain in memory, and a hot phone rests from this one.
+        if (hot) chip.release()
         val other = helper() ?: throw ChipFailure(why)
         standIn = other.brainId
         if (!hot && failures.incrementAndGet() >= GIVE_UP) onGiveUp(why)
