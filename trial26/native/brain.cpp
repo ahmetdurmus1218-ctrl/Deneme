@@ -137,6 +137,7 @@ struct Brain {
         c.n_ctx = CONTEXT, c.n_batch = c.n_ubatch = BATCH, c.n_seq_max = 1, c.n_outputs_max = 1;
         c.n_threads = c.n_threads_batch = threads;
         c.cb_eval = chosen, c.cb_eval_user_data = this;
+        c.swa_full = false; // Most layers look only at the last part of the chat: room for that much is enough.
         c.no_perf = true;
         ctx = llama_init_from_model(model, c);
         past = 0;
@@ -292,6 +293,7 @@ void measure(Brain & b, int cores) {
         return a;
     };
     b.think = false;
+    if (!b.open(0)) { std::printf("bitti|HATA|acilmadi\n"); std::fflush(stdout); std::_Exit(1); } // As it was made, whatever a chat before used.
     memory("basta");
     step(1, "Beyin ısınıyor");
     b.use(std::min(4, cores));

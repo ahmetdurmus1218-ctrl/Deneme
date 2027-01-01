@@ -58,7 +58,14 @@ import time; time.sleep(25)
 parts, r = say("dur", "son")
 assert int(r.split("|")[1]) < 500, "it did not stop"
 say("yeni 0", "yenilendi")
-_, r = say("olcum", "bitti")
-assert r == "OK", r
+p.stdin.write("olcum\n"); p.stdin.flush()
+told = {8: [], 6: []}
+for l in p.stdout:
+    print("  ", l.rstrip("\n")[:330], flush=True)
+    for n in told:
+        if l.startswith(f"olcu|{n} uzman, "): told[n].append(l.rstrip("\n").split("|")[-1])
+    if l.startswith("bitti|"): break
+assert l.startswith("bitti|OK"), l
+assert len(told[8]) == len(told[6]) == 4 and told[8] != told[6], "with fewer experts at least one answer must differ"
 p.stdin.write("cik\n"); p.stdin.flush(); p.wait(30)
 print("the 26B answers, thinks, stops and is measured")
