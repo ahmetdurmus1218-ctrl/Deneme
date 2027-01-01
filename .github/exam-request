@@ -1,3 +1,2 @@
-# 21: the 26B in a phone's memory (D173), and its Turkish with 6 experts for a word instead of 8
-phone all 96
-ask gemma-26b-e6
+# 22: the whole Turkish exam with much thinking, for all three
+ask gemma-26b-full qwen-35b-full glimmer-3-full

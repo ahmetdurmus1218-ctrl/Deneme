@@ -37,8 +37,8 @@ jobs:
               if not w: continue
               assert all(re.fullmatch(r"[a-z0-9-]+", x) for x in w), line
               if w[0] == "cards": cards = "yes"
-              elif w[0] == "ask": ask += [{"name": x.removesuffix("-think").removesuffix("-en"), "think": "1" if x.endswith("-think") else "0", "lang": "en" if x.endswith("-en") else "tr", "part": f"{n}/{m}"}
-                                            for x in w[1:] for m in [3 if x.startswith("glimmer") else 1] for n in range(1, m + 1)]
+              elif w[0] == "ask": ask += [{"name": x.removesuffix("-full").removesuffix("-think").removesuffix("-en"), "think": "2" if x.endswith("-full") else "1" if x.endswith("-think") else "0", "lang": "en" if x.endswith("-en") else "tr", "part": f"{n}/{m}"}
+                                            for x in w[1:] for m in [14 if x.startswith("glimmer") and x.endswith("-full") else 3 if x.startswith("glimmer") or x.endswith("-full") else 1] for n in range(1, m + 1)]
               elif w[0] == "slim": slim.append({"name": w[1], "keep": " ".join(w[2:])})
               elif w[0] == "press": press += [x.upper().replace("-", "_") for x in w[1:]]
               elif w[0] == "draft": draft += w[1:]
@@ -61,9 +61,9 @@ jobs:
   ask:
     needs: plan
     if: needs.plan.outputs.ask != '[]'
-    name: ask ${{ matrix.job.name }} ${{ matrix.job.think == '1' && 'thinking' || '' }} ${{ matrix.job.lang }} ${{ matrix.job.part }}
+    name: ask ${{ matrix.job.name }} ${{ matrix.job.think != '0' && 'thinking' || '' }} ${{ matrix.job.lang }} ${{ matrix.job.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: ${{ matrix.job.think == '2' && 340 || 150 }}
     strategy:
       fail-fast: false
       matrix:
@@ -73,8 +73,9 @@ jobs:
       EXAM_THINK: ${{ matrix.job.think }}
       EXAM_LANG: ${{ matrix.job.lang }}
       EXAM_PART: ${{ matrix.job.part }}
-      EXAM_MINUTES: ${{ startsWith(matrix.job.name, 'glimmer') && '125' || '90' }}
-      EXAM_EFFORT: ${{ startsWith(matrix.job.name, 'glimmer') && (matrix.job.think == '1' && 'high' || 'low') || '' }}
+      EXAM_MINUTES: ${{ matrix.job.think == '2' && '290' || startsWith(matrix.job.name, 'glimmer') && '125' || '90' }}
+      EXAM_EFFORT: ${{ startsWith(matrix.job.name, 'glimmer') && (matrix.job.think != '0' && 'high' || 'low') || '' }}
+      EXAM_CTX: ${{ matrix.job.think == '2' && '10240' || '4096' }}
       EXAM_ARGS: ${{ endsWith(matrix.job.name, '-e6') && '--override-kv gemma4.expert_used_count=int:6' || '' }}
     steps:
       - uses: actions/checkout@v5
