@@ -23,7 +23,9 @@ with sync_playwright() as p:
             elif what == "pixels":
                 s = g.screenshot(); out.append({"hash": hashlib.md5(s).hexdigest(), "colours": g.evaluate(
                     "()=>{const c=document.querySelector('canvas');if(!c)return document.querySelectorAll('svg *').length;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();"
-                    "for(let i=0;i<d.length;i+=400)s.add(d[i]+','+d[i+1]+','+d[i+2]);return s.size}")})
+                    "for(let i=0;i<d.length;i+=400)s.add(d[i]+','+d[i+1]+','+d[i+2]);return s.size}"), "seen": g.evaluate(  # how much of the canvas is not background
+                    "()=>{const c=document.querySelector('canvas');if(!c)return 1;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;"
+                    "for(let i=0;i<d.length;i+=4)n+=d[i+3]>0&&Math.max(d[i],d[i+1],d[i+2])>70;return n/(d.length/4)}")})
         except Exception as e:  # noqa: BLE001
             errors.append(f"{what} {a}: {str(e)[:200]}"); out.append(None)
         if not done and i >= 3 or what == "pixels": g.screenshot(path=shot); done = True

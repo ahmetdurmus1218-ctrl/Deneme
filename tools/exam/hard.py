@@ -199,7 +199,7 @@ def test_cube(said, d):
     open(d + "/index.html", "w").write(code_of(said, ("html",)))
     r = page(d, [["pixels"], ["wait", 600], ["pixels"]], d + "/s.png")
     o = (r["out"] + [None, None])[:2]
-    checks = {"no error": not r["errors"], "draws": bool(o[0] and o[0]["colours"] > 3), "turns": bool(o[0] and o[1] and o[0]["hash"] != o[1]["hash"])}
+    checks = {"no error": not r["errors"], "draws": bool(o[0] and o[0]["colours"] > 3 and o[0]["seen"] > .01), "turns": bool(o[0] and o[1] and o[0]["hash"] != o[1]["hash"])}
     return (sum(checks.values()), 3), json.dumps(checks) + " " + json.dumps(r)[:400], d + "/s.png"
 
 
