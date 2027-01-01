@@ -3496,8 +3496,9 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Sınavın kendi kusurları ve düzeltmesi:** düşünme ve yazma sınırı dardı (26B'nin evrakı, 35B'nin oyunu/küpü/çizimi yarıda kesilmişti): yükseltildi, yalnız o bölümler
   tekrarlandı. Pencere 4.096 → 10.240. Küp denetimi 26B'nin tek piksellik küpünü geçirmişti; artık görünür alan aranıyor. Kalan gerçek hatalar: 26B'nin küpü ve bir WhatsApp
   mesajı. 35B video işini üç denemenin birinde yanlış yaptı (3 yerine 5 saniye).
-- **Karar:** Glimmer Rick'e alınmadı. Zor bölümlerde 35B ile aynı, Türkçede birkaç soru önde, ama uzmansız olduğu için kat kat yavaş. Kendi sıkıştırdığımız IQ1_M / IQ2_XXS
-  hâllerinin sınavı sürüyor.
+- **Karar:** Glimmer Rick'e alınmadı. Zor bölümlerde 35B ile aynı, Türkçede birkaç soru önde, ama uzmansız olduğu için kat kat yavaş.
+- **Türkçe dersle kendi sıkıştırdığımız hâller:** IQ2_XXS (8,0 GB) ve IQ1_M (7,1 GB). Süre yetmedi (130 dk'da 12 ve 8 soru; uzun uzun düşünüyorlar). Aynı 11 soruda:
+  3 bit 9, Ora 6, bizim IQ2_XXS 4, hazır IQ2_XXS 4, üç değerli 0. IQ1_M 8 soruda 0. Türkçe ders bu modelde ölçülür bir kazanç getirmedi; karar aynı.
 
 ## D172 — Çip beyni kapanırken iki program da beklenir
 

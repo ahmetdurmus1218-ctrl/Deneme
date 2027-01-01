@@ -18,7 +18,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [ ] Telefonda ilk ölçüm: gerçek hız, ısı, bellek ve Türkçe.
 - [x] PC'de 26B ve 35B için uzman önbelleği (D170): kod ve testler hazır, yayınlanmadı.
 - [ ] Çip beyni kapanırken iki program da beklenir (D172): düzeltildi, tam GitHub sınaması geçti (53043328871); sonraki sürümde.
-- [x] Glimmer 1.5 sınavı ve zor sorular (D171); kendi sıkıştırdığımız iki hâlin sonucu bekleniyor.
+- [x] Glimmer 1.5 sınavı ve zor sorular (D171) bitti; Rick'e alınmadı. Sıradaki: 1.32.0 (D170 + D172) için kullanıcı onayı.
 - [ ] D170'in kazancı kullanıcının ekran kartında ölçülecek; sonraki sürüm onayı.
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).
 - [ ] Onay bekliyor: beş küçük düzeltme (yerel komutta sohbetin yeniden okunması, "Otomatik"te beynin hemen bırakılması, PC cevabının geç seslendirilmesi,
