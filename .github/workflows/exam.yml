@@ -3,7 +3,7 @@ name: exam
 # changes. Its lines: "cards", "ask <brain> ...", "slim <brain> <experts kept> ...",
 # "press <type> ..." (Muse Glimmer pressed with a Turkish lesson) "draft <brain> ..." (with and without its drafter) and
 # "hard <brain> ..." (paperwork with traps, and programs that are run: hard.py;
-# "evrak <brain>" or "uretim <brain>": only that half). Nothing of it goes into Rick.
+# "evrak <brain>" or "uretim <brain>": only that half; "part <brain> <half> <n/m>": only that). Nothing of it goes into Rick.
 on:
   push:
     branches: ['claude/**']
@@ -41,6 +41,7 @@ jobs:
               elif w[0] == "press": press += [x.upper().replace("-", "_") for x in w[1:]]
               elif w[0] == "draft": draft += w[1:]
               elif w[0] == "hard": hard += [{"name": x, "group": g, "part": f"{n}/{m}"} for x in w[1:] for g, m in ((("evrak", 2), ("uretim", 3)) if x.startswith("glimmer") else (("evrak", 1), ("uretim", 2))) for n in range(1, m + 1)]
+              elif w[0] == "part": hard.append({"name": w[1], "group": w[2], "part": w[3]})
               elif w[0] in ("evrak", "uretim"): hard += [{"name": x, "group": w[0], "part": f"{n}/3"} for x in w[1:] for n in range(1, 4)]
               else: raise SystemExit("unknown line: " + line)
           print("ask=" + json.dumps(ask)); print("slim=" + json.dumps(slim)); print("cards=" + cards)

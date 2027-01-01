@@ -48,7 +48,7 @@ def strange(said):
 class Server:
     def __init__(self, exe, model):
         self.log = open("server.log", "w")
-        args = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(PORT), "-c", "4096", "-np", "1", "--jinja", "--cache-ram", "0"]
+        args = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(PORT), "-c", os.environ.get("EXAM_CTX", "4096"), "-np", "1", "--jinja", "--cache-ram", "0"]
         self.p = subprocess.Popen(args + os.environ.get("EXAM_ARGS", "").split(), stdout=self.log, stderr=self.log)
         end = time.time() + 1500
         while True:

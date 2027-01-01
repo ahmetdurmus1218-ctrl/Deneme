@@ -9,6 +9,7 @@ import base64, json, os, random, re, shutil, subprocess, sys, tempfile, time, ur
 from itertools import combinations
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("EXAM_CTX", "10240")  # what it writes has to fit too
 from run import PORT, Server, spoken
 
 EFFORT = os.environ.get("EXAM_EFFORT", "")
