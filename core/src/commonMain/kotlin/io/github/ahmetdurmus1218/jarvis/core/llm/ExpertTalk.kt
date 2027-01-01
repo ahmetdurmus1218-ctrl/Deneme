@@ -112,7 +112,12 @@ object ExpertTalk {
     private fun mark(text: String) = "$MARK$text$MARK"
     private fun own(text: String) = text.filter { it != MARK && it != GO_ON }.trim()
 
-    fun system(text: String?): String = if (text == null) "" else mark("<|turn>") + "system\n" + own(text) + mark("<turn|>") + "\n"
+    /**
+     * [thinks]: the brain may think in this chat. Without this mark it closes an open thought at once (seen with the real 26B).
+     * It stands in Rick's own chat always, and a question that needs no thinking gets an empty thought ([model]).
+     */
+    fun system(text: String?, thinks: Boolean): String =
+        if (text == null && !thinks) "" else mark("<|turn>") + "system\n" + (if (thinks) mark("<|think|>") + "\n" else "") + own(text.orEmpty()) + mark("<turn|>") + "\n"
 
     fun user(text: String) = mark("<|turn>") + "user\n" + own(text) + mark("<turn|>") + "\n"
 

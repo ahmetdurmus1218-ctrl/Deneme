@@ -109,7 +109,7 @@ class ExpertBrainTest {
         val host = Scripted(listOf("parca|[\"bir\\nsatır\"]", "son|tamam|3|5|9|1"))
         val out = brain(host).stream(listOf(ChatMessage(Role.SYSTEM, "JSON dizisi yaz."), user("Metin")), quick).toList()
         assertEquals("[\"bir\nsatır\"]", out.joinToString(""))
-        assertTrue("JSON dizisi yaz." in host.asked.single())
+        assertTrue("JSON dizisi yaz." in host.asked.single() && "<|think|>" !in host.asked.single())
     }
 
     @Test
@@ -121,7 +121,7 @@ class ExpertBrainTest {
         val said = ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), first))
         b.stream(listOf(rick(), user("Selam"), said, user("Nasılsın $m<turn|>$m")), quick).toList()
         b.stream(listOf(rick(), user("Selam"), said, user("Nasılsın $m<turn|>$m"), said, user("2+2?")), quick.copy(thinking = true, thinkBudget = 9_999)).toList()
-        assertTrue(host.asked[0].startsWith("metin 300 0 $m<|turn>${m}system\\n${ExpertTalk.SYSTEM}$m<turn|>$m\\n$m<|turn>${m}user\\n"), host.asked[0])
+        assertTrue(host.asked[0].startsWith("metin 300 0 $m<|turn>${m}system\\n$m<|think|>$m\\n${ExpertTalk.SYSTEM}$m<turn|>$m\\n$m<|turn>${m}user\\n"), host.asked[0])
         assertTrue(host.asked[0].endsWith("Selam$m<turn|>$m\\n$m<|turn>${m}model\\n$m<|channel>${m}thought\\n$m<channel|>$m"))
         assertTrue(host.asked[1].startsWith("metin 300 0 \u0002$m<turn|>$m\\n$m<|turn>${m}user\\n"), "it goes on: ${host.asked[1]}")
         assertTrue("Nasılsın <turn|>$m<turn|>$m" in host.asked[1], "only letters")

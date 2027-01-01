@@ -22,7 +22,7 @@ Kaynak görev: [`CLAUDE.md`](../CLAUDE.md). Her aşama çalışan bir GitHub Rel
 - [x] 26B telefonda (D173, D174): kullanıcının telefonunda çalıştı (4,84 parça/sn, ilk kelime 8,6 sn, 39,5 derece). Çok düşünerek Türkçe sınav (D171): 26B 32, 35B 29.
 - [x] 26B, Rick'in telefonunda isteğe bağlı beyin (D176); kullanıcı onayı: "Evet hazırla ve ver" (2027-01-01). Deneme uygulaması 1.2 sağlam dosyayı Rick'e verir, yeniden indirme yok.
 - [ ] Yayından sonra: 26B'nin Rick içindeki gerçek hızı ve ısısı kullanıcının telefonunda görülecek.
-- [x] Resim sınavı (D175): Z-Image kalıyor. Mage-Flow doğru dosyayla yeniden deneniyor.
+- [x] Resim sınavı (D175): Z-Image kalıyor. Mage-Flow doğru dosyayla da bozuk çizdi, elendi.
 - [x] `anAnswerIsCopied` testi bir kez düştü (eef2f69), aynı kodla 53133900751'de geçti: zamanlama (yazı iki saniye durur, testin kendi saati beklerken ileri gidiyordu). Test artık saati durdurup bakıyor.
 - [ ] D170'in kazancı kullanıcının ekran kartında ölçülecek; sonraki sürüm onayı.
 - [ ] Onay bekliyor: 26B'nin 96 uzmanlı küçük hâli (önce daha uzun sınav, sonra eldeki dosyadan üretme).

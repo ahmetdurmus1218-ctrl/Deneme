@@ -181,6 +181,8 @@ class ExpertBrain(
 
     private fun warm(what: String) = if (host.heat() >= HOT) "$what Telefon ısındı, biraz yavaşlayabilirim." else what
 
+    private fun key(t: ExpertTalk.Turn, config: GenerationConfig) = t.head.orEmpty() + if (t.rick || config.thinking) "\u0000+" else ""
+
     private fun budget(config: GenerationConfig) = when {
         !config.thinking -> 0
         config.thinkBudget < 0 -> THINK_MOST
@@ -201,10 +203,10 @@ class ExpertBrain(
             try {
                 val t = ExpertTalk.split(listOf(ChatMessage(Role.SYSTEM, system)))
                 val past = history.filter { it.role != Role.TOOL && it.role != Role.SYSTEM }
-                val key = t.head
+                val key = key(t, config)
                 if (loaded && tracker.canContinue(key, past)) return@launch
                 tracker.reset()
-                run(ExpertTalk.system(t.head) + ExpertTalk.past(past), 0, 0) {}
+                run(ExpertTalk.system(t.head, t.rick || config.thinking) + ExpertTalk.past(past), 0, 0) {}
                 open = false
                 tracker.started(key, past)
             } catch (e: CancellationException) {
@@ -223,7 +225,7 @@ class ExpertBrain(
             turnLock.withLock {
                 if (host.heat() >= TOO_HOT) throw TooHot()
                 val t = ExpertTalk.split(messages)
-                val key = t.head
+                val key = key(t, config)
                 val ask = ExpertTalk.user(t.send) + ExpertTalk.model(config.thinking)
                 val goesOn = tracker.canContinue(key, t.past)
                 val wasOpen = open
@@ -239,7 +241,7 @@ class ExpertBrain(
                 val done = goesOn && run(ExpertTalk.GO_ON + (if (wasOpen) ExpertTalk.CLOSED else "") + ask, most, budget(config), piece)
                 if (!done) {
                     tracker.started(key, t.past)
-                    run(ExpertTalk.system(t.head) + ExpertTalk.past(t.past) + ask, most, budget(config), piece)
+                    run(ExpertTalk.system(t.head, t.rick || config.thinking) + ExpertTalk.past(t.past) + ask, most, budget(config), piece)
                 }
                 open = true
                 t.news.filter { it.role != Role.TOOL }.forEach { tracker.completed(it.content, "", "") }

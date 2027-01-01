@@ -3580,7 +3580,7 @@ document search's model. The walk runs in two parts side by side (`--part screen
   | FLUX.2 klein (PC'de Rick'te) | hatalı | yanlış | 596 sn | 2,8 / 3,4 GB |
   | FLUX.3 Image Klein (16 adım) | ilk üç resimde doğru | bakılmadı | 2005 sn | 3,2 / – GB |
 
-  Süreler işlemcinindir, ekran kartında sıralama değişebilir. Mage-Flow Turbo yanlış dosya seçildiği için bozuk çizdi, doğru dosyayla yeniden deneniyor.
+  Süreler işlemcinindir, ekran kartında sıralama değişebilir. Mage-Flow Turbo iki dosyasıyla da (int8, bf16) bu motorda bozuk çizdi: elendi.
 - **Düzenleme:** Qwen-Image yalnız isteneni değiştirdi; klein yağmurlukta pantolonu da kırmızı yaptı. Qwen-Image düzenlerken 7,6 GB (klein 3,8), lisansı ticari
   kullanımda izin istiyor. Saydam arka plan yalnız onda.
 - **Karar:** çizim Z-Image'da, PC'de düzenleme klein'da kalır. Uygulama değişmedi.
@@ -3593,6 +3593,8 @@ document search's model. The walk runs in two parts side by side (`--part screen
   derlenir. 8 uzman, 4 çekirdek. İnterneti yoktur, Rick kapanınca kapanır.
 - **Kısa talimat:** Rick'in olağan talimatı yaklaşık 1500 parça; bu hızda ilk kelime bir buçuk dakika sürerdi. 26B kendi birkaç satırlık talimatını alır, düz yazı
   yazar; `ExpertReply` bunu yazılırken sahnelere ve ayrıntıya çevirir. Araç çağıramaz; Wikipedia ve belge aramasını eskisi gibi Rick önceden yapar.
+- **Düşünme işareti:** `<|think|>` yokken gerçek 26B açık bırakılan düşünceyi hemen kapattı (53138771231). İşaret Rick'in sohbetinde hep durur, düşünmesi gerekmeyen soruya boş düşünce
+  verilir; böylece talimat değişmez ve yeniden okunmaz.
 - **Sohbet:** program okuduğunu aklında tutar, yeni soruda yalnız yeni sözler okunur. Kullanıcının yazdığı `<|turn>` gibi işaretler yalnız harftir.
 - **Yan işler yok:** iç meclis, modelle hafıza çıkarma ve sohbet özeti bu beyinle yapılmaz (`LlmEngine.slow`); kurallı hafıza çalışır.
 - **Isı:** Android "sıcak" derse (3) ekranda yazar; "çok sıcak" derse (4) soruyu soğuyana kadar normal beyin cevaplar, 26B seçili kalır.
