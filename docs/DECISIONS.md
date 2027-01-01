@@ -3500,6 +3500,19 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Türkçe dersle kendi sıkıştırdığımız hâller:** IQ2_XXS (8,0 GB) ve IQ1_M (7,1 GB). Süre yetmedi (130 dk'da 12 ve 8 soru; uzun uzun düşünüyorlar). Aynı 11 soruda:
   3 bit 9, Ora 6, bizim IQ2_XXS 4, hazır IQ2_XXS 4, üç değerli 0. IQ1_M 8 soruda 0. Türkçe ders bu modelde ölçülür bir kazanç getirmedi; karar aynı.
 
+- **Çok düşünerek Türkçe sınav (2027-01-01, `ask <beyin>-full`):** 33 sorunun hepsi, düşünme sınırı 6.000 parça (Glimmer "high"). Üç beynin iki hâlinin cevapları
+  aynı kuralla okunarak düzeltildi:
+
+  | Beyin | Normal | Çok düşünerek | Soru başına ortanca süre (çok düşünerek) |
+  |---|---|---|---|
+  | 26B | 28 | 32 | 40 sn |
+  | 35B | 26 | 29 | 26 sn |
+  | Glimmer 3 bit | 31 (30 otomatik) | 31 soruda 28, son 2 soru sürüyor | 10 dk |
+
+  26B'nin tek hatası: "ağzında bakla ıslanmamak" diye bir deyim yok demesi. 35B Lozan sorusunda yılı bildi ama yanına uydurma bir temsilci adı ekledi (puanlama yalnız
+  yıla bakar). Glimmer çok düşününce iki deyimi yanlış anlattı ve İngilizceye çevirmeyi "yalnızca Türkçe yazabilirim" diye reddetti. Her hâl bir kez sınandı; 2–3 puan
+  şans olabilir.
+
 ## D172 — Çip beyni kapanırken iki program da beklenir
 
 - **Hata (1.31.0'da da var):** 35B'nin motoru iki programdır: biri kapıyı tutar, öteki modeli bellekte taşır. `ChipPhone.stop()` yalnız birincisini bekliyordu; ölçümde
