@@ -233,8 +233,10 @@ MADE = [
 def ask(text, tokens, think):
     body = {"messages": [{"role": "system", "content": "Sen Rick'sin: Türkçe konuşan, kurallara tam uyan kişisel bir asistan."}, {"role": "user", "content": text}],
             "temperature": 0.3, "top_k": 40, "top_p": 0.95, "seed": 7, "max_tokens": tokens, "chat_template_kwargs": {"enable_thinking": think}}
-    if EFFORT: body.update(reasoning_effort=EFFORT, max_tokens=tokens + 900, chat_template_kwargs={"reasoning_effort": EFFORT})
-    elif think: body.update(max_tokens=tokens + 700, reasoning_budget_tokens=700)
+    # Room enough that no brain is cut off in the middle: with 700 tokens to think and 1,800 to write, two of them fell only because of that.
+    if EFFORT: body.update(reasoning_effort=EFFORT, max_tokens=tokens + 3000, chat_template_kwargs={"reasoning_effort": EFFORT})
+    elif think: body.update(max_tokens=tokens + 3000, reasoning_budget_tokens=3000)
+    else: body.update(max_tokens=6000)
     r = urllib.request.Request(f"http://127.0.0.1:{PORT}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
     d = json.load(urllib.request.urlopen(r, timeout=3000))
     return spoken(d["choices"][0]["message"].get("content") or ""), d["usage"]["completion_tokens"], d["choices"][0].get("finish_reason"), (d.get("timings") or {}).get("predicted_per_second")
