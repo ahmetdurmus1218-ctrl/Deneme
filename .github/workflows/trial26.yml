@@ -70,7 +70,7 @@ jobs:
           rm "$M"
           cmake -S trial26/native -B "$RUNNER_TEMP/pc" -G Ninja -DLLAMA="$RUNNER_TEMP/w/src" > pc.log
           cmake --build "$RUNNER_TEMP/pc" --target brain26 > pc-ninja.log || { grep -E "error|FAILED" -A5 pc-ninja.log; exit 1; }
-          printf 'sor 20 Merhaba\ncik\n' | "$RUNNER_TEMP/pc/brain26" dist/toy.gguf | tee toy.txt
+          { echo 'sor 20 Merhaba'; sleep 20; echo cik; } | "$RUNNER_TEMP/pc/brain26" dist/toy.gguf | tee toy.txt
           grep -q "^son|tamam" toy.txt
           trial26/build.sh dist/toy.apk "$RUNNER_TEMP/w" dist/toy.gguf
           ls -la dist
