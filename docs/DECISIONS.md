@@ -3507,3 +3507,21 @@ document search's model. The walk runs in two parts side by side (`--part screen
   Telefon ekranları sınaması 2026-12-31'de yakaladı ("still running: 1"); önceki turda zamanlama denk geldiği için geçmişti.
 - **Çözüm:** `EnginePrograms.awaitGone`: iki program da `/proc` listesinden çıkana (belleği geri verene) kadar beklenir; 5 saniyede çıkmayan sonlandırılır.
 - Sınama gevşetilmedi. Taklit motor artık gerçeği gibi 0,6 saniye geç kapanır; eski kod sınamadan her seferinde kalır.
+
+## D173 — 26B telefonda: bellek ölçümü (Rick'e girmedi)
+
+- **İstek (2027-01-01):** "Telefon için 26b olması lazım." Eski kayıt "16,9 GB, belleğe sığmaz" diyordu; bu, dosyanın tamamı bellekte durursa doğru.
+- **Ölçüm (`tools/exam/phone.py`, GitHub'ın ARM makinesi, 4 Neoverse-N2, resmî llama.cpp b12977, `--no-repack`, dosya diskte, bellek kontrol grubuyla sınırlı):**
+
+  | Bellek | Bütün uzmanlar | 96 uzman | Bütün, kelime başına 6 uzman | 96, 6 uzman |
+  |---|---|---|---|---|
+  | 12 GB | 8,5 parça/sn, 5 MB/parça | 9,7, 0 | – | – |
+  | 10 GB | 7,6, 13 MB | 9,1, 4 MB | 8,5, 10 MB | 9,9, 3 MB |
+  | 8 GB | 5,8, 36 MB | 7,3, 21 MB | 7,0, 22 MB | 8,8, 12 MB |
+  | 6 GB | 3,9, 91 MB | 4,8, 75 MB | – | – |
+
+  Okunan MB makinenin diskinden bağımsızdır; hız bu makinenindir, telefonda ölçülmedi.
+- **6 uzmanla Türkçe:** 33'te 29 (otomatik puan; 8 uzmanla 28). Yani az uzman Türkçeyi bozmadı.
+- **Zayıf yanı:** sorunun okunması. 8 GB'da 72 parçalık soru saniyede 8–14 parça okundu ve 1–2,6 GB okuma istedi; uzun sohbette ilk kelime gecikir.
+- PC'nin 26B dosyasıyla aynıdır; PC'de varsa telefona kopyalanabilir, yeniden inmez.
+- **Sıradaki:** ayrı küçük bir deneme uygulamasıyla telefonda hız, boş bellek ve ısı ölçümü (kullanıcı onayı bekliyor).
