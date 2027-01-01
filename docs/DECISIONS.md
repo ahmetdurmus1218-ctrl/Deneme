@@ -2545,8 +2545,7 @@ referans resimle düzenlemeyi (`-r`) destekliyor. Rick'te resim çizme vardı, v
 - **Hangi cümle düzenleme:** resim verilmişken "… yap / değiştir / kaldır / ekle / haline getir / tarzında / arka plan /
   siyah beyaz …" gibi sözler. Soru ("ne var", "nedir"), yazı çevirisi ("yazıyı Türkçeye çevir"), tahlil, konuştur,
   intro gibi işler önce kendi yollarına gider.
-- **Güvenlik:** kişiyi soyma, çıplak/cinsel içerik istekleri hem Türkçe cümlede hem modele giden İngilizce talimatta
-  aranır ve reddedilir. Sonuç kartında "yapay zekâyla düzenlendi; gerçek kişilerin düzenlenmiş fotoğraflarını izinsiz
+- **Güncelleme:** Türkçe istek ve İngilizce çeviri için kelime listesi kaldırıldı. Sonuç kartında "yapay zekâyla düzenlendi; gerçek kişilerin düzenlenmiş fotoğraflarını izinsiz
   ya da gerçekmiş gibi paylaşmayın" notu var. Kullanıcının dosyası yalnız okunur, sonuç yeni dosyadır.
 - **Kilit:** dört öğe, grup `picture-klein` (yalnız masaüstü). Qwen3 ve sd-cli zip'i başka gruplarla aynı dosya:
   kilit denetimi artık aynı dosya adını yalnız SHA-256 ve boyut aynıysa kabul ediyor (iki farklı dosya hâlâ hata).

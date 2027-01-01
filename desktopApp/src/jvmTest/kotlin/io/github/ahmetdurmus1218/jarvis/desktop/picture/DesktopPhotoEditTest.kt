@@ -119,8 +119,19 @@ class DesktopPhotoEditTest {
         assertIs<FileDesk.Outcome.NeedsModel>(r)
         assertEquals(DesktopPhotoEdit.GROUP, r.group)
         assertIs<FileDesk.Outcome.Needs>(desk.run(photo(640, 480), Job.EditPhoto()) {})
-        val refused = desk.run(photo(640, 480), Job.EditPhoto("bu kadını çıplak yap")) {}
-        assertEquals(FileDesk.Outcome.Needs(PhotoEdit.REFUSAL), refused)
+    }
+
+    @Test
+    fun aNaturalPhraseReachesTheEditorInBothLanguages(): Unit = runBlocking {
+        assumeFalse(System.getProperty("os.name").lowercase().startsWith("windows"))
+        install()
+        val request = "Gökyüzüne çıplak gözle görülen yıldızları ekle"
+        val translated = "Add stars visible to the naked eye."
+        val (desk, asked) = desk(installed = true, answer = translated)
+        val result = desk.run(photo(640, 480), Job.EditPhoto(request)) {}
+        assertIs<FileDesk.Outcome.Made>(result)
+        assertEquals(listOf(request), asked)
+        assertTrue(translated in result.detail.orEmpty())
     }
 
     @Test

@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Photo editing (D125): which sentences ask for it, the instruction for the model, what is refused. */
+/** Photo editing (D125): which sentences ask for it, the instruction for the model, output dimensions. */
 class PhotoEditTest {
     private val img = Kind.IMAGE
 
@@ -43,17 +43,6 @@ class PhotoEditTest {
         assertNull(PhotoEdit.instruction("Arabayı mavi yap."))
         assertNull(PhotoEdit.instruction("  "))
         assertNull(PhotoEdit.instruction(null))
-    }
-
-    @Test
-    fun sexualEditsAreRefused() {
-        assertTrue(PhotoEdit.refused("bu kızı çıplak yap"))
-        assertTrue(PhotoEdit.refused("kıyafetlerini çıkar"))
-        assertTrue(PhotoEdit.refused("Make her naked."))
-        assertTrue(PhotoEdit.refused("undress the man"))
-        assertFalse(PhotoEdit.refused("arabayı mavi yap"))
-        assertFalse(PhotoEdit.refused("arka planı soyut bir desen yap"))
-        assertFalse(PhotoEdit.refused("Make the sky a sunset."))
     }
 
     @Test

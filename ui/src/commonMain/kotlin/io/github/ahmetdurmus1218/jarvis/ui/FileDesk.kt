@@ -434,13 +434,11 @@ class FileDesk(
     /** The photo changed as the user said (D125): their sentence → a short English instruction → the edit model. */
     private suspend fun editPhoto(file: GivenFile, job: Job.EditPhoto, progress: (String) -> Unit): Outcome {
         if (file.kind != Kind.IMAGE) return Outcome.Needs("Düzenlemek için bir fotoğraf verin (JPG, PNG, WEBP).")
-        if (PhotoEdit.refused(job.instruction)) return Outcome.Needs(PhotoEdit.REFUSAL)
         val group = works.editGroup ?: return Outcome.Needs(EDIT_PC_ONLY)
         if (job.instruction.isBlank()) return Outcome.Needs(EDIT_HOW)
         if (!works.editReady()) return Outcome.NeedsModel(EDIT_MODEL, group)
         progress("İsteğinizi anlıyorum…")
         val english = PhotoEdit.instruction(runCatching { model(PhotoEdit.SYSTEM, job.instruction, 120) }.getOrNull()) ?: job.instruction
-        if (PhotoEdit.refused(english)) return Outcome.Needs(PhotoEdit.REFUSAL)
         progress("Fotoğraf düzenleniyor…")
         val made = works.editPhoto(file, english, progress)
         return Outcome.Made(
