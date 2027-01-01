@@ -190,7 +190,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [screens, downloads]
+        part: [screens, places, downloads]
     runs-on: ubuntu-latest
     # The walk took 33-44 minutes; the whole country's map (1.2 GB to download, D146) comes on top.
     timeout-minutes: 85

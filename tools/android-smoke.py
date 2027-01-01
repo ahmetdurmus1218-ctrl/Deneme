@@ -1456,14 +1456,26 @@ def puzzle():
     check_no_crash()
 
 
-def screens_tour(apk_dir, first_steps):
-    """Everything that needs no download."""
+def quick_command():
     step("quick command")
     type_into(lambda n: n.get("class") == "android.widget.EditText", "saat kac")
     tap(wait_for(text_is("Gönder"), "send button"))
     answer = wait_for(text_re(r"^Saat \d\d:\d\d\.$"), "time answer")
     print("answer:", label(answer))
     shot("02-kale-saat")
+
+
+def places_tour():
+    """Every tool, Ayarlar page and chat view (needs a message in the chat and the microphone's permission)."""
+    quick_command()
+    step("microphone: tap → permission → visible feedback (never silent)")
+    mic_feedback()
+    every_place()
+
+
+def screens_tour(apk_dir, first_steps, places):
+    """Everything that needs no download; [places]: also the walk through every screen."""
+    quick_command()
 
     step("device command without the model: battery")
     type_into(lambda n: n.get("class") == "android.widget.EditText", "pil yuzde kac")
@@ -1486,7 +1498,8 @@ def screens_tour(apk_dir, first_steps):
     shot("03-kale-modeller")
     check_no_crash()
 
-    every_place()
+    if places:
+        every_place()
 
     step("file jobs ON the device (D100): slides → MP3 / WAV / M4A / MP4 / subtitles drawn in / dub, with the phone's codecs")
     adb("install", "-r", find_apk(apk_dir, "androidApp-release-androidTest.apk"))
@@ -1537,11 +1550,12 @@ def main():
     global APK_DIR
     apk_dir = sys.argv[1]
     APK_DIR = apk_dir
-    # CI runs the two parts side by side, each on its own phone; without --part everything runs in one go.
+    # CI runs the parts side by side, each on its own phone; without --part everything runs in one go.
+    # "places" left "screens" on 2027-01-01: the emulator itself died there three times after half an hour of pictures.
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else None
-    if part not in (None, "screens", "downloads"):
+    if part not in (None, "screens", "places", "downloads"):
         raise SystemExit(f"unknown part {part}")
-    download = "--download" in sys.argv and part != "screens"
+    download = "--download" in sys.argv and part in (None, "downloads")
 
     step("install")
     adb("install", "-r", find_apk(apk_dir, "androidApp-x86_64-release.apk"))  # the emulator is x86_64
@@ -1570,15 +1584,17 @@ def main():
     # The place fixed last goes first (tools/smoke-first.txt): a fix that still fails shows in minutes, not after
     # the whole tour. Each one runs once; its usual place later is skipped.
     first_steps = read_first()
-    for key in first_steps if part != "downloads" else ():
+    for key in first_steps if part in (None, "screens") else ():
         title, run = FIRST_STEPS[key]
         step(title + " (first: tools/smoke-first.txt)")
         run()
         check_no_crash()
         go("Rick")
 
-    if part != "downloads":
-        screens_tour(apk_dir, first_steps)
+    if part == "places":
+        places_tour()
+    elif part != "downloads":
+        screens_tour(apk_dir, first_steps, places=part is None)
     else:
         step("microphone: tap → permission → visible feedback (never silent)")
         mic_feedback()
