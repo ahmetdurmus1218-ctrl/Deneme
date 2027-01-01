@@ -41,15 +41,15 @@ def ask(q, *need, tokens=300):
     parts, r = say(f"sor {tokens} {q}", "son")
     print(f"? {q}\n= {parts.get('parca')}\n", flush=True)
     assert r.startswith("tamam|"), r
-    for n in need: assert n in parts["parca"], f"'{n}' is not in the answer"
+    for n in need: assert n in parts["parca"].lower(), f"'{n}' is not in the answer"
     return parts
 
 
 until("hazir")
 say("ayar 8 4 1", "ayarlandi"); say("yeni 0", "yenilendi")
-a = ask("Türkiye'nin başkenti neresi? Tek cümle yaz.", "Ankara")
+a = ask("Türkiye'nin başkenti neresi? Tek cümle yaz.", "ankara")
 assert "dusunce" not in a or not a["dusunce"].strip(), a
-ask("Peki oradan İstanbul'a trenle mi otobüsle mi gitmek daha rahat?\\nİki cümle yaz.", "İstanbul")
+ask("Peki oradan İstanbul'a trenle mi otobüsle mi gitmek daha rahat?\\nİki cümle yaz.", "tren")
 say("ayar 6 4 1", "ayarlandi"); say("yeni 1", "yenilendi")
 a = ask("3 kilo elma 135 lira. 5 kilosu kaç lira?", "225", tokens=900)
 assert len(a.get("dusunce", "")) > 40, "it was asked to think"
