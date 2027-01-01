@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""A small stand-in for the emulator (D174): the 26B's own file with its first layers only and a few of its experts. It
+"""A small stand-in for the emulator (D174): the 26B's own file with its first layers only (six: the sixth is the first that sees the whole chat) and a few of its experts. It
 writes nonsense, but it is opened, chosen from and run exactly like the whole one. toy.py <26b.gguf> <out.gguf> [layers] [experts]"""
 import re, sys
 import gguf
 import numpy as np
 
 src, out = sys.argv[1:3]
-layers, keep = (int(x) for x in (sys.argv[3:5] or ("2", "16")))
+layers, keep = (int(x) for x in (sys.argv[3:5] or ("6", "8")))
 r = gguf.GGUFReader(src)
 arch = r.fields["general.architecture"].contents()
 many = int(r.fields[f"{arch}.block_count"].contents())

@@ -252,7 +252,9 @@ public final class MainActivity extends Activity {
                         live.setText("Şu anki hız: " + w[3].replace('.', ',').replace("parca/sn", "parça/sn") + "\n\n" + Verdict.plain(w[w.length - 1]));
                     } else if (l.startsWith("bitti|")) {
                         done[0] = true;
-                        finish(all, null);
+                        // After a fault the program leaves, and its last words come a moment later: they belong in the report.
+                        if (l.startsWith("bitti|OK")) finish(all, null);
+                        else page.postDelayed(() -> { if (screen == 2) finish(all, null); }, 1500);
                     }
                 });
             }

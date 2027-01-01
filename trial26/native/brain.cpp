@@ -329,7 +329,7 @@ void measure(Brain & b, int cores) {
     const auto l = one("uzun yazi", (std::string(NOTE) + NOTE + "\nBu duyuruyu iki cümleyle özetle.").c_str(), 64, false);
     std::printf("sonuc|uzun|%d|%.1f\n", l.asked, l.reading);
     step(6, "Hızlı ayar: kelime başına 6 uzman");
-    if (!b.open(6)) { std::printf("bitti|HATA|acilmadi\n"); return; }
+    if (!b.open(6)) { std::printf("bitti|HATA|acilmadi\n"); std::fflush(stdout); std::_Exit(1); }
     b.use(which);
     sum = 0;
     for (const auto & [name, q] : ASK) sum += one(std::string("6 uzman, ") + name, q, 96, false).speed();
