@@ -91,12 +91,7 @@ def files(repo):
         print(f"\n===== files {repo}: {e}")
 
 
-card("Qwen/Qwen-Image-2.1-Turbo", 7000)
-card("Qwen/Qwen-Image-2.1", 2500)
-card("Qwen/Qwen3.8-Flash-Next", 5000)
-for words in ("Qwen-Image-2.1 GGUF", "Qwen-Image-2.1-Turbo", "Qwen3.8-Flash-Next GGUF"): search(words)
-found = []
-for words in ("Qwen-Image-2.1-Turbo GGUF", "Qwen-Image-2.1 GGUF", "Qwen3.8-Flash-Next GGUF"):
-    got = json.loads(get("https://huggingface.co/api/models?" + urllib.parse.urlencode({"search": words, "limit": 3, "sort": "downloads"})))
-    found += [m["id"] for m in got if m["id"] not in found]
-for repo in found: files(repo)
+card("black-forest-labs/flux-3-image-klein", 2500)
+card("microsoft/Mage-Flow-Turbo", 2500)
+for repo in ("Comfy-Org/Mage-Flow", "leejet/flux-3-image-klein-GGUF", "leejet/Z-Image-Turbo-GGUF"): files(repo)
+search("Mage-Flow"); search("image turbo GGUF", pipeline_tag="text-to-image", sort="createdAt", direction=-1)

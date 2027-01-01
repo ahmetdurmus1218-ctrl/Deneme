@@ -1,4 +1,4 @@
-# 26: the best Qwen models that can be downloaded: pictures (Qwen-Image 2.1 Turbo) and talk (Qwen3.8 Flash-Next)
-draw zimage qwen
-edit klein qwen
-ask qwen-flash
+# 27: fast and good on both: the light picture models (at 1024 as on the PC, at 512 as on the phone)
+cards
+draw512 zimage klein mage qwen flux3
+draw klein mage

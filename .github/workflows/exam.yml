@@ -4,7 +4,7 @@ name: exam
 # "press <type> ..." (Muse Glimmer pressed with a Turkish lesson) "draft <brain> ..." (with and without its drafter) and
 # "hard <brain> ..." (paperwork with traps, and programs that are run: hard.py;
 # "evrak <brain>" or "uretim <brain>": only that half; "part <brain> <half> <n> <m>": only that) and
-# "draw <model> ..." and "edit <model> ..." (the picture exam: draw.py) and
+# "draw <model> ...", "draw512 <model> ..." and "edit <model> ..." (the picture exam: draw.py) and
 # "phone all 96 ..." (the 26B with all or so many of its experts in a phone's memory: phone.py). Nothing of it goes into Rick.
 on:
   push:
@@ -46,6 +46,7 @@ jobs:
               elif w[0] == "draft": draft += w[1:]
               elif w[0] == "phone": phone += w[1:]
               elif w[0] in ("draw", "edit"): draw += [{"what": w[0], "model": x, "n": n} for x in w[1:] for n in range(1, 7 if w[0] == "draw" else 3)]
+              elif w[0] == "draw512": draw += [{"what": "draw", "model": x, "n": 0} for x in w[1:]]
               elif w[0] == "hard": hard += [{"name": x, "group": g, "part": f"{n}/{m}"} for x in w[1:] for g, m in ((("evrak", 2), ("uretim", 3)) if x.startswith("glimmer") else (("evrak", 1), ("uretim", 2))) for n in range(1, m + 1)]
               elif w[0] == "part": hard.append({"name": w[1], "group": w[2], "part": f"{int(w[3])}/{int(w[4])}"})
               elif w[0] in ("evrak", "uretim"): hard += [{"name": x, "group": w[0], "part": f"{n}/3"} for x in w[1:] for n in range(1, 4)]

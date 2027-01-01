@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """One picture of the picture exam, drawn as Rick's PC draws it (D175): draw.py <sd-cli> <dir> <draw|edit> <model> <number>
-Models: "zimage" and "klein" are Rick's own (models.lock.json), "qwen" is Qwen-Image 2.1 Turbo. Prints the picture into the log."""
-import base64, io, json, os, subprocess, sys, time, urllib.request
+A number of 0 draws all six at 512, the phone's size. Models: "zimage" and "klein" are Rick's own (models.lock.json), "qwen" is Qwen-Image 2.1 Turbo, "mage" Microsoft's
+Mage-Flow Turbo (4B, 4 steps), "flux3" FLUX.3 Image Klein. Prints the picture into the log."""
+import base64, io, json, os, re, subprocess, sys, time, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from get import fetch
 
 LOCK = {"zimage": ("picture-zimage-turbo-q4k", "picture-zimage-qwen3-4b", "picture-flux-vae"),
         "klein": ("picture-klein-4b-q4", "picture-klein-qwen3-4b", "picture-klein-vae")}
-QWEN = {"model": ("unsloth/Qwen-Image-2.1-Turbo-GGUF", "qwen-image-2.1-turbo-Q4_K_M.gguf"),
-        "llm": ("Qwen/Qwen3-VL-8B-Instruct-GGUF", "Qwen3VL-8B-Instruct-Q4_K_M.gguf"),
-        "vae": ("Comfy-Org/Qwen-Image-2.1", "qwen_image_2.1_vae_bf16.safetensors"),
-        "eyes": ("Qwen/Qwen3-VL-8B-Instruct-GGUF", "mmproj-Qwen3VL-8B-Instruct-F16.gguf")}
+VL4 = ("Qwen/Qwen3-VL-4B-Instruct-GGUF", r"Qwen3VL-4B-Instruct-Q4_K_M\.gguf$")
+THEIRS = {
+    "qwen": [("unsloth/Qwen-Image-2.1-Turbo-GGUF", r"qwen-image-2\.1-turbo-Q4_K_M\.gguf$"), ("Qwen/Qwen3-VL-8B-Instruct-GGUF", r"Qwen3VL-8B-Instruct-Q4_K_M\.gguf$"),
+             ("Comfy-Org/Qwen-Image-2.1", r"qwen_image_2\.1_vae_bf16\.safetensors$")],
+    "mage": [("Comfy-Org/Mage-Flow", r"diffusion_models/(?!.*edit).*turbo.*\.safetensors$"), VL4, ("Comfy-Org/Mage-Flow", r"vae/.*\.safetensors$")],
+    "flux3": [("leejet/flux-3-image-klein-GGUF", r"Q4_(0|K).*\.gguf$"), VL4],
+}
+EYES = ("Qwen/Qwen3-VL-8B-Instruct-GGUF", r"mmproj-Qwen3VL-8B-Instruct-F16\.gguf$")
+STEPS = {"zimage": 8, "qwen": 8, "klein": 4, "mage": 4, "flux3": 16}
 FISHER = ("A candid photo of an elderly fisherman mending a net on a wooden pier at sunrise, both hands clearly visible, weathered face, "
           "wool sweater, soft warm light, shallow depth of field")
 DRAW = [
@@ -36,10 +42,18 @@ def own(name, d):
 
 
 def theirs(what, d):
-    repo, name = QWEN[what]
+    repo, name = what
     info = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}?blobs=true", timeout=60))
-    f = next(s for s in info["siblings"] if s["rfilename"].split("/")[-1] == name)
-    return fetch(f"https://huggingface.co/{repo}/resolve/{info['sha']}/{f['rfilename']}", os.path.join(d, name), f["lfs"]["sha256"])
+    found = sorted((s for s in info["siblings"] if re.search(name, s["rfilename"], re.I)), key=lambda s: s["size"])
+    print(repo, (info.get("cardData") or {}).get("license"), [(s["rfilename"], s["size"]) for s in found], flush=True)
+    f = found[0]
+    return fetch(f"https://huggingface.co/{repo}/resolve/{info['sha']}/{f['rfilename']}", os.path.join(d, os.path.basename(f["rfilename"])), f["lfs"]["sha256"])
+
+
+def files_of(model, d):
+    if model in LOCK: return own(model, d)
+    got = [theirs(x, d) for x in THEIRS[model]]
+    return got if len(got) == 3 else got + [own("klein", d)[2]]  # FLUX.3 uses the decoder of FLUX.2
 
 
 def run(exe, files, prompt, out, steps, size, more=()):
@@ -70,17 +84,18 @@ def show(path, name):
 def main():
     exe, d, what, model, n = sys.argv[1:]
     os.makedirs(d, exist_ok=True); n = int(n)
-    turbo = ("--sigmas", "qwen-image-2.1-turbo")
-    files = [theirs(x, d) for x in ("model", "llm", "vae")] if model == "qwen" else own(model, d)
+    turbo = {"qwen": ("--sigmas", "qwen-image-2.1-turbo"), "mage": ("--type", "q4_K")}.get(model, ())
+    files = files_of(model, d)
     if what == "draw":
-        prompt = DRAW[n - 1]
-        if model == "qwen" and n == 6: prompt = GLASS.format(prompt.replace(", plain light grey background", "."))
-        run(exe, files, prompt, "out.png", 8, 1024, turbo if model == "qwen" else ())
-        show("out.png", f"draw-{n}-{model}")
+        for k in [n] if n else range(1, 7):
+            prompt, size = DRAW[k - 1], 1024 if n else 512
+            if model == "qwen" and k == 6: prompt = GLASS.format(prompt.replace(", plain light grey background", "."))
+            run(exe, files, prompt, f"out{k}.png", STEPS[model], size, turbo)
+            show(f"out{k}.png", f"draw-{k}-{model}{'' if n else '-512'}")
         return
     run(exe, own("zimage", d), FISHER, "in.png", 8, 768)
-    more = ("-r", "in.png") + (("--llm_vision", theirs("eyes", d)) + turbo if model == "qwen" else ())
-    run(exe, files, EDIT[n - 1], "out.png", 8 if model == "qwen" else 4, 768, more)
+    more = ("-r", "in.png") + (("--llm_vision", theirs(EYES, d)) + turbo if model == "qwen" else ())
+    run(exe, files, EDIT[n - 1], "out.png", STEPS[model], 768, more)
     show("in.png", "edit-before"); show("out.png", f"edit-{n}-{model}")
 
 
