@@ -5,6 +5,7 @@ name: exam
 # "hard <brain> ..." (paperwork with traps, and programs that are run: hard.py;
 # "evrak <brain>" or "uretim <brain>": only that half; "part <brain> <half> <n> <m>": only that) and
 # "draw <model> ...", "draw512 <model> ...", "speed" and "edit <model> ..." (the picture exam: draw.py) and
+# "repair <piece or from-to> ..." (good pieces for a damaged copy of the 26B on the phone, as a pre-release: trial26/repair.py) and
 # "phone all 96 ..." (the 26B with all or so many of its experts in a phone's memory: phone.py). Nothing of it goes into Rick.
 on:
   push:
@@ -27,13 +28,14 @@ jobs:
       hard: ${{ steps.p.outputs.hard }}
       phone: ${{ steps.p.outputs.phone }}
       draw: ${{ steps.p.outputs.draw }}
+      repair: ${{ steps.p.outputs.repair }}
     steps:
       - uses: actions/checkout@v5
       - id: p
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re
-          ask, slim, press, draft, hard, phone, draw, cards = [], [], [], [], [], [], [], "no"
+          ask, slim, press, draft, hard, phone, draw, repair, cards = [], [], [], [], [], [], [], [], "no"
           for line in open(".github/exam-request", encoding="utf-8"):
               w = line.split("#")[0].split()
               if not w: continue
@@ -47,13 +49,14 @@ jobs:
               elif w[0] == "phone": phone += w[1:]
               elif w[0] in ("draw", "edit"): draw += [{"what": w[0], "model": x, "n": n} for x in w[1:] for n in range(1, 7 if w[0] == "draw" else 3)]
               elif w[0] == "draw512": draw += [{"what": "draw", "model": x, "n": 0} for x in w[1:]]
+              elif w[0] == "repair": repair += w[1:]
               elif w[0] == "speed": draw.append({"what": "speed", "model": "all", "n": 0})
               elif w[0] == "hard": hard += [{"name": x, "group": g, "part": f"{n}/{m}"} for x in w[1:] for g, m in ((("evrak", 2), ("uretim", 3)) if x.startswith("glimmer") else (("evrak", 1), ("uretim", 2))) for n in range(1, m + 1)]
               elif w[0] == "part": hard.append({"name": w[1], "group": w[2], "part": f"{int(w[3])}/{int(w[4])}"})
               elif w[0] in ("evrak", "uretim"): hard += [{"name": x, "group": w[0], "part": f"{n}/3"} for x in w[1:] for n in range(1, 4)]
               else: raise SystemExit("unknown line: " + line)
           print("ask=" + json.dumps(ask)); print("slim=" + json.dumps(slim)); print("cards=" + cards)
-          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft)); print("hard=" + json.dumps(hard)); print("phone=" + json.dumps(phone)); print("draw=" + json.dumps(draw))
+          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft)); print("hard=" + json.dumps(hard)); print("phone=" + json.dumps(phone)); print("draw=" + json.dumps(draw)); print("repair=" + " ".join(repair))
           PY
   cards:
     needs: plan
@@ -167,6 +170,24 @@ jobs:
           mkdir -p "$RUNNER_TEMP/s" && unzip -q s.zip -d "$RUNNER_TEMP/s"
           X="$(find "$RUNNER_TEMP/s" -name sd-cli -type f | head -1)"; chmod +x "$X"; export LD_LIBRARY_PATH="$(dirname "$X")"
           python3 tools/exam/draw.py "$X" "$RUNNER_TEMP/m" "${{ matrix.job.what }}" "${{ matrix.job.model }}" "${{ matrix.job.n }}"
+  repair:
+    needs: plan
+    if: needs.plan.outputs.repair != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      PIECES: ${{ needs.plan.outputs.repair }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          set -eu
+          python3 trial26/repair.py rick-26b-onarma.bin $PIECES
+          sha256sum rick-26b-onarma.bin
+          gh release create "deneme26-onarma-$GITHUB_RUN_NUMBER" rick-26b-onarma.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Rick 26B Denemesi: onarma dosyası" --notes "İndirilen 26B dosyasının bozuk parçaları için. Rick 26B Denemesi uygulamasında \"Onarma dosyasını seç\" ile seçilir."
   slim:
     needs: plan
     if: needs.plan.outputs.slim != '[]'

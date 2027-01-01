@@ -3548,3 +3548,7 @@ document search's model. The walk runs in two parts side by side (`--part screen
   Uzmanlar seçilir seçilmez hepsi için `madvise(WILLNEED)` istenir; yararı telefonda açık/kapalı karşılaştırılır.
 - Ölçülenler: çekirdek sayısı, önden okuma, 8 ve 6 uzmanla hız, ilk kelime, uzun yazıyı okuma, bellek, ısı. Ayrıca düşünerek ya da düşünmeden sohbet.
 - Denetim (`trial26.yml`): gerçek 26B ARM makinesinde 8 GB sınırla; öykünücüde 26B'nin ilk iki katmanından yapılmış küçük bir yedekle bütün ekranlar.
+- **Bozuk inen dosya (2027-01-01, 1.1):** Kullanıcının tarayıcıyla indirdiği 14,4 GB'lık dosya denetimden geçmedi; 1.0 yalnız "yeniden indirin" diyebiliyordu.
+  1.1 dosyayı 8 MB'lık 1722 parçada denetler (`assets/pieces.bin`: her parçanın SHA-256'sının ilk 8 baytı), sağlam parçaları saklar, bozukları adıyla söyler ve
+  yalnız onların olduğu küçük bir onarma dosyasını kabul eder. Onarma dosyasını `trial26/repair.py` (sınav akışındaki `repair` satırı) resmî dosyadan çıkarır.
+  Her parça listeyle, sonunda bütün dosya tam SHA-256 ile denetlenir. Uygulamanın internet izni yine yok.

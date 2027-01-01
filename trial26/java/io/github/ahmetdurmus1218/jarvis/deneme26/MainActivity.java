@@ -32,9 +32,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
+import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 
@@ -42,7 +41,7 @@ import java.util.Locale;
 public final class MainActivity extends Activity {
     private static final int[] COLOURS = {0xFF5BD08A, 0xFFFFC04D, 0xFFFF7B72};
     private static final int INK = 0xFFF1F3F5, DIM = 0xFFA9B1BB, CARD = 0xFF1B2027, HOT = 0xFFFF7A2F;
-    private static final int PICK = 1;
+    private static final int PICK = 1, FIX = 2;
     private static final String TITLE = "Rick 26B Denemesi";
     /** Experts for a word, cores, fetch ahead: what the measurement chose, or a good guess before it. */
     private String setting = "ayar 6 4 1";
@@ -67,7 +66,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
         page.setPadding(dp(20), dp(24), dp(20), dp(24));
-        part().delete();
+        if (damaged().isEmpty()) part().delete();
         setting = getPreferences(MODE_PRIVATE).getString("ayar", setting);
         home(null);
     }
@@ -88,6 +87,15 @@ public final class MainActivity extends Activity {
     private File model() { return new File(getFilesDir(), Which.NAME); }
 
     private File part() { return new File(getFilesDir(), "iniyor.part"); }
+
+    /** The damaged pieces of the copy that waits for its repair, as "3 7-9". */
+    private String damaged() { return part().length() == Which.BYTES ? getPreferences(MODE_PRIVATE).getString("bozuk", "") : ""; }
+
+    private void damaged(String ranges, int empty) { getPreferences(MODE_PRIVATE).edit().putString("bozuk", ranges).putInt("bos", empty).commit(); }
+
+    private Pieces pieces() throws IOException {
+        try (java.io.InputStream in = getAssets().open("pieces.bin")) { return new Pieces(in.readAllBytes(), Which.BYTES); }
+    }
 
     private void stopBrain() {
         if (brain != null) brain.close();
@@ -118,6 +126,8 @@ public final class MainActivity extends Activity {
                     home(null);
                 }
             }));
+        } else if (!damaged().isEmpty()) {
+            mend();
         } else {
             page.addView(text("Bilgisayarda kullandığımız 26B beyin bu telefonda çalışıyor mu, ne kadar hızlı? Burada görürüz.", 16, INK, false));
             LinearLayout card = card();
@@ -138,18 +148,53 @@ public final class MainActivity extends Activity {
             page.addView(card);
             card = card();
             card.addView(text("2. Dosyayı seçin", 20, INK, true));
-            card.addView(button("Dosyayı seç", true, v -> pick()));
+            card.addView(button("Dosyayı seç", true, v -> pick(PICK)));
             card.addView(text("Uygulama dosyayı denetler ve kendine bir kopya çıkarır. Bunun için 15 GB boş yer gerekir.", 13, DIM, false));
             page.addView(card);
         }
         page.addView(text("İnternet izni yoktur. Rick'e ve dosyalarınıza dokunmaz. Uygulamayı kaldırınca kopyası da silinir.", 14, DIM, false));
     }
 
-    private void pick() {
+    /** The copy is damaged in places: names them, and takes the file that mends them. */
+    private void mend() {
+        long size = 0;
+        int all = 0, bad = 0, empty = getPreferences(MODE_PRIVATE).getInt("bos", 0);
+        try {
+            Pieces p = pieces();
+            p.bad.addAll(Pieces.parse(damaged()));
+            size = p.badBytes();
+            all = p.count();
+            bad = p.bad.size();
+        } catch (IOException e) {
+            page.addView(text("Parça listesi okunamadı: " + e.getMessage(), 16, COLOURS[2], false));
+        }
+        Locale tr = Locale.forLanguageTag("tr");
+        String much = size >= 1_000_000_000L ? String.format(tr, "%.1f GB", size / 1e9) : String.format(tr, "%.0f MB", Math.max(1, size / 1e6));
+        page.addView(text("Dosyayı baştan indirmeyin", 22, COLOURS[1], true));
+        page.addView(text("Dosyanın " + all + " parçasından " + bad + " tanesi bozuk (" + much + "). Gerisi sağlam ve bu uygulamada duruyor.", 16, INK, false));
+        if (empty * 2 > bad) page.addView(text("Bozuk parçaların çoğu boş: tarayıcı indirmeyi bitirmemiş olabilir. İndirme sürüyorsa bitmesini bekleyip dosyayı yeniden seçin.", 15, INK, false));
+        LinearLayout card = card();
+        card.addView(text("1. Onarma kodunu gönderin", 20, INK, true));
+        String code = "Rick 26B onarma kodu: " + damaged() + " (boş: " + empty + ", toplam: " + all + ")";
+        card.addView(button("Onarma kodunu kopyala", true, v -> {
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(TITLE, code));
+            ((Button) v).setText("Kopyalandı, sohbete yapıştırın");
+        }));
+        card.addView(text(code.length() > 300 ? code.substring(0, 300) + "…" : code, 12, DIM, false));
+        page.addView(card);
+        card = card();
+        card.addView(text("2. Onarma dosyasını seçin", 20, INK, true));
+        card.addView(text("Size yalnız bozuk parçaların olduğu küçük bir dosya verilecek. İndirince burada seçin.", 15, INK, false));
+        card.addView(button("Onarma dosyasını seç", true, v -> pick(FIX)));
+        page.addView(card);
+        page.addView(button("26B dosyasını yeniden seç", false, v -> pick(PICK)));
+    }
+
+    private void pick(int what) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"));
         try {
-            startActivityForResult(i, PICK);
+            startActivityForResult(i, what);
         } catch (ActivityNotFoundException e) {
             home("Bu telefonda dosya seçici açılamadı.");
         }
@@ -157,52 +202,78 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null || copying) return;
+        if (request != PICK && request != FIX || result != RESULT_OK || data == null || data.getData() == null || copying) return;
         Uri from = data.getData();
         copying = true;
         fresh(1, true);
         page.addView(text(TITLE, 28, INK, true));
-        TextView step = text("Dosya denetleniyor ve kopyalanıyor…", 18, INK, false);
+        TextView step = text(request == FIX ? "Dosya onarılıyor…" : "Dosya denetleniyor ve kopyalanıyor…", 18, INK, false);
         page.addView(step);
         page.addView(text("Bir dakika kadar sürer. Ekranı açık tutun.", 15, DIM, false));
         new Thread(() -> {
-            String problem = take(from, step);
+            String problem = request == FIX ? fix(from, step) : take(from, step);
             copying = false;
-            if (problem != null) part().delete();
+            if (problem != null && damaged().isEmpty()) part().delete();
             runOnUiThread(() -> { if (!isDestroyed()) home(problem); });
         }).start();
     }
 
     /** Copies the chosen file next to the app and checks it. Returns null, or what is wrong with it. */
     private String take(Uri from, TextView step) {
-        long got = 0;
         try (ParcelFileDescriptor d = getContentResolver().openFileDescriptor(from, "r")) {
             if (d == null) return "Dosya açılamadı. Yeniden seçin.";
             if (d.getStatSize() >= 0 && d.getStatSize() != Which.BYTES)
                 return d.getStatSize() < Which.BYTES ? "Dosya eksik ya da başka bir dosya. İndirme ya da kopyalama bitince " + Which.NAME + " dosyasını seçin." : "Bu, beklenen dosya değil. " + Which.NAME + " dosyasını seçin.";
+            damaged("", 0);
+            part().delete();
             if (getFilesDir().getUsableSpace() < Which.BYTES + 500_000_000L) return String.format(Locale.forLanguageTag("tr"), "Telefonda yer yetmiyor: %.1f GB boş, 15 GB gerekiyor.", getFilesDir().getUsableSpace() / 1e9);
-            MessageDigest sum = MessageDigest.getInstance("SHA-256");
+            Pieces p = pieces();
+            String sum;
             try (FileChannel in = new FileInputStream(d.getFileDescriptor()).getChannel(); FileOutputStream file = new FileOutputStream(part()); FileChannel out = file.getChannel()) {
-                ByteBuffer b = ByteBuffer.allocateDirect(4 << 20);
-                int shown = -1;
-                while (copying && in.read(b) >= 0) {
-                    b.flip();
-                    got += b.remaining();
-                    sum.update(b.duplicate());
-                    while (b.hasRemaining()) out.write(b);
-                    b.clear();
-                    int percent = (int) (got * 100 / Which.BYTES);
-                    if (percent != shown) {
-                        shown = percent;
-                        runOnUiThread(() -> step.setText("Dosya denetleniyor ve kopyalanıyor… %" + percent));
-                    }
-                }
-                if (!copying) return "Yarıda kaldı.";
+                sum = p.copy(in, out, percent(step, "Dosya denetleniyor ve kopyalanıyor… %"));
+                if (sum == null) return "Yarıda kaldı.";
                 file.getFD().sync();
             }
-            StringBuilder hex = new StringBuilder();
-            for (byte x : sum.digest()) hex.append(String.format(Locale.ROOT, "%02x", x));
-            if (!hex.toString().equals(Which.SHA256)) return got == Which.BYTES ? "Dosya bozuk. Yeniden kopyalayın ya da indirin." : "Dosya eksik ya da başka bir dosya.";
+            if (sum.equals(Which.SHA256)) return part().renameTo(model()) ? null : "Dosya yerine konamadı.";
+            damaged(Pieces.ranges(p.bad), p.empty);
+            return "Dosyanın bir kısmı bozuk gelmiş.";
+        } catch (IOException | SecurityException | NoSuchAlgorithmException e) {
+            return "Dosya okunamadı: " + e.getMessage();
+        }
+    }
+
+    private Pieces.Percent percent(TextView step, String words) {
+        int[] shown = {-1};
+        return p -> {
+            if (p != shown[0]) {
+                shown[0] = p;
+                runOnUiThread(() -> step.setText(words + p));
+            }
+            return copying;
+        };
+    }
+
+    /** Puts good pieces into the damaged copy. Returns null when the file is whole, or what is still wrong. */
+    private String fix(Uri from, TextView step) {
+        try (ParcelFileDescriptor d = getContentResolver().openFileDescriptor(from, "r")) {
+            if (d == null) return "Dosya açılamadı. Yeniden seçin.";
+            Pieces p = pieces();
+            p.bad.addAll(Pieces.parse(damaged()));
+            int put;
+            try (FileChannel in = new FileInputStream(d.getFileDescriptor()).getChannel(); RandomAccessFile file = new RandomAccessFile(part(), "rw")) {
+                put = p.repair(in, file.getChannel());
+                file.getFD().sync();
+            }
+            if (put < 0) return "Bu, onarma dosyası değil.";
+            if (!p.bad.isEmpty()) {
+                damaged(Pieces.ranges(p.bad), 0);
+                return put == 0 ? "Bu dosyada gereken parçalar yok ya da onarma dosyası eksik inmiş." : put + " parça onarıldı, " + p.bad.size() + " parça kaldı.";
+            }
+            String sum;
+            try (FileInputStream in = new FileInputStream(part())) { sum = p.sum(in.getChannel(), percent(step, "Onarıldı, son kez denetleniyor… %")); }
+            if (sum == null) return "Yarıda kaldı.";
+            damaged("", 0);
+            if (!sum.equals(Which.SHA256)) return "Dosya onarılamadı. 26B dosyasını yeniden seçin.";
             return part().renameTo(model()) ? null : "Dosya yerine konamadı.";
         } catch (IOException | SecurityException | NoSuchAlgorithmException e) {
             return "Dosya okunamadı: " + e.getMessage();
@@ -290,7 +361,7 @@ public final class MainActivity extends Activity {
         row(card, "Bir sayfalık yazıyı okuması", at < 0 ? "ölçülemedi" : Verdict.tr(Double.parseDouble(out.substring(at, out.indexOf('\n', at)).split("\\|")[3])) + " saniye");
         row(card, "Pil sıcaklığı", heat().split(",")[0].replace('.', ','));
         page.addView(card);
-        report = TITLE + " 1.0\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY + (ended == null ? "" : "\n" + ended) + "\n" + out.trim();
+        report = TITLE + " 1.1\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY + (ended == null ? "" : "\n" + ended) + "\n" + out.trim();
         page.addView(button("Sonucu kopyala", true, b -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(TITLE, report));
             ((Button) b).setText("Kopyalandı, sohbete yapıştırın");

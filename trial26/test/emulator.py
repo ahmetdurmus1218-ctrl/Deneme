@@ -17,12 +17,12 @@ def picture(name):
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 
-def seen(t, what, timeout=40):
+def seen(t, what, timeout=40, exact=False):
     """Scrolls down to it if it is further down."""
     end = time.time() + timeout
     while time.time() < end:
         n = S.find(S.text_is(t))
-        if n is None: n = S.find(S.text_has(t))
+        if n is None and not exact: n = S.find(S.text_has(t))
         if n is not None: return n
         S.adb("shell", "input", "swipe", "500", "1500", "500", "800", "200")
         time.sleep(1)
@@ -35,8 +35,8 @@ def start():
     S.adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
 
 
-def choose(name):
-    S.tap(S.wait_for(S.text_is("Dosyayı seç"), "the choose button"))
+def choose(name, button="Dosyayı seç"):
+    S.tap(seen(button, "the choose button", exact=True))
     S.tap(S.wait_for(S.text_is(name), f"{name} in the chooser", timeout=40))
 
 
@@ -48,8 +48,15 @@ if "Success" in out.stdout: S.adb("uninstall", APP)
 S.adb("install", stand_in)
 S.adb("push", toy, f"/sdcard/Download/{NAME}")
 with open("yanlis.gguf", "wb") as f: f.write(b"x" * 5000)
-with open("bozuk.gguf", "wb") as f:
-    f.write(b"GGUF"); f.truncate(os.path.getsize(toy))
+# The stand-in with one bit turned in piece 3 and a hole in piece 5, and the file that mends it.
+SIZE, good = 8 << 20, open(toy, "rb").read()
+hurt = bytearray(good); hurt[3 * SIZE + 77] ^= 1; hurt[5 * SIZE:6 * SIZE] = bytes(SIZE)
+with open("bozuk.gguf", "wb") as f: f.write(hurt)
+with open("onarma.bin", "wb") as f:
+    f.write(b"RICK-ONARMA-1\n")
+    for p in (3, 5): f.write(p.to_bytes(4, "big") + good[p * SIZE:(p + 1) * SIZE])
+del good, hurt
+S.adb("push", "onarma.bin", "/sdcard/Download/onarma.bin")
 S.adb("push", "yanlis.gguf", "/sdcard/Download/yanlis.gguf")
 S.adb("push", "bozuk.gguf", "/sdcard/Download/bozuk.gguf")
 
@@ -59,10 +66,19 @@ picture("1-ilk")
 choose("yanlis.gguf")
 S.wait_for(S.text_has("Dosya eksik ya da başka bir dosya"), "the word about a wrong file")
 choose("bozuk.gguf")
-S.wait_for(S.text_has("Dosya bozuk"), "the word about a broken file", timeout=120)
+S.wait_for(S.text_has("2 tanesi bozuk (17 MB)"), "the number of damaged pieces", timeout=240)
+S.wait_for(S.text_has("onarma kodu: 3 5 (boş: 1"), "the code")
 picture("2-bozuk")
+# The damaged copy waits: it is still there when the app is opened again.
+start()
+S.wait_for(S.text_has("Dosyayı baştan indirmeyin"), "the repair screen after a restart")
+choose("yanlis.gguf", "Onarma dosyasını seç")
+S.wait_for(S.text_has("Bu, onarma dosyası değil"), "the word about a wrong repair file")
+choose("onarma.bin", "Onarma dosyasını seç")
+S.wait_for(S.text_has("26B bu telefonda hazır"), "the ready screen after the repair", timeout=240)
+S.tap(seen("26B dosyasını bu uygulamadan sil", "the delete button")); S.tap(seen("Silinsin mi", "the second touch"))
 choose(NAME)
-S.wait_for(S.text_has("26B bu telefonda hazır"), "the ready screen", timeout=180)
+S.wait_for(S.text_has("26B bu telefonda hazır"), "the ready screen", timeout=240)
 picture("3-hazir")
 S.adb("shell", "rm", "/sdcard/Download/bozuk.gguf")
 

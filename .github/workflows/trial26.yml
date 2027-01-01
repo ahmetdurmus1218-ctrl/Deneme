@@ -44,6 +44,8 @@ jobs:
           P=java/io/github/ahmetdurmus1218/jarvis/deneme26
           javac -d /tmp/v trial26/$P/Verdict.java trial26/test/$P/VerdictTest.java
           java -ea -cp /tmp/v io.github.ahmetdurmus1218.jarvis.deneme26.VerdictTest
+          javac -d /tmp/v trial26/$P/Pieces.java trial26/test/$P/PiecesTest.java
+          java -ea -cp /tmp/v io.github.ahmetdurmus1218.jarvis.deneme26.PiecesTest
       - name: The file in the app is the one Rick uses on the PC
         run: |
           W=trial26/java/io/github/ahmetdurmus1218/jarvis/deneme26/Which.java
@@ -53,6 +55,7 @@ jobs:
           i = next(i for i in json.load(open("models.lock.json"))["items"] if i["id"] == "llm-gemma4-26b-a4b-qat")
           for v in (i["url"], i["sha256"], str(i["size"]) + "L", i["fileName"]): assert v in w, v
           PY
+          python3 trial26/repair.py /tmp/onarma.bin 0 860 1720-1721
       - name: Tools
         run: |
           sudo apt-get install -y ninja-build > /dev/null

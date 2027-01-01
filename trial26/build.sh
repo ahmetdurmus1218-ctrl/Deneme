@@ -18,12 +18,17 @@ cmake --build "$WORK/$ABI" --target brain26 > "$WORK/ninja.log" || { grep -iE "e
 mkdir -p "$T/apk/lib/$ABI" "$T/java"
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" -o "$T/apk/lib/$ABI/libbrain26.so" "$WORK/$ABI/brain26"
 cp -r java/. "$T/java"
+cp -r assets "$T/assets"
 if [ -n "$TOY" ]; then
   sed -i -E "s/SHA256 = \"[0-9a-f]+\"/SHA256 = \"$(sha256sum "$TOY" | cut -d' ' -f1)\"/; s/BYTES = [0-9]+L/BYTES = $(stat -c %s "$TOY")L/" "$T/java/io/github/ahmetdurmus1218/jarvis/deneme26/Which.java"
+  python3 -I -c '
+import hashlib, sys
+with open(sys.argv[1], "rb") as f, open(sys.argv[2], "wb") as o:
+    while b := f.read(8 << 20): o.write(hashlib.sha256(b).digest()[:8])' "$TOY" "$T/assets/pieces.bin"
 fi
 javac --release 17 -Xlint:all,-options -Werror -cp "$PLATFORM/android.jar" -d "$T/classes" $(find "$T/java" -name '*.java')
 "$BT/aapt2" compile --dir res -o "$T/res.zip"
-"$BT/aapt2" link -I "$PLATFORM/android.jar" --manifest AndroidManifest.xml -o "$T/a.apk" "$T/res.zip"
+"$BT/aapt2" link -I "$PLATFORM/android.jar" --manifest AndroidManifest.xml -A "$T/assets" -o "$T/a.apk" "$T/res.zip"
 "$BT/d8" --release --min-api 31 --lib "$PLATFORM/android.jar" --output "$T/apk" $(find "$T/classes" -name '*.class')
 (cd "$T/apk" && zip -qr -X ../a.apk classes.dex lib)
 "$BT/zipalign" -P 16 4 "$T/a.apk" "$T/b.apk"
