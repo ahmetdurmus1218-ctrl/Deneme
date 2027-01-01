@@ -3507,7 +3507,7 @@ document search's model. The walk runs in two parts side by side (`--part screen
   |---|---|---|---|
   | 26B | 28 | 32 | 40 sn |
   | 35B | 26 | 29 | 26 sn |
-  | Glimmer 3 bit | 31 (30 otomatik) | 31 soruda 28, son 2 soru sürüyor | 10 dk |
+  | Glimmer 3 bit | 31 (30 otomatik) | 30 | 10 dk |
 
   26B'nin tek hatası: "ağzında bakla ıslanmamak" diye bir deyim yok demesi. 35B Lozan sorusunda yılı bildi ama yanına uydurma bir temsilci adı ekledi (puanlama yalnız
   yıla bakar). Glimmer çok düşününce iki deyimi yanlış anlattı ve İngilizceye çevirmeyi "yalnızca Türkçe yazabilirim" diye reddetti. Her hâl bir kez sınandı; 2–3 puan
@@ -3538,3 +3538,13 @@ document search's model. The walk runs in two parts side by side (`--part screen
 - **Zayıf yanı:** sorunun okunması. 8 GB'da 72 parçalık soru saniyede 8–14 parça okundu ve 1–2,6 GB okuma istedi; uzun sohbette ilk kelime gecikir.
 - PC'nin 26B dosyasıyla aynıdır; PC'de varsa telefona kopyalanabilir, yeniden inmez.
 - **Sıradaki:** ayrı küçük bir deneme uygulamasıyla telefonda hız, boş bellek ve ısı ölçümü (kullanıcı onayı bekliyor).
+
+## D174 — "Rick 26B Denemesi": 26B'yi gerçek telefonda ölçen ayrı uygulama
+
+- **İstek (2027-01-01):** "Bana şimdi telde deneyeceğimi ver."
+- `trial26/`: Gradle'sız, izinsiz, test anahtarıyla imzalı, arm64. Rick'e girmez, yanına kurulur. Dosya, kilit dosyasındaki 26B'nin aynısıdır (SHA-256 denetlenir);
+  tarayıcıyla iner ya da PC'deki Rick'ten kabloyla kopyalanır. Uygulama kendine bir kopya çıkarır.
+- Motor: llama.cpp b12977 kaynaktan, tek satır değişiklikle (açılışta bütün dosyayı belleğe okuma kapalı). Ayrı program, standart giriş/çıkışla konuşur, yuva (socket) açmaz.
+  Uzmanlar seçilir seçilmez hepsi için `madvise(WILLNEED)` istenir; yararı telefonda açık/kapalı karşılaştırılır.
+- Ölçülenler: çekirdek sayısı, önden okuma, 8 ve 6 uzmanla hız, ilk kelime, uzun yazıyı okuma, bellek, ısı. Ayrıca düşünerek ya da düşünmeden sohbet.
+- Denetim (`trial26.yml`): gerçek 26B ARM makinesinde 8 GB sınırla; öykünücüde 26B'nin ilk iki katmanından yapılmış küçük bir yedekle bütün ekranlar.

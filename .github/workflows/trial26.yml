@@ -1,0 +1,151 @@
+name: trial26
+# "Rick 26B Denemesi" (D174): a small separate app that tries the 26B on a phone. Runs only when .github/trial26-request
+# (one line: a name such as deneme26-1) changes. Published as a pre-release: Rick's own "latest" stays.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/trial26-request']
+permissions:
+  contents: write
+concurrency:
+  group: trial26
+  cancel-in-progress: true
+
+jobs:
+  real:
+    name: The real 26B in 8 GB, on an ARM machine
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: The program, built for this machine with the phone's instructions
+        run: |
+          set -eu
+          sudo apt-get install -y ninja-build > /dev/null
+          trial26/fetch.sh "$RUNNER_TEMP/src"
+          cmake -S trial26/native -B "$RUNNER_TEMP/b" -G Ninja -DLLAMA="$RUNNER_TEMP/src" -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16 > cmake.log
+          cmake --build "$RUNNER_TEMP/b" --target brain26 > ninja.log || { grep -E "error|FAILED" -A5 ninja.log; exit 1; }
+      - run: python3 tools/exam/get.py gemma-26b "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install gguf jinja2
+          "$RUNNER_TEMP/v/bin/python" trial26/test/brain.py "$RUNNER_TEMP/b/brain26" "$(tail -1 "$RUNNER_TEMP/path")" 8
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Wording tests
+        run: |
+          P=java/io/github/ahmetdurmus1218/jarvis/deneme26
+          javac -d /tmp/v trial26/$P/Verdict.java trial26/test/$P/VerdictTest.java
+          java -ea -cp /tmp/v io.github.ahmetdurmus1218.jarvis.deneme26.VerdictTest
+      - name: The file in the app is the one Rick uses on the PC
+        run: |
+          W=trial26/java/io/github/ahmetdurmus1218/jarvis/deneme26/Which.java
+          python3 - "$W" <<'PY'
+          import json, sys
+          w = open(sys.argv[1]).read()
+          i = next(i for i in json.load(open("models.lock.json"))["items"] if i["id"] == "llm-gemma4-26b-a4b-qat")
+          for v in (i["url"], i["sha256"], str(i["size"]) + "L", i["fileName"]): assert v in w, v
+          PY
+      - name: Tools
+        run: |
+          sudo apt-get install -y ninja-build > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' > /dev/null
+          { echo "NDK=$ANDROID_HOME/ndk/30.0.16248370"; echo "BT=$ANDROID_HOME/build-tools/37.0.0"; echo "PLATFORM=$ANDROID_HOME/platforms/android-37.0"; } >> "$GITHUB_ENV"
+      - name: The app
+        run: |
+          trial26/build.sh dist/rick-26b-denemesi.apk "$RUNNER_TEMP/w"
+          bash tools/check-no-internet.sh dist/rick-26b-denemesi.apk
+      - name: A small stand-in for the 26B, and the app that takes it
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install gguf numpy
+          M="$(python3 tools/exam/get.py gemma-26b "$RUNNER_TEMP/model" | tail -1)"
+          "$RUNNER_TEMP/v/bin/python" trial26/test/toy.py "$M" dist/toy.gguf
+          rm "$M"
+          trial26/build.sh dist/toy.apk "$RUNNER_TEMP/w" dist/toy.gguf
+          ls -la dist
+      - uses: actions/cache/save@v4
+        with:
+          path: dist
+          key: trial26-${{ github.run_id }}-${{ github.run_attempt }}
+
+  try:
+    name: On an emulator, with the stand-in
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 36]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: dist
+          key: trial26-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: trial26-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 trial26/test/emulator.py dist/rick-26b-denemesi.apk dist/toy.apk dist/toy.gguf
+      - name: Screenshots as text (for reviewing from the log)
+        if: always()
+        continue-on-error: true
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for p in sorted(glob.glob("smoke-shots/*.png")):
+              im = Image.open(p).convert("RGB")
+              im.thumbnail((540, 1200))
+              b = io.BytesIO()
+              im.save(b, "JPEG", quality=70)
+              print("=== IMG", p.split("/")[-1][:-4])
+              print(base64.b64encode(b.getvalue()).decode())
+              print("=== END")
+          PY
+
+  publish:
+    needs: [real, build, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: dist
+          key: trial26-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: trial26-${{ github.run_id }}-
+          fail-on-cache-miss: true
+      - name: Virus scan (a finding stops it)
+        run: bash tools/virus-scan.sh dist/rick-26b-denemesi.apk
+      - name: Pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(tr -d '[:space:]' < .github/trial26-request)"
+          [[ "$TAG" =~ ^deneme26-[0-9]+$ ]] || { echo "bad name '$TAG'"; exit 1; }
+          (cd dist && sha256sum rick-26b-denemesi.apk | tee SHA256SUMS.txt)
+          { cat trial26/README.md; echo; echo '```'; cat dist/SHA256SUMS.txt; echo '```'; } > notes.md
+          gh release create "$TAG" dist/rick-26b-denemesi.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Rick 26B Denemesi ($TAG)" --notes-file notes.md

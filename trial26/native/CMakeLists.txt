@@ -1,0 +1,17 @@
+# The engine of "Rick 26B Denemesi" (D174): llama.cpp at a pinned version, built in, and one small program around it.
+# LLAMA is the folder of its source (fetch.sh puts it there and changes the one line that reads the whole file at the start).
+cmake_minimum_required(VERSION 3.22)
+project(brain26 CXX C)
+set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+add_subdirectory(${LLAMA} llama EXCLUDE_FROM_ALL)
+add_executable(brain26 brain.cpp)
+target_include_directories(brain26 PRIVATE ${LLAMA}/src ${LLAMA}/include ${LLAMA}/ggml/include)
+target_compile_options(brain26 PRIVATE -Wall -Wextra)
+target_link_libraries(brain26 PRIVATE llama)

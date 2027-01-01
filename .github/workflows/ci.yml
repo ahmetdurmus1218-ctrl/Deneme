@@ -2,8 +2,8 @@ name: ci
 on:
   push:
     branches: ['**']
-    # The trial app and the Turkish exam have their own workflows (trial.yml, exam.yml).
-    paths-ignore: ['.github/trial-request', '.github/exam-request', '.github/workflows/exam.yml', 'tools/exam/**']
+    # The trial app and the Turkish exam have their own workflows (trial.yml, exam.yml, trial26.yml).
+    paths-ignore: ['.github/trial-request', '.github/exam-request', '.github/workflows/exam.yml', 'tools/exam/**', 'trial26/**', '.github/trial26-request', '.github/workflows/trial26.yml']
   pull_request:
   workflow_dispatch:
 permissions:
