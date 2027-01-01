@@ -454,7 +454,7 @@ class Assistant(
         val mayGuess = knowledge && !inDocuments && engine.id != "mock" && generalKnowledge() &&
             (tools["belge_ara"] as? io.github.ahmetdurmus1218.jarvis.core.knowledge.BelgeAraTool)?.isOwn(userText) != true
         // A hard question: the inner council talks it over first, and the answer weighs both.
-        if (budget.selfCheck && engine.id != "mock" && (council() || boost)) {
+        if (budget.selfCheck && engine.id != "mock" && !engine.slow && (council() || boost)) {
             try {
                 deliberate(turn, userText)
             } catch (e: io.github.ahmetdurmus1218.jarvis.core.llm.AnswerStalled) {
@@ -617,7 +617,7 @@ class Assistant(
             val stripper = ThinkStripper()
             calls++
             try {
-            AnswerClock.watch(engine.stream(messages, config), engine::loadingModel, firstMs = AnswerClock.firstLimit(config, messages.drop(1).sumOf { it.content.length })).takeWhile { !gaveUp }.collect { token ->
+            AnswerClock.watch(engine.stream(messages, config), engine::loadingModel, firstMs = if (engine.slow) AnswerClock.SLOW_FIRST_MS else AnswerClock.firstLimit(config, messages.drop(1).sumOf { it.content.length })).takeWhile { !gaveUp }.collect { token ->
                 if (firstToken == null && token.isNotEmpty()) firstToken = timing.ms()
                 chars += token.length
                 val filtered = stripper.feed(token)

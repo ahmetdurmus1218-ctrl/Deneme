@@ -218,4 +218,29 @@ class BrainChoiceTest {
         // Deleted: Rick's own choice answers again.
         assertEquals("llm-gemma4-e4b-litertlm", on(true, phoneBrains).activeId())
     }
+
+    /** Gemma 4 26B from the phone's storage (D176): the same rules. */
+    @Test
+    fun the26BAnswersOnlyWhenPicked() {
+        val slow = "llm-gemma4-26b-phone"
+        val files = Files()
+        fun on(fits: Boolean) = BrainChoice(ModelRegistry.bundled, Platform.ANDROID, { it.id in phoneBrains + slow }, { 15.5 }, SettingsStore(files), files, { fits && it.id == slow }) { now }
+        assertTrue(on(false).allBrains().none { it.id == slow })
+        val b = on(true)
+        val item = b.allBrains().last()
+        assertEquals(slow, item.id)
+        assertEquals("Gemma 4 26B-A4B", io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(item))
+        assertEquals("en doğru cevap · yavaş · yalnız siz seçince", b.describe(item))
+        for (l in ThinkLevel.entries) {
+            b.setLevel(l)
+            assertTrue(b.activeId() != slow && b.raiseForHardQuestion()?.id != slow && b.raiseOneRung()?.id != slow, "$l")
+            b.drop()
+        }
+        b.pick(slow)
+        assertEquals(slow, b.activeId())
+        // The PC's 26B is the same file: a file chosen on the phone becomes the phone's.
+        val registry = ModelRegistry.bundled
+        assertEquals(registry.byId("llm-gemma4-26b-a4b-qat")!!.sha256, item.sha256)
+        assertEquals(item, registry.forPlatform(Platform.ANDROID).single { it.sha256 == item.sha256 })
+    }
 }

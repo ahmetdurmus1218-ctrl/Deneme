@@ -54,6 +54,7 @@ object BrainLadder {
         "llm-gemma4-e4b-litertlm" to 20,
         "llm-gemma4-12b-litertlm" to 40,
         "llm-qwen4-35b-chip" to 60, // only when the user picks it (D169)
+        "llm-gemma4-26b-phone" to 50, // the same (D176)
         // PC
         "llm-qwen35-4b-q4km" to 15,
         "llm-gemma4-e4b-gguf" to 20,

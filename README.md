@@ -178,7 +178,13 @@ Hepsi sıkıştırılmış (4 bit ya da 2 bit) dosyalardır; boyutlar diskte kap
 | Telefon | Gemma 4 E4B (önerilen, 12 GB+ RAM) | 3,7 GB | Resim görür, ses duyar |
 | Telefon | Gemma 4 12B | 6,9 GB | Daha bilgili, hesapta daha dikkatli; yaklaşık iki kat yavaş; 16 GB RAM ister |
 | Telefon | Gemma 4 E2B | 2,6 GB | Daha az RAM'li telefonlar |
+| Telefon | Gemma 4 26B-A4B | 14,4 GB | En doğru cevap, ama yavaş (saniyede 4-5 parça); 16 GB RAM'li, 2022 sonrası güçlü telefonlar; yalnız siz seçince çalışır |
 | Telefon | Qwen4 35B (çip) | 19,8 GB | Yalnız Dimensity 9500 çipli, 16 GB RAM'li telefonlarda görünür; yalnız siz seçince çalışır |
+
+**Gemma 4 26B (telefonda):** Bilgisayardaki 26B dosyasının aynısı. Dosya telefonda ya da bilgisayarda varsa indirmeyin: Modeller → "Dosyadan yükle" ile seçin.
+"Rick 26B Denemesi" kuruluysa oradaki **26B'yi Rick için kaydet** düğmesi dosyayı İndirilenler'e koyar. Sonra Ayarlar → Beyin'den açın. Dosya depoda kalır,
+belleğe her kelime için yalnız gereken parçalar alınır. Zor sorular için uygundur; günlük sohbette Otomatik daha hızlıdır. Telefon ısınır: çok ısınırsa soğuyana
+kadar soruyu normal beyin cevaplar. Resim ve ses için Gemma kullanılmaya devam eder.
 
 **Qwen4 35B (çip):** Modeller ekranından iner (güncel Rick **ve** güncel Rick Kapı gerekir; yarıda kalırsa kaldığı yerden sürer), sonra
 Ayarlar → Beyin'den açılır. Belleğin çoğunu alır: arka plandaki uygulamalar kapanabilir, telefon ısınabilir. Resim ve ses için Gemma kullanılmaya
@@ -602,7 +608,7 @@ Kurulum dosyaları her yeni sürüm etiketinde otomatik üretilir. Yeni bir sür
 | Vikikitap Türkçe (ZIM) | Kiwix / Wikibooks | CC BY-SA 4.0 |
 | Qwen4 35B-A3B, Dimensity 9500 için derlenmiş (telefonda isteğe bağlı) | `charlesnchr/Qwen4-35B-A3B-Dimensity-9500`, revizyon `05c5cc6e`; sözcük listesi `Qwen/Qwen4-35B-A3B` | Ağırlıklar Apache 2.0. Derlenmiş ağlara MediaTek'in derleyici lisansı uygulanabilir: uygulamada yoktur, siz indirirsiniz |
 | mediatek-npu-engine (35B'nin motoru, uygulamanın içinde) | `charlesnchr/mediatek-npu-engine` commit `91b11e38`, derlenirken kaynaktan yapılır (D169) | MIT |
-| llama.cpp `llama-server` | `ggml-org/llama.cpp` | MIT |
+| llama.cpp: PC'de `llama-server`; telefonda 26B'nin motoru (uygulamanın içinde, derlenirken kaynaktan yapılır, D176) | `ggml-org/llama.cpp` b12977 | MIT |
 | Ekran yardımcısı (`rick-eller.exe`, uygulamanın içinde) | bu depo, `desktopApp/hands/RickHands.cs`; düğmeyi yeniden bulma yöntemi `saadkamal/opensky`'dan | OpenSky MIT, © 2026 Saad Kamal and Opensky contributors |
 | JNA (Windows iş nesnesi, D134) | `java-native-access/jna` | Apache 2.0 (LGPL 2.1 ile çift lisans) |
 | kiwix-tools | Kiwix | GPL-3.0 |

@@ -140,6 +140,43 @@ val buildChipEngine = tasks.register("buildChipEngine") {
     }
 }
 
+// D176: the program that runs the 26B from the phone's storage (src/main/expert): llama.cpp at the version the PC uses, built in.
+// Only for arm64: a phone without its two instructions is never offered this brain.
+val expertLibs = layout.buildDirectory.dir("generated/expert/jniLibs")
+val buildExpertEngine = tasks.register("buildExpertEngine") {
+    val own = layout.projectDirectory.dir("src/main/expert")
+    val work = layout.buildDirectory.dir("generated/expert")
+    val sdk = androidComponents.sdkComponents.sdkDirectory
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    val out = expertLibs
+    inputs.dir(own)
+    inputs.property("ndk", libs.versions.android.ndk.get())
+    outputs.dir(out)
+    doLast {
+        val log = work.get().file("build.log").asFile.apply { parentFile.mkdirs(); delete() }
+        fun run(vararg cmd: String) {
+            val p = ProcessBuilder(*cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start()
+            if (p.waitFor() != 0) throw GradleException("${cmd.first()} failed:\n" + log.readLines().filter { "error" in it.lowercase() || "FAILED" in it }.take(30).joinToString("\n").ifEmpty { log.readText().takeLast(3000) })
+        }
+        fun onPath(name: String) = System.getenv("PATH").orEmpty().split(File.pathSeparator).map { File(it, name) }.firstOrNull { it.canExecute() }?.path
+        val inSdk = sdk.get().asFile.resolve("cmake").listFiles()?.sorted()?.lastOrNull()?.resolve("bin")
+        val cmake = onPath("cmake") ?: inSdk?.resolve("cmake")?.path ?: throw GradleException("no cmake")
+        val ninja = onPath("ninja") ?: inSdk?.resolve("ninja")?.takeIf { it.canExecute() }?.path
+        val source = work.get().dir("llama").asFile.path
+        val build = work.get().dir("build").asFile.path
+        run("bash", own.file("fetch.sh").asFile.path, source)
+        run(
+            *listOfNotNull(
+                cmake, "-S", own.asFile.path, "-B", build, "-G", if (ninja != null) "Ninja" else "Unix Makefiles", ninja?.let { "-DCMAKE_MAKE_PROGRAM=$it" },
+                "-DLLAMA=$source", "-DCMAKE_TOOLCHAIN_FILE=${ndk.get().asFile.path}/build/cmake/android.toolchain.cmake", "-DANDROID_ABI=arm64-v8a", "-DANDROID_PLATFORM=android-31",
+                "-DANDROID_STL=c++_static", "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -s", "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16",
+            ).toTypedArray(),
+        )
+        run(cmake, "--build", build, "--target", "brain26", "-j", "${Runtime.getRuntime().availableProcessors()}")
+        File(build, "brain26").copyTo(out.get().asFile.resolve("arm64-v8a/librick26.so"), overwrite = true)
+    }
+}
+
 /** Shallow checkout of one exact commit; git checks every object against the commit id. */
 fun gitCheckout(url: String, commit: String, target: File) {
     target.mkdirs()
@@ -241,6 +278,7 @@ android {
 
     // The program for the phone's AI chip (D169), built by :buildChipEngine.
     sourceSets.getByName("main").jniLibs.srcDir(chipLibs.get().asFile)
+    sourceSets.getByName("main").jniLibs.srcDir(expertLibs.get().asFile)
 
     // One APK per CPU type: rick.apk is the arm64 build (every Android 12+ phone is 64-bit ARM);
     // the x86_64 build exists only for the CI emulator. Shipping both in one APK doubled its size.
@@ -360,4 +398,4 @@ val copyShellApk by tasks.registering(Copy::class) {
 }
 
 // The workshop's Python runtime must be in place before the assets are merged.
-tasks.named("preBuild") { dependsOn(":fetchPyodide", ":fetchTessdata", copyShellApk, buildChipEngine) }
+tasks.named("preBuild") { dependsOn(":fetchPyodide", ":fetchTessdata", copyShellApk, buildChipEngine, buildExpertEngine) }

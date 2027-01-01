@@ -283,6 +283,7 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
     override fun lastExits(): List<String> = ExitLog.entries(app)
 
     override val chipBrain: Boolean by lazy { ChipPhone.supported(app) }
+    override val storageBrain: Boolean by lazy { ExpertPhone.supported(app) }
     override fun modelNotice(): String? = AndroidLlm.takeNotice()
     override fun retryModels() = AndroidLlm.tryAgain()
 

@@ -27,8 +27,8 @@ class BrainChoice(
     private val ramGb: () -> Double,
     private val settings: SettingsStore,
     private val files: AppFiles,
-    /** This phone has the AI chip the 35B was made for (D169); elsewhere that brain is not shown at all. */
-    private val chipFits: () -> Boolean = { false },
+    /** This phone can run this hand-picked brain (D169, D176); elsewhere it is not shown at all. */
+    private val byHand: (LockedItem) -> Boolean = { false },
     private val clock: () -> Long,
 ) {
     private val _speeds = MutableStateFlow(loadSpeeds())
@@ -67,17 +67,17 @@ class BrainChoice(
      * True when [item] is installed and can be picked by name. A brain the user picks runs even when Rick would
      * not choose it by itself for this device's memory: the user's choice wins (D136).
      */
-    fun isInstalled(item: LockedItem): Boolean = installed(item) && (isChip(item) || usableBrains().any { it.id == item.id })
+    fun isInstalled(item: LockedItem): Boolean = installed(item) && (isByHand(item) || usableBrains().any { it.id == item.id })
 
     /**
-     * The 35B on the phone's AI chip (D169). It takes most of the memory, so it is never a rung: "Otomatik" does not choose it
+     * The 35B on the phone's AI chip (D169) and the 26B from its storage (D176). One takes most of the memory, the other is slow, so neither is a rung: "Otomatik" does not choose it
      * and a hard question does not step up to it. It answers only while the user has picked it.
      */
-    private fun isChip(item: LockedItem) = item.kind == FileBundle.CHIP_BRAIN && chipFits()
+    private fun isByHand(item: LockedItem) = item.kind in FileBundle.HAND_PICKED && byHand(item)
 
     /** Every brain this device could run, installed or not (the picker shows the others grey). */
     fun allBrains(): List<LockedItem> = registry.forPlatform(platform)
-        .filter { isChip(it) || it.kind == "llm" && (platform != Platform.DESKTOP || it.fileName.endsWith(".gguf")) }
+        .filter { isByHand(it) || it.kind == "llm" && (platform != Platform.DESKTOP || it.fileName.endsWith(".gguf")) }
         .sortedBy(BrainLadder::rank)
 
     /** The platform's usual brain when nothing is measured yet: what Rick always used before (D136). */
@@ -223,7 +223,8 @@ class BrainChoice(
     /** "hızlı · en güçlü" for the picker; "ölçülmedi" until the brain answered once. */
     fun describe(item: LockedItem): String {
         val rungs = rungs()
-        if (isChip(item) && isInstalled(item)) {
+        if (isByHand(item) && isInstalled(item)) {
+            if (item.kind == FileBundle.STORAGE_BRAIN) return "en doğru cevap · yavaş · yalnız siz seçince"
             val measured = _speeds.value[item.id]?.takeIf { it.measured }
             return "${measured?.let { BrainLadder.speedWord(it.tokensPerSec) } ?: "hızı ölçülmedi"} · telefonun yapay zekâ çipinde · yalnız siz seçince"
         }

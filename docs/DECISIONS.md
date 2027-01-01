@@ -3585,3 +3585,16 @@ document search's model. The walk runs in two parts side by side (`--part screen
   kullanımda izin istiyor. Saydam arka plan yalnız onda.
 - **Karar:** çizim Z-Image'da, PC'de düzenleme klein'da kalır. Uygulama değişmedi.
 - **Qwen3.8 Flash-Next:** Türkçe sınavda 27/33, 68 GB, GitHub'da 0,8–2,4 parça/sn. 26B (28) ve 35B (26) ile aynı düzeyde, kat kat büyük: alınmadı.
+
+## D176 — 26B Rick'in telefonunda, yalnız siz seçince (1.32.0)
+
+- **İstek (2027-01-01):** "Evet hazırla ve ver." Ölçüm (D174): 4,84 parça/sn, okuma yaklaşık 15 parça/sn, pil 39,5 derece.
+- **Motor:** denemedeki program (`androidApp/src/main/expert`, llama.cpp b12977) Rick'in yanında `librick26.so` olarak çalışır; deneme uygulaması da aynı kaynaktan
+  derlenir. 8 uzman, 4 çekirdek. İnterneti yoktur, Rick kapanınca kapanır.
+- **Kısa talimat:** Rick'in olağan talimatı yaklaşık 1500 parça; bu hızda ilk kelime bir buçuk dakika sürerdi. 26B kendi birkaç satırlık talimatını alır, düz yazı
+  yazar; `ExpertReply` bunu yazılırken sahnelere ve ayrıntıya çevirir. Araç çağıramaz; Wikipedia ve belge aramasını eskisi gibi Rick önceden yapar.
+- **Sohbet:** program okuduğunu aklında tutar, yeni soruda yalnız yeni sözler okunur. Kullanıcının yazdığı `<|turn>` gibi işaretler yalnız harftir.
+- **Yan işler yok:** iç meclis, modelle hafıza çıkarma ve sohbet özeti bu beyinle yapılmaz (`LlmEngine.slow`); kurallı hafıza çalışır.
+- **Isı:** Android "sıcak" derse (3) ekranda yazar; "çok sıcak" derse (4) soruyu soğuyana kadar normal beyin cevaplar, 26B seçili kalır.
+- **Dosya:** PC'deki 26B ile aynı (aynı SHA-256). "Dosyadan yükle" artık özeti o cihazın listesinde arar. Arm64, `dotprod` + `i8mm` ve 12 GB üstü bellek yoksa hiç görünmez.
+- **Sınanmayan:** Rick'in içindeki gerçek hız ve ısı. Motorun kendisi gerçek 26B ile GitHub'daki ARM makinesinde 8 GB bellekte sınanır.

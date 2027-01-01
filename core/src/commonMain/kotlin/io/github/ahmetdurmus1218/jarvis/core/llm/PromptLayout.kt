@@ -86,6 +86,9 @@ class ConversationTracker(private val limit: () -> Int = { MAX_CHARS }) {
         chars += sentText.length + reply.length
     }
 
+    /** So many more letters are in the live conversation. */
+    fun grew(by: Int) { chars += by }
+
     /** The live conversation's state is unknown (cancelled, failed, closed): start a new one next time. */
     fun reset() {
         live = false

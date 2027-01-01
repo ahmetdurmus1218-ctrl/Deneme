@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A small app that tries the 26B on this phone (D174). No permission at all: no internet either. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.ahmetdurmus1218.jarvis.deneme26"
-    android:versionCode="2" android:versionName="1.1">
+    android:versionCode="3" android:versionName="1.2">
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37" />
     <application android:label="@string/name" android:icon="@drawable/icon" android:theme="@style/Check" android:allowBackup="false"
         android:extractNativeLibs="true" android:hasCode="true">

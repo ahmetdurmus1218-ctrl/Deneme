@@ -16,6 +16,8 @@ import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.Conversation
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChipBrain
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChipWithHelper
+import io.github.ahmetdurmus1218.jarvis.core.llm.ExpertBrain
+import io.github.ahmetdurmus1218.jarvis.core.llm.HandPicked
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.ConversationTracker
 import io.github.ahmetdurmus1218.jarvis.core.llm.PromptLayout
@@ -799,17 +801,19 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
     fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false, autoId: String? = null): LlmEngine? {
         if (benchmarkRunning) return null
         noteChoice(chosenId)
-        val chipItem = chosenId?.let(registry::byId)?.takeIf { it.kind == FileBundle.CHIP_BRAIN && chipFits && storage.isInstalled(it) }
+        val chipItem = chosenId?.let(registry::byId)?.takeIf { it.kind in FileBundle.HAND_PICKED && byHand(it) && storage.isInstalled(it) }
         if (chipItem != null && chipItem.id !in failed && chipItem.id !in tooBig) return chipBrain(registry, chipItem, autoId)
         chipItem?.let(::noticeTooBig)
         closeChip()
         return pickUsual(registry, chosenId, wideContext, autoId)
     }
 
-    // ---- Qwen4 35B on the phone's AI chip (D169) ----
+    // ---- The brains picked by hand: Qwen4 35B on the phone's AI chip (D169), Gemma 4 26B from its storage (D176) ----
 
     private val chipFits by lazy { ChipPhone.supported(context) }
-    private var chip: ChipBrain? = null
+    private val expertFits by lazy { ExpertPhone.supported(context) }
+    private fun byHand(item: LockedItem) = if (item.kind == FileBundle.CHIP_BRAIN) chipFits else expertFits
+    private var chip: HandPicked? = null
     private var chipAndUsual: ChipWithHelper? = null
     /** Rick's own choice, for the brain behind the chip's. */
     @Volatile private var usualId: String? = null
@@ -819,17 +823,19 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
 
     private fun chipBrain(registry: ModelRegistry, item: LockedItem, autoId: String?): LlmEngine {
         usualId = autoId
-        chipAndUsual?.let { return it }
-        val host = ChipPhone(
-            context, item, java.io.File(storage.pathOf(item)),
-            // Only one brain in memory: the other one closes before the chip's engine loads.
-            beforeLoad = {
-                val closing = synchronized(this) { (cached?.close() ?: benchmarkClosing).also { cached = null; benchmarkClosing = null } }
-                kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { closing?.join() } }
-            },
-            onResident = { guard.resident(item, it) },
-        )
-        val brain = ChipBrain(io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(item), item.id, host)
+        chipAndUsual?.let { if (chip?.brainId == item.id) return it else closeChip() }
+        val before = chipClosing
+        // Only one brain in memory: the other ones close before this one's program loads.
+        val beforeLoad = {
+            val closing = synchronized(this) { (cached?.close() ?: benchmarkClosing).also { cached = null; benchmarkClosing = null } }
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { closing?.join(); before?.join() } }
+            Unit
+        }
+        val name = io.github.ahmetdurmus1218.jarvis.core.llm.BrainLadder.shortName(item)
+        val file = java.io.File(storage.pathOf(item))
+        val brain: HandPicked =
+            if (item.kind == FileBundle.CHIP_BRAIN) ChipBrain(name, item.id, ChipPhone(context, item, file, beforeLoad) { guard.resident(item, it) })
+            else ExpertBrain(name, item.id, ExpertPhone(context, item, file, beforeLoad) { guard.resident(item, it) })
         chip = brain
         return ChipWithHelper(
             brain,

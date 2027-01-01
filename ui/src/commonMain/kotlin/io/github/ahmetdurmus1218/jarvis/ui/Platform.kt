@@ -22,6 +22,16 @@ interface PlatformBridge {
     /** This phone's AI chip can run the brain made for it (Qwen4 35B, D169). */
     val chipBrain: Boolean get() = false
 
+    /** This phone can run the 26B from its storage (D176). */
+    val storageBrain: Boolean get() = false
+
+    /** True when [item] is a brain that answers only while the user has picked it, and this phone can run it. */
+    fun runsByHand(item: io.github.ahmetdurmus1218.jarvis.core.models.LockedItem): Boolean = when (item.kind) {
+        io.github.ahmetdurmus1218.jarvis.core.models.FileBundle.CHIP_BRAIN -> chipBrain
+        io.github.ahmetdurmus1218.jarvis.core.models.FileBundle.STORAGE_BRAIN -> storageBrain
+        else -> false
+    }
+
     /** Decodes a bundled image (assets/<path>, e.g. "rick-eye/eye_base.jpg"); null if missing. */
     fun bundledImage(path: String): androidx.compose.ui.graphics.ImageBitmap? = null
 

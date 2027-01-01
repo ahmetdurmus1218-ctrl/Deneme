@@ -22,6 +22,10 @@ class FileBundle private constructor(val files: List<File>, val pieces: List<Pie
     companion object {
         /** The kind of a [LockedItem] that is a folder and a brain on the phone's AI chip. */
         const val CHIP_BRAIN = "llm-chip"
+        /** One file that stays in the phone's storage while the brain works (the 26B, D176). */
+        const val STORAGE_BRAIN = "llm-expert"
+        /** Brains that answer only while the user has picked them. */
+        val HAND_PICKED = setOf(CHIP_BRAIN, STORAGE_BRAIN)
 
         private val NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
         /** A piece is fetched again as a whole when a connection drops. */

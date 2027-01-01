@@ -71,6 +71,24 @@
       "about": "Alibaba'nın Qwen4 35B-A3B modeli, telefonun yapay zekâ çipi için hazırlanmış. Yalnız Dimensity 9500 çipli, 16 GB RAM'li telefonlarda çalışır. Yazıya cevap verir; resim ve ses için Gemma kullanılır. Belleğin çoğunu alır: açık uygulamalar arka planda kapanabilir. Siz seçmedikçe çalışmaz."
     },
     {
+      "id": "llm-gemma4-26b-phone",
+      "kind": "llm-expert",
+      "platforms": [
+        "android"
+      ],
+      "title": "Gemma 4 26B-A4B (telefonda, en akıllı ama yavaş)",
+      "group": "llm-android-gemma26",
+      "minRamGb": 16,
+      "license": "apache-2.0",
+      "optional": true,
+      "source": {
+        "type": "hf",
+        "repo": "google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+        "file": "gemma-4-26B_q4_0-it.gguf"
+      },
+      "about": "Bilgisayardaki 26B beynin aynısı. Dosya telefonun deposunda kalır, her kelime için yalnız gereken uzmanlar belleğe alınır. Türkçe sınavımızda en yüksek puanı aldı ama yavaştır: saniyede 4-5 parça yazar. Yazıya cevap verir; resim ve ses için Gemma kullanılır. 16 GB RAM ister. Siz seçmedikçe çalışmaz."
+    },
+    {
       "id": "llm-qwen35-9b-q4km",
       "kind": "llm",
       "platforms": [

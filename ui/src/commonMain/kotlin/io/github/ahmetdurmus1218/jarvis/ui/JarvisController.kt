@@ -2536,7 +2536,8 @@ class JarvisController(
                     _preparing.value = assistant.preparing()
                     if (_preparing.value != null) {
                         val begin = timing.ms()
-                        while (assistant.preparing() != null) delay(50)
+                        // "Sorunuzu okuyorum…" may become "Düşünüyorum…" (D176).
+                        while (true) { _preparing.value = assistant.preparing() ?: break; delay(50) }
                         timing.warm = timing.ms() - begin
                         _preparing.value = null
                     }

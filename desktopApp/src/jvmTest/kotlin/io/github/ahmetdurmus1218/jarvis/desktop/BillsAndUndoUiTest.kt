@@ -92,7 +92,13 @@ class BillsAndUndoUiTest {
         ask("12 çarpı 7 sonucunu söyler misin")
         waitFor("Sonuç 84 efendim.")
         waitFor("Kopyala")
-        tap("Kopyala")
-        waitFor("Kopyalandı")
+        runCatching { rule.onAllNodesWithText("Kopyala").onLast().performScrollTo() }
+        rule.waitForIdle()
+        // The word stands for two seconds of the test's own clock, which runs ahead while a test waits: it is stopped here.
+        rule.mainClock.autoAdvance = false
+        rule.onAllNodesWithText("Kopyala").onLast().performClick()
+        rule.mainClock.advanceTimeBy(500)
+        assertTrue(seen("Kopyalandı"))
+        rule.mainClock.autoAdvance = true
     }
 }

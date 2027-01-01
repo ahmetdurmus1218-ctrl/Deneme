@@ -80,6 +80,25 @@
       "host": "huggingface.co"
     },
     {
+      "id": "llm-gemma4-26b-phone",
+      "kind": "llm-expert",
+      "platforms": [
+        "android"
+      ],
+      "title": "Gemma 4 26B-A4B (telefonda, en akıllı ama yavaş)",
+      "group": "llm-android-gemma26",
+      "minRamGb": 16,
+      "license": "apache-2.0",
+      "about": "Bilgisayardaki 26B beynin aynısı. Dosya telefonun deposunda kalır, her kelime için yalnız gereken uzmanlar belleğe alınır. Türkçe sınavımızda en yüksek puanı aldı ama yavaştır: saniyede 4-5 parça yazar. Yazıya cevap verir; resim ve ses için Gemma kullanılır. 16 GB RAM ister. Siz seçmedikçe çalışmaz.",
+      "url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf",
+      "fileName": "gemma-4-26B_q4_0-it.gguf",
+      "size": 14439363584,
+      "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
+      "revision": "d1c082be9cf3c8a514acf63b8761f4b41935842e",
+      "origin": "hf:google/gemma-4-26B-A4B-it-qat-q4_0-gguf@d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf",
+      "host": "huggingface.co"
+    },
+    {
       "id": "llm-qwen35-9b-q4km",
       "kind": "llm",
       "platforms": [

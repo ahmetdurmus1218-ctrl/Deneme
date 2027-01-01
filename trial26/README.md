@@ -9,6 +9,7 @@ Bilgisayardaki 26B beynin (Gemma 4 26B) telefonda çalışıp çalışmadığın
 3. **Dosyayı seç**'e basın. Uygulama dosyayı denetler ve kendine bir kopya çıkarır (15 GB boş yer gerekir).
 4. **Hızını ölç**'e basın, yaklaşık 5 dakika bekleyin. **Sonucu kopyala**'ya basıp sohbete yapıştırın.
 5. İsterseniz **26B ile konuş**'a basıp kendiniz deneyin.
+6. **26B'yi Rick için kaydet**'e basın: sağlam dosya İndirilenler'e kopyalanır. Rick'te (1.32.0 ve sonrası) Ayarlar → Modeller → **Dosyadan yükle** ile seçin. Yeniden indirme gerekmez.
 
 - Uygulamanın hiçbir izni yoktur; internete çıkamaz. Sohbet kaydedilmez.
 - 2022 ve sonrasının güçlü telefonları içindir (ARM, i8mm). Uygulamayı kaldırınca çıkardığı kopya da silinir.

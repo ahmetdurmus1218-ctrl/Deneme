@@ -37,7 +37,7 @@ interface ChipHost {
     fun resident(inMemory: Boolean) {}
 }
 
-class ChipFailure(message: String) : IOException(message)
+open class ChipFailure(message: String) : IOException(message)
 
 /**
  * Qwen4 35B on the phone's AI chip (D169). The engine is a program of its own and knows only token numbers: this class
@@ -50,7 +50,7 @@ class ChipBrain(
     private val host: ChipHost,
     private val window: Int = WINDOW,
     private val stallMs: Long = 90_000,
-) : LlmEngine {
+) : HandPicked {
     private class Session(val link: ChipLink) {
         val lines = Channel<String>(Channel.UNLIMITED)
 
@@ -86,7 +86,7 @@ class ChipBrain(
     @Volatile private var lastUsed = System.nanoTime()
 
     /** The model takes memory now. */
-    val inMemory: Boolean get() = loaded || loading
+    override val inMemory: Boolean get() = loaded || loading
 
     override val backend: String? get() = if (loaded) "yapay zekâ çipi" else null
     override fun contextTokens(): Int = window
@@ -271,7 +271,7 @@ class ChipBrain(
     }.flowOn(Dispatchers.IO)
 
     /** Gives the model's memory back if no question needed it for [idleMs]; true when it went. */
-    fun releaseIfIdle(idleMs: Long): Boolean {
+    override fun releaseIfIdle(idleMs: Long): Boolean {
         if (!loaded || inUse.get() > 0 || (System.nanoTime() - lastUsed) / 1_000_000 < idleMs || !turnLock.tryLock()) return false
         try {
             drop()
@@ -285,7 +285,7 @@ class ChipBrain(
     override fun release() { releaseIfIdle(0) }
 
     /** Put aside for good (another brain was picked): ends the program, and waits until it is gone. */
-    suspend fun close() = withContext(NonCancellable + Dispatchers.IO) {
+    override suspend fun close() = withContext(NonCancellable + Dispatchers.IO) {
         closed = true
         // An answer that is still being made ends with its line.
         if (!turnLock.tryLock()) {
@@ -309,11 +309,11 @@ class ChipBrain(
 }
 
 /**
- * The chip's brain with the usual one behind it (D169): pictures and sounds go to the usual brain, and so does a question
+ * A hand-picked brain (the chip's, D169; the 26B, D176) with the usual one behind it: pictures and sounds go to the usual brain, and so does a question
  * the chip could not answer, so the user always gets an answer. Only one of the two is in memory at a time.
  */
 class ChipWithHelper(
-    private val chip: ChipBrain,
+    private val chip: HandPicked,
     /** The brain that is there anyway; null: none. */
     private val helper: () -> LlmEngine?,
     /** The chip failed [GIVE_UP] times in a row: Rick stops trying until the user picks it again. */
@@ -325,8 +325,9 @@ class ChipWithHelper(
 
     override val id: String get() = chip.id
     /** The brain that gave the last answer: Rick says so when it was not the one the user picked. */
-    override val brainId: String get() = standIn ?: chip.brainId
+    override val brainId: String get() = standIn ?: chip.brainId ?: chip.id
     override val backend: String? get() = chip.backend
+    override val slow: Boolean get() = chip.slow
     override fun contextTokens(): Int = minOf(chip.contextTokens(), WINDOW_BOTH)
     override fun loadingModel(): Boolean = chip.loadingModel()
     override fun preparing(): String? = chip.preparing()
@@ -337,19 +338,21 @@ class ChipWithHelper(
 
     override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
         var said = false
+        var hot = false
         val why = try {
-            chip.stream(messages, config).collect { said = true; emit(it) }
+            chip.stream(messages, config).collect { if (it.isNotEmpty()) said = true; emit(it) }
             failures.set(0)
             standIn = null
             return@flow
         } catch (e: IOException) {
             if (said) throw e
+            hot = e is TooHot
             e.message ?: "bilinmeyen hata"
         }
         onFailure(why)
         val other = helper() ?: throw ChipFailure(why)
         standIn = other.brainId
-        if (failures.incrementAndGet() >= GIVE_UP) onGiveUp(why)
+        if (!hot && failures.incrementAndGet() >= GIVE_UP) onGiveUp(why)
         other.stream(messages, config).collect { emit(it) }
     }
 

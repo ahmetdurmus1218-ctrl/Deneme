@@ -41,7 +41,7 @@ class BrainBarUiTest {
 
     private val installed = setOf("llm-qwen35-4b-q4km", "llm-qwen35-9b-q4km", "llm-gemma4-12b-qat", "bin-llama-server-vulkan")
 
-    private class Bridge(private val base: PlatformBridge, installed: Set<String>, phoneRamGb: Double? = null, override val chipBrain: Boolean = false) : PlatformBridge by base {
+    private class Bridge(private val base: PlatformBridge, installed: Set<String>, phoneRamGb: Double? = null, override val chipBrain: Boolean = false, override val storageBrain: Boolean = false) : PlatformBridge by base {
         override val platform = if (phoneRamGb != null) io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID else base.platform
         private val ram = phoneRamGb
         override fun deviceInfo() = base.deviceInfo().let { d -> if (ram != null) d.copy(totalRamGb = ram) else d }
@@ -134,8 +134,8 @@ class BrainBarUiTest {
         shot("40-telefon-12b-secili")
     }
 
-    private fun phone(installed: Set<String>, chip: Boolean): AppGraph {
-        val graph = AppGraph(Bridge(AppUiTest.UiTestBridge(), installed, phoneRamGb = 15.5, chipBrain = chip), MockLlmEngine(tokenDelayMs = 0))
+    private fun phone(installed: Set<String>, chip: Boolean, storage: Boolean = false): AppGraph {
+        val graph = AppGraph(Bridge(AppUiTest.UiTestBridge(), installed, phoneRamGb = 15.5, chipBrain = chip, storageBrain = storage), MockLlmEngine(tokenDelayMs = 0))
         graph.settings.update { it.copy(wizardDone = true, handsFree = false, listenOnOpen = false) }
         rule.setContent {
             Box(Modifier.size(420.dp, 900.dp).testTag("app")) {
@@ -190,12 +190,32 @@ class BrainBarUiTest {
         shot("44-cip-modeller")
     }
 
+    /** The 26B from the phone's storage (D176, screenshots 45 to 47). */
+    @Test
+    fun the26BIsTheSlowButBestBrain() {
+        val graph = phone(gemmas + "llm-gemma4-26b-phone", chip = true, storage = true)
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("brain-picker").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("brain-picker").performClick()
+        rule.waitUntil(5_000) { shown("en doğru cevap · yavaş") }
+        shot("45-26b-beyin-secici")
+        rule.onAllNodesWithText("Gemma 4 26B-A4B", substring = false).onFirst().performClick()
+        rule.waitUntil(5_000) { shown("🧠 Gemma 4 26B-A4B ▾", part = false) }
+        assertEquals("llm-gemma4-26b-phone", graph.settings.state.value.llmId)
+        openPage("Beyin")
+        rule.onAllNodesWithText("En doğru cevabı verir ama yavaştır", substring = true).onFirst().performScrollTo()
+        shot("46-26b-ayarlar-beyin")
+        openPage("Modeller")
+        rule.waitUntil(5_000) { shown("Gemma 4 26B-A4B (telefonda") }
+        rule.onAllNodesWithText("Gemma 4 26B-A4B (telefonda", substring = true).onFirst().performScrollTo()
+        shot("47-26b-modeller")
+    }
+
     /** Any other phone never hears of it. */
     @Test
     fun anotherPhoneIsNotOfferedTheChipsBrain() {
         phone(gemmas, chip = false)
         openPage("Beyin")
-        assertTrue(!shown("35B"))
+        assertTrue(!shown("35B") && !shown("26B"))
         openPage("Modeller")
         rule.waitUntil(5_000) { shown("Gemma 4 12B") }
         assertTrue(!shown("35B"))

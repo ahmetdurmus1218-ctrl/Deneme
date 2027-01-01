@@ -1,8 +1,11 @@
-// The 26B on a phone (D174): the file stays in storage (mmap) and only the experts a word needs are brought into memory.
-//   brain26 <model.gguf>      then one command a line on stdin; answers are lines "name|..." on stdout.
+// The 26B on a phone (D174, and in Rick itself D176): the file stays in storage (mmap) and only the experts a word needs are brought into memory.
+//   brain26 <model.gguf> [<room for words>]      then one command a line on stdin; answers are lines "name|..." on stdout.
 //     ayar <experts> <threads> <fetch ahead 0|1>      experts for a word (8 as made, 6 faster)
 //     yeni <think 0|1>                                forget the chat
 //     sor <most tokens> <question>                    \n stands for a new line
+//     metin <most tokens> <most thinking tokens> <text>   Rick's own: the whole talk as it stands. \x01 begins and ends a mark of
+//                                                     the chat (<|turn>); what was read before is not read again. 0 tokens: read only.
+//                                                     \x02 first: only what comes after everything in memory (`son|bos`: nothing is there)
 //     dur                                             (any time) stop the answer
 //     olcum                                           the whole measurement
 //     cik
@@ -32,7 +35,8 @@
 
 namespace {
 
-constexpr int CONTEXT = 4096, BATCH = 512;
+constexpr int BATCH = 512;
+int CONTEXT = 4096;
 const char * SYSTEM = "Sen Rick'sin: Türkçe konuşan, kısa ve doğru cevap veren kişisel bir asistan. Yalnız Türkçe yaz. Bilmediğin bir şeyi uydurma, bilmediğini söyle.";
 
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -84,6 +88,7 @@ struct Brain {
     std::map<int, Layer> layers;
     int past = 0;
     bool stop = false;
+    std::vector<llama_token> had; // What is in memory, as long as only `metin` was used.
 
     // The router has just chosen: ask the storage for all of these experts at once, before the sum needs them one by one.
     static bool chosen(ggml_tensor * t, bool ask, void * data) {
@@ -158,7 +163,7 @@ struct Brain {
     }
 
     void use(int n) { threads = n; llama_set_n_threads(ctx, n, n); }
-    void forget() { llama_memory_clear(llama_get_memory(ctx), true); past = 0; }
+    void forget() { llama_memory_clear(llama_get_memory(ctx), true); past = 0, had.clear(); }
 
     std::vector<llama_token> tokens(const std::string & s, bool first) const {
         std::vector<llama_token> t(s.size() + 8);
@@ -193,6 +198,7 @@ struct Brain {
 
     Told ask(const std::string & question, int most, bool aloud, bool goes_on = false) {
         Told a;
+        had.clear();
         auto in = tokens(wrap(question), past == 0);
         if (past + int(in.size()) + most > CONTEXT) {
             forget();
@@ -202,7 +208,8 @@ struct Brain {
         if (int(in.size()) + 16 > CONTEXT) { if (aloud) std::printf("son|uzun\n"); return a; }
         most = std::min(most, CONTEXT - past - int(in.size()) - 1);
         a.asked = int(in.size());
-        double t = now(), mb = read_mb();
+        const double t = now();
+        double mb = read_mb();
         for (size_t i = 0; i < in.size(); i += BATCH) {
             const int n = int(std::min<size_t>(BATCH, in.size() - i));
             if (llama_decode(ctx, llama_batch_get_one(in.data() + i, n))) { if (aloud) std::printf("son|hata\n"); return a; }
@@ -212,11 +219,22 @@ struct Brain {
         a.reading = now() - t, a.asked_mb = read_mb() - mb;
         mb = read_mb();
         bool thinking = think;
+        write(a, most, -1, thinking, aloud, goes_on);
+        a.answered_mb = read_mb() - mb;
+        if (aloud) std::printf("son|tamam|%d|%.2f|%d|%.1f\n", a.answered, a.speed(), a.asked, a.reading);
+        return a;
+    }
+
+    /** One word after the other. `budget`: this many of thinking at most, then the answer begins (-1: no limit); they do not count as answer then. */
+    void write(Told & a, int most, int budget, bool thinking, bool aloud, bool goes_on) {
+        double t = now();
+        int thoughts = 0;
         std::string waiting;
         llama_sampler_reset(pick);
-        for (int i = 0; i < most && !stop; ++i) {
+        for (int i = 0; i - (budget < 0 ? 0 : thoughts) < most && past + 1 < CONTEXT && !stop; ++i) {
             llama_token id = llama_sampler_sample(pick, ctx, -1);
             if (i == 0) t = now();
+            if (thinking && budget >= 0 && ++thoughts > budget) id = tokens("<channel|>", false).at(0);
             ++a.answered;
             if (llama_vocab_is_eog(vocab, id) && !goes_on) break;
             char c[256];
@@ -238,11 +256,59 @@ struct Brain {
             waiting.erase(0, whole);
             if (llama_decode(ctx, llama_batch_get_one(&id, 1))) break;
             ++past;
+            had.push_back(id);
             if (aloud && said_stop()) break;
         }
-        a.writing = now() - t, a.answered_mb = read_mb() - mb, a.ok = true;
-        if (aloud) std::printf("son|tamam|%d|%.2f|%d|%.1f\n", a.answered, a.speed(), a.asked, a.reading);
-        return a;
+        a.writing = now() - t, a.ok = true;
+    }
+
+    /** The whole talk as text: goes on from where it is the same as what is in memory. */
+    void talk(const std::string & text, int most, int budget) {
+        const bool after = !text.empty() && text[0] == '\x02';
+        if (after && (had.empty() || int(had.size()) != past)) { std::printf("son|bos\n"); return; }
+        std::vector<llama_token> in;
+        if (after) in = had;
+        else if (llama_vocab_get_add_bos(vocab)) in.push_back(llama_vocab_bos(vocab));
+        bool mark = false;
+        for (size_t i = after; i <= text.size();) {
+            const size_t j = std::min(text.find('\x01', i), text.size());
+            const std::string part = text.substr(i, j - i);
+            std::vector<llama_token> t(part.size() + 8);
+            // Only Rick's own marks are marks; the same letters in a message are letters.
+            t.resize(size_t(std::max(0, llama_tokenize(vocab, part.data(), int(part.size()), t.data(), int(t.size()), false, mark))));
+            in.insert(in.end(), t.begin(), t.end());
+            mark = !mark, i = j + 1;
+        }
+        if (int(in.size()) + std::max(most, 1) + std::max(budget, 0) + 16 > CONTEXT) { std::printf("son|uzun|%zu\n", in.size()); return; }
+        if (int(had.size()) != past) forget();
+        size_t same = 0;
+        while (same < had.size() && same < in.size() && had[same] == in[same]) ++same;
+        if (most > 0 && same == in.size()) --same; // The last one is read again: the first word comes out of it.
+        if (same < had.size()) {
+            // Most layers keep only the last part of the talk: going back further than that means reading it all again.
+            auto * m = llama_get_memory(ctx);
+            if (llama_memory_seq_pos_min(m, 0) > std::max(0, int(same) - llama_model_n_swa(model)) || !llama_memory_seq_rm(m, 0, int(same), -1)) forget(), same = 0;
+            else had.resize(same), past = int(same);
+        }
+        Told a;
+        a.asked = int(in.size() - same);
+        const double t = now();
+        for (size_t i = same; i < in.size();) {
+            const int n = int(std::min<size_t>(BATCH / 2, in.size() - i));
+            if (llama_decode(ctx, llama_batch_get_one(in.data() + i, n))) { forget(); std::printf("son|hata\n"); return; }
+            had.insert(had.end(), in.begin() + long(i), in.begin() + long(i) + n);
+            past += n, i += size_t(n);
+            std::printf("okundu|%zu|%zu\n", i - same, in.size() - same);
+            if (i < in.size() && said_stop()) { std::printf("son|durdu\n"); return; }
+        }
+        a.reading = now() - t;
+        // The talk may end inside a thought: then the brain goes on thinking.
+        const llama_token opens = tokens("<|channel>", false).at(0), closes = tokens("<channel|>", false).at(0);
+        bool thinking = false;
+        for (size_t i = in.size(); i-- > 0 && in.size() - i < 8;)
+            if (in[i] == opens || in[i] == closes) { thinking = in[i] == opens; break; }
+        if (most > 0) write(a, most, budget, thinking, true, false);
+        std::printf("son|tamam|%d|%.2f|%d|%.1f\n", a.answered, a.speed(), a.asked, a.reading);
     }
 };
 
@@ -357,6 +423,7 @@ int main(int argc, char ** argv) {
     const int cores = best_cores();
     Brain b;
     b.path = argv[1];
+    if (argc > 2) CONTEXT = std::clamp(std::atoi(argv[2]), 1024, 32768);
     b.threads = std::min(4, cores);
     const double t = now();
     if (!b.open(0)) return std::printf("bitti|HATA|acilmadi\n"), 1;
@@ -378,6 +445,10 @@ int main(int argc, char ** argv) {
             char * q;
             const int most = int(std::strtol(s.c_str() + 4, &q, 10));
             b.ask(unsafe(*q ? q + 1 : q), std::clamp(most, 1, CONTEXT / 2), true);
+        } else if (s.rfind("metin ", 0) == 0) {
+            char * q;
+            const int most = int(std::strtol(s.c_str() + 6, &q, 10)), budget = int(std::strtol(q, &q, 10));
+            b.talk(unsafe(*q ? q + 1 : q), std::clamp(most, 0, CONTEXT / 2), std::clamp(budget, 0, CONTEXT / 2));
         } else if (s == "olcum") measure(b, cores);
         else if (s != "dur" && !s.empty()) std::printf("anlamadim\n");
     }

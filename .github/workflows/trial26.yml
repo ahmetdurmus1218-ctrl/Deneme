@@ -22,8 +22,8 @@ jobs:
         run: |
           set -eu
           sudo apt-get install -y ninja-build > /dev/null
-          trial26/fetch.sh "$RUNNER_TEMP/src"
-          cmake -S trial26/native -B "$RUNNER_TEMP/b" -G Ninja -DLLAMA="$RUNNER_TEMP/src" -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16 > cmake.log
+          androidApp/src/main/expert/fetch.sh "$RUNNER_TEMP/src"
+          cmake -S androidApp/src/main/expert -B "$RUNNER_TEMP/b" -G Ninja -DLLAMA="$RUNNER_TEMP/src" -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16 > cmake.log
           cmake --build "$RUNNER_TEMP/b" --target brain26 > ninja.log || { grep -E "error|FAILED" -A5 ninja.log; exit 1; }
       - run: python3 tools/exam/get.py gemma-26b "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
       - run: |
@@ -72,7 +72,7 @@ jobs:
           M="$(python3 tools/exam/get.py gemma-26b "$RUNNER_TEMP/model" | tail -1)"
           "$RUNNER_TEMP/v/bin/python" trial26/test/toy.py "$M" dist/toy.gguf
           rm "$M"
-          cmake -S trial26/native -B "$RUNNER_TEMP/pc" -G Ninja -DLLAMA="$RUNNER_TEMP/w/src" > pc.log
+          cmake -S androidApp/src/main/expert -B "$RUNNER_TEMP/pc" -G Ninja -DLLAMA="$RUNNER_TEMP/w/src" > pc.log
           cmake --build "$RUNNER_TEMP/pc" --target brain26 > pc-ninja.log || { grep -E "error|FAILED" -A5 pc-ninja.log; exit 1; }
           { echo 'sor 20 Merhaba'; sleep 20; echo cik; } | "$RUNNER_TEMP/pc/brain26" dist/toy.gguf | tee toy.txt
           grep -q "^son|tamam" toy.txt

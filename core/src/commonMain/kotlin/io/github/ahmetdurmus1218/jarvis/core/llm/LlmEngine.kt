@@ -53,6 +53,9 @@ interface LlmEngine {
     /** A way of running the same brain that may change its speed ("yardimci": with its drafter file); null: plain. */
     val speedVariant: String? get() = null
 
+    /** It reads and writes so slowly that Rick asks it nothing beside the user's own questions (the 26B on a phone, D176). */
+    val slow: Boolean get() = false
+
     /** Where the model runs now ("GPU", "CPU"); null: not loaded or not known. Shown in Hız Geçmişi. */
     val backend: String? get() = null
 

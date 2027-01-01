@@ -21,6 +21,8 @@ class EngineSelector(
 
     override val backend: String? get() = current.backend
 
+    override val slow: Boolean get() = current.slow
+
     override val fallbackReason: String? get() = current.fallbackReason
 
     override val speedVariant: String? get() = current.speedVariant

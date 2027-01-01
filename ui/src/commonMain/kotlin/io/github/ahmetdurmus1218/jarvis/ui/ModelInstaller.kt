@@ -392,7 +392,8 @@ class ModelInstaller(
             ImportOutcome.Cancelled -> ImportResult.Cancelled
             is ImportOutcome.Failed -> ImportResult.Discarded(r.message)
             is ImportOutcome.Imported -> {
-                val match = registry.bySha256(r.sha256)?.takeIf { bridge.platform.key in it.platforms }
+                // The PC may use the same file under another name.
+                val match = registry.forPlatform(bridge.platform).firstOrNull { it.sha256 == r.sha256 }
                 if (match != null && match.size == r.bytes) {
                     bridge.models.commit(match, r.tempPath)
                     setStatus(match.id, ItemStatus.Done)

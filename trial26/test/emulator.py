@@ -82,6 +82,17 @@ S.wait_for(S.text_has("26B bu telefonda hazır"), "the ready screen", timeout=24
 picture("3-hazir")
 S.adb("shell", "rm", "/sdcard/Download/bozuk.gguf")
 
+# The whole file goes to Downloads for Rick.
+S.tap(seen("26B'yi Rick için kaydet", "the save button"))
+S.tap(S.wait_for(lambda n: n.get("resource-id") == "android:id/button1" or S.label(n).lower() in ("save", "kaydet"), "the chooser's save button", timeout=40))
+S.wait_for(S.text_is("Kaydedildi"), "the word that it is saved", timeout=240)
+picture("3b-rick-icin")
+import hashlib
+assert hashlib.sha256(open(toy, "rb").read()).hexdigest() in S.adb("shell", "sha256sum", "/sdcard/Download/rick-26b.gguf"), "the saved file is another one"
+S.adb("shell", "rm", "/sdcard/Download/rick-26b.gguf")
+S.tap(seen("Başa dön", "back"))
+S.wait_for(S.text_has("26B bu telefonda hazır"), "the ready screen after saving")
+
 S.tap(seen("Hızını ölç", "the measure button"))
 S.wait_for(S.text_has("/7 · "), "a step of the measurement", timeout=120)
 time.sleep(4)

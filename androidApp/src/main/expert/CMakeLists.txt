@@ -1,4 +1,4 @@
-# The engine of "Rick 26B Denemesi" (D174): llama.cpp at a pinned version, built in, and one small program around it.
+# The 26B on the phone, in Rick (D176) and in "Rick 26B Denemesi" (D174): llama.cpp at a pinned version, built in, and one small program around it.
 # LLAMA is the folder of its source (fetch.sh puts it there and changes the one line that reads the whole file at the start).
 cmake_minimum_required(VERSION 3.22)
 project(brain26 CXX C)

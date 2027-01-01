@@ -47,6 +47,8 @@ object AnswerClock {
     const val LOAD_MS = 90_000L
     const val FIRST_MS = 40_000L
     const val THINKING_FIRST_MS = 120_000L
+    /** A brain that says all the time what it is doing and needs minutes for a hard question (D176). */
+    const val SLOW_FIRST_MS = 600_000L
     const val GAP_MS = 40_000L
     const val READING_MS = 240_000L
     const val TICK_MS = 250L

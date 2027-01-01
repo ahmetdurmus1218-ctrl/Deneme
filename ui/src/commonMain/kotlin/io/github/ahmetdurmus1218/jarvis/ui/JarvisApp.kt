@@ -111,7 +111,7 @@ class AppGraph(
 ) {
     fun newController(scope: kotlinx.coroutines.CoroutineScope) = JarvisController(
         scope, bridge, assistant, memory, settings,
-        factModel = { engine.current.takeIf { it.id != "mock" } },
+        factModel = { engine.current.takeIf { it.id != "mock" && !it.slow } },
         learning = learning,
         research = { recent -> researchOnce(recent) },
         netLog = netLog,
@@ -255,7 +255,7 @@ class AppGraph(
     ) { NowProvider.System.now().epochMillis }
     /** Which brain answers: picked by name, or Rick's measured choice (D136). */
     val brains: BrainChoice by lazy {
-        BrainChoice(registry, bridge.platform, { bridge.models.isInstalled(it) }, { bridge.deviceInfo().totalRamGb }, settings, files, { bridge.chipBrain }) {
+        BrainChoice(registry, bridge.platform, { bridge.models.isInstalled(it) }, { bridge.deviceInfo().totalRamGb }, settings, files, { bridge.runsByHand(it) }) {
             NowProvider.System.now().epochMillis
         }.also { it.onPicked = { bridge.retryModels() } }
     }

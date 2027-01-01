@@ -40,9 +40,10 @@ import java.util.Locale;
 
 /** Takes the 26B's file, measures how it runs on this phone, and lets the person talk to it. */
 public final class MainActivity extends Activity {
+    private static final String GIVEN = "rick-26b.gguf";
     private static final int[] COLOURS = {0xFF5BD08A, 0xFFFFC04D, 0xFFFF7B72};
     private static final int INK = 0xFFF1F3F5, DIM = 0xFFA9B1BB, CARD = 0xFF1B2027, HOT = 0xFFFF7A2F;
-    private static final int PICK = 1, FIX = 2;
+    private static final int PICK = 1, FIX = 2, GIVE = 3;
     private static final String TITLE = "Rick 26B Denemesi";
     /** Experts for a word, cores, fetch ahead: what the measurement chose, or a good guess before it. */
     private String setting = "ayar 6 4 1";
@@ -120,7 +121,13 @@ public final class MainActivity extends Activity {
         if (problem != null) page.addView(text(problem, 16, COLOURS[2], false));
         if (model().length() == Which.BYTES) {
             page.addView(text("26B bu telefonda hazır.", 16, INK, false));
-            page.addView(button("Hızını ölç (yaklaşık 5 dakika)", true, v -> measure()));
+            LinearLayout card = card();
+            card.addView(text("26B'yi Rick'e verin", 20, INK, true));
+            card.addView(text("Yeniden indirmeye gerek yok. Sağlam dosya İndirilenler klasörüne kopyalanır; 15 GB boş yer gerekir.", 15, INK, false));
+            card.addView(button("26B'yi Rick için kaydet", true, v -> give()));
+            card.addView(text("Sonra Rick'te: Ayarlar → Modeller → \"Dosyadan yükle\" → " + GIVEN, 14, DIM, false));
+            page.addView(card);
+            page.addView(button("Hızını ölç (yaklaşık 5 dakika)", false, v -> measure()));
             page.addView(button("26B ile konuş", false, v -> chat()));
             page.addView(text("Ölçmeden önce öteki uygulamaları kapatın. En doğru sonucu telefon yeni açılmışken alırsınız.", 14, DIM, false));
             page.addView(button("26B dosyasını bu uygulamadan sil", false, v -> {
@@ -194,6 +201,51 @@ public final class MainActivity extends Activity {
         page.addView(button("26B dosyasını yeniden seç", false, v -> pick(PICK)));
     }
 
+    private void give() {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, GIVEN)
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"));
+        try {
+            startActivityForResult(i, GIVE);
+        } catch (ActivityNotFoundException e) {
+            home("Bu telefonda dosya seçici açılamadı.");
+        }
+    }
+
+    /** Copies the whole, checked file to where the user said. Returns null, or what went wrong; a half copy is not left behind. */
+    private String copyOut(Uri to, TextView step) {
+        String problem = null;
+        try (ParcelFileDescriptor d = getContentResolver().openFileDescriptor(to, "w")) {
+            if (d == null) return "Dosya yazılamadı.";
+            try (FileChannel in = new FileInputStream(model()).getChannel(); FileOutputStream file = new FileOutputStream(d.getFileDescriptor()); FileChannel out = file.getChannel()) {
+                Pieces p = pieces();
+                // Read, checked and written in one go: what Rick gets is the right file.
+                String sum = p.copy(in, out, percent(step, "Rick için kaydediliyor… %"));
+                if (sum == null) problem = "Yarıda kaldı.";
+                else if (!sum.equals(Which.SHA256)) problem = "Dosya kaydedilirken bozuldu. Yeniden deneyin.";
+                else file.getFD().sync();
+            }
+        } catch (IOException | SecurityException | NoSuchAlgorithmException e) {
+            problem = "Dosya kaydedilemedi, yer yetmemiş olabilir (15 GB gerekir): " + e.getMessage();
+        }
+        if (problem != null) {
+            try {
+                DocumentsContract.deleteDocument(getContentResolver(), to);
+            } catch (IOException | RuntimeException ignored) {
+                // The user can delete it.
+            }
+        }
+        return problem;
+    }
+
+    private void given() {
+        fresh(4, false);
+        page.addView(text("Kaydedildi", 28, COLOURS[0], true));
+        page.addView(text("Şimdi Rick'i açın:", 18, INK, false));
+        page.addView(text("1. Ayarlar → Modeller → \"Dosyadan yükle\"\n2. İndirilenler'den " + GIVEN + " dosyasını seçin, bitmesini bekleyin\n3. Ayarlar → Beyin → \"Gemma 4 26B-A4B\" düğmesini açın", 17, INK, false));
+        page.addView(text("Rick \"Kurulu\" deyince İndirilenler'deki dosyayı ve bu uygulamayı silebilirsiniz.", 15, DIM, false));
+        page.addView(button("Başa dön", false, v -> home(null)));
+    }
+
     private void pick(int what) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"));
@@ -206,19 +258,23 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK && request != FIX || result != RESULT_OK || data == null || data.getData() == null || copying) return;
+        if (request != PICK && request != FIX && request != GIVE || result != RESULT_OK || data == null || data.getData() == null || copying) return;
         Uri from = data.getData();
         copying = true;
         fresh(1, true);
         page.addView(text(TITLE, 28, INK, true));
-        TextView step = text(request == FIX ? "Dosya onarılıyor…" : "Dosya denetleniyor ve kopyalanıyor…", 18, INK, false);
+        TextView step = text(request == FIX ? "Dosya onarılıyor…" : request == GIVE ? "Rick için kaydediliyor…" : "Dosya denetleniyor ve kopyalanıyor…", 18, INK, false);
         page.addView(step);
         page.addView(text("Bir dakika kadar sürer. Ekranı açık tutun.", 15, DIM, false));
         new Thread(() -> {
-            String problem = request == FIX ? fix(from, step) : take(from, step);
+            String problem = request == FIX ? fix(from, step) : request == GIVE ? copyOut(from, step) : take(from, step);
             copying = false;
             if (problem != null && damaged().isEmpty()) part().delete();
-            runOnUiThread(() -> { if (!isDestroyed()) home(problem); });
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (request == GIVE && problem == null) given();
+                else home(problem);
+            });
         }).start();
     }
 
@@ -365,7 +421,7 @@ public final class MainActivity extends Activity {
         row(card, "Bir sayfalık yazıyı okuması", at < 0 ? "ölçülemedi" : Verdict.tr(Double.parseDouble(out.substring(at, out.indexOf('\n', at)).split("\\|")[3])) + " saniye");
         row(card, "Pil sıcaklığı", heat().split(",")[0].replace('.', ','));
         page.addView(card);
-        report = TITLE + " 1.1\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY + (ended == null ? "" : "\n" + ended) + "\n" + out.trim();
+        report = TITLE + " 1.2\n" + v.title + "\n" + phone + "\nAndroid " + Build.VERSION.RELEASE + " · " + Build.DISPLAY + (ended == null ? "" : "\n" + ended) + "\n" + out.trim();
         page.addView(button("Sonucu kopyala", true, b -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(TITLE, report));
             ((Button) b).setText("Kopyalandı, sohbete yapıştırın");
