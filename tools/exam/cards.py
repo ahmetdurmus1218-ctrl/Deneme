@@ -70,6 +70,18 @@ def layout(url, mb=48):
         print(f"   {size / 1e9:7.3f} GB  {n:3d} x {kind} {dims} type {t}")
 
 
-for repo, chars in (("mkurman/muse-glimmer-1.5-pruned-9984-GGUF", 6000), ("mkurman/muse-glimmer-1.5-pruned-9984", 6000), ("lavendercomputing/Muse-Glimmer-1.5-30B-Ternary-GGUF", 9000),
-                    ("Ryma/Muse-Glimmer-1.5-30B-p100-ternary-GGUF", 7000), ("sambit9238/Muse-Glimmer-1.5-30B-FFN-Pruned10-GGUF", 4000), ("magnitudedev/Muse-Glimmer-1.5-30B-GGUF", 4000)):
-    card(repo, chars)
+def newest(author):
+    """What an author put on Hugging Face last."""
+    try:
+        print(f"\n===== newest of {author}")
+        for m in json.loads(get("https://huggingface.co/api/models?" + urllib.parse.urlencode({"author": author, "limit": 30, "sort": "createdAt", "direction": -1}))):
+            print("  ", m.get("createdAt", "")[:10], m["id"], m.get("pipeline_tag"), m.get("downloads"))
+    except Exception as e:  # noqa: BLE001
+        print("  ", e)
+
+
+newest("Qwen")
+search("Qwen4", sort="createdAt", direction=-1)
+search("Qwen4")
+for name in ("Qwen4-4B", "Qwen4-9B", "Qwen4-27B", "Qwen4 litert"): search(name)
+card("Qwen/Qwen4-35B-A3B", 1500)
