@@ -3,7 +3,8 @@ name: exam
 # changes. Its lines: "cards", "ask <brain> ...", "slim <brain> <experts kept> ...",
 # "press <type> ..." (Muse Glimmer pressed with a Turkish lesson) "draft <brain> ..." (with and without its drafter) and
 # "hard <brain> ..." (paperwork with traps, and programs that are run: hard.py;
-# "evrak <brain>" or "uretim <brain>": only that half; "part <brain> <half> <n> <m>": only that). Nothing of it goes into Rick.
+# "evrak <brain>" or "uretim <brain>": only that half; "part <brain> <half> <n> <m>": only that) and
+# "phone all 96 ..." (the 26B with all or so many of its experts in a phone's memory: phone.py). Nothing of it goes into Rick.
 on:
   push:
     branches: ['claude/**']
@@ -23,13 +24,14 @@ jobs:
       press: ${{ steps.p.outputs.press }}
       draft: ${{ steps.p.outputs.draft }}
       hard: ${{ steps.p.outputs.hard }}
+      phone: ${{ steps.p.outputs.phone }}
     steps:
       - uses: actions/checkout@v5
       - id: p
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re
-          ask, slim, press, draft, hard, cards = [], [], [], [], [], "no"
+          ask, slim, press, draft, hard, phone, cards = [], [], [], [], [], [], "no"
           for line in open(".github/exam-request", encoding="utf-8"):
               w = line.split("#")[0].split()
               if not w: continue
@@ -40,12 +42,13 @@ jobs:
               elif w[0] == "slim": slim.append({"name": w[1], "keep": " ".join(w[2:])})
               elif w[0] == "press": press += [x.upper().replace("-", "_") for x in w[1:]]
               elif w[0] == "draft": draft += w[1:]
+              elif w[0] == "phone": phone += w[1:]
               elif w[0] == "hard": hard += [{"name": x, "group": g, "part": f"{n}/{m}"} for x in w[1:] for g, m in ((("evrak", 2), ("uretim", 3)) if x.startswith("glimmer") else (("evrak", 1), ("uretim", 2))) for n in range(1, m + 1)]
               elif w[0] == "part": hard.append({"name": w[1], "group": w[2], "part": f"{int(w[3])}/{int(w[4])}"})
               elif w[0] in ("evrak", "uretim"): hard += [{"name": x, "group": w[0], "part": f"{n}/3"} for x in w[1:] for n in range(1, 4)]
               else: raise SystemExit("unknown line: " + line)
           print("ask=" + json.dumps(ask)); print("slim=" + json.dumps(slim)); print("cards=" + cards)
-          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft)); print("hard=" + json.dumps(hard))
+          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft)); print("hard=" + json.dumps(hard)); print("phone=" + json.dumps(phone))
           PY
   cards:
     needs: plan
@@ -72,6 +75,7 @@ jobs:
       EXAM_PART: ${{ matrix.job.part }}
       EXAM_MINUTES: ${{ startsWith(matrix.job.name, 'glimmer') && '125' || '90' }}
       EXAM_EFFORT: ${{ startsWith(matrix.job.name, 'glimmer') && (matrix.job.think == '1' && 'high' || 'low') || '' }}
+      EXAM_ARGS: ${{ endsWith(matrix.job.name, '-e6') && '--override-kv gemma4.expert_used_count=int:6' || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -295,3 +299,48 @@ jobs:
           "$RUNNER_TEMP/v/bin/python" tools/exam/hard.py "$X" "$(tail -1 "$RUNNER_TEMP/path")" "$NAME" "$GROUP" "$PART"
       - if: always()
         run: free -m; tail -c 1500 server.log 2>/dev/null || true
+  phone:
+    needs: plan
+    if: needs.plan.outputs.phone != '[]'
+    name: phone memory, ${{ matrix.keep }} experts
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        keep: ${{ fromJson(needs.plan.outputs.phone) }}
+    env:
+      KEEP: ${{ matrix.keep }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: nproc; free -m; df -h / | tail -1; lscpu | grep -iE "model name|flags" | cut -c1-400
+      - name: The brain (SHA-256 checked) and llama.cpp for ARM
+        run: |
+          set -eu
+          curl -fsSL --retry 5 -o l.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-arm64.tar.gz
+          mkdir -p "$RUNNER_TEMP/l" && tar xzf l.tar.gz -C "$RUNNER_TEMP/l"
+          python3 tools/exam/get.py gemma-26b "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
+      - name: Leave out the experts Turkish needs least
+        if: matrix.keep != 'all'
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install gguf numpy
+          M="$(tail -1 "$RUNNER_TEMP/path")"; X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+          python3 tools/exam/teach.py "$X" "$M" lesson.txt README.md docs/changelog/v1.28.0.md docs/changelog/v1.27.0.md
+          "$(dirname "$X")/llama-imatrix" -m "$M" -f lesson.txt -o "$RUNNER_TEMP/use.gguf" -c 1024 --parse-special > im.log 2>&1 || { tail -30 im.log; exit 1; }
+          "$RUNNER_TEMP/v/bin/python" tools/exam/slim.py "$M" "$RUNNER_TEMP/use.gguf" "$KEEP" "$RUNNER_TEMP/model/slim.gguf"
+          rm "$M"; echo "$RUNNER_TEMP/model/slim.gguf" >> "$RUNNER_TEMP/path"; ls -la "$RUNNER_TEMP/model"
+      - name: In 12, 10, 8 and 6 GB
+        run: |
+          X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+          python3 tools/exam/phone.py "$X" "$(tail -1 "$RUNNER_TEMP/path")" "26b-$KEEP" 12 10 8 6
+      - name: The same with 6 experts for a word instead of 8
+        env:
+          EXAM_ARGS: --override-kv gemma4.expert_used_count=int:6
+        run: |
+          X="$(find "$RUNNER_TEMP/l" -name llama-server -type f | head -1)"; export LD_LIBRARY_PATH="$(dirname "$X")"
+          python3 tools/exam/phone.py "$X" "$(tail -1 "$RUNNER_TEMP/path")" "26b-$KEEP-e6" 10 8
+      - if: always()
+        run: free -m; tail -c 2500 server.log 2>/dev/null || true

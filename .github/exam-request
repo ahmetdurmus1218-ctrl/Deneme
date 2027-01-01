@@ -1,2 +1,3 @@
-# 20: the 35B drawing, cut off by the small window
-part qwen-35b uretim 3 3
+# 21: the 26B in a phone's memory (D173), and its Turkish with 6 experts for a word instead of 8
+phone all 96
+ask gemma-26b-e6

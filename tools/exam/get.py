@@ -5,7 +5,7 @@ import hashlib, json, os, re, subprocess, sys, time, urllib.request
 
 LOCK = {"tel-e2b": "llm-gemma4-e2b-litertlm", "tel-e4b": "llm-gemma4-e4b-litertlm", "tel-12b": "llm-gemma4-12b-litertlm",
         "qwen-4b": "llm-qwen35-4b-q4km", "qwen-9b": "llm-qwen35-9b-q4km", "gemma-e4b": "llm-gemma4-e4b-gguf", "gemma-12b": "llm-gemma4-12b-qat",
-        "gemma-26b": "llm-gemma4-26b-a4b-qat", "qwen-35b": "llm-qwen4-35b-a3b"}
+        "gemma-26b": "llm-gemma4-26b-a4b-qat", "gemma-26b-e6": "llm-gemma4-26b-a4b-qat", "qwen-35b": "llm-qwen4-35b-a3b"}
 PARTS = {"qwen-35b": ["llm-qwen4-35b-a3b-ngram"]}
 HF = {
     # The revision and hash that baremetal.llm and SolemnLlama both name.
