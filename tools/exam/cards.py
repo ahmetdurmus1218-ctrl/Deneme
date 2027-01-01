@@ -80,8 +80,23 @@ def newest(author):
         print("  ", e)
 
 
-newest("Qwen")
-search("Qwen4", sort="createdAt", direction=-1)
-search("Qwen4")
-for name in ("Qwen4-4B", "Qwen4-9B", "Qwen4-27B", "Qwen4 litert"): search(name)
-card("Qwen/Qwen4-35B-A3B", 1500)
+def files(repo):
+    """Only the sizes: the card was read already, or is not needed."""
+    try:
+        d = json.loads(get(f"https://huggingface.co/api/models/{repo}?blobs=true"))
+        print(f"\n===== files {repo} sha={d['sha']} licence={(d.get('cardData') or {}).get('license')} downloads={d.get('downloads')}")
+        for x in d["siblings"]:
+            if (x.get("size") or 0) > 5_000_000: print("  ", x["rfilename"], x["size"], (x.get("lfs") or {}).get("sha256"))
+    except Exception as e:  # noqa: BLE001
+        print(f"\n===== files {repo}: {e}")
+
+
+card("Qwen/Qwen-Image-2.1-Turbo", 7000)
+card("Qwen/Qwen-Image-2.1", 2500)
+card("Qwen/Qwen3.8-Flash-Next", 5000)
+for words in ("Qwen-Image-2.1 GGUF", "Qwen-Image-2.1-Turbo", "Qwen3.8-Flash-Next GGUF"): search(words)
+found = []
+for words in ("Qwen-Image-2.1-Turbo GGUF", "Qwen-Image-2.1 GGUF", "Qwen3.8-Flash-Next GGUF"):
+    got = json.loads(get("https://huggingface.co/api/models?" + urllib.parse.urlencode({"search": words, "limit": 3, "sort": "downloads"})))
+    found += [m["id"] for m in got if m["id"] not in found]
+for repo in found: files(repo)
