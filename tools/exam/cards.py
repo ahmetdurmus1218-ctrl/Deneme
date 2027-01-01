@@ -91,7 +91,19 @@ def files(repo):
         print(f"\n===== files {repo}: {e}")
 
 
-card("black-forest-labs/flux-3-image-klein", 2500)
-card("microsoft/Mage-Flow-Turbo", 2500)
-for repo in ("Comfy-Org/Mage-Flow", "leejet/flux-3-image-klein-GGUF", "leejet/Z-Image-Turbo-GGUF"): files(repo)
-search("Mage-Flow"); search("image turbo GGUF", pipeline_tag="text-to-image", sort="createdAt", direction=-1)
+def pieces(item, size=8 << 20):
+    """A file of Rick's in pieces of 8 MB: the first 8 bytes of each piece's SHA-256, so that the trial app can name a damaged piece (D174)."""
+    import base64, hashlib
+    i = next(x for x in json.load(open("models.lock.json", encoding="utf-8"))["items"] if x["id"] == item)
+    whole, out, got = hashlib.sha256(), b"", 0
+    with urllib.request.urlopen(urllib.request.Request(i["url"], headers={"User-Agent": "rick-ci"}), timeout=120) as r:
+        while True:
+            b = r.read(size)
+            while b and len(b) < size and (more := r.read(size - len(b))): b += more
+            if not b: break
+            whole.update(b); out += hashlib.sha256(b).digest()[:8]; got += len(b)
+    assert whole.hexdigest() == i["sha256"] and got == i["size"], "not the file of the lock"
+    print("=== PIECES", item, len(out) // 8, i.get("license")); print(base64.b64encode(out).decode()); print("=== END")
+
+
+pieces("llm-gemma4-26b-a4b-qat")
