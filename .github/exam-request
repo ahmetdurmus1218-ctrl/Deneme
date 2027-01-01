@@ -1,2 +1,4 @@
-# 25: the Qwen models that can be downloaded and were not tried yet
-cards
+# 26: the best Qwen models that can be downloaded: pictures (Qwen-Image 2.1 Turbo) and talk (Qwen3.8 Flash-Next)
+draw zimage qwen
+edit klein qwen
+ask qwen-flash

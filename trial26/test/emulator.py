@@ -85,7 +85,11 @@ start()
 S.tap(seen("26B ile konuş", "the talk button"))
 S.wait_for(S.text_has("Hazır. Sohbet kaydedilmez"), "ready to talk", timeout=90)
 field = lambda n: n.get("class", "").endswith("EditText")
-S.type_into(field, "merhaba rick")
+S.tap(S.wait_for(field, "the text field")); time.sleep(2)
+# Not type_into: an empty field of this kind shows its hint as its text.
+for word in ("merhaba", "%srick"):
+    S.adb("shell", "input", "text", word); time.sleep(2)
+S.wait_for(lambda n: field(n) and "merhaba rick" in n.get("text", "").lower(), "the typed question", timeout=30)
 S.adb("shell", "input", "keyevent", "KEYCODE_BACK") if "mInputShown=true" in S.adb("shell", "dumpsys", "input_method", check=False) else None
 S.tap(seen("Gönder", "the send button"))
 S.wait_for(lambda n: "Yazıyor" in S.label(n) or "Hız: saniyede" in S.label(n), "an answer being written", timeout=90)

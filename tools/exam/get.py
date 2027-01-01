@@ -24,6 +24,8 @@ HF = {
     "tr-27b": ("UgurI/Qwen3.8-27B-Turkish-CPT-GGUF", "main", r"q4_k_m\.gguf$"),
     # The 35B pressed as far as the phone engine for the Dimensity 9500 presses it (its experts: 1.82 and 2.13 bits a weight).
     "qwen-35b-1s": ("unsloth/Qwen4-35B-A3B-GGUF", "main", r"UD-IQ1_S-00001-of-00002\.gguf$"),
+    # 125B with 6B working at a time; its smallest good packing (the lab's own) is 39 GB and a word table of 29 GB.
+    "qwen-flash": ("ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF", "main", r"IQ2_XS-00001-of-00002\.gguf$"),
     "qwen-35b-1m": ("unsloth/Qwen4-35B-A3B-GGUF", "main", r"UD-IQ1_M-00001-of-00002\.gguf$"),
     "qwen-35b-2xxs": ("unsloth/Qwen4-35B-A3B-GGUF", "main", r"UD-IQ2_XXS-00001-of-00002\.gguf$"),
     # Muse Glimmer 1.5 (30B, every part works for every word): ready-made sizes, its drafter, and the file the exam presses itself.

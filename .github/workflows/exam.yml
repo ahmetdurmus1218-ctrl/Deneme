@@ -4,6 +4,7 @@ name: exam
 # "press <type> ..." (Muse Glimmer pressed with a Turkish lesson) "draft <brain> ..." (with and without its drafter) and
 # "hard <brain> ..." (paperwork with traps, and programs that are run: hard.py;
 # "evrak <brain>" or "uretim <brain>": only that half; "part <brain> <half> <n> <m>": only that) and
+# "draw <model> ..." and "edit <model> ..." (the picture exam: draw.py) and
 # "phone all 96 ..." (the 26B with all or so many of its experts in a phone's memory: phone.py). Nothing of it goes into Rick.
 on:
   push:
@@ -25,30 +26,32 @@ jobs:
       draft: ${{ steps.p.outputs.draft }}
       hard: ${{ steps.p.outputs.hard }}
       phone: ${{ steps.p.outputs.phone }}
+      draw: ${{ steps.p.outputs.draw }}
     steps:
       - uses: actions/checkout@v5
       - id: p
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, re
-          ask, slim, press, draft, hard, phone, cards = [], [], [], [], [], [], "no"
+          ask, slim, press, draft, hard, phone, draw, cards = [], [], [], [], [], [], [], "no"
           for line in open(".github/exam-request", encoding="utf-8"):
               w = line.split("#")[0].split()
               if not w: continue
               assert all(re.fullmatch(r"[a-z0-9-]+", x) for x in w), line
               if w[0] == "cards": cards = "yes"
               elif w[0] == "ask": ask += [{"name": x.removesuffix("-full").removesuffix("-think").removesuffix("-en"), "think": "2" if x.endswith("-full") else "1" if x.endswith("-think") else "0", "lang": "en" if x.endswith("-en") else "tr", "part": f"{n}/{m}"}
-                                            for x in w[1:] for m in [14 if x.startswith("glimmer") and x.endswith("-full") else 3 if x.startswith("glimmer") or x.endswith("-full") else 1] for n in range(1, m + 1)]
+                                            for x in w[1:] for m in [11 if x == "qwen-flash" else 14 if x.startswith("glimmer") and x.endswith("-full") else 3 if x.startswith("glimmer") or x.endswith("-full") else 1] for n in range(1, m + 1)]
               elif w[0] == "slim": slim.append({"name": w[1], "keep": " ".join(w[2:])})
               elif w[0] == "press": press += [x.upper().replace("-", "_") for x in w[1:]]
               elif w[0] == "draft": draft += w[1:]
               elif w[0] == "phone": phone += w[1:]
+              elif w[0] in ("draw", "edit"): draw += [{"what": w[0], "model": x, "n": n} for x in w[1:] for n in range(1, 7 if w[0] == "draw" else 3)]
               elif w[0] == "hard": hard += [{"name": x, "group": g, "part": f"{n}/{m}"} for x in w[1:] for g, m in ((("evrak", 2), ("uretim", 3)) if x.startswith("glimmer") else (("evrak", 1), ("uretim", 2))) for n in range(1, m + 1)]
               elif w[0] == "part": hard.append({"name": w[1], "group": w[2], "part": f"{int(w[3])}/{int(w[4])}"})
               elif w[0] in ("evrak", "uretim"): hard += [{"name": x, "group": w[0], "part": f"{n}/3"} for x in w[1:] for n in range(1, 4)]
               else: raise SystemExit("unknown line: " + line)
           print("ask=" + json.dumps(ask)); print("slim=" + json.dumps(slim)); print("cards=" + cards)
-          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft)); print("hard=" + json.dumps(hard)); print("phone=" + json.dumps(phone))
+          print("press=" + json.dumps(press)); print("draft=" + json.dumps(draft)); print("hard=" + json.dumps(hard)); print("phone=" + json.dumps(phone)); print("draw=" + json.dumps(draw))
           PY
   cards:
     needs: plan
@@ -63,7 +66,7 @@ jobs:
     if: needs.plan.outputs.ask != '[]'
     name: ask ${{ matrix.job.name }} ${{ matrix.job.think != '0' && 'thinking' || '' }} ${{ matrix.job.lang }} ${{ matrix.job.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.job.think == '2' && 340 || 150 }}
+    timeout-minutes: ${{ (matrix.job.think == '2' || matrix.job.name == 'qwen-flash') && 340 || 150 }}
     strategy:
       fail-fast: false
       matrix:
@@ -73,10 +76,10 @@ jobs:
       EXAM_THINK: ${{ matrix.job.think }}
       EXAM_LANG: ${{ matrix.job.lang }}
       EXAM_PART: ${{ matrix.job.part }}
-      EXAM_MINUTES: ${{ matrix.job.think == '2' && '290' || startsWith(matrix.job.name, 'glimmer') && '125' || '90' }}
+      EXAM_MINUTES: ${{ (matrix.job.think == '2' || matrix.job.name == 'qwen-flash') && '270' || startsWith(matrix.job.name, 'glimmer') && '125' || '90' }}
       EXAM_EFFORT: ${{ startsWith(matrix.job.name, 'glimmer') && (matrix.job.think != '0' && 'high' || 'low') || '' }}
       EXAM_CTX: ${{ matrix.job.think == '2' && '10240' || '4096' }}
-      EXAM_ARGS: ${{ endsWith(matrix.job.name, '-e6') && '--override-kv gemma4.expert_used_count=int:6' || '' }}
+      EXAM_ARGS: ${{ endsWith(matrix.job.name, '-e6') && '--override-kv gemma4.expert_used_count=int:6' || matrix.job.name == 'qwen-flash' && '--no-repack --no-warmup' || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -84,7 +87,9 @@ jobs:
       - name: Machine
         run: nproc; free -m; df -h / | tail -1; grep -m1 "model name" /proc/cpuinfo
       - name: The brain (SHA-256 checked)
-        run: python3 tools/exam/get.py "$NAME" "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
+        run: |
+          python3 tools/exam/get.py "$NAME" "$RUNNER_TEMP/model" | tee "$RUNNER_TEMP/path"
+          df -h / | tail -1; dd if="$(tail -1 "$RUNNER_TEMP/path")" of=/dev/null bs=1M count=3000 iflag=direct 2>&1 | tail -1
       - name: llama.cpp as Rick's PC uses it
         if: ${{ !startsWith(matrix.job.name, 'tel-') && matrix.job.name != 'loyal-27b' && matrix.job.name != 'glimmer-ternary' }}
         run: |
@@ -137,6 +142,29 @@ jobs:
           esac
       - if: always()
         run: free -m; tail -c 1500 server.log 2>/dev/null || true
+  draw:
+    needs: plan
+    if: needs.plan.outputs.draw != '[]'
+    name: ${{ matrix.job.what }} ${{ matrix.job.model }} ${{ matrix.job.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.draw) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: stable-diffusion.cpp as Rick's PC uses it, and one picture
+        run: |
+          set -eu
+          nproc; free -m; grep -m1 "model name" /proc/cpuinfo
+          pip install -q --break-system-packages pillow
+          curl -fsSL --retry 5 -o s.zip https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1231-d813f43/sd-master-d813f43-bin-Linux-Ubuntu-24.04-x86_64.zip
+          mkdir -p "$RUNNER_TEMP/s" && unzip -q s.zip -d "$RUNNER_TEMP/s"
+          X="$(find "$RUNNER_TEMP/s" -name sd-cli -type f | head -1)"; chmod +x "$X"; export LD_LIBRARY_PATH="$(dirname "$X")"
+          python3 tools/exam/draw.py "$X" "$RUNNER_TEMP/m" "${{ matrix.job.what }}" "${{ matrix.job.model }}" "${{ matrix.job.n }}"
   slim:
     needs: plan
     if: needs.plan.outputs.slim != '[]'
