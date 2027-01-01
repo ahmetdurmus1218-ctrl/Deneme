@@ -3475,8 +3475,29 @@ document search's model. The walk runs in two parts side by side (`--part screen
   burada Türkçe dersle sıkıştırılan IQ1_M / IQ2_XXS (`exam.yml` "press").
 - **Üç değerli hâl:** PrismML'in PTQ1_0 paketi (tür 143) resmî llama.cpp'de yok. `tools/exam/repack.py` aynı değerleri resmî Q2_0 paketine (tür 42) çevirir.
   İki motorun kendi çözme koduyla karşılaştırıldı: 2.560.000 ağırlıkta 0 fark. Dosya büyür (ağırlık başına 1,75 → 2,25 bit).
+  Ağırlıkları ayrıca Hadamard dönüşümüyle katlanmış; b12977 bunu yalnız denetlenmiş mimarilerde açar ve Glimmer listede yok. `muse-glimmer.cpp` okundu: bütün
+  izdüşümler dönüşümü uygulayan `build_lora_mm`'den geçiyor. Sınavda motor bu tek satır eklenerek derlenir; Rick'in motoru değişmedi.
 - **Zor sınav (`hard.py`):** 27 evrak sorusu (doğru cevapları program hesaplar, biçim de sayılır) ve 6 üretim işi (mutabakat, yılan oyunu, video işleme, KDV sayfası,
   dönen küp, SVG). Üretilen program ağsız kafeste çalıştırılıp denetlenir. Denetleyiciler doğru ve bilerek bozuk örneklerle sınandı.
+
+- **Sonuçlar (2027-01-01).** Türkçe sınav 33, evrak 27 soru, üretim 6 iş; hız GitHub'ın ekran kartsız makinesinde (sözcük parçası/sn):
+
+  | Beyin | Dosya | Türkçe | Evrak | Üretim | Hız |
+  |---|---|---|---|---|---|
+  | Glimmer IQ3_XXS | 13,1 GB | 30 | 27 | 6 | ~0,9 |
+  | 26B (Rick'te) | – | 28 | 26 | 5 | 7–13 |
+  | Glimmer Ora 2,5 bit | 8,9 GB | 27 | 27 | 6 | 0,7–1,3 |
+  | 35B (Rick'te) | – | 26 | 27 | 6 | 4–9 |
+  | Glimmer IQ2_XXS | 8,9 GB | 16 | – | – | 0,9–1,6 |
+  | Glimmer üç değerli | 7,0 GB | 13 | – | – | 1,9–2,8 |
+  | Glimmer budanmış 9984 | 11,8 GB | 4 (26 soruda) | – | – | 0,6–2,8 |
+
+  DFlash 2 yardımcısı 5 soruda yalnız %4 kazandırdı.
+- **Sınavın kendi kusurları ve düzeltmesi:** düşünme ve yazma sınırı dardı (26B'nin evrakı, 35B'nin oyunu/küpü/çizimi yarıda kesilmişti): yükseltildi, yalnız o bölümler
+  tekrarlandı. Pencere 4.096 → 10.240. Küp denetimi 26B'nin tek piksellik küpünü geçirmişti; artık görünür alan aranıyor. Kalan gerçek hatalar: 26B'nin küpü ve bir WhatsApp
+  mesajı. 35B video işini üç denemenin birinde yanlış yaptı (3 yerine 5 saniye).
+- **Karar:** Glimmer Rick'e alınmadı. Zor bölümlerde 35B ile aynı, Türkçede birkaç soru önde, ama uzmansız olduğu için kat kat yavaş. Kendi sıkıştırdığımız IQ1_M / IQ2_XXS
+  hâllerinin sınavı sürüyor.
 
 ## D172 — Çip beyni kapanırken iki program da beklenir
 
