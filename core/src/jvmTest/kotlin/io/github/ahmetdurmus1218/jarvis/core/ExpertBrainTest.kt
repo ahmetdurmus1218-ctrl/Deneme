@@ -149,6 +149,16 @@ class ExpertBrainTest {
     }
 
     @Test
+    fun shortOpeningArrivesBeforeTheRest() {
+        val r = ExpertReply()
+        assertEquals("", r.add("Listede bugün 3. sıradasın."))
+        val first = r.add(" Bir")
+        assertTrue("Listede bugün 3. sıradasın." in first)
+        val reply = parse(listOf(first, r.add(" sıra yükseldin."), r.end()))
+        assertEquals(listOf("Listede bugün 3. sıradasın.", "Bir sıra yükseldin."), reply.sahneler.map { it.ses })
+    }
+
+    @Test
     fun plainTextBecomesRicksAnswerWhateverThePieces() {
         val text = "**Kısa cevap:** Evet, yapabilirsin. Bunun için \"üç\" adım yeter ve hiçbiri zor değil 😀.\n\nÖnce şunları hazırla:\n- un\n- su\n\n```kotlin\nval a = \"b\\n\"\n```\nAfiyet olsun."
         val replies = listOf(1, 2, 5, 1000).map { n ->
@@ -157,8 +167,9 @@ class ExpertBrainTest {
         }
         assertEquals(1, replies.toSet().size)
         val r = replies.first()
-        assertEquals("Kısa cevap: Evet, yapabilirsin. Bunun için \"üç\" adım yeter ve hiçbiri zor değil 😀.", r.sahneler[0].ses)
-        assertEquals("Önce şunları hazırla:", r.sahneler[1].ses)
+        assertEquals("Kısa cevap: Evet, yapabilirsin.", r.sahneler[0].ses)
+        assertEquals("Bunun için \"üç\" adım yeter ve hiçbiri zor değil 😀.", r.sahneler[1].ses)
+        assertEquals("Önce şunları hazırla:", r.sahneler[2].ses)
         assertTrue(r.detay!!.startsWith("- un\n- su") && r.detay!!.endsWith("Afiyet olsun.") && "val a = \"b\\n\"" in r.detay!!, r.detay)
         val long = ExpertReply()
         val much = parse(listOf(long.add("Bu cümle altmış harften uzun olsun diye biraz fazla kelimeyle yazıldı işte. ".repeat(20)), long.end()))
