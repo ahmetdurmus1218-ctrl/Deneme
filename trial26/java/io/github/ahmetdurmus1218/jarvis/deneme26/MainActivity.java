@@ -438,7 +438,7 @@ public final class MainActivity extends Activity {
         b.setTextColor(main ? 0xFF101318 : INK);
         b.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(main ? HOT : CARD);
+        g.setColor(main ? HOT : 0xFF2C343F);
         g.setCornerRadius(dp(14));
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), g, null));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(54));

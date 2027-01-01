@@ -21,7 +21,8 @@ def seen(t, what, timeout=40):
     """Scrolls down to it if it is further down."""
     end = time.time() + timeout
     while time.time() < end:
-        n = S.find(S.text_has(t))
+        n = S.find(S.text_is(t))
+        if n is None: n = S.find(S.text_has(t))
         if n is not None: return n
         S.adb("shell", "input", "swipe", "500", "1500", "500", "800", "200")
         time.sleep(1)
@@ -35,7 +36,7 @@ def start():
 
 
 def choose(name):
-    S.tap(seen("Dosyayı seç", "the choose button"))
+    S.tap(S.wait_for(S.text_is("Dosyayı seç"), "the choose button"))
     S.tap(S.wait_for(S.text_is(name), f"{name} in the chooser", timeout=40))
 
 
@@ -105,7 +106,7 @@ S.tap(seen("Başa dön", "back"))
 S.wait_for(S.text_has("26B bu telefonda hazır"), "the ready screen again")
 time.sleep(2)
 assert "libbrain26" not in S.adb("shell", "ps", "-A", "-o", "ARGS"), "the brain must leave with its screen"
-S.tap(seen("sil", "the delete button")); S.tap(seen("Silinsin mi", "the second touch"))
+S.tap(seen("26B dosyasını bu uygulamadan sil", "the delete button")); S.tap(seen("Silinsin mi", "the second touch"))
 S.wait_for(S.text_has("Dosyayı telefona alın"), "the first screen after deleting")
 assert S.adb("shell", "pidof", APP, check=False).strip(), "the app is gone"
 print("The app takes the file, measures, talks, stops, survives a closed brain and deletes its copy.")
