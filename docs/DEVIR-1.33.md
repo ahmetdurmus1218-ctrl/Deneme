@@ -25,5 +25,5 @@ Bu dosya, işi devralacak kişi ya da araç içindir. Her anlamlı adımdan sonr
 - 1.32.1 ile yeni derlemenin hız karşılaştırması yapılmadı.
 
 ## Sırada
-1. APK ve MSI'nin kullanıcıya teslim yolu (kullanıcıya soruldu). Açık, şifresiz artifact kullanma: depo herkese açık.
+1. Teslim bekliyor: APK/MSI'yi taslak sürüme koyma adımını güvenlik denetimi durdurdu; Claude yeniden denemeyecek. Açık, şifresiz artifact kullanma: depo herkese açık.
 2. Araştırma: `docs/ARASTIRMA-1.33.md` (eğitim yapılmadı; 26B düşük bellek yöntemi denenmedi).
