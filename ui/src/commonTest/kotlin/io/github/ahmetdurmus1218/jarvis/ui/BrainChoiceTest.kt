@@ -221,6 +221,25 @@ class BrainChoiceTest {
 
     /** Gemma 4 26B from the phone's storage (D176): the same rules. */
     @Test
+    fun automaticExpertRequiresOptInAndRetainsItsFallback() {
+        val id = "llm-gemma4-26b-phone"
+        val files = Files()
+        val settings = SettingsStore(files)
+        val b = BrainChoice(ModelRegistry.bundled, Platform.ANDROID, { it.id in phoneBrains + id },
+            { 15.5 }, settings, files, { it.id == id }) { now }
+        assertNull(b.raiseExpert())
+        settings.update { it.copy(autoExpert = true) }
+        assertEquals(id, b.raiseExpert()?.id)
+        assertEquals(id, b.activeId())
+        assertEquals("llm-gemma4-e4b-litertlm", b.autoId())
+        assertEquals(id, b.engineChoice())
+        now += 180001L
+        assertNull(b.engineChoice())
+        b.setLevel(ThinkLevel.LOW)
+        assertNull(b.raiseExpert())
+    }
+
+    @Test
     fun the26BAnswersOnlyWhenPicked() {
         val slow = "llm-gemma4-26b-phone"
         val files = Files()

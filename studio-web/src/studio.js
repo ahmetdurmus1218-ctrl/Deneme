@@ -311,6 +311,14 @@ function packaging(o, label) {
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({ map, roughness: .62 });
 }
+let artwork = {}, imageEpoch = 0;
+function fitImage(g, image, x, y, w, h, cover = false) {
+  if (!image) return;
+  const scale = (cover ? Math.max : Math.min)(w / image.width, h / image.height);
+  const a = image.width * scale, b = image.height * scale;
+  g.save(); g.beginPath(); g.rect(x,y,w,h); g.clip();
+  g.drawImage(image,x+(w-a)/2,y+(h-b)/2,a,b); g.restore();
+}
 function packArt(color, label) {
   const c = document.createElement('canvas');
   c.width = 576; c.height = 800;
@@ -320,12 +328,17 @@ function packArt(color, label) {
   g.fillStyle = dark.r * .21 + dark.g * .72 + dark.b * .07 > .46 ? '#152C32' : '#FFF1CF';
   g.strokeStyle = g.fillStyle; g.lineWidth = 3;
   g.strokeRect(28, 28, 520, 744);
+  if (artwork.photo || artwork.logo) {
+    fitImage(g, artwork.photo, 52, 58, 472, 306);
+    fitImage(g, artwork.logo, 68, artwork.photo ? 650 : 90, 440, artwork.photo ? 98 : 252);
+  } else {
   g.beginPath(); g.arc(288, 236, 88, 0, Math.PI * 2); g.stroke();
   for (let i = 0; i < 8; ++i) {
     g.save(); g.translate(288, 236); g.rotate(i * Math.PI / 4);
     g.beginPath(); g.ellipse(0, -37, 11, 34, 0, 0, Math.PI * 2); g.fill(); g.restore();
   }
   g.textAlign = 'center';
+  }
   g.font = 'bold 86px serif'; g.fillText(label.name, 288, 469, 456);
   g.fillRect(210, 515, 156, 3);
   g.font = '38px sans-serif'; g.fillText(label.line, 288, 604, 452);
@@ -335,6 +348,8 @@ function packArt(color, label) {
 // Both the contact sheet and the single PNG share one 4:5 layout.
 function poster(g, label, color) {
   g.fillStyle = '#F6F0E3'; g.fillRect(0, 0, 1080, 1350);
+  fitImage(g, artwork.bg, 0, 0, 1080, 1350, true);
+  if (artwork.bg) { g.fillStyle = '#fff9efdc'; g.fillRect(0,0,1080,380); }
   g.fillStyle = color;
   g.beginPath(); g.arc(540, 855, 437, Math.PI, 2 * Math.PI);
   g.lineTo(977, 1350); g.lineTo(103, 1350); g.fill();
@@ -545,6 +560,12 @@ function build3d(sc) {
   spin = (sc.spin || 0) * Math.PI * 2 / 60;
   animate = sc.animate !== false;
   turntable = sc.packagePrint && spin > 0 ? { phase: 0, at: performance.now(), playing: animate, sent: -1 } : null;
+  if (turntable && artwork.bg) {
+    if (scene.background?.isTexture) scene.background.dispose();
+    scene.background = new THREE.Texture(artwork.bg);
+    scene.background.colorSpace = THREE.SRGBColorSpace;
+    scene.background.needsUpdate = true;
+  }
   if (turntable) showTurn(true);
 }
 
@@ -683,7 +704,7 @@ function fmt(v) { return Number.isInteger(v) ? v.toLocaleString('tr-TR') : v.toL
 let turntable = null;
 function showTurn(force) {
   const t = turntable;
-  root.rotation.y = t.phase * 2 * Math.PI;
+  root.rotation.y = t.phase * t.phase * (3 - 2 * t.phase) * 2 * Math.PI;
   dirty = true;
   const permille = Math.round(t.phase * 1000);
   if (force || Math.abs(permille - t.sent) >= 15) {
@@ -792,6 +813,8 @@ window.Studio = {
     try {
       const sc = typeof json === 'string' ? JSON.parse(json) : json;
       sc.mode = sc.mode || '3d';
+      const before = sc.packagePrint ? turntable : null;
+      if (!sc.packagePrint) { artwork = {}; imageEpoch++; }
       turntable = null;
       current = sc;
       clear();
@@ -799,6 +822,11 @@ window.Studio = {
       canvas.style.display = is3d ? 'block' : 'none';
       svgHost.style.display = is3d ? 'none' : 'block';
       if (is3d) build3d(sc); else draw2d(sc);
+      if (turntable && before) {
+        turntable.phase = before.phase;
+        turntable.playing = before.playing;
+        showTurn(true);
+      }
       dirty = true;
       post('loaded', { objects: (sc.objects || []).length, mode: sc.mode || '3d' });
     } catch (e) { post('error', String(e && e.message || e)); }
@@ -808,6 +836,31 @@ window.Studio = {
     Object.assign(theme, t || {});
     document.body.style.background = theme.bg;
     if (current) this.load(current);
+  },
+  art(kind, data) {
+    if (!turntable || !['photo','logo','bg','clear'].includes(kind)) return;
+    if (kind === 'clear') { imageEpoch++; artwork = {}; this.load(current); return; }
+    if (data.length > 6000000) { post('error','Resim çok büyük'); return; }
+    const img = new Image(), epoch = imageEpoch;
+    img.onload = () => {
+      if (turntable && epoch === imageEpoch) { artwork[kind] = img; this.load(current); }
+    };
+    img.onerror = () => post('error','Görsel açılamadı');
+    img.src = 'data:image/jpeg;base64,' + data;
+  },
+  clip(id, pos) {
+    if (!turntable || !Number.isInteger(id) || !(pos >= 0 && pos <= 1)) return;
+    const prev = root.rotation.y;
+    try {
+      root.rotation.y = pos * pos * (3 - 2 * pos) * Math.PI * 2;
+      renderFrame();
+      const dst = document.createElement('canvas');
+      dst.width = 640; dst.height = 640;
+      const g = dst.getContext('2d');
+      g.fillStyle = current.bg || theme.bg; g.fillRect(0,0,640,640);
+      fitImage(g,canvas,0,0,640,640);
+      post('clip', id + ':' + dst.toDataURL('image/jpeg',.91).split(',')[1]);
+    } finally { root.rotation.y = prev; dirty = true; }
   },
   poster(json) {
     try {

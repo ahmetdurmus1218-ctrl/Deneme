@@ -160,6 +160,23 @@ class DesktopBridge(override val appVersion: String) : PlatformBridge {
     }
     /** Words → a picture: sd.cpp on the graphics card (D71), else ONNX on the CPU (D69). */
     override val media = DesktopMedia(models, File(root, "bin"))
+
+    override suspend fun encodeVideo(jpegFrames: List<ByteArray>, width: Int, height: Int, fps: Int): Triple<String, String, ByteArray>? {
+        val file = withContext(Dispatchers.IO) {
+            val ff = media.tools()?.ffmpeg ?: return@withContext null
+            val dir = java.nio.file.Files.createTempDirectory("rick-clip").toFile()
+            try {
+                jpegFrames.forEachIndexed { i, frame -> File(dir, "$i.jpg").writeBytes(frame) }
+                val out = File(dir, "clip.mp4")
+                runMediaProcess(listOf(ff.absolutePath, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file",
+                    "-framerate", fps.toString(), "-i", File(dir, "%d.jpg").absolutePath, "-pix_fmt", "yuv420p",
+                    "-c:v", "libx264", "-movflags", "+faststart", out.absolutePath), 3L, java.util.concurrent.TimeUnit.MINUTES)
+                out.takeIf { it.length() > 0 }?.readBytes()
+            } catch (_: java.io.IOException) { null }
+            finally { dir.deleteRecursively() }
+        }
+        return file?.let { Triple("mp4", "video/mp4", it) } ?: super.encodeVideo(jpegFrames, width, height, fps)
+    }
     /** Files the user gives: sound, MP4, subtitles, slides, dubs (D100). */
     override val fileWorks = DesktopFileWorks(
         media, { media.tools() },

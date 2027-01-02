@@ -93,6 +93,19 @@ class ExpertBrainTest {
     }
 
     @Test
+    fun titlesStayTogetherAndCounterComesFromTheEngine() = runBlocking<Unit> {
+        val reply = io.github.ahmetdurmus1218.jarvis.core.llm.ExpertReply()
+        assertEquals("", reply.add("Konuşmayı Prof. Dr. "))
+        assertTrue(reply.add("Ayşe yaptı. Dinledik.").contains("Ayşe yaptı."))
+        val b = brain(Scripted(listOf("parca|Merhaba", "son|tamam|12|4.25|16|0.9")))
+        try {
+            b.stream(listOf(user("Selam")), io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig()).toList()
+            assertEquals(4.25, b.stats?.tokensPerSec)
+            assertEquals(16, b.stats?.inputTokens)
+        } finally { b.close() }
+    }
+
+    @Test
     fun itGetsAFewLinesInsteadOfRicksLongInstructions() {
         val questions = listOf("merhaba", "akşam ne yapsam", "bana bir masal anlat", "3 elmanın 2'sini yedim kaç kaldı", "iki yöntemi ayrıntılı karşılaştır ve neden birinin iyi olduğunu açıkla", "hangi filmi önerirsin", "atom nedir")
         for (q in questions) for (k in listOf(false, true)) for (mode in SourcelessMode.entries) {

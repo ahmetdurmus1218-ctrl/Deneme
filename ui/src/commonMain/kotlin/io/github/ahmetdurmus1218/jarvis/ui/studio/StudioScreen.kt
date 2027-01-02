@@ -178,7 +178,7 @@ fun StudioScreen(
                         "glb-2d" -> message = "GLB yalnızca 3D çizimler için; şema ve grafik PNG olarak kaydedilir."
                         else -> message = "Çizimde hata: ${e.message.take(120)}"
                     }
-                    is StudioEvent.Loaded -> {}
+                    is StudioEvent.Clip, is StudioEvent.Loaded -> {}
                 }
             }
         }
@@ -316,7 +316,7 @@ fun StudioScreen(
         val ideas = if (scene != null) editsFor(scene) else firstIdeas(bridge.pictures != null)
         val product = scene?.takeIf { it.mode == StudioScene.MODE_3D && it.packagePrint != null && it.spin > 0 }
         if (product != null && surface != null && !sketch && !busy) {
-            ProductControls(product, playhead, surface, model::select)
+            ProductControls(product, playhead, surface, bridge, { message = it }, model::select)
             proof?.let { image ->
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { proof = null },
@@ -416,13 +416,21 @@ private val productColors = listOf("Ladin" to "#16534B", "Tarçın" to "#8C3726"
 
 @Composable
 private fun ProductControls(
-    scene: StudioScene, head: StudioEvent.Playhead, surface: StudioSurface, select: (StudioScene) -> Unit,
+    scene: StudioScene, head: StudioEvent.Playhead, surface: StudioSurface, bridge: PlatformBridge, notify: (String) -> Unit, select: (StudioScene) -> Unit,
 ) {
     val label = scene.packagePrint ?: return
     var editing by remember(scene) { mutableStateOf(false) }
     var dragged by remember(scene) { mutableStateOf<Float?>(null) }
     val position = dragged ?: head.permille.toFloat()
     val seconds = kotlin.math.round(60.0 / scene.spin).toInt()
+    val scope = rememberCoroutineScope()
+    var export by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var progress by remember { mutableStateOf(0) }
+    DisposableEffect(scene) { onDispose { export?.cancel() } }
+    if (export != null) {
+        ToolChip("Video %$progress · Durdur", "Video oluşturmayı durdur") { export?.cancel() }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         ToolChip(if (head.playing) "Duraklat" else "Oynat", "Ürün dönüşünü oynat veya duraklat") {
             surface.seek(if (!head.playing && head.permille == 1000) 0 else head.permille, !head.playing)
@@ -436,6 +444,41 @@ private fun ProductControls(
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToolChip("MP4", "Bir tam tur video kaydet", enabled = seconds in 6..15) {
+            export = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                val frames = ArrayList<ByteArray>()
+                progress = 0
+                surface.seek(head.permille, false)
+                try {
+                    val fps = 24
+                    val count = seconds * fps
+                    var bytes = 0
+                    for (i in 0 until count) {
+                        val f = surface.clipFrame(i.toDouble() / (count - 1))
+                            ?: error("Kare alınamadı")
+                        bytes += f.size
+                        check(bytes < 48 * 1024 * 1024)
+                        frames.add(f)
+                        progress = (i+1) * 95 / count
+                    }
+                    val file = bridge.encodeVideo(frames, 640, 640, fps)
+                    if (file == null || file.first != "mp4") notify("MP4 kodlayıcısı açılamadı. PC’de Modeller’den FFmpeg’i kontrol edin.")
+                    else notify(bridge.saveExport("Rick-vitrin.mp4", "video/mp4", file.third)?.let { "Video kaydedildi · $it" } ?: "Kaydedilemedi.")
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { notify("Video tamamlanamadı. Daha kısa bir süre deneyin.") }
+                finally {
+                    surface.seek(head.permille, head.playing)
+                    export = null
+                }
+            }
+            export?.start()
+        }
+        for ((kind, title) in listOf("logo" to "Logo", "photo" to "Ürün fotoğrafı", "bg" to "Arka plan")) {
+            ToolChip(title, "Bu oturumda $title seç") {
+                scope.launch { bridge.pickImageJpeg()?.let { surface.art(kind, it) } }
+            }
+        }
+        ToolChip("Görselleri kaldır", "Vitrin görsellerini sıfırla") { surface.art("clear", byteArrayOf()) }
         ToolChip("4 afiş", "Dört afiş rengini karşılaştır") { surface.poster(productColors.map { it.second }) }
         ToolChip("Etiket", "Ürün adı ve fiyatı düzenle") { editing = true }
         for ((name, color) in productColors) {

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,6 +19,7 @@ sealed interface StudioEvent {
     data class Ready(val three: String) : StudioEvent
     data class Loaded(val objects: Int, val mode: String) : StudioEvent
     data class Stats(val fps: Int, val objects: Int) : StudioEvent
+    class Clip(val id: Int, val bytes: ByteArray) : StudioEvent
     class Proof(val bytes: ByteArray) : StudioEvent
     class Png(val bytes: ByteArray) : StudioEvent
     class Glb(val bytes: ByteArray) : StudioEvent
@@ -36,6 +39,7 @@ sealed interface StudioEvent {
                 "ready" -> Ready(obj()["three"]?.jsonPrimitive?.content ?: "")
                 "loaded" -> obj().let { Loaded(it.int("objects"), it["mode"]?.jsonPrimitive?.content ?: "3d") }
                 "stats" -> obj().let { Stats(it.int("fps"), it.int("objects")) }
+                "clip" -> Clip(data.substringBefore(':').toInt(), Base64.decode(data.substringAfter(':')))
                 "proof" -> Proof(Base64.decode(bare()))
                 "png" -> Png(Base64.decode(bare()))
                 "glb" -> Glb(Base64.decode(bare()))
@@ -65,6 +69,8 @@ interface StudioSurface {
     val events: SharedFlow<StudioEvent>
     fun load(sceneJson: String)
     fun theme(themeJson: String)
+    fun art(kind: String, jpeg: ByteArray) {}
+    suspend fun clipFrame(position: Double): ByteArray? = null
     fun poster(colors: List<String>) {}
     fun seek(permille: Int, playing: Boolean) {}
     fun resetView()
@@ -106,6 +112,21 @@ abstract class WebStudioSurface : StudioSurface {
 
     override fun load(sceneJson: String) { scene = sceneJson; if (ready) evalJs(call("load", sceneJson)) }
     override fun theme(themeJson: String) { look = themeJson; if (ready) evalJs(call("theme", themeJson)) }
+    private var frameId = 0
+    override suspend fun clipFrame(position: Double): ByteArray? = kotlinx.coroutines.withTimeoutOrNull(6000L) {
+        if (!ready || position !in 0.0..1.0) return@withTimeoutOrNull null
+        val id = ++frameId
+        val result = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            events.first { it is StudioEvent.Clip && it.id == id } as StudioEvent.Clip
+        }
+        evalJs("window.Studio.clip($id,$position)")
+        result.await().bytes
+    }
+    override fun art(kind: String, jpeg: ByteArray) {
+        if (ready && kind in setOf("logo", "photo", "bg", "clear")) {
+            evalJs("window.Studio.art(" + jsString(kind) + "," + jsString(Base64.encode(jpeg)) + ")")
+        }
+    }
     override fun poster(colors: List<String>) {
         if (ready && colors.size in listOf(1, 4) && colors.all { Regex("#[0-9a-fA-F]{6}").matches(it) }) {
             evalJs(call("poster", colors.joinToString(",", "[", "]") { jsString(it) }))

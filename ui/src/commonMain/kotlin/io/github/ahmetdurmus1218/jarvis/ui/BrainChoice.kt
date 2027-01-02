@@ -114,7 +114,7 @@ class BrainChoice(
     }
 
     /** The brain answering now (the night's strongest, the picked one, else Rick's choice). */
-    fun activeId(): String? = forced ?: userChoice()?.takeIf { id -> allBrains().any { it.id == id && isInstalled(it) } } ?: autoId()
+    fun activeId(): String? = forced ?: userChoice()?.takeIf { id -> allBrains().any { it.id == id && isInstalled(it) } } ?: engineChoice()?.takeIf { expertRaised() } ?: autoId()
 
     /**
      * Set while the PC prepares answers at night (D136): the strongest brain then works whatever is picked, and the
@@ -236,7 +236,7 @@ class BrainChoice(
     fun describe(item: LockedItem): String {
         val rungs = rungs()
         if (isByHand(item) && isInstalled(item)) {
-            if (item.kind == FileBundle.STORAGE_BRAIN) return if (settings.state.value.autoExpert) "zor sorularda otomatik · yavaş" else "yavaş · yalnız siz seçince"
+            if (item.kind == FileBundle.STORAGE_BRAIN) return if (settings.state.value.autoExpert) "zor sorularda otomatik · yavaş" else "en doğru cevap · yavaş · yalnız siz seçince"
             val measured = _speeds.value[item.id]?.takeIf { it.measured }
             return "${measured?.let { BrainLadder.speedWord(it.tokensPerSec) } ?: "hızı ölçülmedi"} · telefonun yapay zekâ çipinde · yalnız siz seçince"
         }

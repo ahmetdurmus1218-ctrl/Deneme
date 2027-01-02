@@ -103,7 +103,7 @@ class AndroidStudioSurface : WebStudioSurface() {
             // A (re)loaded page numbers its pictures from 1 again: nothing it drew is on screen yet.
             if (type == "ready") have = 0
             // What the page says (never the drawing itself): one line each in the log, for the emulator test.
-            android.util.Log.i(TAG, "page $type ${data.take(160)}")
+            if (type !in setOf("clip","proof","png","glb")) android.util.Log.i(TAG, "page $type ${data.take(160)}")
             val event = StudioEvent.parse(type, data)
             main.post { receive(event) }
         }
