@@ -52,6 +52,10 @@ class ExpertBrain(
     override val brainId: String,
     private val host: ExpertHost,
     private val stallMs: Long = 120_000,
+    /** The tuned way to run on this device, read at each start; null: the program's own way. */
+    private val setting: () -> ExpertSetting? = { null },
+    /** The program did not take the tuned way, or ended while running with it. */
+    private val onBadSetting: () -> Unit = {},
 ) : HandPicked {
     private class Session(val link: ChipLink) {
         val lines = Channel<String>(Channel.UNLIMITED)
@@ -77,6 +81,8 @@ class ExpertBrain(
     private val tracker = ConversationTracker(CHAT_CHARS)
     /** The chat in the program's memory ends with an answer that is not closed yet. */
     private var open = false
+    /** The running program was given a tuned setting. */
+    @Volatile private var tuned = false
 
     @Volatile private var loading = false
     @Volatile private var doing: String? = null
@@ -127,11 +133,17 @@ class ExpertBrain(
                 if (l.startsWith("hazir|")) break
                 if (l.startsWith("bitti|")) throw ChipFailure(if ("islemci" in l) "Bu telefonun işlemcisi 26B için uygun değil" else "26B dosyası açılamadı")
             }
+            tuned = false
+            setting()?.let {
+                tuned = true
+                apply(s, it)
+            }
             loading = false
             stats = stats?.copy(loadMs = (System.nanoTime() - begin) / 1000000)
             note(true)
             return s
         } catch (e: Throwable) {
+            if (tuned && e !is CancellationException) onBadSetting()
             drop()
             host.stop()
             throw e as? IOException ?: e as? CancellationException ?: ChipFailure("26B açılamadı: ${e.message}")
@@ -183,12 +195,72 @@ class ExpertBrain(
             }
             throw e
         } catch (e: IOException) {
+            if (tuned) onBadSetting()
             drop()
             host.stop() // the next question starts it anew
             throw e
         } finally {
             doing = null
         }
+    }
+
+    /** The experts for a word stay as the brain was made (8); only cores and reading ahead are set. */
+    private suspend fun apply(s: Session, way: ExpertSetting) {
+        s.link.send("ayar 8 ${way.threads} ${if (way.ahead) 1 else 0}")
+        awaitLine(s, "ayarlandi", LOAD_MS)
+    }
+
+    private suspend fun awaitLine(s: Session, start: String, ms: Long): String {
+        while (true) {
+            val l = next(s, ms)
+            if (l.startsWith(start)) return l
+            if (l.startsWith("bitti|")) throw ChipFailure("26B kapandı")
+        }
+    }
+
+    /**
+     * Tries each of [ways] on the same questions of its own (no chat of the user's) and says how fast each wrote.
+     * [goOn] is asked before every question: false (the user is back, the phone is warm, the plug is out) ends the
+     * trial with null. Afterwards the program ends, so the next question starts it the chosen way.
+     */
+    suspend fun trial(ways: List<ExpertSetting>, goOn: () -> Boolean): List<Pair<ExpertSetting, Double>>? =
+        withContext(Dispatchers.IO) {
+            if (!turnLock.tryLock()) return@withContext null
+            try {
+                if (!goOn()) return@withContext null
+                drop()
+                host.stop()
+                val s = session()
+                val runs = mutableListOf<Pair<ExpertSetting, Double>>()
+                // The first words after a start are slow whatever the setting: one question is not counted.
+                ways.firstOrNull()?.let { apply(s, it); speed(s, TRIAL_QUESTIONS.first()) }
+                for (way in ways) {
+                    apply(s, way)
+                    val speeds = TRIAL_QUESTIONS.map { q ->
+                        if (!goOn() || host.heat() >= HOT) return@withContext null
+                        speed(s, q)
+                    }
+                    runs += way to speeds.average()
+                }
+                runs
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                null
+            } finally {
+                drop()
+                host.stop()
+                turnLock.unlock()
+            }
+        }
+
+    private suspend fun speed(s: Session, question: String): Double {
+        s.link.send("yeni 0")
+        awaitLine(s, "yenilendi", stallMs)
+        s.link.send("sor $TRIAL_TOKENS ${escape(question)}")
+        val parts = awaitLine(s, "son|", stallMs).split('|')
+        return parts.takeIf { it.getOrNull(1) == "tamam" }?.getOrNull(3)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+            ?: throw ChipFailure("26B deneme sorusunu cevaplayamadı")
     }
 
     private fun warm(what: String) = if (host.heat() >= HOT) "$what Telefon ısındı, biraz yavaşlayabilirim." else what
@@ -304,6 +376,11 @@ class ExpertBrain(
         const val LOAD_MS = 85_000L
         /** A part of a long text is read to its end before it stops. */
         const val STOP_MS = 25_000L
+        private const val TRIAL_TOKENS = 32
+        private val TRIAL_QUESTIONS = listOf(
+            "Akşam için hafif bir yemek öner ve nedenini söyle.",
+            "Evde küçük bir balkonda hangi sebzeleri yetiştirebilirim?",
+        )
         private const val READING = "Sorunuzu okuyorum…"
         private const val THINKING = "Düşünüyorum…"
 

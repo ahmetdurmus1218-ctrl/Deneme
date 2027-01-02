@@ -50,7 +50,7 @@ fun main() {
     // One conversation shared by the main window and the floating Rick.
     val graph = AppGraph(
         bridge, realEngine = { g ->
-            llm.pick(g.registry, g.brains.engineChoice(), g.settings.state.value.wideContext, { g.brains.speeds.value }, g.brains.autoId())
+            llm.pick(g.registry, g.brains.engineChoice(), g.settings.state.value.wideContext, { g.brains.speeds.value.takeIf { g.settings.state.value.pcTrials } }, g.brains.autoId())
         },
         appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main),
     )

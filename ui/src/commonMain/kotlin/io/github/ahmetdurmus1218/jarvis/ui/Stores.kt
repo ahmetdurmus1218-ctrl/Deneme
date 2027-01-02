@@ -22,6 +22,8 @@ data class Settings(
     val adaptiveIdle: Boolean = true,
     val tuneOnCharge: Boolean = false,
     val testedIdleSeconds: Int = 180,
+    /** PC: measure the expert brains' cache sizes and keep the fastest (D170); off: they run the usual way. */
+    val pcTrials: Boolean = true,
     /** Phone, "Otomatik": at home, with the hotspot link up, the PC's brain answers (D136). */
     val usePcBrain: Boolean = true,
     /** Rick may speak at all. Typed questions still get written answers unless [speakTyped] is on. */

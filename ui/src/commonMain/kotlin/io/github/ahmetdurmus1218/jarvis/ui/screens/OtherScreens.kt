@@ -363,12 +363,28 @@ fun SettingsScreen(
                 if (bridge.storageBrain) Toggle("Zor sorularda kurulu 26B’ye geç (ilk yanıt gecikebilir)", s.autoExpert) { v ->
                     settings.update { it.copy(autoExpert = v) }
                 }
-                if (s.adaptiveIdle) Toggle("Şarjdayken bekleme süresini ölçümlere göre ayarla (${s.testedIdleSeconds} sn)", s.tuneOnCharge) { v ->
+                Toggle("Şarjdayken, serinken ve boştayken kendini ayarlamasına izin ver", s.tuneOnCharge) { v ->
                     settings.update { it.copy(tuneOnCharge = v, testedIdleSeconds = 180) }
+                }
+                Text(
+                    "Modelin bellekte bekleme süresini (şimdi ${s.testedIdleSeconds} sn) ve kurulu 26B'nin çalışma biçimini dener. " +
+                        "Cevaplar değişmez. Kapatırsanız her şey normal ayarla çalışır.",
+                    color = JarvisColors.TextDim, fontSize = 12.sp,
+                )
+                if (bridge.storageBrain && checkGraph != null) {
+                    var profile by remember { mutableStateOf(io.github.ahmetdurmus1218.jarvis.core.llm.DeviceProfile.decode(checkGraph.files.read(io.github.ahmetdurmus1218.jarvis.core.llm.DeviceProfile.FILE))) }
+                    Text("Bu telefonda 26B: " + (profile ?: io.github.ahmetdurmus1218.jarvis.core.llm.DeviceProfile()).describe(), fontSize = 12.sp)
+                    if (profile != null) OutlinedButton(onClick = {
+                        checkGraph.files.write(io.github.ahmetdurmus1218.jarvis.core.llm.DeviceProfile.FILE, "")
+                        profile = null
+                    }) { Text("26B ayarını sıfırla") }
                 }
                 Toggle("Belleğe ve ısınmaya göre beklemeyi ayarla", s.adaptiveIdle) { v ->
                     settings.update { it.copy(adaptiveIdle = v) }
                 }
+            }
+            if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.DESKTOP) {
+                Toggle("Uzmanlı beyinlerde hız ayarlarını bu bilgisayarda denesin", s.pcTrials) { v -> settings.update { it.copy(pcTrials = v) } }
             }
             val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" || bridge.runsByHand(it) }
             Text("Hiçbiri seçilmezse \"Otomatik\": ${io.github.ahmetdurmus1218.jarvis.core.AssistantName.SHORT} bu cihazda ölçtüğü normal beyni kullanır, zor soruda bir üst beyne geçer ve 3 dakika boşta kalınca geri iner. Aynı seçim sohbetteki mesaj kutusunun altındaki 🧠 düğmesindedir. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)

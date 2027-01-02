@@ -12,6 +12,7 @@ class JarvisApplication : Application() {
         super.onCreate()
         ExitLog.install(this)
         kotlinx.coroutines.MainScope().launch { watchMemory() }
+        kotlinx.coroutines.MainScope().launch { SelfTune(this@JarvisApplication).watch() }
         // Rick out of sight for a while: the language model's memory goes back to the phone (D104). Back in
         // front: the model is loaded again at once, so the next question does not wait for it (D126).
         kotlinx.coroutines.MainScope().launch {
@@ -130,6 +131,9 @@ class JarvisApplication : Application() {
             android.util.Log.i("RickMemory", "$why: language model ${if (freed) "released" else "kept (in use or not loaded)"}")
         }
     }
+
+    /** The graph when something already made it; never makes one. */
+    internal fun graphIfMade(): AppGraph? = if (graphLazy.isInitialized()) graph else null
 
     val bridge: AndroidBridge by lazy { AndroidBridge(this) }
     private val llmLazy = lazy { AndroidLlm(this, bridge.models) }

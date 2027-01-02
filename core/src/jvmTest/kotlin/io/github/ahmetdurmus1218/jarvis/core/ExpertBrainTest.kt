@@ -93,6 +93,36 @@ class ExpertBrainTest {
     }
 
     @Test
+    fun theTunedSettingIsGivenAtTheStartAndABadOneIsReported() = runBlocking<Unit> {
+        val host = Scripted(listOf("ayarlandi"), listOf("parca|Merhaba", "son|tamam|12|4.25|16|0.9"))
+        var bad = 0
+        val b = ExpertBrain("Gemma 4 26B-A4B", "llm-gemma4-26b-phone", host, stallMs = 5_000,
+            setting = { io.github.ahmetdurmus1218.jarvis.core.llm.ExpertSetting(6, false) }, onBadSetting = { bad++ })
+        try {
+            b.stream(listOf(user("Selam")), quick).toList()
+            assertEquals("ayar 8 6 0", host.asked.first())
+            assertEquals(0, bad)
+        } finally { b.close() }
+    }
+
+    @Test
+    fun aTrialMeasuresEveryWayAndEndsTheProgram() = runBlocking<Unit> {
+        val answer = listOf("parca|x", "son|tamam|32|2.00|20|1.0")
+        val faster = listOf("parca|x", "son|tamam|32|3.00|20|1.0")
+        val ok = listOf("ayarlandi")
+        val fresh = listOf("yenilendi")
+        val ways = listOf(io.github.ahmetdurmus1218.jarvis.core.llm.ExpertSetting(4), io.github.ahmetdurmus1218.jarvis.core.llm.ExpertSetting(6))
+        val host = Scripted(ok, fresh, answer, ok, fresh, answer, fresh, answer, ok, fresh, faster, fresh, faster)
+        val b = brain(host)
+        try {
+            val runs = b.trial(ways) { true }
+            assertEquals(listOf(ways[0] to 2.0, ways[1] to 3.0), runs)
+            assertTrue(host.stops > 0)
+            assertEquals(null, b.trial(ways) { false })
+        } finally { b.close() }
+    }
+
+    @Test
     fun titlesStayTogetherAndCounterComesFromTheEngine() = runBlocking<Unit> {
         val reply = io.github.ahmetdurmus1218.jarvis.core.llm.ExpertReply()
         assertEquals("", reply.add("Konuşmayı Prof. Dr. "))

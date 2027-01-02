@@ -815,6 +815,36 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
 
     private val chipFits by lazy { ChipPhone.supported(context) }
     private val expertFits by lazy { ExpertPhone.supported(context) }
+
+    /** The 26B's tuned way on this phone (1.34), and what to do when it does not hold; set by the application. */
+    @Volatile var expertSetting: () -> io.github.ahmetdurmus1218.jarvis.core.llm.ExpertSetting? = { null }
+    @Volatile var onBadExpertSetting: () -> Unit = {}
+
+    /** The installed 26B this phone can run; null: none. */
+    fun storageBrain(registry: ModelRegistry): LockedItem? =
+        registry.forPlatform(Platform.ANDROID).firstOrNull { it.kind == FileBundle.STORAGE_BRAIN && expertFits && storage.isInstalled(it) }
+
+    /**
+     * Times the 26B's ways of running with questions of its own. Only one brain stays in memory: the usual one is let
+     * go first. Null when there is no 26B, a hand-picked brain is in memory, or [goOn] said stop.
+     */
+    suspend fun trialExpert(registry: ModelRegistry, goOn: () -> Boolean): List<Pair<io.github.ahmetdurmus1218.jarvis.core.llm.ExpertSetting, Double>>? {
+        val item = storageBrain(registry) ?: return null
+        val brain = synchronized(this) {
+            if (benchmarkRunning || chip?.inMemory == true) return null
+            val beforeLoad = {
+                val closing = synchronized(this) { cached?.close().also { cached = null } }
+                kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { closing?.join() } }
+                Unit
+            }
+            ExpertBrain(item.title, item.id, ExpertPhone(context, item, java.io.File(storage.pathOf(item)), beforeLoad) { guard.resident(item, it) })
+        }
+        return try {
+            brain.trial(io.github.ahmetdurmus1218.jarvis.core.llm.ExpertTuning.plan(Runtime.getRuntime().availableProcessors()), goOn)
+        } finally {
+            brain.close()
+        }
+    }
     private fun byHand(item: LockedItem) = if (item.kind == FileBundle.CHIP_BRAIN) chipFits else expertFits
     private var chip: HandPicked? = null
     private var chipAndUsual: ChipWithHelper? = null
@@ -838,7 +868,8 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
         val file = java.io.File(storage.pathOf(item))
         val brain: HandPicked =
             if (item.kind == FileBundle.CHIP_BRAIN) ChipBrain(name, item.id, ChipPhone(context, item, file, beforeLoad) { guard.resident(item, it) })
-            else ExpertBrain(name, item.id, ExpertPhone(context, item, file, beforeLoad) { guard.resident(item, it) })
+            else ExpertBrain(name, item.id, ExpertPhone(context, item, file, beforeLoad) { guard.resident(item, it) },
+                setting = { expertSetting() }, onBadSetting = { onBadExpertSetting() })
         chip = brain
         return ChipWithHelper(
             brain,
