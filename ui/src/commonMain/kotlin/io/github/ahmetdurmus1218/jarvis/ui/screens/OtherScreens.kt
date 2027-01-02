@@ -367,7 +367,8 @@ fun SettingsScreen(
                     settings.update { it.copy(tuneOnCharge = v, testedIdleSeconds = 180) }
                 }
                 Text(
-                    "Modelin bellekte bekleme süresini (şimdi ${s.testedIdleSeconds} sn) ve kurulu 26B'nin çalışma biçimini dener. " +
+                    "Modelin bellekte bekleme süresini (şimdi ${s.testedIdleSeconds} sn)" +
+                        (if (bridge.storageBrain) " ve kurulu 26B'nin çalışma biçimini" else "") + " dener. " +
                         "Cevaplar değişmez. Kapatırsanız her şey normal ayarla çalışır.",
                     color = JarvisColors.TextDim, fontSize = 12.sp,
                 )
