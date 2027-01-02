@@ -19,6 +19,7 @@ data class Settings(
     /** "Düşünme" under the message box (D136): LOW / MEDIUM / HIGH. */
     val thinkLevel: String = "MEDIUM",
     val autoExpert: Boolean = false,
+    val dailyPair: Boolean = true,
     val adaptiveIdle: Boolean = true,
     val tuneOnCharge: Boolean = false,
     val testedIdleSeconds: Int = 180,

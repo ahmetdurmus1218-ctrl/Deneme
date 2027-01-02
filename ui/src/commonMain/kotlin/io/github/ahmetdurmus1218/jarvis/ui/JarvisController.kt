@@ -2702,7 +2702,8 @@ class JarvisController(
             val load = bridge.deviceLoad()
             val prefs = settings.state.value
             b.idleLimit = load.idleMs(prefs)
-            if (load.busy || b.raisedExpired() || text.length > 1200 || b.level == io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.LOW) {
+            if (b.raisedExpired()) b.drop()
+            if (load.busy || text.length > 1200 || b.level == io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.LOW) {
                 b.drop()
                 return
             }

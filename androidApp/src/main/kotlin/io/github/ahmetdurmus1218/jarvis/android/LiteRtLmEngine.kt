@@ -395,7 +395,10 @@ class LiteRtLmEngine(
     }
 
     override fun stream(messages: List<ChatMessage>, config: GenerationConfig): Flow<String> = flow {
+        val cold = engine == null
+        val started = System.nanoTime()
         val e = ensureLoaded()
+        val load = if (cold) (System.nanoTime() - started) / 1_000_000 else 0L
         val turn = PromptLayout.split(messages)
         // The sampler is fixed when a conversation is made: a different temperature needs another one.
         val key = (turn.system ?: "") + "\u0000" + config.temperature
@@ -436,10 +439,11 @@ class LiteRtLmEngine(
                     }
                 }
                 try {
-                    stats = io.github.ahmetdurmus1218.jarvis.core.llm.InferenceStats(reused = kept != null)
+                    stats = io.github.ahmetdurmus1218.jarvis.core.llm.InferenceStats(reused = kept != null, loadMs = load)
                     answer(kept ?: open())
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException || reply.isNotEmpty()) throw t
+                    stats = stats?.copy(reused = false)
                     if (liveMtp) {
                         // The drafter failed before a word was said: the normal way from now on.
                         mtpBroken = true
@@ -801,9 +805,9 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
      * [chosenId]: the brain the user picked (null: "Otomatik"); a new pick forgets which brains were too big.
      * [autoId]: Rick's own choice in "Otomatik" (D136), used only among the brains that are not marked too big.
      */
-    fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false, autoId: String? = null): LlmEngine? {
+    fun pick(registry: ModelRegistry, chosenId: String?, wideContext: Boolean = false, autoId: String? = null, explicitChoice: String? = chosenId): LlmEngine? {
         if (benchmarkRunning) return null
-        noteChoice(chosenId)
+        noteChoice(explicitChoice)
         val chipItem = chosenId?.let(registry::byId)?.takeIf { it.kind in FileBundle.HAND_PICKED && byHand(it) && storage.isInstalled(it) }
         if (chipItem != null && chipItem.id !in failed && chipItem.id !in tooBig) return chipBrain(registry, chipItem, autoId)
         chipItem?.let(::noticeTooBig)
@@ -837,12 +841,13 @@ class AndroidLlm(private val context: Context, private val storage: AndroidModel
                 kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { closing?.join() } }
                 Unit
             }
-            ExpertBrain(item.title, item.id, ExpertPhone(context, item, java.io.File(storage.pathOf(item)), beforeLoad) { guard.resident(item, it) })
+            ExpertBrain(item.title, item.id, ExpertPhone(context, item, java.io.File(storage.pathOf(item)), beforeLoad) { guard.resident(item, it) }).also { benchmarkRunning = true }
         }
         return try {
             brain.trial(io.github.ahmetdurmus1218.jarvis.core.llm.ExpertTuning.plan(Runtime.getRuntime().availableProcessors()), goOn)
         } finally {
-            brain.close()
+            try { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { brain.close() } }
+            finally { synchronized(this) { benchmarkRunning = false } }
         }
     }
     private fun byHand(item: LockedItem) = if (item.kind == FileBundle.CHIP_BRAIN) chipFits else expertFits

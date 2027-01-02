@@ -1,6 +1,7 @@
 package io.github.ahmetdurmus1218.jarvis.ui.screens
 
 import io.github.ahmetdurmus1218.jarvis.ui.ModelCheck
+import io.github.ahmetdurmus1218.jarvis.ui.FullCheck
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -360,6 +361,10 @@ fun SettingsScreen(
         if (page.shows(SettingsPage.BRAIN)) {
             Text("Model", fontWeight = FontWeight.SemiBold)
             if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) {
+                if (bridge.storageBrain) Toggle("Otomatik’te E4B ile devam et, 12B’yi elle seç (E4B ve 26B kurulu, en az 12 GB RAM)", s.dailyPair) { v ->
+                    settings.update { it.copy(dailyPair = v) }
+                    checkGraph?.brains?.drop()
+                }
                 if (bridge.storageBrain) Toggle("Zor sorularda kurulu 26B’ye geç (ilk yanıt gecikebilir)", s.autoExpert) { v ->
                     settings.update { it.copy(autoExpert = v) }
                 }
@@ -793,8 +798,42 @@ private fun CheckPanel(g: io.github.ahmetdurmus1218.jarvis.ui.AppGraph, c: io.gi
     if (recent.isNotEmpty()) Text("Son sohbet cevapları (orta değer)\n$recent", fontSize = 12.sp)
     Text("Kurulu her model sırayla ${ModelCheck.quiz.size} kısa soruyu yanıtlar (hesap, Türkçe, mantık, komut). Isınırsa durur. Sohbet metni okunmaz ve kaydedilmez.", fontSize = 12.sp)
     Text("Uygulama ${g.bridge.memoryUsedMb() ?: "—"} MB · Boş RAM ${load.freeMb ?: "—"} MB · Isı düzeyi ${load.heat ?: "—"} · Pil ${g.bridge.batteryPercent() ?: "—"}% · ${load.batteryC ?: "—"} °C", fontSize = 12.sp)
+    if (g.bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) {
+        var full by remember { mutableStateOf(g.files.read(FullCheck.FILE).orEmpty()) }
+        Text("Tam test · Kurulu modeller, uzun Türkçe, kod, hafıza, geçişler, 26B ayarları ve 10 dk dayanıklılık. Toplam süre 30 dakikayı aşabilir. Bu ekranda kalın. Isınırsa durur. Sadece test yanıtları ve teknik ölçümler İndirilenler/Rick’e yazılır.", fontSize = 12.sp)
+        suspend fun exportFull(): String {
+            val dest = g.bridge.saveExport(FullCheck.EXPORT, "text/plain", full.encodeToByteArray())
+            return dest?.let { "Kaydedildi · $it" } ?: "Dışa aktarılamadı. Tekrar kaydedin."
+        }
+        if (job == null) {
+            Button(onClick = {
+                job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    if (!g.measurement.tryLock()) { status = "Başka bir ölçüm sürüyor."; job = null; return@launch }
+                    try {
+                        val end = FullCheck(g, c) { status = it }.run()
+                        full = g.files.read(FullCheck.FILE).orEmpty()
+                        status = if (full.isNotEmpty() && "SON durum=$end " in full) "$end · ${exportFull()}" else end
+                    } catch (ex: kotlinx.coroutines.CancellationException) {
+                        status = "Durduruldu. Kısmi raporu kaydedebilirsiniz."
+                        throw ex
+                    } catch (_: Exception) { status = "Tam test kesildi. Son kaydı kontrol edin." }
+                    finally {
+                        g.measurement.unlock()
+                        job = null
+                        full = g.files.read(FullCheck.FILE).orEmpty()
+                    }
+                }
+                job?.start()
+            }) { Text("Tam testi başlat ve raporu kaydet") }
+            if (full.isNotBlank()) {
+                Text(full.trimEnd().substringAfterLast('\n'), fontSize = 12.sp)
+                OutlinedButton(onClick = { scope.launch { status = exportFull() } }) { Text("Son tam veya kısmi raporu kaydet") }
+            }
+        }
+    }
     if (job == null) Button(onClick = {
         job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            if (!g.measurement.tryLock()) { status = "Başka bir ölçüm sürüyor."; job = null; return@launch }
             try {
                 val report = ModelCheck.run(g, c) { status = it }
                 if (report.startsWith("Rick ·")) {
@@ -809,7 +848,7 @@ private fun CheckPanel(g: io.github.ahmetdurmus1218.jarvis.ui.AppGraph, c: io.gi
                 status = "Durduruldu."
                 throw e
             } catch (_: Exception) { status = "Ölçüm kaydedilemedi." }
-            finally { job = null }
+            finally { g.measurement.unlock(); job = null }
         }
         job?.start()
     }) { Text("Ölçümü başlat") }

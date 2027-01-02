@@ -102,6 +102,7 @@ internal object ModelCheck {
                 val totals = mutableListOf<Long>()
                 val rates = mutableListOf<Double>()
                 var switchMs: Long? = null
+                var currentLoad: Long? = null
                 var leastFree: Long? = null
                 var hottest: Int? = null
                 var hottestC: Double? = null
@@ -124,7 +125,7 @@ internal object ModelCheck {
                             true
                         }
                         val ms = t.elapsedNow().inWholeMilliseconds
-                        if (ok == null || e.brainId != id || model.kind == FileBundle.CHIP_BRAIN && e.backend != "yapay zekâ çipi") {
+                        if (ok == null || response.isBlank() || e.brainId != id || model.kind == FileBundle.CHIP_BRAIN && e.backend != "yapay zekâ çipi") {
                             out.appendLine("$name · süre doldu veya yedek model devreye girdi, puanlanmadı")
                             break
                         }
@@ -132,7 +133,7 @@ internal object ModelCheck {
                         asked[q.area] = (asked[q.area] ?: 0) + 1
                         right[q.area] = (right[q.area] ?: 0) + if (hit) 1 else 0
                         // The first question carries the model switch: it is shown apart from the usual times.
-                        if (i == 0) switchMs = first else { first?.let(firsts::add); totals += ms }
+                        if (i == 0) { switchMs = first; currentLoad = e.stats?.loadMs } else { first?.let(firsts::add); totals += ms }
                         e.stats?.tokensPerSec?.let(rates::add)
                         val load = phone.deviceLoad()
                         leastFree = listOfNotNull(leastFree, load.freeMb).minOrNull()
@@ -144,9 +145,9 @@ internal object ModelCheck {
                 catch (_: Exception) { out.appendLine("$name · sınama tamamlanamadı") }
                 val missing = quiz.size - asked.values.sum()
                 if (missing > 0) out.appendLine("$name · $missing soru eksik")
-                if (asked.isNotEmpty()) {
+                if (missing == 0) {
                     val used = battery?.let { was -> phone.batteryPercent()?.let { (was - it).coerceAtLeast(0) } }
-                    results += Result(name, right, asked, firsts, totals, rates, switchMs, b.speeds.value[id]?.loadMs, leastFree, hottest, hottestC, used)
+                    results += Result(name, right, asked, firsts, totals, rates, switchMs, currentLoad, leastFree, hottest, hottestC, used)
                 }
                 if (stopped) break@loop
             }

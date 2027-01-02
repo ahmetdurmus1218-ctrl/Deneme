@@ -228,6 +228,11 @@ class BrainChoiceTest {
         val b = BrainChoice(ModelRegistry.bundled, Platform.ANDROID, { it.id in phoneBrains + id },
             { 15.5 }, settings, files, { it.id == id }) { now }
         assertNull(b.raiseExpert())
+        assertNull(b.raiseForHardQuestion())
+        settings.update { it.copy(dailyPair = false) }
+        assertEquals("llm-gemma4-12b-litertlm", b.raiseForHardQuestion()?.id)
+        b.drop()
+        settings.update { it.copy(dailyPair = true) }
         settings.update { it.copy(autoExpert = true) }
         assertEquals(id, b.raiseExpert()?.id)
         assertEquals(id, b.activeId())

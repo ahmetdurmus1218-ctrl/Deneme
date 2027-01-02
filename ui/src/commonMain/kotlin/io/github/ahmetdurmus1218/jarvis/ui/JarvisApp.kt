@@ -109,6 +109,7 @@ class AppGraph(
      */
     private val appScope: kotlinx.coroutines.CoroutineScope? = null,
 ) {
+    val measurement = kotlinx.coroutines.sync.Mutex()
     fun newController(scope: kotlinx.coroutines.CoroutineScope) = JarvisController(
         scope, bridge, assistant, memory, settings,
         factModel = { engine.current.takeIf { it.id != "mock" && !it.slow } },

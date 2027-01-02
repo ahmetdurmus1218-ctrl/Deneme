@@ -25,6 +25,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <list>
+#include <unordered_map>
 #include <set>
 #include <string>
 #include <vector>
@@ -77,7 +79,43 @@ void memory(const char * when) {
 
 struct Layer { std::vector<const ggml_tensor *> parts; };
 
+// Trial only. Skip duplicate WILLNEED requests within a byte-limited LRU window.
+// Actual mapped pages remain managed by Android. Never pin, evict or copy weights.
+struct HintWindow {
+    using Entry = std::pair<uintptr_t, size_t>;
+    std::list<Entry> recent;
+    std::unordered_map<uintptr_t, std::list<Entry>::iterator> index;
+    size_t capacity = 0, bytes = 0;
+    long long lookups = 0, hits = 0;
+    void reset(int mib) {
+        recent.clear(); index.clear(); bytes = 0;
+        capacity = size_t(mib) * 1024 * 1024;
+        hits = lookups = 0;
+    }
+    bool seen(uintptr_t addr, size_t len) {
+        if (!capacity) return false;
+        ++lookups;
+        auto it = index.find(addr);
+        if (it != index.end()) {
+            recent.splice(recent.begin(), recent, it->second);
+            ++hits;
+            return true;
+        }
+        bytes += len;
+        recent.emplace_front(addr, len);
+        index.emplace(addr, recent.begin());
+        while (bytes > capacity) {
+            bytes -= recent.back().second;
+            index.erase(recent.back().first);
+            recent.pop_back();
+        }
+        return false;
+    }
+};
+
 struct Brain {
+    HintWindow hints;
+    bool measure = false;
     std::string path;
     llama_model * model = nullptr;
     llama_context * ctx = nullptr;
@@ -107,6 +145,7 @@ struct Brain {
             for (int e : which) {
                 if (e < 0 || e >= w->ne[2]) continue;
                 const uintptr_t from = reinterpret_cast<uintptr_t>(w->data) + e * w->nb[2], start = from / page * page;
+                if (b.measure && b.hints.seen(from, w->nb[2])) continue;
                 madvise(reinterpret_cast<void *>(start), from + w->nb[2] - start, MADV_WILLNEED);
             }
         return true;
@@ -291,6 +330,7 @@ struct Brain {
             else had.resize(same), past = int(same);
         }
         Told a;
+        const auto io = measure ? proc("/proc/self/io", "read_bytes:") : -1;
         a.asked = int(in.size() - same);
         const double t = now();
         for (size_t i = same; i < in.size();) {
@@ -308,7 +348,14 @@ struct Brain {
         for (size_t i = in.size(); i-- > 0 && in.size() - i < 8;)
             if (in[i] == opens || in[i] == closes) { thinking = in[i] == opens; break; }
         if (most > 0) write(a, most, budget, thinking, true, false);
-        std::printf("son|tamam|%d|%.2f|%d|%.1f\n", a.answered, a.speed(), a.asked, a.reading);
+        std::printf("son|tamam|%d|%.2f|%d|%.3f|%zu", a.answered, a.speed(), a.asked, a.reading, same);
+        if (measure) {
+            const auto end = proc("/proc/self/io", "read_bytes:");
+            std::printf("|%d|%d|%zu|%lld|%lld|%lld|%lld|%lld", threads, int(ahead), hints.capacity >> 20,
+                        hints.hits, hints.lookups, io >= 0 && end >= io ? end - io : -1,
+                        proc("/proc/self/status", "RssAnon:"), proc("/proc/self/status", "RssFile:"));
+        }
+        std::printf("\n");
     }
 };
 
@@ -439,6 +486,9 @@ int main(int argc, char ** argv) {
         if (int e, k, a; std::sscanf(s.c_str(), "ayar %d %d %d", &e, &k, &a) == 3) {
             if (!b.open(e == 8 ? 0 : e)) return std::printf("bitti|HATA|acilmadi\n"), 1;
             b.use(std::clamp(k, 1, cores)), b.ahead = a;
+            int mib = 0;
+            b.measure = std::sscanf(s.c_str(), "ayar %d %d %d %d", &e, &k, &a, &mib) == 4;
+            b.hints.reset(std::clamp(mib, 0, 4096));
             std::printf("ayarlandi\n");
         } else if (s.rfind("yeni ", 0) == 0) b.forget(), b.think = s == "yeni 1", std::printf("yenilendi\n");
         else if (s.rfind("sor ", 0) == 0) {

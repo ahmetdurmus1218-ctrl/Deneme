@@ -3,7 +3,9 @@ package io.github.ahmetdurmus1218.jarvis.core.llm
 import kotlinx.coroutines.flow.Flow
 
 data class InferenceStats(val tokensPerSec: Double? = null, val reused: Boolean? = null,
-                          val loadMs: Long? = null, val inputTokens: Int? = null)
+                          val loadMs: Long? = null, val inputTokens: Int? = null,
+                          val outputTokens: Int? = null, val readSeconds: Double? = null,
+                          val reusedTokens: Int? = null, val probe: String? = null)
 
 enum class Role { SYSTEM, USER, ASSISTANT, TOOL }
 
@@ -55,6 +57,8 @@ interface LlmEngine {
 
     /** A way of running the same brain that may change its speed ("yardimci": with its drafter file); null: plain. */
     val speedVariant: String? get() = null
+    /** Temporary 26B trial. Release the engine in finally to restore its usual settings. */
+    suspend fun probeExpert(threads: Int, ahead: Boolean, hintMiB: Int): Boolean = false
     val stats: InferenceStats? get() = null
 
     /** It reads and writes so slowly that Rick asks it nothing beside the user's own questions (the 26B on a phone, D176). */

@@ -167,7 +167,13 @@ class ExpertBrain(
                             val parts = rest.split('|')
                             stats = stats?.copy(
                                 tokensPerSec = parts.getOrNull(2)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 },
-                                inputTokens = parts.getOrNull(3)?.toIntOrNull()
+                                inputTokens = parts.getOrNull(3)?.toIntOrNull(),
+                                outputTokens = parts.getOrNull(1)?.toIntOrNull(),
+                                readSeconds = parts.getOrNull(4)?.toDoubleOrNull(),
+                                reusedTokens = parts.getOrNull(5)?.toIntOrNull(),
+                                probe = if (parts.size < 14) null else
+                                    listOf("threads", "ahead", "hintMiB", "duplicates", "lookups", "readBytes", "anonKiB", "fileKiB")
+                                        .mapIndexed { i, k -> "$k=${parts[6+i].toLongOrNull()?.takeIf { it >= 0 } ?: "?"}" }.joinToString(" ")
                             )
                             true
                         }
@@ -205,6 +211,21 @@ class ExpertBrain(
     }
 
     /** The experts for a word stay as the brain was made (8); only cores and reading ahead are set. */
+    override suspend fun probeExpert(threads: Int, ahead: Boolean, hintMiB: Int): Boolean = withContext(Dispatchers.IO) {
+        require(threads in 1..6 && hintMiB in 0..4096)
+        turnLock.withLock {
+            val s = session()
+            tuned = false
+            tracker.reset()
+            open = false
+            s.link.send("yeni 0")
+            awaitLine(s, "yenilendi", LOAD_MS)
+            s.link.send("ayar 8 $threads ${if (ahead) 1 else 0} $hintMiB")
+            awaitLine(s, "ayarlandi", LOAD_MS)
+            true
+        }
+    }
+
     private suspend fun apply(s: Session, way: ExpertSetting) {
         s.link.send("ayar 8 ${way.threads} ${if (way.ahead) 1 else 0}")
         awaitLine(s, "ayarlandi", LOAD_MS)

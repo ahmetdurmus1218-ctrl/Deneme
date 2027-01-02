@@ -94,9 +94,16 @@ class BrainChoice(
     /** True when Rick chooses the brain itself ("Otomatik", or "PC'nin beyni" for what the phone does alone). */
     val auto: Boolean get() = userChoice() == null
 
+    private fun daily(rungs: List<LockedItem>): LockedItem? {
+        if (platform != Platform.ANDROID || !settings.state.value.dailyPair || ramGb() < 11.5 ||
+            level == ThinkLevel.LOW || rungs.none { it.group == "llm-android-e4b" }) return null
+        if (allBrains().none { it.kind == FileBundle.STORAGE_BRAIN && isInstalled(it) }) return null
+        return rungs.first { it.group == "llm-android-e4b" }
+    }
+
     // A fast 12B benchmark should not permanently displace the compact phone model.
     private fun baseline(rungs: List<LockedItem>): LockedItem? =
-        if (platform == Platform.ANDROID && level == ThinkLevel.MEDIUM) usual(rungs)
+        daily(rungs) ?: if (platform == Platform.ANDROID && level == ThinkLevel.MEDIUM) usual(rungs)
         else BrainLadder.forLevel(level, rungs, _speeds.value.forLadder, usual(rungs))
 
     /** Rick's own choice in "Otomatik": a raised brain still in use, else the brain for the thinking level. */
@@ -140,6 +147,7 @@ class BrainChoice(
     fun raiseForHardQuestion(): LockedItem? {
         if (!auto || level == ThinkLevel.LOW) return null
         val rungs = rungs()
+        if (daily(rungs) != null || forced != null) return null
         // One rung above the normal brain, not above a brain already stepped up to.
         val normal = baseline(rungs) ?: return null
         val up = BrainLadder.up(rungs, normal) ?: return null

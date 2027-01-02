@@ -58,7 +58,7 @@ object ExpertTuning {
      */
     fun plan(cores: Int): List<ExpertSetting> {
         val usual = usual(cores)
-        val others = listOf(ExpertSetting(2), ExpertSetting(6), ExpertSetting(usual.threads, ahead = false))
+        val others = listOf(ExpertSetting(2), ExpertSetting(3), ExpertSetting(6), ExpertSetting(usual.threads, ahead = false))
             .filter { it.threads <= cores && it != usual }
         return listOf(usual) + others + usual
     }

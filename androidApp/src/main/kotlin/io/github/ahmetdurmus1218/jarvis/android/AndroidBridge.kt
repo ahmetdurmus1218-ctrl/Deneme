@@ -278,6 +278,17 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             .filter { it.group == io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice.GROUP }
             .let { items -> items.isNotEmpty() && items.all(models::isInstalled) }
     }
+    override fun diagnosticDevice(): String {
+        val info = android.app.ActivityManager.MemoryInfo()
+        app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(info)
+        val soc = if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else "?"
+        return "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} Android=${android.os.Build.VERSION.RELEASE} " +
+            "API=${android.os.Build.VERSION.SDK_INT} SoC=$soc CPU=${Runtime.getRuntime().availableProcessors()} RAM_MiB=${info.totalMem / 1048576}"
+    }
+
+    override fun chargeMicroAh(): Int? = app.getSystemService(android.os.BatteryManager::class.java)
+        ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)?.takeIf { it > 0 }
+
     override fun deviceLoad(): io.github.ahmetdurmus1218.jarvis.ui.DeviceLoad {
         val m = android.app.ActivityManager.MemoryInfo()
         app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(m)

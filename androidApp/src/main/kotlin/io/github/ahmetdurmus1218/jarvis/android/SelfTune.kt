@@ -7,6 +7,7 @@ import io.github.ahmetdurmus1218.jarvis.ui.AppGraph
 import io.github.ahmetdurmus1218.jarvis.ui.CoreMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,7 +33,7 @@ internal class SelfTune(private val app: JarvisApplication) {
     private fun idle(graph: AppGraph) = graph.sharedController?.mode?.value.let { it == null || it == CoreMode.IDLE } &&
         graph.sharedController?.studio?.busy?.value != true && graph.sharedController?.workshop?.busy?.value != true
 
-    private fun allowed(graph: AppGraph) = graph.settings.state.value.tuneOnCharge && idle(graph) && app.bridge.deviceLoad().safeToTest
+    private fun allowed(graph: AppGraph) = graph.settings.state.value.tuneOnCharge && graph.brains.forced == null && idle(graph) && app.bridge.deviceLoad().safeToTest
 
     private fun revert(graph: AppGraph) {
         val p = profile(graph) ?: return
@@ -56,7 +57,21 @@ internal class SelfTune(private val app: JarvisApplication) {
         quiet = if (allowed(graph)) quiet + 1 else 0
         if (quiet < QUIET_TICKS || now?.appVersion == app.bridge.appVersion) return
         quiet = 0
-        val runs = withContext(Dispatchers.Default) { app.llm.trialExpert(graph.registry) { allowed(graph) } } ?: return
+        if (!graph.measurement.tryLock()) return
+        val runs = try {
+            withContext(Dispatchers.Default) {
+                if (!allowed(graph)) return@withContext null
+                kotlinx.coroutines.coroutineScope {
+                    val trial = async { app.llm.trialExpert(graph.registry) { allowed(graph) } }
+                    while (!trial.isCompleted) {
+                        delay(1000)
+                        if (!allowed(graph)) { trial.cancel(); return@coroutineScope null }
+                    }
+                    trial.await()
+                }
+            }
+        } finally { graph.measurement.unlock() } ?: return
+        if (!allowed(graph)) return
         val made = ExpertTuning.choose(Runtime.getRuntime().availableProcessors(), runs, System.currentTimeMillis(), app.bridge.appVersion) ?: return
         before = graph.assistant.speed.recent()
         graph.files.write(DeviceProfile.FILE, made.encode())
