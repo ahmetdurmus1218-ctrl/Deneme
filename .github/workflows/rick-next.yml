@@ -1,0 +1,59 @@
+name: Rick signed 13202
+on:
+  push:
+    branches: [rick/next-13202]
+permissions:
+  contents: read
+concurrency:
+  group: candidate-13202
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test chat and tool flows before signing
+        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest
+      - name: Build and verify a release APK, without publishing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" && test -n "$JARVIS_KEYSTORE_PASSWORD" && test -n "$JARVIS_KEY_ALIAS" || { echo "Production signing unavailable"; exit 1; }
+          umask 077
+          export JARVIS_KEYSTORE_FILE="$RUNNER_TEMP/rick-release.keystore"
+          trap 'rm -f "$JARVIS_KEYSTORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$JARVIS_KEYSTORE_FILE"
+          unset ANDROID_KEYSTORE_BASE64
+          export JARVIS_KEY_PASSWORD="${JARVIS_KEY_PASSWORD:-$JARVIS_KEYSTORE_PASSWORD}"
+          sudo apt-get install -y patchelf
+          version=1.32.2-test
+          ./gradlew --no-daemon -Pjarvis.version="$version" :androidApp:assembleRelease
+      - name: Check published baseline, package, signature, permissions and ABI
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rick-upgrade"
+          mkdir -p "$dir"
+          BASELINE=v1.32.1
+          curl -fLsS --retry 3 "https://github.com/ahmetdurmus1218-ctrl/Deneme/releases/download/$BASELINE/rick.apk" -o "$dir/old.apk"
+          cp androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk "$dir/rick.apk"
+          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          BASE_CODE=13201
+          python3 tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" --baseline-code "$BASE_CODE" | tee "$GITHUB_STEP_SUMMARY"
+          bash tools/next-package.sh "$dir/rick.apk" rick.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rick-android-test
+          path: sealed/
+          retention-days: 2

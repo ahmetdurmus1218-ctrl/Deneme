@@ -7,6 +7,7 @@ import subprocess
 
 PACKAGE = "io.github.ahmetdurmus1218.jarvis"
 BASELINES = {
+    13201: "61d307458aae673dc688f7c1c5c31e6f075dbc92ef92e983616e92899b516de4",
     12601: "5bd12df66c6f2e8c2bb21619fe19bee4b05ee5890f56e7c9a48cd4240289b59c",
     12604: "d66ad74e920d6c8a3941df16186215126b542ed8e3dd3d31e564ce64610fa8de",
 }

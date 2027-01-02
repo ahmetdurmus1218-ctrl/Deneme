@@ -427,6 +427,16 @@ jobs:
           JARVIS_PIPER_ARCHIVE: ${{ runner.temp }}/whisper/vits-piper-tr_TR-dfki-medium.tar.bz2
           JARVIS_FIREWALL_TEST: "1"
         run: ./gradlew --no-daemon :desktopApp:jvmTest :desktopApp:packageMsi
+      - name: Seal Windows test build
+        if: github.ref == 'refs/heads/rick/next-13202'
+        shell: bash
+        run: bash tools/next-package.sh desktopApp/build/compose/binaries/main/msi/*.msi Rick.msi
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/rick/next-13202'
+        with:
+          name: rick-windows-test
+          path: sealed/
+          retention-days: 2
       - name: rick-kapi.exe from the app image downloads a locked file by itself; the MSI contains it
         shell: bash
         run: |
