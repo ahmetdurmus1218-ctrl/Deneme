@@ -48,6 +48,20 @@ class StudioSurfaceTest {
     }
 
     @Test
+    fun previewUsesOnlyNumbersAndColors() {
+        val f = Fake()
+        f.receive(StudioEvent.Ready("187"))
+        f.seek(1500, false)
+        assertEquals("window.Studio.seek(1000,false)", f.ran.single())
+        f.poster(listOf("#123456", "#000000"))
+        f.poster(listOf("bad"))
+        assertEquals(1, f.ran.size)
+        f.poster(listOf("#123456"))
+        assertTrue(f.ran.last().startsWith("window.Studio.poster("))
+        assertEquals(StudioEvent.Playhead(250, true), StudioEvent.parse("playhead", """{"permille":250,"playing":true}"""))
+    }
+
+    @Test
     fun callsWaitUntilThePageIsReady() {
         val f = Fake()
         f.theme("{}")

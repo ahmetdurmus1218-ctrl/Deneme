@@ -129,6 +129,8 @@ fun StudioScreen(
     var photoAsked by remember(initial) { mutableStateOf(initial == StudioSection.IMAGE) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var proof by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var playhead by remember { mutableStateOf(StudioEvent.Playhead(0, false)) }
     var fps by remember { mutableStateOf<Int?>(null) }
 
     // What is said while the Studio is open goes to the drawing ("Mars'ı mavi yap").
@@ -161,6 +163,11 @@ fun StudioScreen(
             s.events.collect { e ->
                 when (e) {
                     is StudioEvent.Ready -> { ready = true; late = false }
+                    is StudioEvent.Proof -> {
+                        proof = bridge.decodeBitmap(e.bytes)
+                        if (proof == null) message = "Afiş önizlemesi açılamadı."
+                    }
+                    is StudioEvent.Playhead -> playhead = e
                     is StudioEvent.Stats -> fps = e.fps
                     is StudioEvent.Png -> message = bridge.saveExport("rick-cizim-${stamp()}.png", "image/png", e.bytes)?.let { "Kaydedildi: $it" } ?: "Kaydedilemedi."
                     is StudioEvent.Glb -> message = bridge.saveExport("rick-model-${stamp()}.glb", "model/gltf-binary", e.bytes)?.let { "3D model kaydedildi: $it" } ?: "Kaydedilemedi."
@@ -307,8 +314,37 @@ fun StudioScreen(
         }
         // Ideas: what to draw (a few of every kind), or what to change in this drawing.
         val ideas = if (scene != null) editsFor(scene) else firstIdeas(bridge.pictures != null)
-        if (ideas.isNotEmpty()) {
+        val product = scene?.takeIf { it.mode == StudioScene.MODE_3D && it.packagePrint != null && it.spin > 0 }
+        if (product != null && surface != null && !sketch && !busy) {
+            ProductControls(product, playhead, surface, model::select)
+            proof?.let { image ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { proof = null },
+                    title = { Text("Afiş seç") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            androidx.compose.foundation.Image(image, "Dört renk seçeneği", Modifier.fillMaxWidth().heightIn(max = 320.dp))
+                            for (pair in productColors.chunked(2)) {
+                                Row(Modifier.fillMaxWidth()) {
+                                    for ((name, color) in pair) {
+                                        TextButton(modifier = Modifier.weight(1f), onClick = {
+                                            proof = null
+                                            surface.poster(listOf(color))
+                                        }) { Text(name) }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { proof = null }) { Text("Kapat") } },
+                    dismissButton = { Text("Seçilen renk PNG olarak kaydedilir.", fontSize = 12.sp) },
+                )
+            }
+        } else if (ideas.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (scene == null) ToolChip("Ürün vitrini", "Dönen ürün kutusu hazırla", enabled = !busy) {
+                    model.select(io.github.ahmetdurmus1218.jarvis.core.studio.StudioTemplates.product())
+                }
                 ideas.forEach { idea ->
                     Text(
                         idea, color = JarvisColors.Text, fontSize = 13.sp,
@@ -373,6 +409,63 @@ fun StudioScreen(
             Button(enabled = !busy && input.isNotBlank(), onClick = { send(input) }) { Text("Çiz") }
         }
     }
+    }
+}
+
+private val productColors = listOf("Ladin" to "#16534B", "Tarçın" to "#8C3726", "Mor" to "#42365F", "Lacivert" to "#163657")
+
+@Composable
+private fun ProductControls(
+    scene: StudioScene, head: StudioEvent.Playhead, surface: StudioSurface, select: (StudioScene) -> Unit,
+) {
+    val label = scene.packagePrint ?: return
+    var editing by remember(scene) { mutableStateOf(false) }
+    var dragged by remember(scene) { mutableStateOf<Float?>(null) }
+    val position = dragged ?: head.permille.toFloat()
+    val seconds = kotlin.math.round(60.0 / scene.spin).toInt()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToolChip(if (head.playing) "Duraklat" else "Oynat", "Ürün dönüşünü oynat veya duraklat") {
+            surface.seek(if (!head.playing && head.permille == 1000) 0 else head.permille, !head.playing)
+        }
+        androidx.compose.material3.Slider(
+            value = position, valueRange = 0f..1000f, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+            onValueChange = { dragged = it; surface.seek(it.toInt(), false) },
+            onValueChangeFinished = { dragged = null },
+        )
+        Text("${(position * seconds / 1000).toInt()} / $seconds sn", color = JarvisColors.Text, fontSize = 12.sp)
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToolChip("4 afiş", "Dört afiş rengini karşılaştır") { surface.poster(productColors.map { it.second }) }
+        ToolChip("Etiket", "Ürün adı ve fiyatı düzenle") { editing = true }
+        for ((name, color) in productColors) {
+            ToolChip(name, "Kutuyu $name rengine boya") {
+                select(scene.copy(objects = scene.objects.map { if (it.id == "product-box") it.copy(color = color) else it }))
+            }
+        }
+        for (length in listOf(6, 10, 15)) {
+            ToolChip("$length sn", "Bir tur $length saniye") { select(scene.copy(spin = 60.0 / length, animate = true)) }
+        }
+    }
+    if (editing) {
+        var name by remember { mutableStateOf(label.name) }
+        var line by remember { mutableStateOf(label.line) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = false }, title = { Text("Kutu etiketi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { if (it.length <= 24) name = it },
+                        singleLine = true, label = { Text("Ürün adı") })
+                    OutlinedTextField(value = line, onValueChange = { if (it.length <= 32) line = it },
+                        singleLine = true, label = { Text("Açıklama veya fiyat") })
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                editing = false
+                select(scene.copy(packagePrint = StudioScene.PackagePrint(name.trim(), line.trim())))
+            }) { Text("Uygula") } },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("İptal") } },
+        )
     }
 }
 

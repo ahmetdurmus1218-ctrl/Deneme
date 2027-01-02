@@ -44,7 +44,12 @@ data class StudioScene(
     val frames: List<String>? = null,
     /** [MODE_VIDEO]: frames a second. */
     val fps: Int = 0,
+    /** Optional printed text for the product template only. Never HTML. */
+    val packagePrint: PackagePrint? = null,
 ) {
+    @Serializable
+    data class PackagePrint(val name: String, val line: String = "")
+
     @Serializable
     data class Obj(
         val id: String = "",
@@ -164,6 +169,9 @@ data class StudioScene(
                 frames = frames.takeIf { mode == MODE_VIDEO },
                 fps = s.fps.coerceIn(0, 60),
                 title = s.title.take(80),
+                packagePrint = s.packagePrint?.takeIf {
+                    mode == MODE_3D && s.objects.take(MAX_OBJECTS).any { it.id == "product-box" && it.shape == "box" }
+                }?.let { PackagePrint(it.name.trim().take(24), it.line.trim().take(32)) },
                 mode = mode,
                 bg = s.bg?.let(Colors::hex),
                 light = s.light.takeIf { it in setOf("space", "studio", "day", "night") } ?: "studio",

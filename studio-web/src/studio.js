@@ -305,6 +305,66 @@ function geometry(o) {
   }
 }
 
+// One texture shared by the six faces. Text is painted as data, never parsed as markup.
+function packaging(o, label) {
+  const map = new THREE.CanvasTexture(packArt(o.color, label));
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map, roughness: .62 });
+}
+function packArt(color, label) {
+  const c = document.createElement('canvas');
+  c.width = 576; c.height = 800;
+  const g = c.getContext('2d');
+  g.fillStyle = color; g.fillRect(0, 0, 576, 800);
+  const dark = new THREE.Color(color);
+  g.fillStyle = dark.r * .21 + dark.g * .72 + dark.b * .07 > .46 ? '#152C32' : '#FFF1CF';
+  g.strokeStyle = g.fillStyle; g.lineWidth = 3;
+  g.strokeRect(28, 28, 520, 744);
+  g.beginPath(); g.arc(288, 236, 88, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; i < 8; ++i) {
+    g.save(); g.translate(288, 236); g.rotate(i * Math.PI / 4);
+    g.beginPath(); g.ellipse(0, -37, 11, 34, 0, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  g.textAlign = 'center';
+  g.font = 'bold 86px serif'; g.fillText(label.name, 288, 469, 456);
+  g.fillRect(210, 515, 156, 3);
+  g.font = '38px sans-serif'; g.fillText(label.line, 288, 604, 452);
+  return c;
+}
+
+// Both the contact sheet and the single PNG share one 4:5 layout.
+function poster(g, label, color) {
+  g.fillStyle = '#F6F0E3'; g.fillRect(0, 0, 1080, 1350);
+  g.fillStyle = color;
+  g.beginPath(); g.arc(540, 855, 437, Math.PI, 2 * Math.PI);
+  g.lineTo(977, 1350); g.lineTo(103, 1350); g.fill();
+  g.fillStyle = '#F6F0E3'; g.globalAlpha = .18;
+  g.fillRect(103, 418, 874, 932); g.globalAlpha = 1;
+  g.fillStyle = color; g.textAlign = 'center';
+  g.font = 'bold 122px serif'; g.fillText(label.name, 540, 195, 928);
+  g.font = '48px sans-serif'; g.fillText(label.line, 540, 286, 920);
+  g.fillRect(440, 346, 200, 4);
+  g.fillStyle = '#EDD9B9'; g.fillRect(190, 1160, 700, 190);
+  g.fillStyle = '#FFF9EF'; g.beginPath(); g.ellipse(540, 1160, 350, 68, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#29241B44'; g.beginPath(); g.ellipse(562, 1160, 238, 34, 0, 0, Math.PI * 2); g.fill();
+  g.save(); g.shadowColor = '#15100855'; g.shadowBlur = 46; g.shadowOffsetX = 22;
+  g.drawImage(packArt(color, label), 310, 514, 460, 640); g.restore();
+}
+function printPoster(colors, proof) {
+  if (!current?.packagePrint || !Array.isArray(colors) || colors.length !== (proof ? 4 : 1) ||
+      !colors.every(c => /^#[0-9a-f]{6}$/i.test(c))) return;
+  const sheet = document.createElement('canvas');
+  sheet.width = 1080; sheet.height = 1350;
+  const g = sheet.getContext('2d');
+  colors.forEach((color, i) => {
+    g.save();
+    if (proof) { g.translate(i % 2 * 540, Math.floor(i / 2) * 675); g.scale(.5, .5); }
+    poster(g, current.packagePrint, color);
+    g.restore();
+  });
+  post(proof ? 'proof' : 'png', sheet.toDataURL('image/png').split(',')[1]);
+}
+
 function material(o) {
   const color = new THREE.Color(o.color || theme.accent);
   const glow = o.glow || 0;
@@ -422,7 +482,8 @@ function build3d(sc) {
       }
       continue;
     } else {
-      mesh = new THREE.Mesh(geometry(o), material(o));
+      const printed = sc.packagePrint && o.shape === 'box' && o.id === 'product-box';
+      mesh = new THREE.Mesh(geometry(o), printed ? packaging(o, sc.packagePrint) : material(o));
       mesh.position.copy(pos);
       if (o.shape === 'plane') {
         mesh.rotation.x = -Math.PI / 2;
@@ -483,6 +544,8 @@ function build3d(sc) {
   controls.update();
   spin = (sc.spin || 0) * Math.PI * 2 / 60;
   animate = sc.animate !== false;
+  turntable = sc.packagePrint && spin > 0 ? { phase: 0, at: performance.now(), playing: animate, sent: -1 } : null;
+  if (turntable) showTurn(true);
 }
 
 // The points the view must hold: the drawing's own vertices (a box's corners would leave a round
@@ -616,13 +679,37 @@ function hexA(hex, a) { const c = new THREE.Color(hex); return `rgba(${Math.roun
 function fmt(v) { return Number.isInteger(v) ? v.toLocaleString('tr-TR') : v.toLocaleString('tr-TR', { maximumFractionDigits: 2 }); }
 
 // ── Loop ────────────────────────────────────────────────────────────────────────────────────────
+// Product preview has an absolute playhead. Other scenes retain their original integration.
+let turntable = null;
+function showTurn(force) {
+  const t = turntable;
+  root.rotation.y = t.phase * 2 * Math.PI;
+  dirty = true;
+  const permille = Math.round(t.phase * 1000);
+  if (force || Math.abs(permille - t.sent) >= 15) {
+    t.sent = permille;
+    post('playhead', { permille, playing: t.playing });
+  }
+}
+function advanceTurn(now) {
+  const t = turntable;
+  if (!t || !t.playing) return;
+  t.phase = Math.min(1, t.phase + Math.max(0, now - t.at) * spin / (2000 * Math.PI));
+  t.at = now;
+  if (t.phase >= 1) t.playing = false;
+  showTurn(!t.playing);
+}
+document.addEventListener('visibilitychange', () => {
+  if (turntable) turntable.at = performance.now();
+});
 let last = performance.now();
 const tmp = new THREE.Vector3();
 function step() {
   const t = performance.now();
   const dt = Math.min((t - last) / 1000, 0.1);
   last = t;
-  const moving = animate && (movers.length > 0 || spin !== 0);
+  if (turntable) advanceTurn(t);
+  const moving = !turntable && animate && (movers.length > 0 || spin !== 0);
   if (moving) {
     for (const m of movers) {
       if (m.orbit) { tmp.copy(m.obj.position).sub(m.around).applyAxisAngle(THREE.Object3D.DEFAULT_UP, m.orbit * dt); m.obj.position.copy(m.around).add(tmp); }
@@ -705,6 +792,7 @@ window.Studio = {
     try {
       const sc = typeof json === 'string' ? JSON.parse(json) : json;
       sc.mode = sc.mode || '3d';
+      turntable = null;
       current = sc;
       clear();
       const is3d = (sc.mode || '3d') === '3d';
@@ -720,6 +808,19 @@ window.Studio = {
     Object.assign(theme, t || {});
     document.body.style.background = theme.bg;
     if (current) this.load(current);
+  },
+  poster(json) {
+    try {
+      const colors = JSON.parse(json);
+      printPoster(colors, colors.length === 4);
+    } catch (e) { post('error', String(e)); }
+  },
+  seek(permille, playing) {
+    if (!turntable || !Number.isFinite(permille)) return;
+    turntable.phase = Math.max(0, Math.min(1000, permille)) / 1000;
+    turntable.at = performance.now();
+    turntable.playing = !!playing;
+    showTurn(true);
   },
   resetView() { if (current) this.load(current); },
   // D106: on Android the app takes the touches over the frames it shows and passes them here (the WebView

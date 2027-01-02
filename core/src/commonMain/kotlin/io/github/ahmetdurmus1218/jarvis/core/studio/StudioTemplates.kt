@@ -18,9 +18,23 @@ object StudioTemplates {
     /** A template's scene and the line Rick says about it. */
     data class Drawn(val scene: StudioScene, val said: String)
 
+    /** A ten-second turntable. The label, palette and duration travel with the saved scene. */
+    fun product(): StudioScene = StudioScene(
+        title = "Ürün vitrini", bg = "#E1D7C7", camera = listOf(2.3, 2.2, 6.0),
+        target = listOf(0.0, 1.12, 0.0), spin = 6.0,
+        packagePrint = StudioScene.PackagePrint("ADA", "Bergamot çayı"),
+        objects = listOf(
+            Obj("product-box", "box", listOf(0.0, 1.20, 0.0), listOf(1.44, 2.0, 0.76), color = "#16534B", group = "Kutu"),
+            Obj("kaide", "cylinder", listOf(0.0, 0.1, 0.0), listOf(1.12, 0.2), color = "#F9F3E8", group = "Zemin"),
+            Obj("taban", "cylinder", listOf(0.0, 0.04, 0.0), listOf(1.15, 0.08), color = "#B38D55", group = "Zemin"),
+        ),
+    )
+
     fun match(norm: String, original: String = norm): Drawn? {
         val n = " $norm "
         return when {
+            norm.trim() in setOf("3d urun kutusu ciz", "urun vitrini", "3d urun vitrini") ->
+                Drawn(product(), "Ürün vitrini hazır. Adı ve fiyatı Etiket ile değiştirebilirsiniz.")
             has(n, "gunes sistem", "gezegenler", "gezegenleri") -> solar(scaled = has(n, "olcekli", "gercek boyut"))
             has(n, "dunya ve ay", "ay ve dunya", "dunya ile ay", "dunyanin uydusu") -> earthMoon()
             has(n, " dna", "cift sarmal") -> dna()

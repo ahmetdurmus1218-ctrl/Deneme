@@ -13,9 +13,11 @@ import kotlin.io.encoding.Base64
 
 /** What the Studio page (assets/studio/studio.html) tells the app. */
 sealed interface StudioEvent {
+    data class Playhead(val permille: Int, val playing: Boolean) : StudioEvent
     data class Ready(val three: String) : StudioEvent
     data class Loaded(val objects: Int, val mode: String) : StudioEvent
     data class Stats(val fps: Int, val objects: Int) : StudioEvent
+    class Proof(val bytes: ByteArray) : StudioEvent
     class Png(val bytes: ByteArray) : StudioEvent
     class Glb(val bytes: ByteArray) : StudioEvent
     data class Error(val message: String) : StudioEvent
@@ -30,9 +32,11 @@ sealed interface StudioEvent {
             // strings (png, glb, error) arrive as they are; everything else as JSON
             fun bare(): String = data.trim()
             when (type) {
+                "playhead" -> obj().let { Playhead(it.int("permille").coerceIn(0, 1000), it["playing"]?.jsonPrimitive?.content == "true") }
                 "ready" -> Ready(obj()["three"]?.jsonPrimitive?.content ?: "")
                 "loaded" -> obj().let { Loaded(it.int("objects"), it["mode"]?.jsonPrimitive?.content ?: "3d") }
                 "stats" -> obj().let { Stats(it.int("fps"), it.int("objects")) }
+                "proof" -> Proof(Base64.decode(bare()))
                 "png" -> Png(Base64.decode(bare()))
                 "glb" -> Glb(Base64.decode(bare()))
                 "error" -> Error(bare())
@@ -61,6 +65,8 @@ interface StudioSurface {
     val events: SharedFlow<StudioEvent>
     fun load(sceneJson: String)
     fun theme(themeJson: String)
+    fun poster(colors: List<String>) {}
+    fun seek(permille: Int, playing: Boolean) {}
     fun resetView()
     fun exportPng()
     fun exportGlb()
@@ -100,6 +106,14 @@ abstract class WebStudioSurface : StudioSurface {
 
     override fun load(sceneJson: String) { scene = sceneJson; if (ready) evalJs(call("load", sceneJson)) }
     override fun theme(themeJson: String) { look = themeJson; if (ready) evalJs(call("theme", themeJson)) }
+    override fun poster(colors: List<String>) {
+        if (ready && colors.size in listOf(1, 4) && colors.all { Regex("#[0-9a-fA-F]{6}").matches(it) }) {
+            evalJs(call("poster", colors.joinToString(",", "[", "]") { jsString(it) }))
+        }
+    }
+    override fun seek(permille: Int, playing: Boolean) {
+        if (ready) evalJs("window.Studio.seek(${permille.coerceIn(0, 1000)},$playing)")
+    }
     override fun resetView() { if (ready) evalJs("window.Studio.resetView()") }
     override fun exportPng() { if (ready) evalJs("window.Studio.exportPng()") }
     override fun exportGlb() { if (ready) evalJs("window.Studio.exportGlb()") }

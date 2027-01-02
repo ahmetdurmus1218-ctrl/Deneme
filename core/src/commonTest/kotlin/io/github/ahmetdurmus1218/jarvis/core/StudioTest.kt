@@ -21,6 +21,22 @@ class StudioTest {
     private val noModel = Studio(model = { null }, clock = { 0L })
 
     @Test
+    fun productAndTimedTurnsWorkOffline() = runTest {
+        val box = assertNotNull(noModel.draw("3D ürün kutusu çiz", null).scene)
+        val label = StudioScene.PackagePrint("Ada & Çay", "149,90 ₺")
+        val saved = assertNotNull(StudioScene.fromJson(box.copy(packagePrint = label).toJson()))
+        for (seconds in listOf(6, 10, 15, 120)) {
+            val rotated = assertNotNull(noModel.draw("$seconds saniyede döndür", saved).scene)
+            assertEquals(60.0 / seconds, rotated.spin)
+            assertEquals(label, rotated.packagePrint)
+            assertEquals(saved.objects, rotated.objects)
+        }
+        assertEquals(saved, noModel.draw("0 saniyede döndür", saved).scene)
+        assertEquals(3.0, noModel.draw("döndür", saved).scene?.spin)
+        assertEquals(null, StudioScene.sanitize(saved.copy(objects = emptyList())).packagePrint)
+    }
+
+    @Test
     fun readyDrawingsNeedNoModel() = runTest {
         val r = noModel.draw("Güneş sistemini çiz, Satürn'ün halkası olsun", null)
         assertEquals(Studio.How.TEMPLATE, r.how)

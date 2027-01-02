@@ -321,8 +321,17 @@ object StudioEdits {
             if (has("gizle", "kaldir", "kapat", "sil")) return Edited(s.copy(labels = false), "Etiketleri gizledim.")
             if (has("goster", " ac", "ekle")) return Edited(s.copy(labels = true), "Etiketleri gösteriyorum.")
         }
+        // An explicit period takes priority over the normal "döndür" speed.
+        if (s.mode == StudioScene.MODE_3D && has(" dondur", " tur at")) {
+            val period = Regex("""(?:^| )(\d{1,4}) (?:sn|saniye|saniyede|saniyelik|saniyede bir)(?: |$)""").find(n)
+            if (period != null) {
+                val seconds = period.groupValues[1].toInt()
+                if (seconds !in 6..120) return Edited(s, "Bir tur için 6 ile 120 saniye arasında süre verin.")
+                return Edited(s.copy(animate = true, spin = 60.0 / seconds), "Bir tur $seconds saniye.")
+            }
+        }
         // Motion.
-        if (has(" durdur", " dur ", "sabitle", "hareketi kes")) return Edited(s.copy(animate = false, spin = 0.0), "Durdurdum.")
+        if (has(" durdur", " dur ", "sabitle", "hareketi kes")) return Edited(s.copy(animate = false, spin = if (s.packagePrint == null) 0.0 else s.spin), "Durdurdum.")
         if (has("canlandir", "hareket ettir", "oynat")) return Edited(s.copy(animate = true), "Hareketlendirdim.")
         if (has(" dondur", "etrafinda don", "yavasca don") && Colors.find(n.trim()) == null) return Edited(s.copy(animate = true, spin = if (has("hizli")) 8.0 else 3.0), "Döndürüyorum.")
         // Light.
