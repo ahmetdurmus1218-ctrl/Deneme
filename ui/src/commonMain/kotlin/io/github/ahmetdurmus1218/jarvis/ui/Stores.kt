@@ -18,6 +18,10 @@ data class Settings(
     val llmId: String? = null,
     /** "Düşünme" under the message box (D136): LOW / MEDIUM / HIGH. */
     val thinkLevel: String = "MEDIUM",
+    val autoExpert: Boolean = false,
+    val adaptiveIdle: Boolean = true,
+    val tuneOnCharge: Boolean = false,
+    val testedIdleSeconds: Int = 180,
     /** Phone, "Otomatik": at home, with the hotspot link up, the PC's brain answers (D136). */
     val usePcBrain: Boolean = true,
     /** Rick may speak at all. Typed questions still get written answers unless [speakTyped] is on. */

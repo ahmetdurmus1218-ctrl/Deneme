@@ -2,6 +2,9 @@ package io.github.ahmetdurmus1218.jarvis.core.llm
 
 import kotlinx.coroutines.flow.Flow
 
+data class InferenceStats(val tokensPerSec: Double? = null, val reused: Boolean? = null,
+                          val loadMs: Long? = null, val inputTokens: Int? = null)
+
 enum class Role { SYSTEM, USER, ASSISTANT, TOOL }
 
 data class ChatMessage(val role: Role, val content: String, val toolName: String? = null)
@@ -52,6 +55,7 @@ interface LlmEngine {
 
     /** A way of running the same brain that may change its speed ("yardimci": with its drafter file); null: plain. */
     val speedVariant: String? get() = null
+    val stats: InferenceStats? get() = null
 
     /** It reads and writes so slowly that Rick asks it nothing beside the user's own questions (the 26B on a phone, D176). */
     val slow: Boolean get() = false

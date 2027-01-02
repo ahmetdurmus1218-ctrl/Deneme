@@ -107,6 +107,8 @@ class LiteRtLmEngine(
         get() = item.title.substringBefore(" (") + if (backendName.isNotEmpty()) " · $backendName" else ""
 
     override val brainId: String get() = item.id
+    @Volatile override var stats: io.github.ahmetdurmus1218.jarvis.core.llm.InferenceStats? = null
+        private set
 
     override val backend: String? get() = when {
         engine == null -> null
@@ -434,6 +436,7 @@ class LiteRtLmEngine(
                     }
                 }
                 try {
+                    stats = io.github.ahmetdurmus1218.jarvis.core.llm.InferenceStats(reused = kept != null)
                     answer(kept ?: open())
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException || reply.isNotEmpty()) throw t

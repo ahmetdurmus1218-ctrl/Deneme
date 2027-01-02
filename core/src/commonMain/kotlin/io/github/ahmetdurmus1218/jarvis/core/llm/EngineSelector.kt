@@ -19,6 +19,7 @@ class EngineSelector(
 
     override val brainId: String? get() = current.brainId
 
+    override val stats get() = current.stats
     override val backend: String? get() = current.backend
 
     override val slow: Boolean get() = current.slow

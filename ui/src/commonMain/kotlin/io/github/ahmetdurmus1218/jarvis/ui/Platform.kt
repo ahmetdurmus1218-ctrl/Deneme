@@ -102,6 +102,7 @@ interface PlatformBridge {
 
     /** Battery level in percent, or null when the device does not say (a desktop PC). */
     fun batteryPercent(): Int? = null
+    fun deviceLoad(): DeviceLoad = DeviceLoad()
 
     /** Timers and alarms the app rings itself (the PC; the phone uses its clock app): the sentence to say. */
     val reminders: kotlinx.coroutines.flow.Flow<String> get() = kotlinx.coroutines.flow.emptyFlow()

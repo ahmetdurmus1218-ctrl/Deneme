@@ -103,7 +103,11 @@ class BrainChoice(
     fun autoId(now: Long = clock()): String? {
         val rungs = rungs()
         raised?.let { r ->
-            if (now - r.lastUse <= RAISED_IDLE_MS && rungs.any { it.id == r.id }) return r.id
+            if (now - r.lastUse <= idleLimit) {
+                // Keep the small model as the fallback, never as a second simultaneous resident.
+                if (expertRaised() && engineChoice() == r.id) return usual(rungs)?.id
+                if (rungs.any { it.id == r.id }) return r.id
+            }
             drop()
         }
         return baseline(rungs)?.id
@@ -119,7 +123,15 @@ class BrainChoice(
     @Volatile var forced: String? = null
 
     /** What the platform's brain picker gets as the user's choice (the night's strongest comes first). */
-    fun engineChoice(): String? = forced ?: userChoice()
+    var idleLimit: Long = RAISED_IDLE_MS
+    fun expertRaised() = raised?.id?.let(registry::byId)?.kind == FileBundle.STORAGE_BRAIN
+    fun engineChoice(): String? = forced ?: userChoice() ?: raised?.id?.takeIf {
+        expertRaised() && settings.state.value.autoExpert && level != ThinkLevel.LOW && !raisedExpired()
+    }
+    fun raiseExpert(): LockedItem? {
+        if (platform != Platform.ANDROID || !auto || !settings.state.value.autoExpert || level == ThinkLevel.LOW || forced != null) return null
+        return allBrains().firstOrNull { it.kind == FileBundle.STORAGE_BRAIN && isInstalled(it) }?.also { raiseTo(it) }
+    }
 
     /**
      * A hard question in "Otomatik" (D136): one rung above the brain in use, if there is one that is not measured
@@ -166,7 +178,7 @@ class BrainChoice(
     }
 
     /** True when the raised brain was not used for [RAISED_IDLE_MS]: the caller lets it go. */
-    fun raisedExpired(now: Long = clock()): Boolean = raised?.let { now - it.lastUse > RAISED_IDLE_MS } ?: false
+    fun raisedExpired(now: Long = clock()): Boolean = raised?.let { now - it.lastUse > idleLimit } ?: false
 
     // ---- what the user picks ----
 
@@ -224,7 +236,7 @@ class BrainChoice(
     fun describe(item: LockedItem): String {
         val rungs = rungs()
         if (isByHand(item) && isInstalled(item)) {
-            if (item.kind == FileBundle.STORAGE_BRAIN) return "en doğru cevap · yavaş · yalnız siz seçince"
+            if (item.kind == FileBundle.STORAGE_BRAIN) return if (settings.state.value.autoExpert) "zor sorularda otomatik · yavaş" else "yavaş · yalnız siz seçince"
             val measured = _speeds.value[item.id]?.takeIf { it.measured }
             return "${measured?.let { BrainLadder.speedWord(it.tokensPerSec) } ?: "hızı ölçülmedi"} · telefonun yapay zekâ çipinde · yalnız siz seçince"
         }

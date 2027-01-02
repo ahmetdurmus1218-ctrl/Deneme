@@ -730,6 +730,7 @@ class Assistant(
             status = SpeedOutcome.TIMED_OUT
             emit(stalledReply(e, emittedScenes.toList()))
         } finally {
+            if (calls == 1 && status == SpeedOutcome.COMPLETE) timing.stats = engine.stats
             if (calls > 0 && !gaveUp) speed.record(timing.sample(
                 "Sohbet", engine.brainId ?: if (engine.id == "mock") "mock" else "Yerel model",
                 firstScene, firstToken ?: 0, chars, calls, firstFiltered = firstFiltered, outcome = status,

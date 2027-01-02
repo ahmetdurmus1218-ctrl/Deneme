@@ -80,9 +80,20 @@ class JarvisApplication : Application() {
      */
     private suspend fun watchMemory() {
         var low = 0
+        val pilot = io.github.ahmetdurmus1218.jarvis.ui.IdlePilot()
         while (true) {
             kotlinx.coroutines.delay(MEMORY_WATCH_MS)
             if (!llmLazy.isInitialized() || !llm.loaded()) { low = 0; continue }
+            val load = bridge.deviceLoad()
+            if (graphLazy.isInitialized()) {
+                val prefs = graph.settings.state.value
+                val idle = graph.sharedController?.mode?.value == io.github.ahmetdurmus1218.jarvis.ui.CoreMode.IDLE
+                pilot.tick(load, prefs.tuneOnCharge && prefs.adaptiveIdle, prefs.testedIdleSeconds)?.let { seconds ->
+                    graph.settings.update { it.copy(testedIdleSeconds = seconds) }
+                }
+                if (idle && prefs.adaptiveIdle && (load.busy || load.heat == 2 || prefs.tuneOnCharge))
+                    freeMemory("adaptive idle", load.idleMs(prefs))
+            }
             val now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { llm.memoryNow()?.lowMemory == true }
             low = if (now) low + 1 else 0
             if (low >= 2) { low = 0; memoryCritical("low memory") }

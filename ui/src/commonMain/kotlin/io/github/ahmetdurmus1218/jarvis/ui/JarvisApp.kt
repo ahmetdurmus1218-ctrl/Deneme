@@ -1007,7 +1007,7 @@ fun JarvisApp(graph: AppGraph, onBenchmark: (() -> Unit)?, formatTime: (Long) ->
                                         MemoryScreen(graph.memory, graph.settings, graph.documents, graph.bridge, graph.learning, section = section, study = if (controller.canStudy) ({ controller.studyNow() }) else null)
                                     }
                                 }
-                                else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page, ownerVoices = graph.ownerVoices, onBenchmark = onBenchmark) { wizard = true }
+                                else -> SettingsScreen(graph.bridge, graph.settings, graph.registry, graph.installer, graph.assistant.speed, titled = false, page = page, ownerVoices = graph.ownerVoices, onBenchmark = onBenchmark, checkGraph = graph, checkController = controller) { wizard = true }
                             }
                         }
                     }

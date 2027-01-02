@@ -326,7 +326,8 @@ class ChipWithHelper(
     override val id: String get() = chip.id
     /** The brain that gave the last answer: Rick says so when it was not the one the user picked. */
     override val brainId: String get() = standIn ?: chip.brainId ?: chip.id
-    override val backend: String? get() = chip.backend
+    override val stats get() = if (standIn == null) chip.stats else null
+    override val backend: String? get() = if (standIn == null) chip.backend else "yedek model"
     override val slow: Boolean get() = chip.slow
     override fun contextTokens(): Int = minOf(chip.contextTokens(), WINDOW_BOTH)
     override fun loadingModel(): Boolean = chip.loadingModel()

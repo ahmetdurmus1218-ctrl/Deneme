@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.ui.screens
 
+import io.github.ahmetdurmus1218.jarvis.ui.ModelCheck
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -346,6 +347,8 @@ fun SettingsScreen(
     /** The owner's learned voice (D118); null: the "only my voice" switch is not shown. */
     ownerVoices: io.github.ahmetdurmus1218.jarvis.ui.OwnerVoiceStore? = null,
     onBenchmark: (() -> Unit)? = null,
+    checkGraph: io.github.ahmetdurmus1218.jarvis.ui.AppGraph? = null,
+    checkController: io.github.ahmetdurmus1218.jarvis.ui.JarvisController? = null,
     onRunWizard: () -> Unit,
 ) {
     val s by settings.state.collectAsState()
@@ -356,6 +359,17 @@ fun SettingsScreen(
     ScreenColumn("Ayarlar".takeIf { titled }) {
         if (page.shows(SettingsPage.BRAIN)) {
             Text("Model", fontWeight = FontWeight.SemiBold)
+            if (bridge.platform == io.github.ahmetdurmus1218.jarvis.core.models.Platform.ANDROID) {
+                if (bridge.storageBrain) Toggle("Zor sorularda kurulu 26B’ye geç (ilk yanıt gecikebilir)", s.autoExpert) { v ->
+                    settings.update { it.copy(autoExpert = v) }
+                }
+                if (s.adaptiveIdle) Toggle("Şarjdayken bekleme süresini ölçümlere göre ayarla (${s.testedIdleSeconds} sn)", s.tuneOnCharge) { v ->
+                    settings.update { it.copy(tuneOnCharge = v, testedIdleSeconds = 180) }
+                }
+                Toggle("Belleğe ve ısınmaya göre beklemeyi ayarla", s.adaptiveIdle) { v ->
+                    settings.update { it.copy(adaptiveIdle = v) }
+                }
+            }
             val llms = registry.forPlatform(bridge.platform).filter { it.kind == "llm" || bridge.runsByHand(it) }
             Text("Hiçbiri seçilmezse \"Otomatik\": ${io.github.ahmetdurmus1218.jarvis.core.AssistantName.SHORT} bu cihazda ölçtüğü normal beyni kullanır, zor soruda bir üst beyne geçer ve 3 dakika boşta kalınca geri iner. Aynı seçim sohbetteki mesaj kutusunun altındaki 🧠 düğmesindedir. Dil modeli kurulu değilse yalnızca hazır komutlar ve kaynaklı Wikipedia / belge cevapları çalışır.", color = JarvisColors.TextDim, fontSize = 12.sp)
             llms.forEach { m ->
@@ -429,6 +443,7 @@ fun SettingsScreen(
         if (page.shows(SettingsPage.PRIVACY)) FirewallSettings(bridge)
         if (page.shows(SettingsPage.ABOUT)) {
             speed?.let { SpeedHistory(it) }
+            if (checkGraph != null && checkController != null) CheckPanel(checkGraph, checkController)
             onBenchmark?.let { open -> OutlinedButton(onClick = open) { Text("Not tarama ölçümü") } }
             ExitHistory(bridge)
             Button(onClick = onRunWizard) { Text("Kurulum sihirbazını aç") }
@@ -745,4 +760,49 @@ private fun OnlyMyVoice(
     }
     if (learned > 0) OutlinedButton(onClick = { store.forget() }) { Text("Ses izimi sil") }
     note?.let { Text(it, fontSize = 12.sp) }
+}
+
+@Composable
+private fun CheckPanel(g: io.github.ahmetdurmus1218.jarvis.ui.AppGraph, c: io.github.ahmetdurmus1218.jarvis.ui.JarvisController) {
+    val scope = rememberCoroutineScope()
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var status by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf(g.files.read("model-check.txt").orEmpty()) }
+    var previous by remember { mutableStateOf(g.files.read("model-check-prev.txt").orEmpty()) }
+    var older by remember { mutableStateOf(false) }
+    val load = g.bridge.deviceLoad()
+    Text("Kısa model sınaması", fontWeight = FontWeight.Bold)
+    Text("Kurulu her model sırayla 10 kısa soruyu yanıtlar. İlk soru model geçişini de içerir. Isınırsa durur. Sohbet metni kaydedilmez.", fontSize = 12.sp)
+    Text("Uygulama ${g.bridge.memoryUsedMb() ?: "—"} MB · Boş RAM ${load.freeMb ?: "—"} MB · Isı düzeyi ${load.heat ?: "—"} · Pil ${g.bridge.batteryPercent() ?: "—"}% · ${load.batteryC ?: "—"} °C", fontSize = 12.sp)
+    if (job == null) Button(onClick = {
+        job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val report = ModelCheck.run(g, c) { status = it }
+                if (report.startsWith("Rick ·")) {
+                    previous = last
+                    last = report
+                    if (previous.isNotEmpty()) g.files.write("model-check-prev.txt", previous)
+                    g.files.write("model-check.txt", last)
+                    older = false
+                    status = "Sınama sona erdi."
+                } else status = report
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                status = "Durduruldu."
+                throw e
+            } catch (_: Exception) { status = "Ölçüm kaydedilemedi." }
+            finally { job = null }
+        }
+        job?.start()
+    }) { Text("Ölçümü başlat") }
+    else OutlinedButton(onClick = { job?.cancel() }) { Text("Durdur") }
+    if (status.isNotEmpty()) Text(status)
+    if (previous.isNotBlank()) TextButton(onClick = { older = !older }) { Text(if (older) "Son ölçüm" else "Önceki ölçüm") }
+    if (last.isNotBlank()) Text(if (older) previous else last, fontSize = 12.sp)
+    OutlinedButton(onClick = {
+        scope.launch {
+            val report = g.assistant.speed.recent().joinToString("\n") { it.copy(fallback = null).line() } + "\n" + last + "\n" + previous
+            status = runCatching { g.bridge.saveExport("Rick-olcum.txt", "text/plain", report.encodeToByteArray()) }.getOrNull()
+                ?.let { "Kaydedildi · $it" } ?: "Kaydedilemedi."
+        }
+    }) { Text("Ölçümleri dosyaya kaydet") }
 }

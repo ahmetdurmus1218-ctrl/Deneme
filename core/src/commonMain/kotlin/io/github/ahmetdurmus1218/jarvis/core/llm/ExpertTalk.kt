@@ -211,7 +211,7 @@ class ExpertReply(private val found: List<Kaynak> = emptyList()) {
                 return out.toString()
             }
             val boundary = if (scenes == 0) FIRST_END else END
-            val end = boundary.find(text)?.range?.last?.plus(1) ?: if (last) text.length else return out.toString()
+            val end = boundary.find(ABBR.replace(text) { it.value.dropLast(1) + "·" })?.range?.last?.plus(1) ?: if (last) text.length else return out.toString()
             val sentence = text.substring(0, end)
             waiting.deleteRange(0, end)
             val clean = clean(sentence)
@@ -239,6 +239,7 @@ class ExpertReply(private val found: List<Kaynak> = emptyList()) {
         const val SAID_MOST = 420
         // Show a complete short opening sentence before the rest of the paragraph arrives.
         // A digit followed by a period may be an ordinal (e.g. "2027 yılında 3. sırada").
+        private val ABBR = Regex("""(?i)(?<![\p{L}])(?:Prof|Dr|Doç|Av|Uzm|vb|vs|örn|bkz)\.""")
         private val FIRST_END = Regex("^(?:[^\\n]{11,}?(?:[!?…]|(?<![0-9])\\.)(?=\\s)|[^\\n]*\\n)")
         /** Later scenes keep the longer speech groups. */
         private val END = Regex("^(?:[^\\n]{60,}?[.!?…](?=\\s)|[^\\n]*\\n)")

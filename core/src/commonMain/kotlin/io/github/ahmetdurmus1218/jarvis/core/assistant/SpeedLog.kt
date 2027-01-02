@@ -9,12 +9,13 @@ class RequestTiming(val listening: Long? = null, val transcript: Long? = null) {
     var warm: Long? = null
     var pc: Long? = null
     val playback = Playback()
+    var stats: io.github.ahmetdurmus1218.jarvis.core.llm.InferenceStats? = null
     fun heard() { if (playback.ms == null) playback.ms = ms() }
     fun sample(kind: String, model: String = "Model yok", first: Long? = null, token: Long = 0,
                chars: Int = 0, calls: Int = 0, action: Long? = null,
                firstFiltered: Long? = null, outcome: SpeedOutcome? = null,
                backend: String? = null, fallback: String? = null) =
-        SpeedSample(model, first, token, ms(), chars, calls, kind, listening, route, action, transcript, warm, pc, playback, firstFiltered, outcome, backend, fallback)
+        SpeedSample(model, first, token, ms(), chars, calls, kind, listening, route, action, transcript, warm, pc, playback, firstFiltered, outcome, backend, fallback, stats)
 }
 
 /** Shared with the speech queue because playback can start after generation ends. */
@@ -55,6 +56,7 @@ data class SpeedSample(
     val backend: String? = null,
     /** Why the model fell back to the CPU (the GPU's error); null: it did not. */
     val fallback: String? = null,
+    val stats: io.github.ahmetdurmus1218.jarvis.core.llm.InferenceStats? = null,
 ) {
     /**
      * Writing speed, from the first piece to the end: characters per second (the stream gives text, not
@@ -83,7 +85,10 @@ data class SpeedSample(
         phase("ses başlangıcı", playback.ms)
         actionMs?.let { phase("işlem ve onay", it) }
         phase("toplam", totalMs)
-        charsPerSec?.let { append(" · yazma hızı ").append(((it * 10).toLong() / 10.0).toString()).append(" karakter/sn") }
+        stats?.loadMs?.let { phase("yükleme", it) }
+        stats?.reused?.let { append(if (it) " · sohbet önbelleği kullanıldı" else " · bağlam yeniden işlendi") }
+        stats?.inputTokens?.let { append(" · okunan $it token") }
+        stats?.tokensPerSec?.let { append(" · $it token/sn") } ?: charsPerSec?.let { append(" · yazma hızı ").append(((it * 10).toLong() / 10.0).toString()).append(" karakter/sn") }
         outcome?.let { append(" · durum ").append(it.label) }
     }
 }

@@ -278,6 +278,18 @@ class AndroidBridge(private val app: Context) : PlatformBridge {
             .filter { it.group == io.github.ahmetdurmus1218.jarvis.voiceclone.LearnedVoice.GROUP }
             .let { items -> items.isNotEmpty() && items.all(models::isInstalled) }
     }
+    override fun deviceLoad(): io.github.ahmetdurmus1218.jarvis.ui.DeviceLoad {
+        val m = android.app.ActivityManager.MemoryInfo()
+        app.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(m)
+        val h = runCatching { app.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus }.getOrNull()
+        val battery = app.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        return io.github.ahmetdurmus1218.jarvis.ui.DeviceLoad(
+            m.availMem / 1048576L, m.lowMemory || m.availMem <= m.threshold * 2, h,
+            app.getSystemService(android.os.BatteryManager::class.java)?.isCharging == true,
+            battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1000)?.takeIf { it > -1000 }?.div(10.0)
+        )
+    }
+
     override fun batteryPercent(): Int? =
         (app.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
     override fun lastExits(): List<String> = ExitLog.entries(app)

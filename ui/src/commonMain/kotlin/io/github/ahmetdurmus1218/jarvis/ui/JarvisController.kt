@@ -565,6 +565,7 @@ class JarvisController(
                     if (id == null) return@collectLatest
                     while (true) {
                         delay(RAISED_CHECK_MS)
+                        if (phone) b.idleLimit = bridge.deviceLoad().idleMs(settings.state.value)
                         if (b.raisedExpired() && _mode.value == CoreMode.IDLE) {
                             b.drop()
                             switchBrainNow()
@@ -1107,7 +1108,8 @@ class JarvisController(
             ChatMessage(Role.ASSISTANT, SceneJson.encodeToString(Reply.serializer(), Reply(listOf(Sahne("Tamam, aklımda."))))),
         )
         return before + assistant.historyOf(
-            _turns.value.filter { it.done && it.error == null && !it.interrupted }
+            _turns.value.filter { it.done && it.error == null && !it.interrupted &&
+                    !(phone && QuickCommandRouter.route(it.user) != null) }
                 .map { t -> Assistant.PastTurn(t.user, t.scenes.map { it.sahne.ses }.filter { it.isNotBlank() }, t.detay) },
         )
     }
@@ -2508,7 +2510,7 @@ class JarvisController(
      * "kendini zorla" (thinking as on "Yüksek"). In "Otomatik" a hard question steps one rung up first (D136); on the
      * phone at home with the hotspot link up, the PC's brain answers (D136).
      */
-    private fun startAsk(shown: String, question: String, boost: Boolean = false, viaPc: Boolean = true, timing: RequestTiming = RequestTiming()) {
+    private fun startAsk(shown: String, question: String, boost: Boolean = false, viaPc: Boolean = true, timing: RequestTiming = RequestTiming(), fast: Boolean = false) {
         val clean = question
         lastAsked = question
         stopSpeaking()
@@ -2527,7 +2529,10 @@ class JarvisController(
         _mode.value = CoreMode.THINKING
         if (timing.route == null) timing.route = timing.ms()
         if (viaPc && !localCommand && askPc(id, clean, boost, timing)) return
-        if (!boost && !localCommand) raiseIfHard(id, clean)
+        if (!boost && !localCommand && !fast) raiseIfHard(id, clean)
+        val expert = !localCommand && brains?.expertRaised() == true
+        val inputHistory = if (expert) compactForExpert(history) else history
+        fastOffer.value = if (expert && !boost) id else null
         askJob = scope.launch {
             // "Beyin belleğe yükleniyor…" instead of a silent spinning core while the model is not ready yet (D129).
             val watch = launch {
@@ -2555,7 +2560,9 @@ class JarvisController(
                 }
             }
             try {
-                assistant.ask(clean, history, recall, boost, timing = timing).collect { ev ->
+                assistant.ask(clean, inputHistory, recall, boost, timing = timing).collect { ev ->
+                    if (currentTurnId != id) return@collect
+                    if (ev !is AssistantEvent.Working) fastOffer.value = null
                     // The lines about what Rick is doing are no answer yet: the model may still be loading.
                     if (ev !is AssistantEvent.Working) {
                         watch.cancel()
@@ -2564,7 +2571,7 @@ class JarvisController(
                     }
                     handle(id, ev, timing)
                 }
-                brains?.touch()
+                if (!localCommand) brains?.touch()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2658,11 +2665,45 @@ class JarvisController(
     }
 
     /** "Otomatik" and a hard question (D136): one rung up for it; the chat says which brain took over. */
+    val fastOffer = MutableStateFlow<Long?>(null)
+
+    fun retryFast(id: Long) {
+        val old = askJob ?: return
+        val question = lastAsked ?: return
+        val turn = _turns.value.lastOrNull() ?: return
+        if (turn.id != id || turn.done || currentTurnId != id || !fastOffer.compareAndSet(id, null)) return
+        old.cancel()
+        stopSpeaking()
+        brains?.drop()
+        askJob = scope.launch {
+            old.join()
+            if (currentTurnId != id || _turns.value.lastOrNull()?.id != id) return@launch
+            _turns.value = _turns.value.dropLast(1)
+            currentTurnId = null
+            startAsk(turn.user, question, viaPc = false, fast = true)
+        }
+    }
+
     private fun raiseIfHard(id: Long, text: String) {
         val b = brains ?: return
         if (!b.auto) return
-        if (io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity != io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD) {
-            if (phone && b.raisedId.value != null) b.drop()
+        val hard = io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity == io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD
+        if (phone) {
+            val load = bridge.deviceLoad()
+            val prefs = settings.state.value
+            b.idleLimit = load.idleMs(prefs)
+            if (load.busy || b.raisedExpired() || text.length > 1200 || b.level == io.github.ahmetdurmus1218.jarvis.core.llm.ThinkLevel.LOW) {
+                b.drop()
+                return
+            }
+            if (b.raisedId.value != null && followUp(text)) { b.touch(); return }
+            if (hard && b.raiseExpert() != null) {
+                updateTurn(id) { it.copy(tools = it.tools + "Zor soru · 26B hazırlanıyor") }
+                return
+            }
+        }
+        if (!hard) {
+            if (phone && b.raisedId.value != null && (b.expertRaised() || !settings.state.value.adaptiveIdle)) b.drop()
             return
         }
         val up = b.raiseForHardQuestion() ?: return
@@ -2675,7 +2716,7 @@ class JarvisController(
      */
     fun typing(text: String) {
         val b = brains ?: return
-        if (phone && (PhoneTask.parse(text) != null || QuickCommandRouter.route(text) != null)) return
+        if (phone && (settings.state.value.autoExpert || text.length > 1200 || PhoneTask.parse(text) != null || QuickCommandRouter.route(text) != null)) return
         if (!b.auto || text.length < EARLY_LOAD_CHARS || b.raisedId.value != null) return
         if (b.usesPcBrain(lanLink?.invoke()?.up == true)) return
         if (io.github.ahmetdurmus1218.jarvis.core.router.ComplexityScorer.budget(text).complexity != io.github.ahmetdurmus1218.jarvis.core.router.Complexity.HARD) return
@@ -2776,7 +2817,8 @@ class JarvisController(
             is AssistantEvent.Working -> updateTurn(id) { it.copy(steps = io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.merge(it.steps, ev.steps)) }
             is AssistantEvent.SceneReady -> {
                 updateTurn(id) { it.copy(scenes = it.scenes + ev.scene) }
-                say(ev.scene.sahne.ses, timing)
+                val voice = ev.scene.sahne.ses
+                if (phone) say(voice, timing) else speechOpening(voice).forEach { say(it, timing) }
             }
             is AssistantEvent.Completed -> {
                 updateTurn(id) {

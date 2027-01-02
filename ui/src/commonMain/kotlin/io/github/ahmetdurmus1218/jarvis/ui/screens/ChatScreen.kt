@@ -1187,6 +1187,9 @@ private fun Thinking(turn: Turn, preparing: String?, tools: TurnTools?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (preparing != null) Text(preparing, color = JarvisColors.TextDim, fontSize = 13.sp)
         StepLines(turn.steps)
+        if (tools != null && tools.controller.fastOffer.collectAsState().value == turn.id) {
+            OutlinedButton(onClick = { tools.controller.retryFast(turn.id) }) { Text("Hızlı modelle cevapla") }
+        }
         if (tools != null) OutlinedButton(onClick = { tools.controller.stopEverything() }) { Text("■ Durdur") }
     }
 }

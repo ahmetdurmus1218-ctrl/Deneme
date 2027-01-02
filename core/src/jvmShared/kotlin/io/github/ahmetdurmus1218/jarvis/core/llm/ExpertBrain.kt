@@ -86,6 +86,8 @@ class ExpertBrain(
 
     override val inMemory: Boolean get() = loaded || loading
     override val slow: Boolean get() = true
+    @Volatile override var stats: InferenceStats? = null
+        private set
     override val backend: String? get() = if (loaded) "işlemci, uzmanlar depodan" else null
     override fun contextTokens(): Int = WINDOW
     override fun loadingModel(): Boolean = loading
@@ -117,6 +119,7 @@ class ExpertBrain(
         if (closed) throw ChipFailure("Bu beyin kapatıldı")
         loading = true
         try {
+            val begin = System.nanoTime()
             val s = withContext(Dispatchers.IO) { Session(host.connect()) }
             session = s
             while (true) {
@@ -125,6 +128,7 @@ class ExpertBrain(
                 if (l.startsWith("bitti|")) throw ChipFailure(if ("islemci" in l) "Bu telefonun işlemcisi 26B için uygun değil" else "26B dosyası açılamadı")
             }
             loading = false
+            stats = stats?.copy(loadMs = (System.nanoTime() - begin) / 1000000)
             note(true)
             return s
         } catch (e: Throwable) {
@@ -147,7 +151,15 @@ class ExpertBrain(
                     "dusunce" -> { doing = warm(THINKING); onPiece("") }
                     "parca" -> { doing = null; onPiece(unescape(rest)) }
                     "son" -> return when (rest.substringBefore('|')) {
-                        "tamam", "durdu" -> true
+                        "tamam" -> {
+                            val parts = rest.split('|')
+                            stats = stats?.copy(
+                                tokensPerSec = parts.getOrNull(2)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 },
+                                inputTokens = parts.getOrNull(3)?.toIntOrNull()
+                            )
+                            true
+                        }
+                        "durdu" -> true
                         "bos" -> false
                         "uzun" -> throw ChipFailure("Metin bu beyin için çok uzun")
                         else -> throw ChipFailure("26B cevabı yazamadı")
@@ -228,6 +240,7 @@ class ExpertBrain(
                 val key = key(t, config)
                 val ask = ExpertTalk.user(t.send) + ExpertTalk.model(config.thinking)
                 val goesOn = tracker.canContinue(key, t.past)
+                stats = InferenceStats(reused = goesOn, loadMs = if (loaded) 0L else null)
                 val wasOpen = open
                 if (!goesOn) tracker.started(key, t.past)
                 val said = StringBuilder()
@@ -240,6 +253,7 @@ class ExpertBrain(
                 val most = config.maxTokens.coerceIn(16, WINDOW / 3)
                 val done = goesOn && run(ExpertTalk.GO_ON + (if (wasOpen) ExpertTalk.CLOSED else "") + ask, most, budget(config), piece)
                 if (!done) {
+                    stats = stats?.copy(reused = false)
                     tracker.started(key, t.past)
                     run(ExpertTalk.system(t.head, t.rick || config.thinking) + ExpertTalk.past(t.past) + ask, most, budget(config), piece)
                 }
