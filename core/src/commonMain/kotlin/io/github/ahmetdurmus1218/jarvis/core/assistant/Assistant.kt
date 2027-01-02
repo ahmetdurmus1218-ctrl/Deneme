@@ -55,6 +55,11 @@ sealed interface AssistantEvent {
     data class ToolCall(val name: String, val input: String, val output: String, val ok: Boolean) : AssistantEvent
     /** A scene is complete: show it and start speaking it right away. */
     data class SceneReady(val index: Int, val scene: VerifiedScene) : AssistantEvent
+    /**
+     * The first sentence of the first scene, before that scene is complete: only to be spoken. The [SceneReady] that
+     * follows holds it again.
+     */
+    data class Opening(val sentence: String) : AssistantEvent
     data class Completed(val reply: VerifiedReply, val assistantText: String) : AssistantEvent
     data class Failed(val message: String) : AssistantEvent
     /** Rick proposes something ([scene] asks); it is done only if the user says yes. */
@@ -606,6 +611,7 @@ class Assistant(
         var calls = 0
         var gaveUp = false
         val emittedScenes = mutableListOf<VerifiedScene>()
+        var openingSaid = false
         // Numbers and quotes are compared with a source only when there is one (section 5.4).
         emit(AssistantEvent.Working(listOfNotNull(Steps.writing(), Steps.willCheck().takeIf { evidence.isNotEmpty() })))
         fun notThere(scene: Sahne) = giveUp && emittedScenes.isEmpty() && ToolTalk.saysNotThere(scene)
@@ -613,7 +619,8 @@ class Assistant(
         while (true) {
             val pending = mutableListOf<Sahne>()
             emittedScenes.clear()
-            val parser = SceneStreamParser { pending += it }
+            var opening: String? = null
+            val parser = SceneStreamParser(onOpening = { opening = it }) { pending += it }
             val stripper = ThinkStripper()
             calls++
             try {
@@ -623,6 +630,14 @@ class Assistant(
                 val filtered = stripper.feed(token)
                 if (firstFiltered == null && filtered.isNotBlank()) firstFiltered = timing.ms()
                 parser.feed(filtered)
+                // The first sentence is heard while the rest of its scene is still being written.
+                opening?.let { sentence ->
+                    opening = null
+                    if (!openingSaid && emittedScenes.isEmpty() && pending.isEmpty() && !notThere(Sahne(sentence))) {
+                        openingSaid = true
+                        emit(AssistantEvent.Opening(sentence))
+                    }
+                }
                 while (pending.isNotEmpty() && !gaveUp) {
                     if (notThere(pending.first())) { gaveUp = true; break }
                     val verified = Verifier.verifyScene(pending.removeAt(0), evidence, knowledge)

@@ -39,6 +39,14 @@ class AdaptiveTest {
     @Test fun noFalseCreditOrBrokenTitles() {
         assertFalse(ModelCheck.accepts("19 veya 29","29"))
         assertTrue(ModelCheck.accepts("29.","29"))
+        assertTrue(ModelCheck.accepts("\"Soğuk\".","soğuk"))
+        assertTrue(ModelCheck.accepts("Anne","anneme|anne"))
+        assertFalse(ModelCheck.accepts("azalt ya da artır","azalt|azaltmak"))
+        val quick = ModelCheck.Result("A", mapOf("hesap" to 3), mapOf("hesap" to 3), listOf(100L, 300L, 200L), listOf(900L), listOf(10.0), 5000L, null, 2000L, 1, 35.0, 1)
+        val wrong = ModelCheck.Result("B", mapOf("hesap" to 1), mapOf("hesap" to 3), listOf(10L), listOf(20L), emptyList(), null, null, null, null, null, null)
+        val table = ModelCheck.compare(listOf(wrong, quick))
+        assertTrue(table.indexOf("A · 3/3") in 0 until table.indexOf("B · 1/3"))
+        assertTrue("ilk parça 200 ms" in table)
         assertEquals(listOf("Prof. Dr. Ayşe geldi.", "Yeni haber var."),speechOpening("Prof. Dr. Ayşe geldi. Yeni haber var."))
         assertEquals(1, speechOpening("Bugün 3. gün.").size)
     }

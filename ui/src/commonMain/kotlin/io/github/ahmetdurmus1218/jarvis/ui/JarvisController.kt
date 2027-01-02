@@ -1044,6 +1044,16 @@ class JarvisController(
      * answers are to be spoken too ([Settings.speakTyped]); [always] is for what is not an answer to a typed
      * request (a reminder, the voice test, the link talking aloud).
      */
+    /** The opening sentence already given to the voice, by turn. */
+    private var opened: Pair<Long, String>? = null
+
+    /** [voice] without the opening sentence that was spoken before its scene was complete. */
+    private fun unsaid(id: Long, voice: String): String {
+        val (turn, sentence) = opened ?: return voice
+        opened = null
+        return if (turn == id && voice.startsWith(sentence)) voice.removePrefix(sentence).trimStart() else voice
+    }
+
     private fun say(text: String, timing: RequestTiming? = null, always: Boolean = false) {
         if (text.isBlank()) return
         if (!always && !voiceTalk && !settings.state.value.speakTyped) return
@@ -2815,9 +2825,14 @@ class JarvisController(
                 it.copy(tools = it.tools + ev.name, steps = io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.merge(it.steps, io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.done(ev.name, ev.input, ev.output, ev.ok)))
             }
             is AssistantEvent.Working -> updateTurn(id) { it.copy(steps = io.github.ahmetdurmus1218.jarvis.core.assistant.Steps.merge(it.steps, ev.steps)) }
+            // On the PC the first sentence is spoken while its scene is still being written.
+            is AssistantEvent.Opening -> if (!phone) {
+                opened = id to ev.sentence
+                say(ev.sentence, timing)
+            }
             is AssistantEvent.SceneReady -> {
                 updateTurn(id) { it.copy(scenes = it.scenes + ev.scene) }
-                val voice = ev.scene.sahne.ses
+                val voice = unsaid(id, ev.scene.sahne.ses)
                 if (phone) say(voice, timing) else speechOpening(voice).forEach { say(it, timing) }
             }
             is AssistantEvent.Completed -> {

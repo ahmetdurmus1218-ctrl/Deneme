@@ -105,6 +105,14 @@ class SpeedLog(private val max: Int = 10) {
     fun report(): String = "Rick · Hız raporu (son ${samples.size} ölçüm)\n" +
         recent().joinToString("\n") { it.line() }
 
+    /** The last answers of each model side by side: the middle value of each wait. Technical figures only. */
+    fun summary(): String = recent().filter { it.calls > 0 && it.outcome == SpeedOutcome.COMPLETE }
+        .groupBy { it.engine }.entries.joinToString("\n") { (model, answers) ->
+            fun middle(values: List<Long>) = values.sorted().let { v -> if (v.isEmpty()) "ölçülmedi" else "${v[(v.size - 1) / 2]} ms" }
+            "$model · ${answers.size} cevap · ilk kelime ${middle(answers.map { it.firstTokenMs })}" +
+                " · ilk ses ${middle(answers.mapNotNull { it.playback.ms })} · toplam ${middle(answers.map { it.totalMs })}"
+        }
+
     /** Newest first. */
     fun recent(): List<SpeedSample> = samples.reversed()
 }

@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.core.scene
 
+import io.github.ahmetdurmus1218.jarvis.core.text.Abbreviations
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -11,7 +12,11 @@ import kotlinx.serialization.json.jsonObject
  *
  * Text before the first '{' (e.g. a ```json fence) is ignored.
  */
-class SceneStreamParser(private val onScene: (Sahne) -> Unit) {
+class SceneStreamParser(
+    /** Once, with the first sentence of the first scene, while that scene is still being written. */
+    private val onOpening: ((String) -> Unit)? = null,
+    private val onScene: (Sahne) -> Unit,
+) {
 
     sealed interface Outcome {
         data class Parsed(val reply: Reply) : Outcome
@@ -87,6 +92,28 @@ class SceneStreamParser(private val onScene: (Sahne) -> Unit) {
             }
             pos++
         }
+        if (onOpening != null && !opened && emitted == 0 && sceneStart >= 0) findOpening()
+    }
+
+    private var opened = false
+
+    /** The first finished sentence of "ses" in the scene being written, when the model has gone on past it. */
+    private fun findOpening() {
+        val part = buf.substring(sceneStart)
+        val at = SES.find(part)?.range?.last?.plus(1) ?: return
+        val said = StringBuilder()
+        var i = at + 1
+        while (i < part.length && part[i] != '"') {
+            if (part[i] == '\\') {
+                val next = part.getOrNull(i + 1) ?: break
+                if (next == 'u') break
+                said.append(when (next) { 'n' -> '\n'; 't' -> '\t'; else -> next })
+                i += 2
+            } else said.append(part[i++])
+        }
+        val end = OPENING_END.find(Abbreviations.mask(said.toString())) ?: return
+        opened = true
+        onOpening?.invoke(said.substring(0, end.range.last + 1))
     }
 
     private fun emitScene(json: String) {
@@ -125,6 +152,8 @@ class SceneStreamParser(private val onScene: (Sahne) -> Unit) {
 
     companion object {
         private val SES = Regex("\"ses\"\\s*:\\s*(?=\")")
+        /** A sentence of some length that is followed by more words; a number's dot is not its end. */
+        private val OPENING_END = Regex("^.{11,}?(?:[!?…]|(?<![0-9])\\.)(?=\\s+\\S)")
         private val GORSEL = Regex("\"gorsel\"\\s*:\\s*(?=\\{)")
         private val DETAY = Regex("\"detay\"\\s*:\\s*(?=\")")
         private val KAYNAKLAR = Regex("\"kaynaklar\"\\s*:\\s*(?=\\[)")

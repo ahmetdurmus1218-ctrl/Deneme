@@ -22,3 +22,27 @@ class AbbreviationsTest {
         assertEquals("Prof. Dr.".length, Abbreviations.mask("Prof. Dr.").length)
     }
 }
+
+class OpeningSentenceTest {
+    private fun run(vararg pieces: String): Pair<List<String>, List<String>> {
+        val openings = mutableListOf<String>()
+        val scenes = mutableListOf<String>()
+        val parser = io.github.ahmetdurmus1218.jarvis.core.scene.SceneStreamParser(onOpening = { openings += it }) { scenes += it.ses }
+        pieces.forEach(parser::feed)
+        return openings to scenes
+    }
+
+    @Test
+    fun theFirstSentenceComesBeforeItsScene() {
+        val (openings, scenes) = run("""{"sahneler":[{"ses":"Prof. Dr. Ayşe bugün geldi. Ya""")
+        assertEquals(listOf("Prof. Dr. Ayşe bugün geldi."), openings)
+        assertEquals(emptyList(), scenes)
+    }
+
+    @Test
+    fun onceOnlyAndNeverForAnUnfinishedSentence() {
+        val (openings, _) = run("""{"sahneler":[{"ses":"Bugün 3. gün ve hava""", " güzel. ", """Sonra yağmur var. Akşam da."},{"ses":"İkinci sahne cümlesi. Devamı."}]}""")
+        assertEquals(listOf("Bugün 3. gün ve hava güzel."), openings)
+        assertEquals(emptyList(), run("""{"sahneler":[{"ses":"Tek ve kısa bir cümle.""").first)
+    }
+}

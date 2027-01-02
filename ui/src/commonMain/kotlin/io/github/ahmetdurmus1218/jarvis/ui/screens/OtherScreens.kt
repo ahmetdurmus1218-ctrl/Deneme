@@ -771,8 +771,10 @@ private fun CheckPanel(g: io.github.ahmetdurmus1218.jarvis.ui.AppGraph, c: io.gi
     var previous by remember { mutableStateOf(g.files.read("model-check-prev.txt").orEmpty()) }
     var older by remember { mutableStateOf(false) }
     val load = g.bridge.deviceLoad()
-    Text("Kısa model sınaması", fontWeight = FontWeight.Bold)
-    Text("Kurulu her model sırayla 10 kısa soruyu yanıtlar. İlk soru model geçişini de içerir. Isınırsa durur. Sohbet metni kaydedilmez.", fontSize = 12.sp)
+    Text("Performans ve doğruluk", fontWeight = FontWeight.Bold)
+    val recent = g.assistant.speed.summary()
+    if (recent.isNotEmpty()) Text("Son sohbet cevapları (orta değer)\n$recent", fontSize = 12.sp)
+    Text("Kurulu her model sırayla ${ModelCheck.quiz.size} kısa soruyu yanıtlar (hesap, Türkçe, mantık, komut). Isınırsa durur. Sohbet metni okunmaz ve kaydedilmez.", fontSize = 12.sp)
     Text("Uygulama ${g.bridge.memoryUsedMb() ?: "—"} MB · Boş RAM ${load.freeMb ?: "—"} MB · Isı düzeyi ${load.heat ?: "—"} · Pil ${g.bridge.batteryPercent() ?: "—"}% · ${load.batteryC ?: "—"} °C", fontSize = 12.sp)
     if (job == null) Button(onClick = {
         job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -800,7 +802,13 @@ private fun CheckPanel(g: io.github.ahmetdurmus1218.jarvis.ui.AppGraph, c: io.gi
     if (last.isNotBlank()) Text(if (older) previous else last, fontSize = 12.sp)
     OutlinedButton(onClick = {
         scope.launch {
-            val report = g.assistant.speed.recent().joinToString("\n") { it.copy(fallback = null).line() } + "\n" + last + "\n" + previous
+            val report = listOf(
+                "Rick ${g.bridge.appVersion} · performans raporu (sohbet içeriği yoktur)",
+                "Son sohbet cevapları (orta değer)\n" + g.assistant.speed.summary().ifEmpty { "ölçüm yok" },
+                g.assistant.speed.recent().joinToString("\n") { it.copy(fallback = null).line() },
+                "Son sınav\n" + last.ifEmpty { "yapılmadı" },
+                "Önceki sınav\n" + previous.ifEmpty { "yok" },
+            ).joinToString("\n\n")
             status = runCatching { g.bridge.saveExport("Rick-olcum.txt", "text/plain", report.encodeToByteArray()) }.getOrNull()
                 ?.let { "Kaydedildi · $it" } ?: "Kaydedilemedi."
         }
