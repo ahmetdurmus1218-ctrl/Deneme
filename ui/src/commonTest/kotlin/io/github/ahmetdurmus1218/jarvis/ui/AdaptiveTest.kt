@@ -32,8 +32,8 @@ class AdaptiveTest {
         assertFalse(followUp("Devamsızlık kaç gün?"))
         // Two capitalised words are a name and are kept; ordinary words are not.
         val named = h.toMutableList().also { it[6] = ChatMessage(Role.USER, "Ayşe Yılmaz aradı") }
-        assertTrue(named[6] in compactForExpert(named))
-        assertFalse(h[6] in compactForExpert(h))
+        assertEquals(8, compactForExpert(h).size) // the first, the one with a number and the last two
+        assertEquals(10, compactForExpert(named).size)
     }
 
     @Test fun noFalseCreditOrBrokenTitles() {
