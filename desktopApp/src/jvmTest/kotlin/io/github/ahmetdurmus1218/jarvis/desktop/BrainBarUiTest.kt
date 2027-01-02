@@ -210,6 +210,20 @@ class BrainBarUiTest {
         shot("47-26b-modeller")
     }
 
+    /** 1.33 / 1.34 (screenshots 80 and 81): the permission to tune, and the exam of the installed brains. */
+    @Test
+    fun selfTuningAndTheExamAreInSettings() {
+        phone(gemmas + "llm-gemma4-26b-phone", chip = false, storage = true)
+        openPage("Beyin")
+        rule.onAllNodesWithText("kendini ayarlamasına izin ver", substring = true).onFirst().performScrollTo()
+        assertTrue(shown("Henüz ölçülmedi"))
+        shot("80-kendini-ayarlama")
+        openPage("Rick hakkında")
+        rule.onAllNodesWithText("Ölçümleri dosyaya kaydet", substring = true).onFirst().performScrollTo()
+        assertTrue(shown("Performans ve doğruluk"))
+        shot("81-performans")
+    }
+
     /** Any other phone never hears of it. */
     @Test
     fun anotherPhoneIsNotOfferedTheChipsBrain() {
