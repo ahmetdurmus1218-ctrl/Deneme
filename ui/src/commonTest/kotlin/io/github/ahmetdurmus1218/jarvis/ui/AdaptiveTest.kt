@@ -27,6 +27,13 @@ class AdaptiveTest {
         assertEquals(h.takeLast(4),reduced.takeLast(4))
         assertTrue(followUp("Peki neden?"))
         assertFalse(followUp("Hava bugün nasıl?"))
+        assertTrue(followUp("Aynı şeyi kısaca yaz"))
+        assertTrue(followUp("İkincisi hangisiydi?"))
+        assertFalse(followUp("Devamsızlık kaç gün?"))
+        // Two capitalised words are a name and are kept; ordinary words are not.
+        val named = h.toMutableList().also { it[6] = ChatMessage(Role.USER, "Ayşe Yılmaz aradı") }
+        assertTrue(named[6] in compactForExpert(named))
+        assertFalse(h[6] in compactForExpert(h))
     }
 
     @Test fun noFalseCreditOrBrokenTitles() {

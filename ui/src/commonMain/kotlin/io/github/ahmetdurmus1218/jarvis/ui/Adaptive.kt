@@ -2,6 +2,7 @@ package io.github.ahmetdurmus1218.jarvis.ui
 
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.Role
+import io.github.ahmetdurmus1218.jarvis.core.text.Abbreviations
 
 data class DeviceLoad(val freeMb: Long? = null, val pressure: Boolean = false, val heat: Int? = null,
                       val charging: Boolean = false, val batteryC: Double? = null) {
@@ -16,12 +17,15 @@ data class DeviceLoad(val freeMb: Long? = null, val pressure: Boolean = false, v
     }
 }
 
-private val continuation = Regex("""^(peki|neden|niye|nasıl yani|devam|biraz daha|örnek ver|örneklendir|bunu|onu|bunları|bunun|şunu|aynı|sonra|tekrar|açıkla|açar mısın|daha kısa|düzelt|ikincisi)(?:\b|[?.!])""")
-internal fun followUp(text: String) = text.length < 240 && continuation.containsMatchIn(text.trim().lowercase())
+// No "\\b": on the PC's Java it does not see a word end after "ı" or "ş" ("aynı", "açar mısın").
+private val continuation = Regex("""^(peki|neden|niye|nasıl yani|devam|biraz daha|örnek ver|örneklendir|bunu|onu|bunları|bunun|şunu|aynı|sonra|tekrar|açıkla|açar mısın|daha kısa|düzelt|ikincisi)(?!\p{L})""")
+internal fun followUp(text: String) = text.length < 240 &&
+    continuation.containsMatchIn(text.trim().replace('İ', 'i').replace('I', 'ı').lowercase())
 
 /** Keep whole user/answer pairs, never splice into JSON, code or a number.
- * If a protected passage cannot fit, use the ordinary chat window instead. */
-private val important = Regex("""(?i)\d|\x60|\b(?:unutma|adım|ismim|olsun|sakın|her zaman|bundan sonra|talimat|tercih|yapma|istiyorum)\b|[\p{Lu}][\p{Ll}]+\s+[\p{Lu}][\p{Ll}]+""")
+ * If a protected passage cannot fit, use the ordinary chat window instead.
+ * Only the keywords ignore case: ignoring it everywhere made any two words count as a person's name. */
+private val important = Regex("""\d|\x60|(?i:unutma|adım|ismim|olsun|sakın|her zaman|bundan sonra|talimat|tercih|yapma|istiyorum)|\p{Lu}\p{Ll}+[ \t]+\p{Lu}\p{Ll}+""")
 internal fun compactForExpert(history: List<ChatMessage>): List<ChatMessage> {
     if (history.size <= 6 || history.size % 2 != 0 || history.sumOf { it.content.length } < 1200) return history
     val pairs = history.chunked(2)
@@ -31,9 +35,11 @@ internal fun compactForExpert(history: List<ChatMessage>): List<ChatMessage> {
     }.flatten()
 }
 
+private val sentenceEnd = Regex("""(?:[!?…]|(?<!\d)\.)\s+(?=\S)""")
+
+/** The first sentence and the rest, so that the PC starts speaking with the first one. */
 internal fun speechOpening(text: String): List<String> {
-    val clean = Regex("""(?i)\b(?:prof|dr|doç|vb|vs|av|örn|bkz|uzm)\.""").replace(text) { it.value.dropLast(1) + "·" }
-    val p = Regex("""(?:[!?…]|(?<!\d)\.)\s+(?=\S)""").find(clean) ?: return listOf(text)
+    val p = sentenceEnd.find(Abbreviations.mask(text)) ?: return listOf(text)
     return listOf(text.substring(0, p.range.first + 1), text.substring(p.range.last + 1))
 }
 

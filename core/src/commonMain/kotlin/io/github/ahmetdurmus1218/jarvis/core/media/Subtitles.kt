@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.core.media
 
+import io.github.ahmetdurmus1218.jarvis.core.text.Abbreviations
 import kotlin.math.max
 import kotlin.math.min
 
@@ -95,7 +96,7 @@ object Subtitles {
     /** Pieces of at most [CUE_CHARS]: sentence ends first, then clause ends, then between words. */
     fun split(text: String): List<String> {
         if (text.length <= CUE_CHARS) return listOf(text)
-        val sentences = Regex("""(?<=[.!?…])\s+""").split(text).filter { it.isNotBlank() }
+        val sentences = Abbreviations.split(text, Regex("""(?<=[.!?…])\s+""")).filter { it.isNotBlank() }
         return sentences.flatMap { s ->
             if (s.length <= CUE_CHARS) listOf(s)
             else Regex("""(?<=[,;:])\s+""").split(s).filter { it.isNotBlank() }.flatMap { c -> if (c.length <= CUE_CHARS) listOf(c) else words(c) }

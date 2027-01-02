@@ -1,5 +1,6 @@
 package io.github.ahmetdurmus1218.jarvis.core.chat
 
+import io.github.ahmetdurmus1218.jarvis.core.text.Abbreviations
 import io.github.ahmetdurmus1218.jarvis.core.llm.ChatMessage
 import io.github.ahmetdurmus1218.jarvis.core.llm.GenerationConfig
 import io.github.ahmetdurmus1218.jarvis.core.llm.LlmEngine
@@ -122,7 +123,7 @@ object ChatCompactor {
 
     private fun firstSentence(text: String): String {
         val t = text.trim()
-        val end = Regex("[.!?](\\s|$)").find(t)?.range?.first ?: return t
+        val end = Regex("[.!?](\\s|$)").find(Abbreviations.mask(t))?.range?.first ?: return t
         return t.take(end + 1)
     }
 
