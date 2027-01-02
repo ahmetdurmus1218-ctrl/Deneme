@@ -1,0 +1,59 @@
+# A signed test update of the claude/rick-133 branch. Nothing is released or tagged; the APK leaves the runner
+# encrypted (tools/next-package.sh). Runs only when .github/rick-133-sign-request changes.
+# To take the work over: replace tools/rick-133-public.pem with your own public key, then touch the request file.
+name: Rick 1.33 signed test
+on:
+  push:
+    branches: [claude/rick-133]
+    paths: ['.github/rick-133-sign-request']
+permissions:
+  contents: read
+concurrency:
+  group: rick-133-test
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install patchelf
+        run: sudo apt-get install -y patchelf
+      - name: Build the release APK with the app's own signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" && test -n "$JARVIS_KEYSTORE_PASSWORD" && test -n "$JARVIS_KEY_ALIAS" || { echo "Production signing unavailable"; exit 1; }
+          umask 077
+          export JARVIS_KEYSTORE_FILE="$RUNNER_TEMP/rick-release.keystore"
+          trap 'rm -f "$JARVIS_KEYSTORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$JARVIS_KEYSTORE_FILE"
+          unset ANDROID_KEYSTORE_BASE64
+          export JARVIS_KEY_PASSWORD="${JARVIS_KEY_PASSWORD:-$JARVIS_KEYSTORE_PASSWORD}"
+          ./gradlew --no-daemon -Pjarvis.version=1.32.2-test :androidApp:assembleRelease
+      - name: Same app, same signature, higher version than the published one
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rick-upgrade"
+          mkdir -p "$dir"
+          curl -fLsS --retry 3 "https://github.com/${{ github.repository }}/releases/download/v1.32.1/rick.apk" -o "$dir/old.apk"
+          cp androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk "$dir/rick.apk"
+          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          python3 -I tools/check-rick-update.py "$dir/old.apk" "$dir/rick.apk" --baseline-code 13201 | tee -a "$GITHUB_STEP_SUMMARY"
+          SEAL_KEY=tools/rick-133-public.pem bash tools/next-package.sh "$dir/rick.apk" rick.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rick-133-android
+          path: sealed/
+          retention-days: 3
