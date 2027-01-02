@@ -41,7 +41,7 @@ class OpeningSentenceTest {
 
     @Test
     fun onceOnlyAndNeverForAnUnfinishedSentence() {
-        val (openings, _) = run("""{"sahneler":[{"ses":"Bugün 3. gün ve hava""", " güzel. ", """Sonra yağmur var. Akşam da."},{"ses":"İkinci sahne cümlesi. Devamı."}]}""")
+        val (openings, _) = run("""{"sahneler":[{"ses":"Bugün 3. gün ve hava""", " güzel. ", """Sonra yağmur""", """ var. Akşam da."},{"ses":"İkinci sahne cümlesi. Devamı."}]}""")
         assertEquals(listOf("Bugün 3. gün ve hava güzel."), openings)
         assertEquals(emptyList(), run("""{"sahneler":[{"ses":"Tek ve kısa bir cümle.""").first)
     }
